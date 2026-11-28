@@ -25,7 +25,7 @@ const EN = {
 	'Lohista · rullik suumib · <b>kliki</b> = teleport · <b>M</b> sulgeb': 'Drag · wheel zooms · <b>click</b> = teleport · <b>M</b> closes',
 	'Lohista hiirega · rullik suumib ·': 'Drag with the mouse · wheel zooms ·', 'salvestab ·': 'saves ·', 'sulgeb': 'closes',
 	// toasts
-	'Vaba sõit': 'Free roam', 'Järgmine lugu': 'Next track', 'Pult ühendatud': 'Controller connected', 'Auto uppus!': 'The car sank!', '3 sekundit tagasi': '3 seconds back', 'Teleport': 'Teleport',
+	'Vaba sõit': 'Free roam', 'Järgmine lugu': 'Next track', 'Muusika on väljas': 'Music is off', 'Pult ühendatud': 'Controller connected', 'Auto uppus!': 'The car sank!', '3 sekundit tagasi': '3 seconds back', 'Teleport': 'Teleport',
 	// car texts
 	'4WD · Turbo · Boxer 2.2': '4WD · Turbo · Boxer 2.2', 'Esivedu · Turbo · 5 silindrit': 'FWD · Turbo · 5 cylinders', 'Tagavedu · S14 2.3': 'RWD · S14 2.3',
 	'Ralli MM-i tiitlite auks tehtud piiratud seeria 1998. aastast. Lai WRC-kere, kuldsed veljed ja 2,2-liitrine turbo-boxer. Nelikvedu haarab igal pinnal, kõige kodusem kitsastel vanalinna tänavatel.': 'A limited run from 1998 built to celebrate world rally titles. Wide WRC body, gold wheels and a 2.2 litre turbo boxer. Four wheel drive grips on any surface, most at home on the narrow streets of the Old Town.',
