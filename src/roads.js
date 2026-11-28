@@ -420,7 +420,10 @@ export class Roads {
 
 	}
 
-	build( c, d ) {
+	// A chunk is built in slices (a generator): each yield hands the frame back, so a new chunk never stalls the drive.
+	build( c, d ) { for ( const _ of this.buildSteps( c, d ) ) { /* all at once */ } }
+
+	*buildSteps( c, d ) {
 
 		const W = this.world, key = c.key;
 		const g = new THREE.Group();
@@ -528,7 +531,41 @@ export class Roads {
 		// footbridges
 		for ( const [ , width, , , flat ] of d.d || [] ) for ( let k = 0; k + 5 < flat.length; k += 3 ) fillSeg( flat[ k ], flat[ k + 1 ], flat[ k + 3 ], flat[ k + 4 ], width / 2 + 0.3, 0, 1, flat[ k + 2 ], flat[ k + 5 ] );
 
+		yield; if ( ! c.alive ) return;
+		const fillers = [];
+		if ( LV[ 1 ] ) {
+
+			// one viaduct is often mapped as several parallel ways: close the gaps of up to 6 m between their decks
+			const V = LV[ 1 ];
+			for ( let pass = 0; pass < 2; pass ++ ) {
+
+				const add = [];
+				for ( let j = 3; j < N - 3; j ++ ) for ( let i = 3; i < N - 3; i ++ ) {
+
+					const k = j * N + i;
+					if ( V[ k ] === V[ k ] ) continue;
+					let best = NaN;
+					for ( const [ di, dj ] of [ [ 1, 0 ], [ 0, 1 ], [ 1, 1 ], [ 1, - 1 ] ] ) {
+
+						let a = NaN, b = NaN;
+						for ( let s = 1; s <= 3 && a !== a; s ++ ) a = V[ k + ( dj * N + di ) * s ];
+						for ( let s = 1; s <= 3 && b !== b; s ++ ) b = V[ k - ( dj * N + di ) * s ];
+						if ( a === a && b === b && Math.abs( a - b ) < 1.2 ) { best = ( a + b ) / 2; break; }
+
+					}
+
+					if ( best === best ) add.push( k, best );
+
+				}
+
+				for ( let q = 0; q < add.length; q += 2 ) { V[ add[ q ] ] = add[ q + 1 ]; fillers.push( add[ q ] ); if ( ! ras[ add[ q ] ] ) ras[ add[ q ] ] = 1; }
+
+			}
+
+		}
+
 		c.surf = ras; c.roadY = LV[ 0 ]; c.deck = LV[ 1 ]; c.tun = LV[ 2 ]; c.walls = walls.length ? walls : null;
+		yield; if ( ! c.alive ) return;
 		// ---- the ground takes the shape of the streets: raised or cut to the road, blending out over 12 m ----
 		if ( LV[ 0 ] ) {
 
@@ -572,6 +609,7 @@ export class Roads {
 
 		}
 
+		yield; if ( ! c.alive ) return;
 		// tunnel mouths: where the ground would hang into the tunnel, it is cut away
 		if ( LV[ 2 ] ) {
 
@@ -589,6 +627,7 @@ export class Roads {
 
 		}
 
+		yield; if ( ! c.alive ) return;
 		// ---- pass 2: what you see ----
 		// areas (parking, squares, traffic islands)
 		for ( const [ type, flat ] of d.a || [] ) {
@@ -599,12 +638,28 @@ export class Roads {
 
 		}
 
+		yield; if ( ! c.alive ) return;
+		let sliceN = 0;
 		const piers = [];
 		const deckBody = ( pts, ys, hw, width ) => {
 
 			// the slab under the road, parapets, and piers down to the ground
-			B.kerb.strip( pts, - hw - 0.35, hw + 0.35, - 0.9, 4, ys );
+						B.kerb.strip( pts, - hw - 0.35, hw + 0.35, - 0.9, 4, ys );
 			for ( const side of [ - 1, 1 ] ) {
+
+				// another deck right beside this one (the other carriageway, the tram tracks): no parapet between them
+				let joined = 0;
+				for ( let k = 0; k + 1 < pts.length; k ++ ) {
+
+					const dx = pts[ k + 1 ][ 0 ] - pts[ k ][ 0 ], dz = pts[ k + 1 ][ 1 ] - pts[ k ][ 1 ], l = Math.hypot( dx, dz ) || 1;
+					const qx = ( pts[ k ][ 0 ] + pts[ k + 1 ][ 0 ] ) / 2 + dz / l * side * ( hw + 1.4 ), qz = ( pts[ k ][ 1 ] + pts[ k + 1 ][ 1 ] ) / 2 - dx / l * side * ( hw + 1.4 );
+					const i = Math.floor( qx - ox ), j = Math.floor( oz - qz );
+					if ( i >= 0 && j >= 0 && i < N && j < N && LV[ 1 ] ) { const v = LV[ 1 ][ j * N + i ]; if ( v === v && Math.abs( v - ( ys[ k ] + ys[ k + 1 ] ) / 2 ) < 1.2 ) joined ++; }
+
+				}
+
+				if ( joined > ( pts.length - 1 ) * 0.5 ) continue;
+
 
 				B.kerb.wall( pts, side * ( hw + 0.2 ), ys, 0, 0.95 );
 				B.kerb.wall( pts, side * ( hw + 0.35 ), ys, - 0.9, 0.95 );
@@ -637,6 +692,8 @@ export class Roads {
 
 		for ( const w of d.w || [] ) {
 
+			if ( ++ sliceN % 10 === 0 ) { yield; if ( ! c.alive ) return; }
+
 			const [ kind, width, lanes, oneway, type, side, surf, flat ] = w, lanesF = w[ 8 ] || 0, ys = w[ 9 ];
 			const pts = [];
 			for ( let k = 0, q = 0; k < flat.length; k += 2, q ++ ) pts.push( ys ? [ flat[ k ], flat[ k + 1 ], ys[ q ] ] : [ flat[ k ], flat[ k + 1 ] ] );
@@ -661,7 +718,7 @@ export class Roads {
 
 			}
 
-			if ( kind === 3 ) continue;
+						if ( kind === 3 || w[ 10 ] ) continue;
 			// kerbs and tagged pavements, cut back at junctions
 			const free = type ? [] : runs( pts, ( x, z ) => ! nearJ( x, z, 1.5 ) );
 			for ( const r of free ) {
@@ -717,6 +774,16 @@ export class Roads {
 
 		}
 
+		yield; if ( ! c.alive ) return;
+				// the closed gaps between decks, one square metre each
+		for ( const k of fillers ) {
+
+			const i = k % N, j = ( k - i ) / N, y = LV[ 1 ][ k ], x0 = ox + i - 0.05, z1 = oz - j + 0.05, x1 = x0 + 1.1, z0 = z1 - 1.1;
+			B.asphalt.quad( B.asphalt.v( x0, z0, 0.066, y ), B.asphalt.v( x1, z0, 0.066, y ), B.asphalt.v( x1, z1, 0.066, y ), B.asphalt.v( x0, z1, 0.066, y ) );
+			B.kerb.quad( B.kerb.v( x0, z1, - 0.9, y ), B.kerb.v( x1, z1, - 0.9, y ), B.kerb.v( x1, z0, - 0.9, y ), B.kerb.v( x0, z0, - 0.9, y ) );
+
+		}
+
 		// junction caps (fill the corners of crossings)
 		for ( let k = 0; k < J.length; k += JS ) B.asphalt.disc( J[ k ], J[ k + 1 ], J[ k + 2 ] + 0.4, 0.071, 14, J[ k + 3 ] );
 		// zebra crossings: stripes parallel to the road, across its full width
@@ -735,6 +802,7 @@ export class Roads {
 
 		}
 
+		yield; if ( ! c.alive ) return;
 		// ---- railways and tram lines: rails you can see and feel ----
 		const rails = [];
 		for ( const piece of d.r || [] ) {
@@ -758,7 +826,8 @@ export class Roads {
 			}
 
 			const top = street ? 0.085 : 0.2;
-			for ( const sd of [ - 1, 1 ] ) B.rail.strip( pts, sd * hg - 0.036, sd * hg + 0.036, top, 2 );
+			const onDeck = street === 2 && LV[ 1 ] ? ( x, z ) => { const i = Math.floor( x - ox ), j = Math.floor( oz - z ); const v = i >= 0 && j >= 0 && i < N && j < N ? LV[ 1 ][ j * N + i ] : NaN; return v === v ? v : W.height( x, z ); } : null;
+			for ( const sd of [ - 1, 1 ] ) B.rail.strip( pts, sd * hg - 0.036, sd * hg + 0.036, top, 2, onDeck );
 			for ( let k = 0; k + 1 < pts.length; k ++ ) rails.push( pts[ k ][ 0 ], pts[ k ][ 1 ], pts[ k + 1 ][ 0 ], pts[ k + 1 ][ 1 ], hg, street );
 
 		}
@@ -783,6 +852,7 @@ export class Roads {
 
 		}
 
+		yield; if ( ! c.alive ) return;
 		const order = { parking: 1, gravel: 1, paving: 2, cobble: 2, asphalt: 3, kerb: 4, mark: 5, rail: 5, sleeper: 2, tunnel: 4 };
 		for ( const k in B ) {
 
@@ -791,7 +861,9 @@ export class Roads {
 
 		}
 
+		yield; if ( ! c.alive ) return;
 		this.buildProps( c, d.p || [], g, d.b || [] );
+		yield; if ( ! c.alive ) return;
 		this.parked.fill( c );
 		if ( piers.length ) {
 
@@ -809,12 +881,15 @@ export class Roads {
 
 		}
 
+		yield; if ( ! c.alive ) return;
 		this.buildWater( c, d.wt || [], ras, g );
+		yield; if ( ! c.alive ) return;
 		c.group = g;
 		this.names.build( c );
 		this.group.add( g );
 		const wc = W.chunks.get( key );
 		if ( wc ) W.cullTrees( wc );
+		yield; if ( ! c.alive ) return;
 		W.resinkGround( ox - 5, oz - N - 5, ox + N + 5, oz + 5 );
 
 	}
@@ -920,8 +995,8 @@ export class Roads {
 			// one arm per approach
 			if ( arms.some( a => Math.hypot( a.x - p.x, a.z - p.z ) < 14 && a.ux * ux + a.uz * uz > 0.7 ) ) continue;
 			arms.push( { x: p.x, z: p.z, y: p.y, ux, uz, L } );
-			p.solid = true; p.h = 6; // a steel mast does not fall over
-			for ( const f of L > 8 ? [ 0.45, 0.85 ] : [ 0.75 ] ) heads.push( { type: 2, head: true, x: p.x + ux * L * f, z: p.z + uz * L * f, y: p.y + 2.0, yaw: p.yaw, fallen: false } );
+			p.h = 6; p.armI = arms.length - 1;
+			for ( const f of L > 8 ? [ 0.45, 0.85 ] : [ 0.75 ] ) heads.push( { type: 2, head: true, of: p, x: p.x + ux * L * f, z: p.z + uz * L * f, y: p.y + 2.0, yaw: p.yaw, fallen: false } );
 
 		}
 
@@ -937,6 +1012,7 @@ export class Roads {
 		const hm = new THREE.InstancedMesh( M.head, M.mat, heads.length );
 		heads.forEach( ( h, i ) => hm.setMatrixAt( i, this.matrix( h, m4 ) ) );
 		for ( const im of [ mast, arm, hm ] ) { im.userData.sh = 1; im.computeBoundingSphere(); g.add( im ); }
+		c.armMeshes = { mast, arm, hm, heads };
 		return heads;
 
 	}
@@ -983,6 +1059,16 @@ export class Roads {
 		if ( p.fallen ) return;
 		p.fallen = true;
 		p.fall = { axis: new THREE.Vector3( dz, 0, - dx ).normalize(), angle: 0, v: 0 };
+		if ( p.armI !== undefined && p.chunk && p.chunk.armMeshes ) {
+
+			// the mast, its arm and the heads hanging from it come down with the pole (they disappear; the pole falls)
+			const A = p.chunk.armMeshes, zero = new THREE.Matrix4().makeScale( 0, 0, 0 );
+			A.mast.setMatrixAt( p.armI, zero ); A.arm.setMatrixAt( p.armI, zero );
+			A.heads.forEach( ( h, i ) => { if ( h.of === p ) { A.hm.setMatrixAt( i, zero ); h.fallen = true; } } );
+			for ( const m of [ A.mast, A.arm, A.hm ] ) m.instanceMatrix.needsUpdate = true;
+
+		}
+
 		if ( p.glow ) { p.glow.setMatrixAt( p.slot, new THREE.Matrix4().makeScale( 0, 0, 0 ) ); p.glow.instanceMatrix.needsUpdate = true; }
 		this.falling.push( p );
 		if ( this.onPropFall ) this.onPropFall( p );
@@ -996,9 +1082,13 @@ export class Roads {
 		const water = new Uint8Array( N * N ), levels = [];
 		// sea: where the terrain model has no land (it is filled with -0.4 m there)
 		let sea = false;
-		for ( let j = 0; j < N; j += 1 ) for ( let i = 0; i < N; i += 1 ) {
+		// coarse first (a 5 m lattice): only the blocks with a low corner get the metre by metre look
+		const CN = N / 5 + 1, low = new Uint8Array( CN * CN );
+		for ( let j = 0; j < CN; j ++ ) for ( let i = 0; i < CN; i ++ ) if ( W.heightRaw( ox + i * 5, oz - j * 5 ) < 0.6 ) low[ j * CN + i ] = 1;
+		for ( let bj = 0; bj < CN - 1; bj ++ ) for ( let bi = 0; bi < CN - 1; bi ++ ) {
 
-			if ( W.heightRaw( ox + i + 0.5, oz - j - 0.5 ) < - 0.2 ) { water[ j * N + i ] = 1; sea = true; }
+			if ( ! ( low[ bj * CN + bi ] || low[ bj * CN + bi + 1 ] || low[ ( bj + 1 ) * CN + bi ] || low[ ( bj + 1 ) * CN + bi + 1 ] ) ) continue;
+			for ( let j = bj * 5; j < bj * 5 + 5; j ++ ) for ( let i = bi * 5; i < bi * 5 + 5; i ++ ) if ( W.heightRaw( ox + i + 0.5, oz - j - 0.5 ) < - 0.2 ) { water[ j * N + i ] = 1; sea = true; }
 
 		}
 
@@ -1265,12 +1355,22 @@ export class Roads {
 
 	animate( dt ) {
 
-		if ( this.queue && this.queue.length ) {
+		// one chunk at a time, a few milliseconds of it per frame
+		if ( ! this.job && this.queue && this.queue.length ) {
 
 			const c = this.queue.shift();
-			if ( c.alive && ! c.group ) this.build( c, c.data );
+			if ( c.alive && ! c.group ) this.job = this.buildSteps( c, c.data );
 
 		}
+
+		if ( this.job ) {
+
+			const t0 = performance.now(), budget = dt === 0 ? 1e9 : this.budget || 3.5;
+			do { if ( this.job.next().done ) { this.job = null; break; } } while ( performance.now() - t0 < budget );
+
+		}
+
+		this.world.sinkStep( dt === 0 );
 
 		this.t += dt;
 		this.time.value += dt;

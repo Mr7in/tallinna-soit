@@ -430,6 +430,7 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 	// ---- the real car model replaces the procedural body and wheels when it has loaded ----
 	const model = MODELS[ id ];
 	const paints = [];
+	let shell = null;
 	const rims = [];
 	if ( model ) {
 
@@ -447,13 +448,25 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 			}
 
 			if ( o.material.transparent ) o.castShadow = false;
+			// the BMW's tailpipes came out pale grey
+			if ( id === 'coupe' ) {
+
+				// and its lamps had clear dark glass over grey housings: red lenses at the back, clear bright glass in front
+				const n = o.material.name;
+				if ( n === 'Material.014' ) { o.material.color.setRGB( 0.5, 0.015, 0.02 ); o.material.transmission = 0; o.material.transparent = true; o.material.opacity = 0.88; o.material.roughness = 0.12; o.material.emissive = new THREE.Color( 0x2a0000 ); }
+				if ( n === 'Material' || n === 'Material.022' ) { o.material.color.setRGB( 0.8, 0.86, 0.92 ); o.material.opacity = 0.38; o.material.roughness = 0.04; o.material.metalness = 0.6; }
+
+			}
+
+			if ( id === 'coupe' && o.material.name === 'Material.026' ) { o.material.color.setHex( 0x0a0a0b ); o.material.roughness = 0.45; o.material.metalness = 0.7; }
 
 		} );
 		// the Volvo export places its body about 8 cm behind the axles (measured: arch centres at z 0.94 and -1.73,
 		// hubs at 1.02 and -1.64), so the wheels sat in the front of the arches. Move the shell, not the physics axles.
 		const BODY_SHIFT = { touring: 0.083 };
 		src.position.z += BODY_SHIFT[ id ] || 0;
-		body.add( src );
+				body.add( src );
+		shell = src;
 		wheels.length = 0;
 		for ( let i = 0; i < 4; i ++ ) {
 
@@ -508,18 +521,28 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 	shadow.rotation.x = - Math.PI / 2;
 	shadow.renderOrder = 6;
 
-	// brake lights: two soft red glows at the rear corners; headlights: a pool of light on the road ahead
+	// brake lights: two soft red glows at the rear corners
 	const glowTex = ( () => { const c = document.createElement( 'canvas' ); c.width = c.height = 64; const x = c.getContext( '2d' ), g = x.createRadialGradient( 32, 32, 1, 32, 32, 31 ); g.addColorStop( 0, 'rgba(255,255,255,1)' ); g.addColorStop( 0.35, 'rgba(255,255,255,0.45)' ); g.addColorStop( 1, 'rgba(255,255,255,0)' ); x.fillStyle = g; x.fillRect( 0, 0, 64, 64 ); return new THREE.CanvasTexture( c ); } )();
 	const brakeMat = new THREE.MeshBasicMaterial( { map: glowTex, color: 0xff2414, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false } );
-	const beamMat = new THREE.MeshBasicMaterial( { map: glowTex, color: 0xffe6b8, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: - 6, polygonOffsetUnits: - 20 } );
-	const rearZ = new THREE.Box3().setFromObject( body ).min.z - GROUND * 0;
-	for ( const sx of [ - 1, 1 ] ) { const b = new THREE.Mesh( new THREE.PlaneGeometry( 0.5, 0.32 ), brakeMat ); b.position.set( sx * 0.56, 0.9, ( isFinite( rearZ ) ? rearZ : D.zR ) - 0.03 ); b.rotation.y = Math.PI; b.userData.sh = 1; b.renderOrder = 8; body.add( b ); }
-	const beam = new THREE.Mesh( new THREE.PlaneGeometry( 7, 13 ).rotateX( - Math.PI / 2 ), beamMat );
-	beam.position.set( 0, 0.06, D.zF + 6.2 ); beam.userData.sh = 1; beam.renderOrder = 6;
-	body.add( beam );
+	// brake glows sit on the tail lamps themselves: a ray from behind finds the body surface at the lamp
+	const LAMPS = { rally: [ 0.6, 0.93, 0.46, 0.26 ], touring: [ 0.66, 1.0, 0.24, 0.5 ], coupe: [ 0.55, 0.65, 0.4, 0.2 ] }[ id ] || [ 0.56, 0.9, 0.46, 0.26 ]; // x, y, width, height
+	body.updateMatrixWorld( true );
+	const inv = new THREE.Matrix4().copy( body.matrixWorld ).invert(), rc = new THREE.Raycaster();
+	for ( const sx of [ - 1, 1 ] ) {
 
-	let ci = 0;
+		const o = new THREE.Vector3( sx * LAMPS[ 0 ], LAMPS[ 1 ], D.zR - 2 ).applyMatrix4( body.matrixWorld );
+		rc.set( o, new THREE.Vector3( 0, 0, 1 ).transformDirection( body.matrixWorld ) ); rc.far = 4;
+		const h = rc.intersectObject( body, true ).find( x => ! x.object.userData.sh );
+		const z = h ? h.point.applyMatrix4( inv ).z : D.zR;
+		const b = new THREE.Mesh( new THREE.PlaneGeometry( LAMPS[ 2 ], LAMPS[ 3 ] ), brakeMat );
+		b.position.set( sx * LAMPS[ 0 ], LAMPS[ 1 ], z - 0.025 ); b.rotation.y = Math.PI; b.userData.sh = 1; b.renderOrder = 8; body.add( b );
+
+	}
+
+		let ci = 0;
 	const car = {
+		// garage: the shell drops over the wheels by this much (metres)
+		setDrop( d ) { if ( shell ) { if ( shell.userData.y0 === undefined ) shell.userData.y0 = shell.position.y; shell.position.y = shell.userData.y0 - d; } },
 		setBrake( k ) { brakeMat.opacity += ( Math.min( 1, k * 1.6 ) * 0.95 - brakeMat.opacity ) * 0.4; },
 		id, root, body, wheels, shadow, colors: D.colors,
 		setColor( i ) {

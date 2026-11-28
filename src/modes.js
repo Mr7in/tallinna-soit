@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { ORIGIN_E, ORIGIN_N } from './world.js';
+import { t } from './i18n.js';
+const tr = t;
 
 // Game modes on top of free roam. Nothing is locked, nothing is earned: every mode is there from the first second.
 //   circuit  - four city loops with gates, lap times, a ghost of your best lap
@@ -64,6 +66,12 @@ export class Game {
 		this.ghost = new THREE.Mesh( new THREE.BoxGeometry( 1.7, 1.15, 4.3 ), this.mats.ghost );
 		this.ghost.userData.sh = 1; this.ghost.visible = false; this.ghost.renderOrder = 9;
 		this.group.add( this.ghost );
+		// floating arrows above the junctions of a circuit: which way the route turns (the same amber as the gates)
+		const sh = new THREE.Shape();
+		for ( const [ i, [ x, y ] ] of [ [ 2.1, 0 ], [ 0.5, 1.5 ], [ 0.5, 0.6 ], [ - 1.9, 0.6 ], [ - 1.9, - 0.6 ], [ 0.5, - 0.6 ], [ 0.5, - 1.5 ] ].entries() ) i ? sh.lineTo( x, y ) : sh.moveTo( x, y );
+		const arrowGeo = new THREE.ShapeGeometry( sh );
+		this.mats.arrow = new THREE.MeshBasicMaterial( { color: AMBER, transparent: true, opacity: 0.92, depthWrite: false, fog: false, side: THREE.DoubleSide } );
+		this.arrows = [ 0, 1, 2 ].map( () => { const m = new THREE.Mesh( arrowGeo, this.mats.arrow ); m.userData.sh = 1; m.renderOrder = 9; m.visible = false; this.group.add( m ); return m; } );
 		this.tokenGeo = new THREE.OctahedronGeometry( 0.7, 0 );
 		this.beamGeo = new THREE.CylinderGeometry( 5, 5, 60, 20, 1, true ).translate( 0, 30, 0 );
 		this.ringGeo = new THREE.TorusGeometry( 5, 0.12, 6, 40 ).rotateX( Math.PI / 2 );
@@ -97,7 +105,7 @@ export class Game {
 		const b = this.best( T.id );
 		let ghost = null;
 		try { const g = this.store.get( 'ghost.' + T.id, null ); if ( g ) ghost = b64.dec( g ); } catch { ghost = null; }
-		this.run = { type: 'circuit', T, gates, next: 1, lap: 0, t: 0, total: 0, laps: [], splits: [], best: b, ghost, rec: [], recT: 0, state: 'spawn', count: 0, side: null, last: 0 };
+		this.run = { type: 'circuit', T, gates, next: 1, lap: 0, t: 0, total: 0, laps: [], splits: [], best: b, ghost, rec: [], recT: 0, state: 'spawn', count: 0, side: null, last: 0, turns: this.turnsOf( T ), prog: 0 };
 		// start a little before the line
 		const g0 = gates[ 0 ];
 		this.goTo( g0.x - Math.sin( g0.yaw ) * 14, g0.z - Math.cos( g0.yaw ) * 14, g0.yaw );
@@ -123,9 +131,61 @@ export class Game {
 
 		this.run = null; this.hold = false;
 		this.gateA.visible = this.gateB.visible = this.gateF.visible = this.ghost.visible = false;
+		for ( const m of this.arrows ) m.visible = false;
 		this.setRoute( null );
 		this.el.count.style.display = 'none';
 		this.panel();
+
+	}
+
+		// where a circuit turns: the heading 25 m before against the heading 25 m after, more than 38 degrees apart
+	turnsOf( T ) {
+
+		if ( T.turns ) return T.turns;
+		const P = T.pts, n = P.length / 3, cum = new Float32Array( n );
+		for ( let k = 1; k < n; k ++ ) cum[ k ] = cum[ k - 1 ] + Math.hypot( P[ k * 3 ] - P[ k * 3 - 3 ], P[ k * 3 + 1 ] - P[ k * 3 - 2 ] );
+		const L = cum[ n - 1 ], at = d => { d = ( ( d % L ) + L ) % L; let lo = 0, hi = n - 1; while ( hi - lo > 1 ) { const m = ( lo + hi ) >> 1; if ( cum[ m ] <= d ) lo = m; else hi = m; } const f = ( d - cum[ lo ] ) / ( ( cum[ hi ] - cum[ lo ] ) || 1 ); return [ P[ lo * 3 ] + ( P[ hi * 3 ] - P[ lo * 3 ] ) * f, P[ lo * 3 + 1 ] + ( P[ hi * 3 + 1 ] - P[ lo * 3 + 1 ] ) * f, P[ lo * 3 + 2 ] ]; };
+		const cand = [];
+		for ( let d = 0; d < L; d += 5 ) {
+
+			const a = at( d - 26 ), m = at( d ), b = at( d + 26 );
+			const y0 = Math.atan2( m[ 0 ] - a[ 0 ], m[ 1 ] - a[ 1 ] ), y1 = Math.atan2( b[ 0 ] - m[ 0 ], b[ 1 ] - m[ 1 ] );
+			const dy = Math.atan2( Math.sin( y1 - y0 ), Math.cos( y1 - y0 ) );
+			if ( Math.abs( dy ) > 0.66 ) cand.push( { d, dy, x: m[ 0 ], z: m[ 1 ], y: m[ 2 ], yaw: y0 } );
+
+		}
+
+		// the sharpest point of each run of candidates
+		const turns = [];
+		for ( const c of cand ) { const l = turns[ turns.length - 1 ]; if ( l && c.d - l.d0 < 45 ) { l.d0 = c.d; if ( Math.abs( c.dy ) > Math.abs( l.dy ) ) Object.assign( l, c, { d0: c.d } ); } else turns.push( { ...c, d0: c.d } ); }
+		T.cum = cum; T.turns = turns;
+		return turns;
+
+	}
+
+	showArrows( r ) {
+
+		const T = r.T, P = T.pts, n = P.length / 3, p = this.vehicle.pos, cum = T.cum, L = cum[ n - 1 ];
+		// progress along the route: the nearest point a little ahead of the last one
+		let best = r.prog, bd = Infinity;
+		for ( let q = - 4; q < 60; q ++ ) { const k = ( ( r.prog + q ) % n + n ) % n, dd = ( P[ k * 3 ] - p.x ) ** 2 + ( P[ k * 3 + 1 ] - p.z ) ** 2; if ( dd < bd ) { bd = dd; best = k; } }
+		if ( bd > 150 * 150 ) { for ( let k = 0; k < n; k += 3 ) { const dd = ( P[ k * 3 ] - p.x ) ** 2 + ( P[ k * 3 + 1 ] - p.z ) ** 2; if ( dd < bd ) { bd = dd; best = k; } } }
+		r.prog = best;
+		const here = cum[ best ];
+		const next = r.turns.map( t => ( { t, a: ( ( t.d - here ) % L + L ) % L } ) ).filter( o => o.a < 420 && o.a > 4 ).sort( ( a, b ) => a.a - b.a ).slice( 0, this.arrows.length );
+		this.arrows.forEach( ( m, i ) => {
+
+			const o = next[ i ];
+			m.visible = !! o;
+			if ( ! o ) return;
+			const t = o.t, s = Math.sin( t.yaw ), c = Math.cos( t.yaw );
+			// beyond the junction, straight ahead of the car coming in, pointing into the turn
+			m.position.set( t.x + s * 9, this.world.ground( t.x, t.z, t.y + 2 ) + 4.2 + Math.sin( this.t * 3 ) * 0.15, t.z + c * 9 );
+			m.rotation.y = t.yaw;
+			const k = 1 + Math.max( 0, 1 - o.a / 120 ) * 0.35;
+			m.scale.set( ( t.dy > 0 ? 1 : - 1 ) * k, k, k );
+
+		} );
 
 	}
 
@@ -176,7 +236,7 @@ export class Game {
 				r.count -= dt;
 				const c = this.el.count;
 				c.style.display = 'block';
-				c.textContent = r.count > 0.2 ? Math.ceil( r.count - 0.2 ) : 'LÄKS';
+				c.textContent = r.count > 0.2 ? Math.ceil( r.count - 0.2 ) : t( 'LÄKS' );
 				if ( r.count <= 0.2 ) { this.hold = false; if ( r.state === 'count' && r.count <= 0.2 && ! r.go ) { r.go = true; this.audio.horn && this.audio.bov( 0.8 ); } }
 				if ( r.count <= - 0.6 ) { c.style.display = 'none'; r.state = 'run'; }
 
@@ -216,6 +276,7 @@ export class Game {
 		( r.next % n === 0 ? this.gateA : this.gateF ).visible = false;
 		const g2 = G[ ( r.next + 1 ) % n ];
 		this.placeGate( this.gateB, g2, 16 );
+		this.showArrows( r );
 		r.dist = Math.hypot( p.x - g.x, p.z - g.z );
 		for ( const m of [ this.mini, this.big ] ) m.marks = [ { E: g.x + ORIGIN_E, N: - g.z + ORIGIN_N, color: r.next % n === 0 ? '#e0442e' : '#f4c27a' } ];
 		// ghost of the best lap
@@ -265,7 +326,8 @@ export class Game {
 
 		if ( r.laps.length >= 3 ) { const t3 = r.laps.slice( - 3 ).reduce( ( a, b ) => a + b ); if ( ! r.best.total3 || t3 < r.best.total3 ) r.best.total3 = t3; }
 		this.store.set( 'best.' + r.T.id, r.best );
-		this.pop( `RING ${r.lap} · ${fmtTime( lap )}`, isBest ? 'good' : '', 3, isBest ? 'UUS PARIM' : 'parim ' + fmtTime( r.best.t ) );
+		this.onTime && this.onTime( r.T.id, lap, this.vehicle.spec.id );
+		this.pop( `${t( 'RING' )} ${r.lap} · ${fmtTime( lap )}`, isBest ? 'good' : '', 3, isBest ? t( 'UUS PARIM' ) : t( 'parim' ) + ' ' + fmtTime( r.best.t ) );
 		this.audio.bov && this.audio.bov( 1 );
 		r.t = 0; r.rec = []; r.recT = 0; r.splits = []; r.next = 1;
 
@@ -284,7 +346,8 @@ export class Game {
 
 			const t = r.t, isBest = ! r.best || t < r.best.t;
 			if ( isBest ) { r.best = { t, car: this.vehicle.spec.id }; this.store.set( 'best.' + r.id, r.best ); }
-			this.pop( `FINIŠ · ${fmtTime( t )}`, isBest ? 'good' : '', 4, isBest ? 'UUS PARIM' : 'parim ' + fmtTime( r.best.t ) );
+			this.onTime && this.onTime( r.id, t, this.vehicle.spec.id );
+			this.pop( `${tr( 'FINIŠ' )} · ${fmtTime( t )}`, isBest ? 'good' : '', 4, isBest ? tr( 'UUS PARIM' ) : tr( 'parim' ) + ' ' + fmtTime( r.best.t ) );
 			this.audio.bov && this.audio.bov( 1 );
 			r.state = 'done';
 			this.result = { name: r.S.name, t, best: r.best.t };
@@ -322,7 +385,7 @@ export class Game {
 			const sp = Math.round( kmh ), rec = sp > ( this.camBest[ i ] || 0 );
 			if ( rec ) { this.camBest[ i ] = sp; this.store.set( 'cams', this.camBest ); }
 			this.flash();
-			this.pop( `KAAMERA · ${sp} km/h`, rec ? 'good' : '', 2.4, rec ? 'UUS REKORD' : 'rekord ' + this.camBest[ i ] + ' km/h' );
+			this.pop( `${t( 'KAAMERA' )} · ${sp} km/h`, rec ? 'good' : '', 2.4, rec ? t( 'UUS REKORD' ) : t( 'rekord' ) + ' ' + this.camBest[ i ] + ' km/h' );
 
 		}
 
@@ -344,10 +407,10 @@ export class Game {
 				if ( s >= 300 && ! crashed ) {
 
 					let sub = '';
-					if ( this.zone ) { const id = this.zone[ 0 ], rec = s > ( this.zoneBest[ id ] || 0 ); if ( rec ) { this.zoneBest[ id ] = s; this.store.set( 'zones', this.zoneBest ); } sub = id + ( rec ? ' · UUS REKORD' : ' · rekord ' + this.zoneBest[ id ] ); }
+					if ( this.zone ) { const id = this.zone[ 0 ], rec = s > ( this.zoneBest[ id ] || 0 ); if ( rec ) { this.zoneBest[ id ] = s; this.store.set( 'zones', this.zoneBest ); } sub = id + ( rec ? ' · ' + t( 'UUS REKORD' ) : ' · ' + t( 'rekord' ) + ' ' + this.zoneBest[ id ] ); }
 					this.pop( `DRIFT · ${s}`, 'good', 2.2, sub );
 
-				} else if ( crashed && s >= 300 ) this.pop( 'DRIFT KATKES', 'bad', 1.4 );
+				} else if ( crashed && s >= 300 ) this.pop( t( 'DRIFT KATKES' ), 'bad', 1.4 );
 
 			}
 
@@ -361,7 +424,7 @@ export class Game {
 			this.found.tokens.add( i ); this.store.set( 'tokens', [ ...this.found.tokens ] );
 			this.group.remove( m ); this.near.tokens.delete( i );
 			this.audio.bov && this.audio.bov( 0.6 );
-			this.pop( `TLN-MÄRK · ${this.found.tokens.size}/${d.tokens.length}`, 'good', 2.6 );
+			this.pop( `${t( 'TLN-MÄRK' )} · ${this.found.tokens.size}/${d.tokens.length}`, 'good', 2.6 );
 
 		}
 
@@ -375,7 +438,7 @@ export class Game {
 			this.viewCool = this.t + 30;
 			this.cine = { t: 0, dur: 7, x: p.x, y: p.y, z: p.z, lx: t[ 4 ], lz: t[ 5 ], name: t[ 0 ] };
 			const c = this.el.card;
-			c.innerHTML = `<small>${first ? 'AVASTATUD' : 'VAATEKOHT'} · ${this.found.views.size}/${d.views.length}</small><b>${t[ 0 ]}</b>`;
+			c.innerHTML = `<small>${t( first ? 'AVASTATUD' : 'VAATEKOHT' )} · ${this.found.views.size}/${d.views.length}</small><b>${t[ 0 ]}</b>`;
 			c.style.opacity = 1;
 
 		}
@@ -421,8 +484,8 @@ export class Game {
 		if ( ! r ) {
 
 			// free roam: only the drift combo and the zone name show up
-			if ( C.on && C.score > 120 ) { e.style.display = 'block'; e.innerHTML = `<small>${this.zone ? 'DRIFTITSOON · ' + this.zone[ 0 ] : 'DRIFT'}</small><b>${Math.round( C.score / 10 ) * 10}</b>`; }
-			else if ( this.zone ) { e.style.display = 'block'; e.innerHTML = `<small>DRIFTITSOON · ${this.zone[ 0 ]}</small><i>rekord ${this.zoneBest[ this.zone[ 0 ] ] || 0}</i>`; }
+			if ( C.on && C.score > 120 ) { e.style.display = 'block'; e.innerHTML = `<small>${this.zone ? t( 'DRIFTITSOON' ) + ' · ' + this.zone[ 0 ] : 'DRIFT'}</small><b>${Math.round( C.score / 10 ) * 10}</b>`; }
+			else if ( this.zone ) { e.style.display = 'block'; e.innerHTML = `<small>${t( 'DRIFTITSOON' )} · ${this.zone[ 0 ]}</small><i>${t( 'rekord' )} ${this.zoneBest[ this.zone[ 0 ] ] || 0}</i>`; }
 			else e.style.display = 'none';
 			return;
 
@@ -433,9 +496,9 @@ export class Game {
 		if ( r.type === 'circuit' ) {
 
 			const n = r.gates.length;
-			e.innerHTML = `<small>${r.T.name} · ring ${r.lap + 1} · värav ${( ( r.next - 1 ) % n ) + 1}/${n}</small><b>${fmtTime( r.t )}</b><i>parim ${r.best ? fmtTime( r.best.t ) : '-'}${r.laps.length ? ' · eelmine ' + fmtTime( r.laps[ r.laps.length - 1 ] ) : ''} · ${dist}</i>`;
+			e.innerHTML = `<small>${r.T.name} · ${t( 'ring' )} ${r.lap + 1} · ${t( 'värav' )} ${( ( r.next - 1 ) % n ) + 1}/${n}</small><b>${fmtTime( r.t )}</b><i>${t( 'parim' )} ${r.best ? fmtTime( r.best.t ) : '-'}${r.laps.length ? ' · ' + t( 'eelmine' ) + ' ' + fmtTime( r.laps[ r.laps.length - 1 ] ) : ''} · ${dist}</i>`;
 
-		} else e.innerHTML = `<small>SPRINT · ${r.S.name}</small><b>${fmtTime( r.t )}</b><i>parim ${r.best ? fmtTime( r.best.t ) : '-'} · finišini ${dist}</i>`;
+		} else e.innerHTML = `<small>SPRINT · ${r.S.name}</small><b>${fmtTime( r.t )}</b><i>${t( 'parim' )} ${r.best ? fmtTime( r.best.t ) : '-'} · ${t( 'finišini' )} ${dist}</i>`;
 
 	}
 

@@ -221,9 +221,9 @@ export class ParkedCars {
 					mesh.setColorAt( id, col.setRGB( ...pick( PAINTS, hash( x, z, 6 ) ) ) );
 					c.cars.push( { id, model, x, z, y, yaw, hi: false } );
 					this.dirty = true;
-					// two solid posts along the body: the player bumps into parked cars, they never fall over
+					// four solid posts along the body, as wide as the body itself: the player bumps into parked cars, they never fall over
 					const fx = Math.sin( yaw ), fz = Math.cos( yaw );
-					for ( const s of [ - 1, 1 ] ) c.props.push( { type: - 1, solid: true, x: x + fx * s * 1.25, z: z + fz * s * 1.25, y, h: 1.5, r: 0.95, fallen: false, fell() {} } );
+					for ( const s of [ - 1.45, - 0.5, 0.5, 1.45 ] ) c.props.push( { type: - 1, solid: true, x: x + fx * s, z: z + fz * s, y, h: 1.5, r: 0.42, fallen: false, fell() {} } );
 
 				}
 
@@ -276,7 +276,7 @@ export class ParkedCars {
 			c.cars.push( { id, model, x, z, y, yaw, hi: false } );
 			this.dirty = true;
 			const fx = Math.sin( yaw ), fz = Math.cos( yaw );
-			for ( const s of [ - 1, 1 ] ) c.props.push( { type: - 1, solid: true, x: x + fx * s * 1.25, z: z + fz * s * 1.25, y, h: 1.5, r: 0.95, fallen: false, fell() {} } );
+			for ( const s of [ - 1.45, - 0.5, 0.5, 1.45 ] ) c.props.push( { type: - 1, solid: true, x: x + fx * s, z: z + fz * s, y, h: 1.5, r: 0.42, fallen: false, fell() {} } );
 
 		}
 

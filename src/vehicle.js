@@ -50,7 +50,7 @@ export const CAR_SPECS = [
 //   drift - started with the handbrake, brake + steer, or power in the rear-drive car; the stick then sets the
 //           slide angle, the counter-steer is automatic, speed is kept, and letting the stick go straightens the car
 const TYRE = { kp: 0.12, c: 1.25, b: 3.08, mu: 1.28, spin: 1.6, lsd: 0.5, lsdF: 0.35 };
-const ARC = { wheelbaseK: 4.2, yawK: 12, gripK: 9, betaK: 5, maxYaw: 2.3, roll: 0.3, exit: 0.09 };
+const ARC = { wheelbaseK: 4.2, yawK: 12, gripK: 9, betaK: 5, maxYaw: 2.3, roll: 0.16, exit: 0.09, rollK: 30, rollD: 7 };
 const GRIP = [ 0.58, 1.0, 0.92, 0.64, 0.85 ]; // off-road, asphalt, paving, gravel, cobbles
 
 export class Vehicle {
@@ -173,6 +173,8 @@ export class Vehicle {
 			else if ( this.gear === - 1 && inp.throttle > 0.1 && vF > - 0.6 ) this.gear = 1;
 
 		}
+
+		if ( inp.park ) { throttle = 0; brake = 1; } // parked: all four wheels held, whatever the gear
 
 		// blow-off valve and exhaust pops when lifting off the throttle
 		if ( this.throttle > 0.5 && throttle < 0.15 ) {
@@ -485,7 +487,8 @@ export class Vehicle {
 
 		// ---- yaw rate ----
 		const cap = aGrip * 0.97 / Math.max( sp, 3 );
-		let rT = Math.max( - cap, Math.min( cap, vF * s / ARC.wheelbaseK ) );
+		// the stick maps onto the whole range the car can turn at this speed: a small input is a small turn at any speed
+		let rT = s * Math.sign( vF || 1 ) * Math.min( Math.abs( vF ) / ARC.wheelbaseK, cap );
 		if ( d > 0 && sp > 2 ) {
 
 			const rD = ac / sp + ARC.betaK * ( sigT - sig );
@@ -494,6 +497,14 @@ export class Vehicle {
 		}
 
 		this.angVel.addScaledVector( up, ( rT - r ) * Math.min( 1, ARC.yawK * dt ) * ( gnd || 0.12 ) );
+
+		// the body leans in a corner but does not go over: a spring and a damper hold the roll while a wheel is on the ground
+		if ( gnd ) {
+
+			const lean = left.y, rate = this.angVel.dot( fwd );
+			this.angVel.addScaledVector( fwd, ( - lean * ARC.rollK * Math.max( 1, Math.abs( lean ) / 0.12 ) - rate * ARC.rollD ) * dt );
+
+		}
 
 		// front wheels as drawn: the stick in grip, counter-steer in a slide
 		const lock = 0.55 / ( 1 + Math.abs( vF ) / 28 );

@@ -90,7 +90,7 @@
   #mapframe canvas { position:absolute; left:-35%; top:-35%; width:170%; height:170%; display:block; will-change:transform; }
   #mapframe .car { position:absolute; left:50%; top:50%; width:20px; height:23px; margin:-12px 0 0 -10px; will-change:transform; }
   #mapframe .key { position:absolute; right:5px; top:5px; font:600 11px 'Barlow Condensed',sans-serif; letter-spacing:.1em; background:rgba(13,16,22,.7); border:1px solid var(--line); padding:1px 5px; color:#c9cdd3; }
-  #fps { display:none; position:absolute; right:8px; top:6px; font:600 12px 'Barlow Condensed',sans-serif; letter-spacing:.08em; color:#cfd3d8; background:rgba(13,16,22,.55); padding:1px 6px; border-radius:3px; min-width:46px; text-align:right; }
+  #fps { display:block; position:absolute; right:8px; top:6px; font:600 12px 'Barlow Condensed',sans-serif; letter-spacing:.08em; color:#cfd3d8; background:rgba(13,16,22,.55); padding:1px 6px; border-radius:3px; min-width:46px; text-align:right; }
   #fps.low { color:#ff8a7a; }
 
   /* ---------- big map ---------- */
@@ -180,13 +180,31 @@
     body.sub #side { grid-row:2/4; max-height:none; }
     body.view-garage #side { grid-row:3; max-height:52vh; }
   }
+  #intro { position:fixed; inset:0; z-index:40; display:none; grid-template-columns:minmax(300px,420px) 1fr; background:#12151b; }
+  #intro canvas { width:100%; height:100%; min-height:0; display:block; }
+  #intro .txt { padding:34px 30px; display:flex; flex-direction:column; gap:14px; overflow:auto; border-right:1px solid var(--line); }
+  #intro .kind { font:600 13px 'Barlow Condensed',sans-serif; letter-spacing:.3em; color:var(--acc2); text-transform:uppercase; }
+  #intro h2 { margin:0; font:400 clamp(22px,2.6vw,34px)/1.15 'Michroma',sans-serif; text-transform:uppercase; }
+  #intro p { margin:0; font:500 15px/1.5 'Barlow',sans-serif; color:#c9cdd3; }
+  #intro .st { display:flex; gap:22px; flex-wrap:wrap; }
+  #intro .st div b { display:block; font:600 26px 'Barlow Condensed',sans-serif; } #intro .st div small { font:600 11px 'Barlow Condensed',sans-serif; letter-spacing:.2em; color:var(--dim); text-transform:uppercase; }
+  #intro .lb { font:500 13px/1.6 'Barlow',sans-serif; color:#c9cdd3; } #intro .lb b { color:var(--acc2); font-weight:600; }
+  #intro .acts { margin-top:auto; display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  #intro .mapw { position:relative; min-height:0; } #intro .mapw canvas { position:absolute; inset:0; }
+  .langs { position:absolute; right:18px; top:16px; display:flex; gap:4px; z-index:3; }
+  .langs button { all:unset; cursor:pointer; padding:4px 9px; font:600 13px 'Barlow Condensed',sans-serif; letter-spacing:.14em; border:1px solid var(--line); background:var(--bg); color:var(--dim); }
+  .langs button[aria-pressed=true] { color:var(--txt); border-color:var(--acc); }
+  #acct .opt input { background:transparent; border:0; border-bottom:1px solid var(--line); color:var(--txt); font:500 15px 'Barlow',sans-serif; width:58%; text-align:right; outline:none; }
+  #acct .msg { font:500 13px 'Barlow',sans-serif; color:var(--acc2); min-height:18px; margin:6px 0; }
+  @media (max-width:760px) { #intro { grid-template-columns:1fr; grid-template-rows:auto 1fr; } #intro .txt { padding:16px; border-right:0; max-height:52vh; } #intro .mapw { min-height:36vh; } }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 
 <div id="menu">
-  <header id="brand"><h1>Tallinn Racing</h1><div class="ver">05:00 · V14</div></header>
+  <div class="langs"><button data-lang="et">ET</button><button data-lang="en">EN</button></div>
+  <header id="brand"><h1>Tallinn Racing</h1><div class="ver">05:00 · V15</div></header>
   <nav id="home">
     <button class="big go nav" id="go">Sõida</button>
     <button class="big nav" data-view="modes">Režiimid</button>
@@ -216,6 +234,16 @@
     </div>
     <div class="view" id="v-settings">
       <div class="sec"><h3>Seaded</h3><div id="mopts"></div></div>
+      <div class="sec" id="acct"><h3>Konto</h3>
+        <div id="ac-out">
+          <label class="opt"><span>Kasutajanimi</span><input type="text" id="ac-user" maxlength="20" autocomplete="username"></label>
+          <label class="opt"><span>E-post</span><input type="email" id="ac-mail" autocomplete="email"></label>
+          <label class="opt"><span>Salasõna</span><input type="password" id="ac-pass" autocomplete="current-password"></label>
+          <div class="acts" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px"><button class="act nav" id="ac-in">Logi sisse</button><button class="act nav" id="ac-up">Loo konto</button></div>
+        </div>
+        <div id="ac-on" style="display:none"><div class="opt"><span>Sisse logitud</span><b id="ac-name"></b></div><button class="act nav" id="ac-off">Logi välja</button></div>
+        <div class="msg" id="ac-msg"></div>
+      </div>
       <div class="hint">
         <kbd>W A S D</kbd> / nooled · <kbd>TÜHIK</kbd> käsipidur (drift) · <kbd>E</kbd><kbd>Q</kbd> käigud · <kbd>C</kbd> kaamera · hiir vaatab ringi · <kbd>M</kbd> kaart · <kbd>R</kbd> 3 sekundit tagasi · <kbd>N</kbd> järgmine lugu · <kbd>V</kbd> fotorežiim · <kbd>F</kbd> FPS · <kbd>ESC</kbd> paus<br>
         Pult: <kbd>RT</kbd> gaas · <kbd>LT</kbd> pidur · <kbd>A</kbd> käsipidur · parem kang vaatab ringi · <kbd>LB</kbd><kbd>RB</kbd> käigud · <kbd>Y</kbd> kaamera · <kbd>SELECT</kbd> kaart · <kbd>B</kbd> tagasi · <kbd>START</kbd> paus
@@ -236,10 +264,26 @@
       <button class="act primary nav" id="p-resume">Jätka</button>
       <button class="act nav" id="p-stop" style="display:none;grid-column:1/3">Lõpeta režiim</button>
       <button class="act nav" id="p-photo" style="grid-column:1/3">Fotorežiim</button>
+      <button class="act nav" id="p-garage" style="grid-column:1/3">Garaaž</button>
       <button class="act nav" id="p-reset">Tagasi teele</button>
       <button class="act nav" id="p-menu">Peamenüü</button>
     </div>
   </div>
+</div>
+
+<div id="intro">
+  <div class="txt">
+    <div class="kind" id="in-kind"></div>
+    <h2 id="in-title"></h2>
+    <div class="st" id="in-stats"></div>
+    <p id="in-text"></p>
+    <div class="lb" id="in-lb"></div>
+    <div class="acts">
+      <button class="act primary nav" id="in-go">Alusta</button>
+      <button class="act nav" id="in-back">Tagasi</button>
+    </div>
+  </div>
+  <div class="mapw"><canvas id="introc"></canvas></div>
 </div>
 
 <div id="status" style="display:none">Laen linna<small>Maa-ameti 3D-majad ja ortofoto</small></div>

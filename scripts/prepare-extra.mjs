@@ -283,11 +283,26 @@ try {
 
 	}
 
+		// tram tracks on a bridge are part of its deck: without them a viaduct with trams in the middle (Pärnu mnt)
+	// came out as two thin bridges with a gap between
+	let tramDecks = 0;
+	for ( const [ refs, t ] of ways ) {
+
+		if ( t.railway !== 'tram' || ! t.bridge || t.bridge === 'no' ) continue;
+		const pts = refs.map( find );
+		if ( pts.some( i => i < 0 ) || pts.length < 2 ) continue;
+		roads.push( { pts, kind: 2, width: 5, lanes: 1, oneway: 1, bridge: 1, tunnel: 0, side: 0, surf: 0, hw: 'tram', lanesF: 0, name: '', tram: 1 } );
+		tramDecks ++;
+
+	}
+
+	console.log( 'tram bridge decks', tramDecks );
+
 	// ---- spatial hash of car road segments (to orient lamps, stops and cameras) ----
 	const CELL = 20, seg = new Map();
 	roads.forEach( ( r, ri ) => {
 
-		if ( r.kind > 3 || r.tunnel ) return;
+				if ( r.kind > 3 || r.tunnel || r.tram ) return;
 		for ( let k = 0; k + 1 < r.pts.length; k ++ ) {
 
 			const a = r.pts[ k ], b = r.pts[ k + 1 ];
@@ -530,7 +545,32 @@ try {
 	// Ground roads follow the (smoothed) terrain, bridges take the tops of the 3D traffic structures or span
 	// straight between their abutments, tunnels run straight between their portals. Roads share their junction
 	// points, so a bridge can never end above the street it joins: the street ramps up to it (at most 8 %).
-	const car = roads.filter( r => r.kind <= 3 );
+		// tunnels: only real street tunnels long enough to dive under what is above them. Garage ramps and short
+	// underpasses are left out (as before): cutting them in dug trenches across squares that are flat in reality
+	const wayLen = r => { let L = 0; for ( let k = 0; k + 1 < r.pts.length; k ++ ) L += Math.hypot( nx[ r.pts[ k + 1 ] ] - nx[ r.pts[ k ] ], nz[ r.pts[ k + 1 ] ] - nz[ r.pts[ k ] ] ); return L; };
+	{
+
+		// length of each connected run of tunnel ways
+		const T = roads.filter( r => r.tunnel && r.kind <= 2 ), byNode = new Map();
+		for ( const r of T ) for ( const n of [ r.pts[ 0 ], r.pts[ r.pts.length - 1 ] ] ) { if ( ! byNode.has( n ) ) byNode.set( n, [] ); byNode.get( n ).push( r ); }
+		for ( const r of T ) {
+
+			if ( r.runLen !== undefined ) continue;
+			const run = [ r ], seen = new Set( run );
+			for ( let q = 0; q < run.length; q ++ ) for ( const n of [ run[ q ].pts[ 0 ], run[ q ].pts[ run[ q ].pts.length - 1 ] ] ) for ( const o of byNode.get( n ) || [] ) if ( ! seen.has( o ) ) { seen.add( o ); run.push( o ); }
+			const L = run.reduce( ( a, o ) => a + wayLen( o ), 0 );
+			for ( const o of run ) o.runLen = L;
+
+		}
+
+	}
+
+	// a short street underpass stays a street on the ground (better than a dead end); garage ramps go
+	let flat = 0;
+	for ( const r of roads ) if ( r.tunnel && r.kind <= 2 && ( r.runLen || 0 ) < 130 ) { r.tunnel = 0; flat ++; }
+	console.log( 'short underpasses kept at ground level', flat );
+	const car = roads.filter( r => r.kind <= 3 && ! r.tunnel || r.tunnel && r.kind <= 2 );
+	console.log( 'tunnel ways kept', car.filter( r => r.tunnel ).length, 'of', roads.filter( r => r.tunnel ).length );
 	const PX = [], PZ = [], PT = [], PTY = [], PF = [], PH = [], PB = [], adj = [];
 	const nodePid = new Map();
 	const addPt = ( x, z, type ) => { PX.push( x ); PZ.push( z ); PTY.push( type ); PT.push( terrain( x, z ) ); PF.push( 0 ); PH.push( NaN ); PB.push( type === 1 ? 1 : 0 ); adj.push( [] ); return PX.length - 1; };
@@ -564,8 +604,10 @@ try {
 
 	}
 
-	const NP = PX.length;
+		const NP = PX.length;
 	for ( let i = 0; i < NP; i ++ ) PH[ i ] = PT[ i ];
+	// tunnel mouths stay where the terrain is: the street outside is never dug down to meet a tunnel
+	for ( const r of car ) if ( r.type === 2 ) for ( const i of r.chain ) if ( PTY[ i ] === 0 ) PF[ i ] = 3;
 	const relaxFree = () => {
 
 		// bridge and tunnel points without a measured height: straight between their neighbours
@@ -708,7 +750,7 @@ try {
 					if ( r.type === 1 && o.type !== 1 && mine - other < 5.0 ) {
 
 						// a measured deck stays where it is: the road under it is cut down instead (the smoothed terrain fills real cuttings)
-						if ( PF[ a ] === 1 || PF[ b ] === 1 ) { for ( const i of [ c, d ] ) if ( PTY[ i ] !== 1 && PF[ i ] !== 1 ) { PH[ i ] = Math.min( PH[ i ], mine - 5.2 ); PF[ i ] = 2; changed ++; loweredN ++; } }
+						if ( PF[ a ] === 1 || PF[ b ] === 1 ) { for ( const i of [ c, d ] ) if ( PTY[ i ] !== 1 && PF[ i ] !== 1 && PF[ i ] !== 3 ) { PH[ i ] = Math.max( PT[ i ] - 3, Math.min( PH[ i ], mine - 5.2 ) ); PF[ i ] = 2; changed ++; loweredN ++; } }
 						else for ( const i of [ a, b ] ) if ( PTY[ i ] === 1 ) { PH[ i ] = Math.max( PH[ i ], other + 5.2 ); PF[ i ] = 2; changed ++; raisedN ++; }
 
 					} else if ( r.type === 2 && other - mine < 5.3 ) {
@@ -888,6 +930,12 @@ try {
 		for ( const r of car ) { if ( r.kind !== 3 || r.type ) continue; for ( const i of r.chain ) { if ( Math.hypot( PX[ i ] - 295, PZ[ i ] + 50 ) > 7000 ) continue; const k = Math.floor( ( PX[ i ] + 7000 ) / 1400 ) + ',' + Math.floor( ( PZ[ i ] + 7000 ) / 1400 ); const c = cells.get( k ); if ( ! c || hsh( i ) < hsh( c ) ) cells.set( k, i ); } }
 		const picks = [ ...cells.values() ].sort( ( a, b ) => hsh( a ) - hsh( b ) ).slice( 0, 50 );
 		for ( const i of picks ) game.tokens.push( [ r2( PX[ i ] ), r2( PZ[ i ] ), r2( PH[ i ] ) ] );
+				// everything inside the playable circle (the city limit is 11 km from the centre)
+		const inPlay = ( x, z ) => Math.hypot( x, z ) < 9800;
+		game.cams = game.cams.filter( c => inPlay( c[ 0 ], c[ 1 ] ) );
+		game.views = game.views.filter( v => inPlay( v[ 1 ], v[ 2 ] ) );
+		game.zones = game.zones.filter( v => inPlay( v[ 1 ], v[ 2 ] ) );
+		game.tokens = game.tokens.filter( v => inPlay( v[ 0 ], v[ 1 ] ) );
 		writeFileSync( `${OUT}/game.json`, JSON.stringify( game ) );
 		console.log( 'game data: tracks', game.tracks.length, 'sprints', game.sprints.length, 'cameras', game.cams.length, 'drift zones', game.zones.length, 'viewpoints', game.views.length, 'tokens', game.tokens.length );
 		extra.roadStats.tracks = game.tracks.length;
@@ -908,7 +956,7 @@ try {
 			const c = C( mx, mz );
 			if ( c !== pkey || ! piece ) {
 
-				piece = [ r.kind, r2( r.width ), r.lanes, r.oneway, r.type, r.side, r.surf, [ r2( PX[ a ] ), r2( PZ[ a ] ) ], r.lanesF, [ r2( PH[ a ] ) ] ];
+				piece = [ r.kind, r2( r.width ), r.lanes, r.oneway, r.type, r.side, r.surf, [ r2( PX[ a ] ), r2( PZ[ a ] ) ], r.lanesF, [ r2( PH[ a ] ) ], r.tram ? 1 : 0 ];
 				c.w.push( piece );
 				pkey = c;
 
@@ -937,7 +985,7 @@ try {
 	// other ways (paths, tracks, cycleways): draped on the ground as before
 	for ( const r of roads ) {
 
-		if ( r.bridge || r.kind <= 3 ) continue;
+				if ( r.bridge || r.kind <= 3 ) continue;
 		let piece = null, pkey = null;
 		for ( let k = 0; k + 1 < r.pts.length; k ++ ) {
 
@@ -1066,7 +1114,7 @@ try {
 	// areas: parking lots and pedestrian squares (simple closed ways)
 	for ( const [ refs, t ] of ways ) {
 
-		const isPark = t.amenity === 'parking' && ( ! t.parking || t.parking === 'surface' );
+		const isPark = t.amenity === 'parking' && ( ! t.parking || t.parking === 'surface' ) && ! ( + t.layer < 0 ) && t.location !== 'underground';
 		// marked roadside parking (bays and lanes along the kerb): cars stand there in a row
 		const isStreet = t.amenity === 'parking' && ( t.parking === 'street_side' || t.parking === 'lane' );
 		const isPed = ( t.highway === 'pedestrian' && t.area === 'yes' ) || t[ 'area:highway' ] === 'footway' || t[ 'area:highway' ] === 'pedestrian';
@@ -1245,11 +1293,12 @@ try {
 	let railPieces = 0;
 	for ( const [ refs, t ] of ways ) {
 
-		if ( ! RAIL.test( t.railway || '' ) || ( t.tunnel && t.tunnel !== 'no' ) || ( t.bridge && t.bridge !== 'no' ) ) continue;
+		const onBridge = t.bridge && t.bridge !== 'no';
+		if ( ! RAIL.test( t.railway || '' ) || ( t.tunnel && t.tunnel !== 'no' ) || ( onBridge && t.railway !== 'tram' ) ) continue;
 		const pts = refs.map( find );
 		if ( pts.some( i => i < 0 ) || pts.length < 2 ) continue;
 		const gauge = ( parseInt( t.gauge ) || ( t.railway === 'tram' ? 1067 : 1520 ) ) / 1000;
-		const street = t.railway === 'tram' ? 1 : 0;
+		const street = t.railway === 'tram' ? ( onBridge ? 2 : 1 ) : 0;
 		let piece = null, pkey = null;
 		for ( let k = 0; k + 1 < pts.length; k ++ ) {
 

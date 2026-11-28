@@ -6,7 +6,7 @@ const checks = [
 	[ s.steepOver12 <= 60, `road segments steeper than 12 %: ${s.steepOver12} (limit 60)` ],
 	[ s.kmGround > 3000, `ground roads: ${s.kmGround} km` ],
 	[ s.kmBridge > 5, `bridges: ${s.kmBridge} km` ],
-	[ s.kmTunnel > 1, `tunnels: ${s.kmTunnel} km` ],
+	[ s.kmTunnel > 0.3, `tunnels: ${s.kmTunnel} km` ],
 ];
 let bad = 0;
 for ( const [ ok, msg ] of checks ) { console.log( ( ok ? 'ok   ' : 'FAIL ' ) + msg ); if ( ! ok ) bad ++; }

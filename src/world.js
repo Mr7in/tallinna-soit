@@ -119,7 +119,23 @@ function groundMaterial( offset, ox = 0, oz = 0, mask = null ) {
 			.replace( '#include <map_fragment>', `#include <map_fragment>
 				if ( texture2D( uMask, vec2( vGW.x - uMO.x, uMO.y - vGW.z ) / 250.0 ).r > 0.5 ) discard;
 				float dn = texture2D( uDetail, vGW.xz * 0.45 ).r * 0.65 + texture2D( uDetail, vGW.xz * 0.07 ).r * 0.35;
-				diffuseColor.rgb *= 0.8 + dn * 0.42;` );
+				#ifdef USE_MAP
+				// Drawn ground instead of the aerial photo: the photo (blurred, so parked cars and painted shadows go)
+				// only says what is where. Green is grass, the rest is paving, light or dark, or bare earth.
+				vec3 ph = texture2D( map, vMapUv, 2.6 ).rgb;
+				float lum = dot( ph, vec3( 0.3, 0.55, 0.15 ) );
+				float gi = ( ph.g - max( ph.r, ph.b ) ) / ( lum + 0.02 );
+				float olive = ( min( ph.r, ph.g ) - ph.b ) / ( lum + 0.02 ) * step( ph.r * 0.9, ph.g );
+				float veg = smoothstep( 0.02, 0.08, max( gi, olive * 0.45 - 0.03 ) );
+				float big = texture2D( uDetail, vGW.xz * 0.011 ).r;
+				vec3 grass = mix( vec3( 0.075, 0.17, 0.034 ), vec3( 0.15, 0.26, 0.055 ), big ) * ( 0.82 + dn * 0.4 );
+				float warm = smoothstep( 0.1, 0.35, ( ph.r - ph.b ) / ( lum + 0.02 ) );
+				vec3 hard = mix( vec3( 0.13, 0.135, 0.145 ), vec3( 0.3, 0.295, 0.275 ), smoothstep( 0.05, 0.3, lum ) );
+				hard = mix( hard, vec3( 0.17, 0.165, 0.085 ), warm * 0.7 ) * ( 0.9 + dn * 0.2 ); // bare earth and last year's grass: olive, close to the lawn
+				diffuseColor.rgb = diffuse * mix( hard, grass, veg );
+				#else
+				diffuseColor.rgb *= 0.8 + dn * 0.42;
+				#endif` );
 
 	};
 
@@ -448,14 +464,33 @@ export class World {
 			if ( ! g.boundingBox ) g.computeBoundingBox();
 			const b = g.boundingBox;
 			if ( b.max.x < x0 || b.min.x > x1 || b.max.z < z0 || b.min.z > z1 ) return;
-			for ( let i = 0; i < p.count; i ++ ) p.setY( i, this.visGround( p.getX( i ), p.getZ( i ) ) + ( mesh.userData.lift || 0 ) );
-			p.needsUpdate = true;
-			g.computeVertexNormals();
 
 		};
 
-		for ( const c of this.chunks.values() ) fix( c.ground );
-		for ( const p of this.patches.values() ) fix( p.mesh );
+		// not all in one frame: the meshes wait in a set and sinkStep() does one per frame
+		const Q = this.sinkQ || ( this.sinkQ = new Set() );
+		const hit = mesh => { if ( ! mesh ) return; const g = mesh.geometry; if ( ! g.boundingBox ) g.computeBoundingBox(); const b = g.boundingBox; if ( ! ( b.max.x < x0 || b.min.x > x1 || b.max.z < z0 || b.min.z > z1 ) ) Q.add( mesh ); };
+		for ( const c of this.chunks.values() ) hit( c.ground );
+		for ( const p of this.patches.values() ) hit( p.mesh );
+		this.sinkFix = fix;
+
+	}
+
+	sinkStep( all = false ) {
+
+		const Q = this.sinkQ;
+		if ( ! Q || ! Q.size ) return;
+		for ( const mesh of Q ) {
+
+			Q.delete( mesh );
+			if ( ! mesh.geometry || ! mesh.geometry.attributes.position ) continue;
+			const g = mesh.geometry, p = g.attributes.position;
+			for ( let i = 0; i < p.count; i ++ ) p.setY( i, this.visGround( p.getX( i ), p.getZ( i ) ) + ( mesh.userData.lift || 0 ) );
+			p.needsUpdate = true;
+			g.computeVertexNormals();
+			if ( ! all ) break;
+
+		}
 
 	}
 

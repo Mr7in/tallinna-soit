@@ -107,7 +107,7 @@ export class TileMap {
 					const pz = z - up, pM = RES0 / 2 ** pz * 256;
 					const px = Math.floor( ( e0 + 1 - GRID_E ) / pM ), py = Math.floor( ( n1 - 1 - GRID_N ) / pM );
 					const p = cache.get( 'foto' + pz + '/' + px + '/' + py );
-					if ( ! p || ! p.ok || p.dead ) { if ( up === 1 ) tile( 'foto', pz, px, py ); continue; }
+					if ( ! p || ! p.ok || p.dead ) { if ( up === 1 || up === 3 ) tile( 'foto', pz, px, py ); continue; } // the coarse parent arrives first, so a fresh map is never blank for long
 					const f = 256 / 2 ** up, sx = ( e0 - ( GRID_E + px * pM ) ) / pM * 256, sy = ( ( GRID_N + ( py + 1 ) * pM ) - n1 ) / pM * 256;
 					ctx.drawImage( p.img, sx, sy, f, f, x, y, s + 0.6, s + 0.6 );
 					break;
@@ -138,7 +138,8 @@ export class TileMap {
 
 			const x = ( m.E - this.E ) * k, y = ( this.N - m.N ) * k;
 			ctx.fillStyle = m.color || '#e0442e'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5;
-			ctx.beginPath(); ctx.arc( x, y, 7, 0, 7 ); ctx.fill(); ctx.stroke();
+			ctx.beginPath(); ctx.arc( x, y, m.r || 7, 0, 7 ); ctx.fill(); ctx.stroke();
+			if ( m.label ) { ctx.font = '600 14px "Barlow Condensed", sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText( m.label, x, y - 13 ); ctx.fillStyle = '#fff'; ctx.fillText( m.label, x, y - 13 ); }
 
 		}
 
@@ -179,6 +180,17 @@ export class TileMap {
 			ctx.shadowBlur = 0;
 
 		}
+
+	}
+
+		// show all of these L-EST points with some air around them
+	fit( pts, pad = 1.3 ) {
+
+		this.resize();
+		let e0 = Infinity, e1 = - Infinity, n0 = Infinity, n1 = - Infinity;
+		for ( let q = 0; q < pts.length; q += 2 ) { e0 = Math.min( e0, pts[ q ] ); e1 = Math.max( e1, pts[ q ] ); n0 = Math.min( n0, pts[ q + 1 ] ); n1 = Math.max( n1, pts[ q + 1 ] ); }
+		this.E = ( e0 + e1 ) / 2; this.N = ( n0 + n1 ) / 2;
+		this.mpp = Math.max( 1.2, ( e1 - e0 ) / Math.max( 50, this.w ) * pad, ( n1 - n0 ) / Math.max( 50, this.h ) * pad );
 
 	}
 

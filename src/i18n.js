@@ -1,0 +1,86 @@
+// Two languages: Estonian (the source strings in the code) and English.
+// t( 'Eesti tekst' ) returns the English text when the language is English and a translation exists.
+// Static markup is translated in place by localize(): every text node keeps its Estonian original.
+
+const EN = {
+	// main menu
+	'Sõida': 'Drive', 'Režiimid': 'Modes', 'Garaaž': 'Garage', 'Seaded': 'Settings', '‹ Tagasi': '‹ Back', 'Tagasi': 'Back',
+	'Auto': 'Car', 'Seadistus': 'Setup', 'Oma värv': 'Custom colour', 'Numbrimärk': 'Number plate',
+	'hj': 'hp', 'kg': 'kg', 'p/min': 'rpm', 'vedu': 'drive', 'Laen linna': 'Loading the city', 'Tallinn, 05:00': 'Tallinn, 05:00',
+	'Maa-ameti 3D-majad ja ortofoto': '3D buildings and terrain from the Estonian Land Board',
+	'Oih! Linna andmeid ei saanud laadida.': 'Oops! The city data could not be loaded.',
+	// options
+	'Käigukast': 'Gearbox', 'Automaat': 'Automatic', 'Manuaal': 'Manual', 'Värv': 'Colour', 'Tehase': 'Stock', 'Värv 2': 'Colour 2', 'Värv 3': 'Colour 3', 'Värv 4': 'Colour 4', 'Värv 5': 'Colour 5', 'Oma': 'Custom',
+	'Veljed': 'Rims', 'Mustad': 'Black', 'Kuldsed': 'Gold', 'Valged': 'White', 'Punased': 'Red', 'Sinised': 'Blue',
+	'Kõrgus': 'Ride height', 'Madal': 'Low', 'Väga madal': 'Very low',
+	'Sõidutunne': 'Handling', 'Haardub': 'Grippy', 'Pigem haardub': 'Mostly grip', 'Keskmine': 'Balanced', 'Pigem libiseb': 'Mostly slide', 'Libiseb': 'Slidey',
+	'Summuti': 'Exhaust', 'Sport': 'Sport', 'Koht': 'Place', 'Kaamera': 'Camera', 'Taga': 'Chase', 'Kaugel': 'Far', 'Kapott': 'Bonnet', 'Stange': 'Bumper', 'Droon': 'Drone',
+	'Graafika': 'Graphics', 'Kerge': 'Light', 'Täis': 'Full', 'Heli': 'Sound', 'Sees': 'On', 'Väljas': 'Off', 'Muusika': 'Music', 'Keel': 'Language',
+	// pause
+	'Paus': 'Paused', 'Jätka': 'Resume', 'Lõpeta režiim': 'End mode', 'Fotorežiim': 'Photo mode', 'Tagasi teele': 'Back on the road', 'Peamenüü': 'Main menu',
+	'Salvesta pilt': 'Save picture', 'Sulge': 'Close', 'Kaart': 'Map', 'Minu auto': 'My car',
+	'Kliki kohta, kuhu tahad sõita': 'Click where you want to drive', 'Puuduta kohta, kuhu tahad sõita': 'Tap where you want to drive',
+	'Lohista · näpista suumiks · <b>puuduta kohta</b> = teleport': 'Drag · pinch to zoom · <b>tap a place</b> = teleport',
+	'Kang liigutab · RT/LT suumib · <b>A</b> = teleport · <b>B</b> sulgeb': 'Stick moves · RT/LT zooms · <b>A</b> = teleport · <b>B</b> closes',
+	'Lohista · rullik suumib · <b>kliki</b> = teleport · <b>M</b> sulgeb': 'Drag · wheel zooms · <b>click</b> = teleport · <b>M</b> closes',
+	'Lohista hiirega · rullik suumib ·': 'Drag with the mouse · wheel zooms ·', 'salvestab ·': 'saves ·', 'sulgeb': 'closes',
+	// toasts
+	'Vaba sõit': 'Free roam', 'Järgmine lugu': 'Next track', 'Pult ühendatud': 'Controller connected', 'Auto uppus!': 'The car sank!', '3 sekundit tagasi': '3 seconds back', 'Teleport': 'Teleport',
+	// car texts
+	'4WD · Turbo · Boxer 2.2': '4WD · Turbo · Boxer 2.2', 'Esivedu · Turbo · 5 silindrit': 'FWD · Turbo · 5 cylinders', 'Tagavedu · S14 2.3': 'RWD · S14 2.3',
+	'Ralli MM-i tiitlite auks tehtud piiratud seeria 1998. aastast. Lai WRC-kere, kuldsed veljed ja 2,2-liitrine turbo-boxer. Nelikvedu haarab igal pinnal, kõige kodusem kitsastel vanalinna tänavatel.': 'A limited run from 1998 built to celebrate world rally titles. Wide WRC body, gold wheels and a 2.2 litre turbo boxer. Four wheel drive grips on any surface, most at home on the narrow streets of the Old Town.',
+	'Tolle aja kõige kiirem Volvo universaal (1995), mille arendusse panustas ka Porsche. 2,3-liitrine viiesilindriline turbo. Esivedu ja suur pöördemoment teevad temast sirgete kuninga, aga kurvi tuleb sõita ettevaatlikult.': 'The fastest Volvo estate of its day (1995), developed with a hand from Porsche. A 2.3 litre five cylinder turbo. Front wheel drive and big torque make it the king of the straights, but take the corners with care.',
+	'Ringrajasõidu jaoks sündinud homologatsiooniauto: kastilised poritiivad ja kõrgete pööretega neljasilindriline S14. Kerge, täpne ja tagaveoline, ehk loodud driftimiseks.': 'A homologation car born for circuit racing: box arches and the high revving four cylinder S14. Light, precise and rear wheel drive, so made for drifting.',
+	// modes list
+	'Sõida kuhu tahad. Kaamerad, driftitsoonid ja avastused on alati sees.': 'Drive wherever you like. Speed cameras, drift zones and discoveries are always on.',
+	'Ringrajad': 'Circuits', 'Sprint: punktist punkti, tee valid ise': 'Sprint: point to point, pick your own route', 'Driftitsoonid': 'Drift zones', 'Avastused': 'Discoveries',
+	'Kiiruskaamerad': 'Speed cameras', 'Vaatekohad': 'Viewpoints', 'TLN-märgid': 'TLN tokens',
+	'väravat': 'gates', '3 ringi': '3 laps', 'linnulennult': 'as the crow flies', 'Parim kombo': 'Best combo', 'Suurim kiirus': 'Top speed',
+	// intros
+	'Ringrada': 'Circuit', 'Sprint': 'Sprint', 'Driftitsoon': 'Drift zone', 'Start': 'Start', 'START': 'START', 'FINIŠ': 'FINISH', 'Alusta': 'Start', 'parim': 'best', 'Parim': 'Best', 'pikkus': 'length', 'rekord': 'record', 'Rekord': 'Record', 'leitud': 'found',
+	'Sõida läbi kollaste väravate nende järjekorras. Punane värav on start ja finiš. Kollane nool ristmiku kohal näitab, kuhu pöörata, ja rada on näha ka minikaardil. Ringe võid sõita nii palju kui tahad: iga ringi aeg läheb kirja ja sinu parima ringi kummitus sõidab sinuga kaasa.': 'Drive through the yellow gates in order. The red gate is the start and the finish. A yellow arrow above a junction shows which way to turn, and the route is on the minimap too. Do as many laps as you like: every lap is timed and the ghost of your best lap drives along with you.',
+	'Sõida stardist finišisse nii kiiresti kui saad. Tee valid täiesti ise: väravaid ei ole. Finiš on punane märk minikaardil ja punane värav tänaval. Kaardi saad lahti M-klahviga.': 'Get from the start to the finish as fast as you can. The route is entirely up to you: there are no gates. The finish is the red mark on the minimap and a red gate on the street. Open the map with M.',
+	'Tsooni sees loeb iga külglibisemine punkte: mida kiiremini ja suurema nurga all, seda rohkem. Hoia libisemist katkestamata, siis kasvab kombo. Sein või pikk paus lõpetab kombo. Käsipidur (tühik) aitab auto külg ees liikuma saada.': 'Inside the zone every slide scores: the faster and the more sideways, the more points. Keep sliding without a break and the combo grows. A wall or a long pause ends the combo. The handbrake (space) helps to get the car sideways.',
+	'Linnas on kiiruskaamerad. Sõida kaamerast mööda nii kiiresti kui julged: kirja läheb sinu suurim kiirus iga kaamera all. Kaamerad on kaardil punased täpid. Alustad esimese kaamera lähedalt, mille all sa veel käinud ei ole.': 'There are speed cameras around the city. Pass a camera as fast as you dare: your top speed under each camera is recorded. Cameras are the red dots on the map. You start near the first camera you have not passed yet.',
+	'Vaatekohad on linna kõige ilusamad paigad. Sinine valgussammas näitab kohta: sõida sammasse ja jää seisma, siis näitab kaamera sulle vaadet. Vaatekohad on kaardil sinised täpid.': 'Viewpoints are the best looking spots in the city. A blue beam of light marks each one: drive into the beam and stop, and the camera shows you the view. Viewpoints are the blue dots on the map.',
+	'Üle linna on peidetud 50 kuldset TLN-märki: hoovidesse, parklatesse ja kõrvaltänavatele. Kaardil neid ei ole, need tuleb ise üles leida. Märk hakkab paistma, kui oled sellest paarisaja meetri kaugusel.': 'There are 50 golden TLN tokens hidden around the city: in courtyards, car parks and side streets. They are not on the map, you have to find them yourself. A token shows up once you are within a couple of hundred metres.',
+	'Vajuta ENTER või nuppu, et alustada': 'Press ENTER or the button to start',
+	// hud
+	'LÄKS': 'GO', 'RING': 'LAP', 'UUS PARIM': 'NEW BEST', 'UUS REKORD': 'NEW RECORD', 'KAAMERA': 'CAMERA', 'DRIFT KATKES': 'DRIFT LOST', 'TLN-MÄRK': 'TLN TOKEN', 'AVASTATUD': 'DISCOVERED', 'VAATEKOHT': 'VIEWPOINT', 'DRIFTITSOON': 'DRIFT ZONE',
+	'ring': 'lap', 'värav': 'gate', 'eelmine': 'last', 'finišini': 'to the finish',
+	// accounts
+	'Konto': 'Account', 'Edetabel': 'Leaderboard', 'Logi sisse': 'Sign in', 'Loo konto': 'Create account', 'Logi välja': 'Sign out', 'Kasutajanimi': 'Username', 'E-post': 'Email', 'Salasõna': 'Password',
+	'Kontod ei ole veel sisse lülitatud.': 'Accounts are not switched on yet.', 'Saatsime sulle kinnituskirja. Ava kiri ja kinnita oma e-post.': 'We sent you a confirmation email. Open it and confirm your address.',
+	'Sisse logitud': 'Signed in', 'Edetabelis veel aegu ei ole.': 'No times on the board yet.', 'Logi sisse, et sinu ajad läheksid edetabelisse.': 'Sign in to put your times on the leaderboard.',
+	// controls
+	'/ nooled ·': '/ arrows ·', 'käsipidur (drift) ·': 'handbrake (drift) ·', 'käigud ·': 'gears ·', 'kaamera · hiir vaatab ringi ·': 'camera · mouse looks around ·', 'kaart ·': 'map ·', '3 sekundit tagasi ·': '3 seconds back ·', 'järgmine lugu ·': 'next track ·', 'fotorežiim ·': 'photo mode ·', 'FPS ·': 'FPS ·', 'paus': 'pause',
+	'Pult:': 'Controller:', 'gaas ·': 'throttle ·', 'pidur ·': 'brake ·', 'käsipidur · parem kang vaatab ringi ·': 'handbrake · right stick looks around ·', 'kaamera ·': 'camera ·', 'tagasi ·': 'back ·', 'TÜHIK': 'SPACE',
+};
+
+let lang = 'et';
+try { lang = localStorage.getItem( 'tsoit2.lang' ) || ( ( navigator.language || 'et' ).toLowerCase().startsWith( 'et' ) ? 'et' : 'en' ); } catch { /* private mode */ }
+
+export const getLang = () => lang;
+export const t = s => lang === 'en' && EN[ s ] !== undefined ? EN[ s ] : s;
+
+export function localize( root = document.body ) {
+
+	const w = document.createTreeWalker( root, NodeFilter.SHOW_TEXT );
+	for ( let n = w.nextNode(); n; n = w.nextNode() ) {
+
+		if ( n.__et === undefined ) { const s = n.nodeValue.trim(); if ( ! s || EN[ s ] === undefined ) continue; n.__et = n.nodeValue; n.__key = s; }
+		n.nodeValue = lang === 'en' ? n.__et.replace( n.__key, EN[ n.__key ] ) : n.__et;
+
+	}
+
+	document.documentElement.lang = lang;
+
+}
+
+export function setLang( l ) {
+
+	lang = l;
+	try { localStorage.setItem( 'tsoit2.lang', l ); } catch { /* private mode */ }
+	localize();
+
+}

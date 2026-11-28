@@ -10,6 +10,8 @@ import { Facades } from './facades.js';
 import { Skids } from './skids.js';
 import { TileMap, worldToEN, enToWorld, tileGen } from './map.js';
 import { Game, fmtTime } from './modes.js';
+import { t, getLang, setLang, localize } from './i18n.js';
+import { account } from './account.js';
 
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
@@ -325,7 +327,10 @@ function makeShowCar() {
 
 function renderShowroom( dt ) {
 
-	showIdle += dt;
+		showIdle += dt;
+	// the ride height is seen at once: the shell settles onto the wheels
+	showDropNow += ( showDrop - showDropNow ) * Math.min( 1, dt * 6 );
+	if ( showCar && showCar.setDrop ) showCar.setDrop( showDropNow );
 	if ( window.__game && window.__game.turn !== undefined ) turntable.rotation.y = window.__game.turn;
 	else { if ( showIdle > 3 ) showTurn += dt * 0.25; turntable.rotation.y += ( showTurn - turntable.rotation.y ) * Math.min( 1, dt * 12 ); }
 	if ( showIdle > 3 ) showPitch *= 1 - Math.min( 1, dt * 1.5 );
@@ -374,9 +379,12 @@ function setPaint( v ) {
 const RIMS = [ null, 0x141416, 0xc9a13b, 0xf0f0ee, 0xb81d24, 0x2456c8 ];
 function applyRims() { for ( const c of [ car, showCar ] ) if ( c ) c.setRim( RIMS[ S.rims[ c.id || S.car ] || 0 ] ); }
 
+const DROP = [ 0, 0.045, 0.08 ];
+let showDrop = 0, showDropNow = 0;
 function applyTune() {
 
-	vehicle.rest = 0.3 - [ 0, 0.035, 0.065 ][ S.height ];
+	vehicle.rest = 0.3 - DROP[ S.height ];
+	showDrop = DROP[ S.height ];
 	vehicle.feel = S.feel;
 	vehicle.popK = S.exhaust ? 2.2 : 1;
 	audio.exhaust = S.exhaust;
@@ -401,7 +409,7 @@ function buildOpts( el, keys ) {
 		row.className = 'opt nav';
 		row.dataset.opt = k;
 		row.tabIndex = 0;
-		row.innerHTML = `<span>${OPTS[ k ].label}</span><div class="val"><i data-d="-1">‹</i><em></em><i data-d="1">›</i></div>`;
+		row.innerHTML = `<span>${t( OPTS[ k ].label )}</span><div class="val"><i data-d="-1">‹</i><em></em><i data-d="1">›</i></div>`;
 		row.onclick = e => { const d = e.target.dataset.d; cycle( k, d ? + d : 1 ); };
 		el.append( row );
 
@@ -412,7 +420,7 @@ function buildOpts( el, keys ) {
 buildOpts( $( 'mopts' ), [ 'auto', 'cam', 'detail', 'sound', 'music' ] );
 buildOpts( $( 'hopts' ), [ 'place' ] );
 buildOpts( $( 'gopts' ), [ 'color', 'rim', 'height', 'feel', 'exhaust' ] );
-buildOpts( $( 'popts' ), [ 'car', 'auto', 'color', 'cam', 'place', 'sound', 'music' ] );
+buildOpts( $( 'popts' ), [ 'car', 'auto', 'feel', 'exhaust', 'color', 'cam', 'place', 'sound', 'music' ] );
 
 for ( const spec of CAR_SPECS ) {
 
@@ -437,15 +445,16 @@ function refreshUI() {
 	for ( const row of document.querySelectorAll( '.opt[data-opt]' ) ) {
 
 		const o = OPTS[ row.dataset.opt ];
-		row.querySelector( 'em' ).textContent = o.names[ o.values.indexOf( o.get() ) ] ?? '';
+		row.querySelector( 'em' ).textContent = t( o.names[ o.values.indexOf( o.get() ) ] ?? '' );
+		row.querySelector( 'span' ).textContent = t( o.label );
 
 	}
 
 	for ( const b of document.querySelectorAll( '.carbtn' ) ) b.setAttribute( 'aria-pressed', b.dataset.car === S.car );
 	const sp = specOf( S.car );
 	$( 'ci-name' ).textContent = sp.name;
-	$( 'ci-tag' ).textContent = TAGS[ sp.id ];
-	$( 'ci-desc' ).textContent = DESCS[ sp.id ] || '';
+	$( 'ci-tag' ).textContent = t( TAGS[ sp.id ] );
+	$( 'ci-desc' ).textContent = t( DESCS[ sp.id ] || '' );
 	$( 'ci-hp' ).textContent = sp.hp;
 	$( 'ci-kg' ).textContent = sp.mass;
 	$( 'ci-rpm' ).textContent = sp.redline;
@@ -463,7 +472,7 @@ function refreshUI() {
 let focusIdx = 0;
 function navItems() {
 
-	const root = paused ? $( 'pause' ) : inMenu ? $( 'menu' ) : null;
+	const root = intro ? $( 'intro' ) : paused ? $( 'pause' ) : inMenu ? $( 'menu' ) : null;
 	return root ? [ ...root.querySelectorAll( '.nav' ) ].filter( el => el.offsetParent !== null ) : [];
 
 }
@@ -510,7 +519,8 @@ function setPaused( on ) {
 $( 'p-resume' ).onclick = () => setPaused( false );
 $( 'p-reset' ).onclick = () => { setPaused( false ); resetCar(); };
 $( 'p-menu' ).onclick = () => { setPaused( false ); openMenu(); };
-$( 'p-stop' ).onclick = () => { game.stop(); setPaused( false ); toast( 'Vaba sõit' ); };
+$( 'p-garage' ).onclick = () => { setPaused( false ); game.stop(); openMenu(); showView( 'garage' ); };
+$( 'p-stop' ).onclick = () => { game.stop(); setPaused( false ); toast( t( 'Vaba sõit' ) ); };
 $( 'pbtn' ).onclick = () => { setPaused( ! paused ); $( 'pbtn' ).blur(); };
 
 // ---------- main menu: the car parked in the city, four doors: drive, modes, garage, settings ----------
@@ -549,28 +559,128 @@ $( 'g-plate' ).onchange = e => {
 };
 $( 'g-plate' ).onkeydown = e => e.stopPropagation();
 
+// ---------- mode intro: what the mode is, where it is on the map, then OK ----------
+const introMap = new TileMap( $( 'introc' ), { labels: true, rotate: false } );
+let intro = null;
+const EN_ = ( x, z ) => { const p = worldToEN( x, z ); return [ p.E, p.N ]; };
+function openIntro( o ) {
+
+	intro = o;
+	$( 'intro' ).style.display = 'grid';
+	$( 'in-kind' ).textContent = o.kind; $( 'in-title' ).textContent = o.title; $( 'in-text' ).textContent = o.text;
+	$( 'in-stats' ).innerHTML = '';
+	for ( const [ v, l ] of o.stats || [] ) { const d = document.createElement( 'div' ); d.innerHTML = '<b></b><small></small>'; d.children[ 0 ].textContent = v; d.children[ 1 ].textContent = l; $( 'in-stats' ).append( d ); }
+	$( 'in-lb' ).textContent = '';
+	if ( o.board ) account.board( o.board ).then( rows => { if ( intro !== o || ! rows ) return; $( 'in-lb' ).innerHTML = '<b>' + t( 'Edetabel' ) + '</b><br>' + ( rows.length ? rows.map( ( r, i ) => `${i + 1}. ${r.username.replace( /[<>&]/g, '' )} · ${fmtTime( r.ms / 1000 )}` ).join( '<br>' ) : t( 'Edetabelis veel aegu ei ole.' ) ); } );
+	introMap.route = o.route || null; introMap.marks = o.marks || [];
+	const pts = [ ...( o.route || [] ) ]; for ( const m of o.marks || [] ) pts.push( m.E, m.N );
+	introMap.fit( pts, 1.35 );
+	if ( pts.length <= 2 ) introMap.mpp = 2.2;
+	focusIdx = 0; moveFocus( 0 );
+
+}
+
+function closeIntro() { intro = null; $( 'intro' ).style.display = 'none'; focusIdx = 0; moveFocus( 0 ); }
+$( 'in-back' ).onclick = closeIntro;
+$( 'in-go' ).onclick = () => { const o = intro; closeIntro(); if ( o ) o.go(); };
+{
+
+	// the intro map can be dragged and zoomed like the big one
+	const c = $( 'introc' ); let d = null;
+	c.addEventListener( 'pointerdown', e => { d = [ e.clientX, e.clientY ]; c.setPointerCapture( e.pointerId ); } );
+	c.addEventListener( 'pointermove', e => { if ( ! d ) return; introMap.pan( e.clientX - d[ 0 ], e.clientY - d[ 1 ] ); d = [ e.clientX, e.clientY ]; } );
+	c.addEventListener( 'pointerup', () => { d = null; } );
+	c.addEventListener( 'wheel', e => { e.preventDefault(); const r = c.getBoundingClientRect(); introMap.zoomAt( e.deltaY > 0 ? 1.2 : 1 / 1.2, e.clientX - r.left, e.clientY - r.top ); }, { passive: false } );
+
+}
+
+const mk = ( x, z, color, label, r ) => { const [ E, N ] = EN_( x, z ); return { E, N, color, label, r }; };
 function buildModeList() {
 
 	const el = $( 'modelist' ), d = game.data;
 	el.innerHTML = '';
 	if ( ! d ) return;
 	const row = ( title, right, sub, fn ) => { const b = document.createElement( 'button' ); b.className = 'mrow nav'; b.innerHTML = '<b></b><em></em><small></small>'; b.children[ 0 ].textContent = title; b.children[ 1 ].textContent = right; b.children[ 2 ].textContent = sub; b.onclick = fn; el.append( b ); };
-	const head = t => { const h = document.createElement( 'div' ); h.className = 'mhead'; h.textContent = t; el.append( h ); };
+	const head = h => { const e = document.createElement( 'div' ); e.className = 'mhead'; e.textContent = h; el.append( e ); };
 	const P = game.progress();
-	row( 'Vaba sõit', '', 'Sõida kuhu tahad. Kaamerad, driftitsoonid ja avastused on alati sees.', () => { game.stop(); startGame(); } );
-	head( 'Ringrajad' );
-	d.tracks.forEach( ( t, i ) => { const b = game.best( t.id ); row( t.name, b ? fmtTime( b.t ) : '-:--', `${( t.len / 1000 ).toFixed( 1 )} km · ${t.gates.length} väravat${b && b.total3 ? ' · 3 ringi ' + fmtTime( b.total3 ) : ''} · sõidad oma parima ringi kummituse vastu`, () => { startGame(); game.startCircuit( i ); } ); } );
-	head( 'Sprint: punktist punkti, tee valid ise' );
-	d.sprints.forEach( ( s, i ) => { const b = game.best( 'sprint.' + i ); row( s.name, b ? fmtTime( b.t ) : '-:--', `${( s.air / 1000 ).toFixed( 1 )} km linnulennult`, () => { startGame(); game.startSprint( i ); } ); } );
-	head( `Driftitsoonid ${P.zones}/${P.zonesAll}` );
-	d.zones.forEach( z => row( z[ 0 ], String( game.zoneBest[ z[ 0 ] ] || '-' ), 'Parim driftikombo selles tsoonis. Vajuta, et sinna sõita.', () => { game.stop(); startGame(); game.goTo( z[ 1 ], z[ 2 ] ); } ) );
-	head( 'Avastused' );
+	row( t( 'Vaba sõit' ), '', t( 'Sõida kuhu tahad. Kaamerad, driftitsoonid ja avastused on alati sees.' ), () => { game.stop(); startGame(); } );
+	head( t( 'Ringrajad' ) );
+	d.tracks.forEach( ( T, i ) => {
+
+		const b = game.best( T.id ), km = ( T.len / 1000 ).toFixed( 1 ) + ' km';
+		row( T.name, b ? fmtTime( b.t ) : '-:--', `${km} · ${T.gates.length} ${t( 'väravat' )}${b && b.total3 ? ' · ' + t( '3 ringi' ) + ' ' + fmtTime( b.total3 ) : ''}`, () => {
+
+			const route = []; for ( let k = 0; k < T.pts.length; k += 3 ) route.push( ...EN_( T.pts[ k ], T.pts[ k + 1 ] ) );
+			openIntro( { kind: t( 'Ringrada' ), title: T.name, board: T.id, text: t( 'Sõida läbi kollaste väravate nende järjekorras. Punane värav on start ja finiš. Kollane nool ristmiku kohal näitab, kuhu pöörata, ja rada on näha ka minikaardil. Ringe võid sõita nii palju kui tahad: iga ringi aeg läheb kirja ja sinu parima ringi kummitus sõidab sinuga kaasa.' ),
+				stats: [ [ km, t( 'pikkus' ) ], [ String( T.gates.length ), t( 'väravat' ) ], [ b ? fmtTime( b.t ) : '-:--', t( 'parim' ) ] ], route,
+				marks: [ mk( T.pts[ 0 ], T.pts[ 1 ], '#e0442e', t( 'START' ) + ' / ' + t( 'FINIŠ' ), 9 ) ], go: () => { startGame(); game.startCircuit( i ); } } );
+
+		} );
+
+	} );
+	head( t( 'Sprint: punktist punkti, tee valid ise' ) );
+	d.sprints.forEach( ( s, i ) => {
+
+		const b = game.best( 'sprint.' + i ), km = ( s.air / 1000 ).toFixed( 1 ) + ' km';
+		row( s.name, b ? fmtTime( b.t ) : '-:--', `${km} ${t( 'linnulennult' )}`, () => openIntro( { kind: t( 'Sprint' ), title: s.name, board: 'sprint.' + i, text: t( 'Sõida stardist finišisse nii kiiresti kui saad. Tee valid täiesti ise: väravaid ei ole. Finiš on punane märk minikaardil ja punane värav tänaval. Kaardi saad lahti M-klahviga.' ),
+			stats: [ [ km, t( 'linnulennult' ) ], [ b ? fmtTime( b.t ) : '-:--', t( 'parim' ) ] ],
+			marks: [ mk( s.a[ 0 ], s.a[ 1 ], '#3ecf6a', t( 'START' ), 9 ), mk( s.b[ 0 ], s.b[ 1 ], '#e0442e', t( 'FINIŠ' ), 9 ) ], go: () => { startGame(); game.startSprint( i ); } } ) );
+
+	} );
+	head( `${t( 'Driftitsoonid' )} ${P.zones}/${P.zonesAll}` );
+	const zoneMarks = sel => d.zones.map( z => mk( z[ 1 ], z[ 2 ], z === sel ? '#f4c27a' : '#8a8f98', z === sel ? z[ 0 ] : '', z === sel ? 10 : 5 ) );
+	d.zones.forEach( z => row( z[ 0 ], String( game.zoneBest[ z[ 0 ] ] || '-' ), t( 'Parim kombo' ), () => openIntro( { kind: t( 'Driftitsoon' ), title: z[ 0 ], text: t( 'Tsooni sees loeb iga külglibisemine punkte: mida kiiremini ja suurema nurga all, seda rohkem. Hoia libisemist katkestamata, siis kasvab kombo. Sein või pikk paus lõpetab kombo. Käsipidur (tühik) aitab auto külg ees liikuma saada.' ),
+		stats: [ [ String( game.zoneBest[ z[ 0 ] ] || '-' ), t( 'rekord' ) ] ], marks: zoneMarks( z ), go: () => { game.stop(); startGame(); game.goTo( z[ 1 ], z[ 2 ] ); } } ) ) );
+	head( t( 'Avastused' ) );
 	const top = Math.max( 0, ...Object.values( game.camBest ) );
-	row( 'Kiiruskaamerad', `${P.cams}/${P.camsAll}`, top ? `Suurim kiirus kaamera all: ${top} km/h` : 'Sõida kaamerast mööda nii kiiresti kui saad.', () => { const i = d.cams.findIndex( ( _, k ) => ! game.camBest[ k ] ); const c = d.cams[ Math.max( 0, i ) ]; game.stop(); startGame(); game.goTo( c[ 0 ] + 60, c[ 1 ] + 60 ); } );
-	row( 'Vaatekohad', `${P.views}/${P.viewsAll}`, 'Sinine valgussammas kaardil. Jää ringi sees seisma.', () => {} );
-	row( 'TLN-märgid', `${P.tokens}/${P.tokensAll}`, 'Peidetud hoovidesse ja parklatesse üle linna.', () => {} );
+	row( t( 'Kiiruskaamerad' ), `${P.cams}/${P.camsAll}`, top ? `${t( 'Suurim kiirus' )}: ${top} km/h` : '', () => {
+
+		const i = Math.max( 0, d.cams.findIndex( ( _, k ) => ! game.camBest[ k ] ) ), c = d.cams[ i ];
+		openIntro( { kind: t( 'Avastused' ), title: t( 'Kiiruskaamerad' ), text: t( 'Linnas on kiiruskaamerad. Sõida kaamerast mööda nii kiiresti kui julged: kirja läheb sinu suurim kiirus iga kaamera all. Kaamerad on kaardil punased täpid. Alustad esimese kaamera lähedalt, mille all sa veel käinud ei ole.' ),
+			stats: [ [ `${P.cams}/${P.camsAll}`, t( 'leitud' ) ], [ top ? top + ' km/h' : '-', t( 'rekord' ) ] ],
+			marks: d.cams.map( ( q, k ) => mk( q[ 0 ], q[ 1 ], game.camBest[ k ] ? '#8a8f98' : '#e0442e', k === i ? t( 'START' ) : game.camBest[ k ] ? game.camBest[ k ] + '' : '', k === i ? 9 : 6 ) ), go: () => { game.stop(); startGame(); game.goTo( c[ 0 ], c[ 1 ] ); } } );
+
+	} );
+	row( t( 'Vaatekohad' ), `${P.views}/${P.viewsAll}`, '', () => {
+
+		const i = Math.max( 0, d.views.findIndex( ( _, k ) => ! game.found.views.has( k ) ) ), v = d.views[ i ];
+		openIntro( { kind: t( 'Avastused' ), title: t( 'Vaatekohad' ), text: t( 'Vaatekohad on linna kõige ilusamad paigad. Sinine valgussammas näitab kohta: sõida sammasse ja jää seisma, siis näitab kaamera sulle vaadet. Vaatekohad on kaardil sinised täpid.' ),
+			stats: [ [ `${P.views}/${P.viewsAll}`, t( 'leitud' ) ] ], marks: d.views.map( ( q, k ) => mk( q[ 1 ], q[ 2 ], game.found.views.has( k ) ? '#8a8f98' : '#6fd6ff', q[ 0 ], k === i ? 9 : 6 ) ), go: () => { game.stop(); startGame(); game.goTo( v[ 1 ], v[ 2 ] ); } } );
+
+	} );
+	row( t( 'TLN-märgid' ), `${P.tokens}/${P.tokensAll}`, '', () => openIntro( { kind: t( 'Avastused' ), title: t( 'TLN-märgid' ), text: t( 'Üle linna on peidetud 50 kuldset TLN-märki: hoovidesse, parklatesse ja kõrvaltänavatele. Kaardil neid ei ole, need tuleb ise üles leida. Märk hakkab paistma, kui oled sellest paarisaja meetri kaugusel.' ),
+		stats: [ [ `${P.tokens}/${P.tokensAll}`, t( 'leitud' ) ] ], marks: [ mk( vehicle.pos.x, vehicle.pos.z, '#ffb400', t( 'START' ), 8 ) ], go: () => { game.stop(); startGame(); } } ) );
 
 }
+
+// ---------- account ----------
+function refreshAccount( msg ) {
+
+	$( 'ac-out' ).style.display = account.user ? 'none' : '';
+	$( 'ac-on' ).style.display = account.user ? '' : 'none';
+	$( 'ac-name' ).textContent = account.user || '';
+	$( 'ac-msg' ).textContent = msg !== undefined ? msg : account.enabled ? ( account.user ? '' : t( 'Logi sisse, et sinu ajad läheksid edetabelisse.' ) ) : t( 'Kontod ei ole veel sisse lülitatud.' );
+
+}
+
+for ( const id of [ 'ac-user', 'ac-mail', 'ac-pass' ] ) $( id ).onkeydown = e => e.stopPropagation();
+$( 'ac-in' ).onclick = async () => { if ( ! account.enabled ) return refreshAccount(); try { await account.signIn( $( 'ac-mail' ).value.trim(), $( 'ac-pass' ).value ); $( 'ac-pass' ).value = ''; refreshAccount(); } catch ( e ) { refreshAccount( e.message ); } };
+$( 'ac-up' ).onclick = async () => { if ( ! account.enabled ) return refreshAccount(); try { const r = await account.signUp( $( 'ac-user' ).value, $( 'ac-mail' ).value.trim(), $( 'ac-pass' ).value ); $( 'ac-pass' ).value = ''; refreshAccount( r === 'confirm' ? t( 'Saatsime sulle kinnituskirja. Ava kiri ja kinnita oma e-post.' ) : undefined ); } catch ( e ) { refreshAccount( e.message ); } };
+$( 'ac-off' ).onclick = () => { account.signOut(); refreshAccount(); };
+account.fromLink().then( () => refreshAccount() );
+
+// ---------- language ----------
+function applyLang() {
+
+	for ( const b of document.querySelectorAll( '.langs button' ) ) b.setAttribute( 'aria-pressed', b.dataset.lang === getLang() );
+		localize();
+	refreshUI();
+	refreshAccount();
+	if ( menuView === 'modes' ) buildModeList();
+
+}
+
+for ( const b of document.querySelectorAll( '.langs button' ) ) b.onclick = () => { setLang( b.dataset.lang ); applyLang(); };
 
 // ---------- input ----------
 const keys = new Set();
@@ -610,7 +720,8 @@ addEventListener( 'keydown', e => {
 		const s = { ArrowLeft: - 1, ArrowRight: 1, KeyA: - 1, KeyD: 1 }[ e.code ];
 		if ( s ) { navSide( s ); e.preventDefault(); return; }
 		if ( e.code === 'Enter' || e.code === 'Space' ) { navOk(); e.preventDefault(); return; }
-		if ( e.code === 'Escape' && paused ) setPaused( false );
+		if ( e.code === 'Escape' && intro ) closeIntro();
+		else if ( e.code === 'Escape' && paused ) setPaused( false );
 		else if ( e.code === 'Escape' && inMenu && menuView !== 'home' ) showView( 'home' );
 		return;
 
@@ -622,14 +733,14 @@ addEventListener( 'keydown', e => {
 	if ( e.code === 'Escape' || e.code === 'KeyP' ) setPaused( true );
 	if ( e.code === 'KeyE' ) vehicle.shift( 1 );
 	if ( e.code === 'KeyQ' ) vehicle.shift( - 1 );
-	if ( e.code === 'KeyG' ) { cycle( 'auto', 1 ); toast( S.auto ? 'Automaat' : 'Manuaal' ); }
+	if ( e.code === 'KeyG' ) { cycle( 'auto', 1 ); toast( t( S.auto ? 'Automaat' : 'Manuaal' ) ); }
 	if ( e.code === 'KeyC' ) cycleCam();
 	if ( e.code === 'KeyR' ) rewind();
 	if ( e.code === 'KeyH' ) audio.horn();
-	if ( e.code === 'KeyF' ) $( 'fps' ).style.display = $( 'fps' ).style.display === 'block' ? 'none' : 'block';
+	if ( e.code === 'KeyF' ) $( 'fps' ).style.display = $( 'fps' ).style.display === 'none' ? 'block' : 'none';
 	if ( e.code === 'KeyM' ) openMap();
 	if ( e.code === 'KeyV' ) photoMode( true );
-	if ( e.code === 'KeyN' ) { audio.nextTrack( true ); toast( 'Järgmine lugu' ); }
+	if ( e.code === 'KeyN' ) { audio.nextTrack( true ); toast( t( 'Järgmine lugu' ) ); }
 
 } );
 addEventListener( 'keyup', e => keys.delete( e.code ) );
@@ -641,7 +752,7 @@ function pollPad( dt ) {
 
 	const gp = navigator.getGamepads ? [ ...navigator.getGamepads() ].find( g => g && g.connected ) : null;
 	if ( ! gp ) return null;
-	if ( ! padSeen ) { padSeen = true; toast( 'Pult ühendatud' ); }
+	if ( ! padSeen ) { padSeen = true; toast( t( 'Pult ühendatud' ) ); }
 	const b = i => gp.buttons[ i ] || { value: 0, pressed: false };
 	const edge = i => { const p = b( i ).pressed, was = padPrev[ i ]; padPrev[ i ] = p; return p && ! was; };
 	const ev = {};
@@ -675,7 +786,8 @@ function pollPad( dt ) {
 		if ( v ) moveFocus( v );
 		if ( h ) navSide( h );
 		if ( ev[ 0 ] ) { audio.unlock(); navOk(); }
-		if ( ( ev[ 1 ] || ev[ 9 ] ) && paused ) setPaused( false );
+		if ( ev[ 1 ] && intro ) closeIntro();
+		else if ( ( ev[ 1 ] || ev[ 9 ] ) && paused ) setPaused( false );
 		else if ( ev[ 1 ] && inMenu && menuView !== 'home' ) showView( 'home' );
 		return null;
 
@@ -705,7 +817,7 @@ function readInput( dt ) {
 	const gp = pollPad( dt );
 	if ( gp ) {
 
-		const ax = gp.axes[ 0 ] || 0, dz = 0.1;
+		const ax = gp.axes[ 0 ] || 0, dz = 0.13;
 		if ( Math.abs( ax ) > dz ) {
 
 			const a = ( Math.abs( ax ) - dz ) / ( 1 - dz );
@@ -851,7 +963,7 @@ const audio = {
 			wn.connect( this.twBp ).connect( this.twN ).connect( this.master ); wn.start();
 			// tyre roar and wind: they grow with speed and give the sense of going fast; a rumble on cobbles and gravel
 			const mk = ( type, f, q ) => { const src = ctx.createBufferSource(); src.buffer = nb; src.loop = true; const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = ctx.createGain(); g.gain.value = 0; src.connect( fl ).connect( g ).connect( this.master ); src.start( 0, Math.random() ); return { fl, g }; };
-			this.roar = mk( 'lowpass', 220, 0.6 ); this.wind = mk( 'bandpass', 900, 0.5 ); this.rough = mk( 'lowpass', 120, 1.2 );
+			this.roar = mk( 'lowpass', 220, 0.6 ); this.rough = mk( 'lowpass', 120, 1.2 );
 			if ( world.manifest ) this.load();
 			this.musicInit();
 
@@ -1005,7 +1117,7 @@ const audio = {
 
 			const k = Math.min( 1, speed / 55 );
 			this.roar.g.gain.setTargetAtTime( k * k * 0.5 * mute, t, 0.15 ); this.roar.fl.frequency.setTargetAtTime( 160 + k * 420, t, 0.2 );
-			this.wind.g.gain.setTargetAtTime( k * k * k * 0.3 * mute, t, 0.2 ); this.wind.fl.frequency.setTargetAtTime( 600 + k * 1500, t, 0.2 );
+			
 			const rg = surf === 4 ? 0.55 : surf === 3 || surf === 0 ? 0.4 : 0;
 			this.rough.g.gain.setTargetAtTime( rg * Math.min( 1, speed / 14 ) * mute, t, 0.08 ); this.rough.fl.frequency.setTargetAtTime( 70 + Math.min( 1, speed / 30 ) * ( surf === 4 ? 240 : 120 ), t, 0.1 );
 
@@ -1152,7 +1264,7 @@ function spawnAt( v ) {
 
 	spawning = { at: v.clone(), t: 0 };
 	skids.clear();
-	showStatus( 'Laen linna', 'Maa-ameti 3D-majad ja ortofoto' );
+	showStatus( t( 'Laen linna' ), t( 'Maa-ameti 3D-majad ja ortofoto' ) );
 
 }
 
@@ -1230,7 +1342,7 @@ function updateWater( dt ) {
 	const wl = roads.waterLevel( p.x, p.z );
 	if ( wl !== null && p.y < wl + 0.45 ) {
 
-		if ( ! sink.on ) { sink.on = true; sink.t = 0; audio.splash(); toast( 'Auto uppus!' ); rumble( 0.8, 0.8, 300 ); }
+		if ( ! sink.on ) { sink.on = true; sink.t = 0; audio.splash(); toast( t( 'Auto uppus!' ) ); rumble( 0.8, 0.8, 300 ); }
 		sink.t += dt;
 		// water drag, and a buoyancy a little weaker than gravity: a slow sink
 		vehicle.vel.multiplyScalar( Math.exp( - dt * 2.2 ) );
@@ -1288,7 +1400,7 @@ function rewind() {
 	vehicle.vel.set( 0, 0, 1 ).applyQuaternion( h.q ).multiplyScalar( Math.max( 0, Math.min( h.sp, 14 ) ) );
 	vehicle.drift = 0; vehicle.acc = 0;
 	skids.clear();
-	toast( '3 sekundit tagasi' );
+	toast( t( '3 sekundit tagasi' ) );
 
 }
 
@@ -1438,7 +1550,7 @@ function updateCamera( dt ) {
 
 }
 
-function cycleCam() { S.cam = ( S.cam + 1 ) % CAMS.length; toast( CAMS[ S.cam ].name ); }
+function cycleCam() { S.cam = ( S.cam + 1 ) % CAMS.length; toast( t( CAMS[ S.cam ].name ) ); }
 
 // ---------- HUD ----------
 function showStatus( a, b ) {
@@ -1529,7 +1641,8 @@ let mapOpen = false;
 const game = new Game( { scene, world, roads, vehicle, store, audio, mini, big,
 	toast: t => toast( t ),
 	goTo: ( x, z, yaw ) => { keepYaw = yaw === undefined ? null : yaw; spawnAt( new THREE.Vector3( x, 0, z ) ); },
-	onMap: () => { miniFW = 0; },
+		onMap: () => { miniFW = 0; },
+	onTime: ( track, secs, car ) => { account.submit( track, secs, car ); },
 	el: { mode: $( 'mode' ), pop: $( 'pop' ), count: $( 'count' ), card: $( 'card' ), flash: $( 'flash' ) } } );
 // The minimap is drawn north-up onto an oversized canvas only when the car has moved far enough or new tiles
 // arrived; every frame just shifts and rotates that canvas with a CSS transform (compositor only, no repaint).
@@ -1568,8 +1681,8 @@ function openMap() {
 	const { E, N } = worldToEN( vehicle.pos.x, vehicle.pos.z );
 	big.E = E; big.N = N; big.mpp = 2.2;
 	big.car = { E, N, yaw: vehicle.yaw };
-	$( 'bigmap' ).querySelector( '.title small' ).textContent = isTouch ? 'Puuduta kohta, kuhu tahad sõita' : 'Kliki kohta, kuhu tahad sõita';
-	$( 'bm-tip' ).innerHTML = isTouch ? 'Lohista · näpista suumiks · <b>puuduta kohta</b> = teleport' : padSeen ? 'Kang liigutab · RT/LT suumib · <b>A</b> = teleport · <b>B</b> sulgeb' : 'Lohista · rullik suumib · <b>kliki</b> = teleport · <b>M</b> sulgeb';
+	$( 'bigmap' ).querySelector( '.title small' ).textContent = t( isTouch ? 'Puuduta kohta, kuhu tahad sõita' : 'Kliki kohta, kuhu tahad sõita' );
+	$( 'bm-tip' ).innerHTML = t( isTouch ? 'Lohista · näpista suumiks · <b>puuduta kohta</b> = teleport' : padSeen ? 'Kang liigutab · RT/LT suumib · <b>A</b> = teleport · <b>B</b> sulgeb' : 'Lohista · rullik suumib · <b>kliki</b> = teleport · <b>M</b> sulgeb' );
 
 }
 
@@ -1590,7 +1703,7 @@ function teleport( E, N ) {
 	closeMap();
 	keepYaw = null;
 	spawnAt( new THREE.Vector3( x, 0, z ) );
-	toast( 'Teleport' );
+	toast( t( 'Teleport' ) );
 
 }
 
@@ -1801,10 +1914,11 @@ function applyDetail() {
 // the city loads behind the loading screen; the menu then shows the car parked where the last drive began
 async function boot() {
 
+	applyLang();
 	applyDetail();
 	applyTune();
 	$( 'loadbar' ).style.width = '20%';
-	try { await world.init(); } catch ( e ) { $( 'loadmsg' ).textContent = 'Oih! Linna andmeid ei saanud laadida.'; return; }
+	try { await world.init(); } catch ( e ) { $( 'loadmsg' ).textContent = t( 'Oih! Linna andmeid ei saanud laadida.' ); return; }
 	$( 'loadbar' ).style.width = '45%';
 	await game.load();
 	started = true;
@@ -1838,7 +1952,7 @@ $( 'go' ).onclick = startGame;
 let last = performance.now();
 let chunkT = 0, shadowT = 0, lastBang = false;
 const _side = new THREE.Vector3();
-const IDLE_IN = { throttle: 0, brake: 0, steer: 0, handbrake: true };
+const IDLE_IN = { throttle: 0, brake: 0, steer: 0, handbrake: true, park: true }; // parked in the menu: all four wheels held
 function loop( now ) {
 
 	requestAnimationFrame( loop );
@@ -1847,6 +1961,8 @@ function loop( now ) {
 	last = now;
 
 	if ( ! started ) { pollPad( dt ); return; }
+
+		if ( intro ) { pollPad( dt ); introMap.draw(); return; }
 
 	if ( inMenu && menuView === 'garage' ) {
 
