@@ -491,7 +491,8 @@ function navSide( d ) {
 
 	const el = navItems()[ focusIdx ];
 	if ( ! el ) return;
-	if ( el.dataset.opt ) cycle( el.dataset.opt, d );
+	if ( el.closest( '#mplayer' ) ) moveFocus( d );
+	else if ( el.dataset.opt ) cycle( el.dataset.opt, d );
 	else if ( el.dataset.car ) { const i = CAR_SPECS.findIndex( c => c.id === S.car ); selectCar( CAR_SPECS[ ( i + d + CAR_SPECS.length ) % CAR_SPECS.length ].id ); }
 
 }
@@ -504,7 +505,7 @@ function setPaused( on ) {
 	paused = on;
 	if ( on && document.pointerLockElement ) document.exitPointerLock();
 	$( 'pause' ).style.display = on ? 'grid' : 'none';
-	$( 'p-now' ).textContent = audio.track ? trackLabel( audio.track ) : '';
+	if ( on ) { clearTimeout( npT ); $( 'np' ).classList.remove( 'on' ); updateMiniPlayer(); }
 	$( 'p-where' ).textContent = game.run ? ( game.run.T || game.run.S ).name : PLACES[ S.place ].name;
 	$( 'p-stop' ).style.display = game.run ? '' : 'none';
 	keys.clear();
@@ -518,7 +519,9 @@ function setPaused( on ) {
 }
 
 $( 'p-resume' ).onclick = () => setPaused( false );
-$( 'p-next' ).onclick = () => audio.nextTrack( true );
+$( 'm-next' ).onclick = () => audio.nextTrack( true );
+$( 'm-prev' ).onclick = () => audio.prevTrack();
+$( 'm-play' ).onclick = () => audio.togglePlay();
 $( 'p-reset' ).onclick = () => { setPaused( false ); resetCar(); };
 $( 'p-menu' ).onclick = () => { setPaused( false ); openMenu(); };
 $( 'p-garage' ).onclick = () => { setPaused( false ); game.stop(); openMenu(); showView( 'garage' ); };
@@ -933,7 +936,28 @@ const ENGINE_RPM = [ 900, 2200, 3400, 4600, 5800, 7000 ];
 const MUSIC = [ 'tln447-1.mp3', 'tln447-2.mp3', 'tln447-3.mp3', 'tln447-4.mp3', 'tln447-5.mp3' ];
 const ARTIST = 'Ace Riker';
 const TRACK_NAMES = { 'tln447-1.mp3': 'Ülemiste Overdrive', 'tln447-2.mp3': 'Kristiine Sunset', 'tln447-3.mp3': 'Mustamäe Static', 'tln447-4.mp3': 'Kesklinna Cruise', 'tln447-5.mp3': 'Kalamaja Neon' };
-const trackLabel = f => '♪ ' + ARTIST + ' · ' + ( TRACK_NAMES[ f ] || f );
+const trackArt = f => './music/art/' + f.replace( '.mp3', '.jpg' );
+let npT = 0;
+// now-playing card: slides in, stays ~5 s, then fades out slowly
+function showNowPlaying( f ) {
+
+	const el = $( 'np' );
+	$( 'np-art' ).src = trackArt( f );
+	$( 'np-artist' ).textContent = ARTIST;
+	$( 'np-title' ).textContent = TRACK_NAMES[ f ] || f;
+	el.classList.add( 'on' );
+	clearTimeout( npT );
+	npT = setTimeout( () => el.classList.remove( 'on' ), 5200 );
+
+}
+
+function updateMiniPlayer() {
+
+	const f = audio.track;
+	if ( f ) { $( 'mp-art' ).src = trackArt( f ); $( 'mp-artist' ).textContent = ARTIST; $( 'mp-title' ).textContent = TRACK_NAMES[ f ] || f; }
+	$( 'm-play' ).textContent = audio.mel && ! audio.mel.paused ? '\u275A\u275A' : '\u25B6';
+
+}
 const audio = {
 	ctx: null, muted: S.muted, bufs: {}, engine: null,
 	unlock() {
@@ -984,7 +1008,8 @@ const audio = {
 		this.musicLp = this.ctx.createBiquadFilter(); this.musicLp.type = 'lowpass'; this.musicLp.frequency.value = 20000;
 		this.ctx.createMediaElementSource( el ).connect( this.musicLp ).connect( this.musicGain ).connect( this.comp );
 		el.onended = () => this.nextTrack();
-		this.queue = [];
+		el.onplay = el.onpause = () => updateMiniPlayer();
+		this.queue = []; this.hist = [];
 		this.nextTrack();
 
 	},
@@ -1012,10 +1037,42 @@ const audio = {
 
 		}
 
+		if ( this.track ) { this.hist.push( this.track ); if ( this.hist.length > 20 ) this.hist.shift(); }
 		this.track = this.queue.shift();
+		this.loadTrack();
+
+	},
+	prevTrack() {
+
+		if ( ! this.mel ) return;
+		// more than 3 s into a song: restart it; otherwise go back to the previous one
+		if ( this.mel.currentTime > 3 || ! this.hist.length ) { this.mel.currentTime = 0; return; }
+		const go = () => { this.queue.unshift( this.track ); this.track = this.hist.pop(); this.loadTrack(); };
+		if ( ! this.mel.paused && this.musicTarget() > 0 ) {
+
+			const t = this.ctx.currentTime;
+			this.musicGain.gain.cancelScheduledValues( t );
+			this.musicGain.gain.setTargetAtTime( 0, t, 0.2 );
+			clearTimeout( this.fadeT );
+			this.fadeT = setTimeout( go, 900 );
+
+		} else go();
+
+	},
+	loadTrack() {
+
 		this.mel.src = './music/' + this.track;
-		if ( started && ! inMenu ) toast( trackLabel( this.track ) );
-		const pn = document.getElementById( 'p-now' ); if ( pn ) pn.textContent = trackLabel( this.track );
+		this.userPaused = false;
+		if ( started && ! inMenu && ! paused ) showNowPlaying( this.track );
+		updateMiniPlayer();
+		this.musicLevel();
+
+	},
+	togglePlay() {
+
+		if ( ! this.mel ) return;
+		if ( this.musicTarget() <= 0 ) { toast( t( 'Muusika on väljas' ) ); return; }
+		this.userPaused = ! this.userPaused;
 		this.musicLevel();
 
 	},
@@ -1026,7 +1083,7 @@ const audio = {
 		const v = this.musicTarget(), t = this.ctx.currentTime;
 		this.musicGain.gain.cancelScheduledValues( t );
 		this.musicGain.gain.setTargetAtTime( v, t, 0.3 );
-		if ( v > 0 ) { if ( this.ctx.state === 'suspended' ) this.ctx.resume(); this.mel.play().catch( () => {} ); } else this.mel.pause();
+		if ( v > 0 && ! this.userPaused ) { if ( this.ctx.state === 'suspended' ) this.ctx.resume(); this.mel.play().catch( () => {} ); } else this.mel.pause();
 
 	},
 	async load() {
