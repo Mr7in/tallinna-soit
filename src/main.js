@@ -63,7 +63,6 @@ const placeVec = p => { const { E, N } = toLest( p.lat, p.lon ); return toWorld(
 const isTouch = matchMedia( '(pointer: coarse)' ).matches;
 const S = {
 	car: store.get( 'car', 'rally' ),
-	mode: store.get( 'mode', 'arcade' ),
 	auto: store.get( 'auto', true ),
 	place: Math.min( store.get( 'place', 0 ), PLACES.length - 1 ),
 	detail: store.get( 'detail', isTouch ? 2 : 3 ),
@@ -341,7 +340,6 @@ const CAMS = [
 
 // ---------- options (shared by the main menu and the pause menu) ----------
 const OPTS = {
-	mode: { label: 'Sõidurežiim', values: [ 'arcade', 'sim' ], names: [ 'Rally', 'Simulatsioon' ], get: () => S.mode, set: v => { S.mode = v; vehicle.mode = v; store.set( 'mode', v ); } },
 	auto: { label: 'Käigukast', values: [ true, false ], names: [ 'Automaat', 'Manuaal' ], get: () => S.auto, set: v => { S.auto = v; vehicle.setAuto( v ); store.set( 'auto', v ); } },
 	car: { label: 'Auto', values: CAR_SPECS.map( c => c.id ), names: CAR_SPECS.map( c => c.name ), get: () => S.car, set: v => selectCar( v ) },
 	color: { label: 'Värv', values: [ 0, 1, 2, 3, 4 ], names: [ 'Tehase', 'Värv 2', 'Värv 3', 'Värv 4', 'Värv 5' ], get: () => S.colors[ S.car ] || 0, set: v => { S.colors[ S.car ] = v; store.set( 'colors', S.colors ); car && car.setColor( v ); showCar && showCar.setColor( v ); } },
@@ -379,8 +377,8 @@ function buildOpts( el, keys ) {
 
 }
 
-buildOpts( $( 'mopts' ), [ 'mode', 'auto', 'color', 'place', 'detail', 'sound', 'music' ] );
-buildOpts( $( 'popts' ), [ 'car', 'mode', 'auto', 'color', 'cam', 'place', 'sound', 'music' ] );
+buildOpts( $( 'mopts' ), [ 'auto', 'color', 'place', 'detail', 'sound', 'music' ] );
+buildOpts( $( 'popts' ), [ 'car', 'auto', 'color', 'cam', 'place', 'sound', 'music' ] );
 
 for ( const spec of CAR_SPECS ) {
 
@@ -419,7 +417,6 @@ function refreshUI() {
 	$( 'ci-rpm' ).textContent = sp.redline;
 	$( 'ci-drive' ).textContent = DRIVE[ sp.drive ];
 	$( 'i-car' ).textContent = sp.name;
-	$( 'i-mode' ).textContent = S.mode === 'arcade' ? 'Rally' : 'Sim';
 	$( 'i-place' ).textContent = PLACES[ S.place ].name;
 	if ( inMenu && ( ! showCar || showCar.id !== S.car ) ) makeShowCar();
 	else if ( showCar ) showCar.setColor( S.colors[ S.car ] || 0 );
@@ -533,7 +530,7 @@ addEventListener( 'keydown', e => {
 	if ( e.code === 'KeyC' ) cycleCam();
 	if ( e.code === 'KeyR' ) resetCar();
 	if ( e.code === 'KeyH' ) audio.horn();
-	if ( e.code === 'KeyT' ) { cycle( 'mode', 1 ); toast( S.mode === 'arcade' ? 'Rally' : 'Simulatsioon' ); }
+	if ( e.code === 'KeyF' ) $( 'fps' ).style.display = $( 'fps' ).style.display === 'block' ? 'none' : 'block';
 	if ( e.code === 'KeyM' ) openMap();
 
 } );
@@ -632,7 +629,7 @@ function readInput( dt ) {
 	const rate = ( cur, target, up, down ) => cur + Math.max( - down * dt, Math.min( up * dt, target - cur ) );
 	ctl.throttle = rate( ctl.throttle, gas, 4, 8 );
 	ctl.brake = rate( ctl.brake, brk, 5, 10 );
-	ctl.steer = analog ? steer : rate( ctl.steer, steer, Math.sign( steer ) && Math.sign( steer ) !== Math.sign( ctl.steer ) ? 8 : 3, 5 );
+	ctl.steer = analog ? steer : rate( ctl.steer, steer, Math.sign( steer ) && Math.sign( steer ) !== Math.sign( ctl.steer ) ? 12 : 7, 9 );
 	ctl.handbrake = hand;
 	return ctl;
 
@@ -1169,15 +1166,15 @@ function updateCamera( dt ) {
 
 	}
 
-	const p = vehicle.pos;
-	// follow the direction of travel a little when sliding, so drifts look good
+	const p = vehicle.vpos;
+	// follow the direction of travel when sliding, so drifts look good
 	const vh = _v.set( vehicle.vel.x, 0, vehicle.vel.z );
 	let yaw = vehicle.yaw;
 	if ( vh.length() > 4 && vehicle.speed > 0 ) {
 
 		const vy = Math.atan2( vh.x, vh.z );
 		let d = Math.atan2( Math.sin( vy - yaw ), Math.cos( vy - yaw ) );
-		yaw += d * 0.45;
+		yaw += d * 0.62;
 
 	}
 
@@ -1229,8 +1226,11 @@ function updateCamera( dt ) {
 
 	}
 
+	// a faint shake at speed
+	if ( sp > 44 ) { const k = Math.min( 1, ( sp - 44 ) / 22 ) * 0.035; camera.position.x += ( Math.random() - 0.5 ) * k; camera.position.y += ( Math.random() - 0.5 ) * k; }
+
 	camera.lookAt( camLook );
-	camera.fov += ( 55 + Math.min( 12, sp * 0.25 ) - camera.fov ) * Math.min( 1, dt * 3 );
+	camera.fov += ( 55 + Math.min( 20, sp * 0.34 ) - camera.fov ) * Math.min( 1, dt * 3 );
 	camera.updateProjectionMatrix();
 
 }
@@ -1445,8 +1445,10 @@ function updateBigMap( dt ) {
 }
 
 // ---------- frame rate: counter, and render resolution that follows the device ----------
-const MAX_PR = Math.min( window.devicePixelRatio, isTouch ? 1.5 : 1.75 );
-let pr = Math.min( MAX_PR, isTouch ? 1.25 : 1.75 ), fpsN = 0, fpsT = 0, fpsAvg = 60, adaptT = 0, adaptN = 0;
+const PIXEL_CAP = isTouch ? 2.2e6 : 3.7e6; // rendered pixels (the scene is drawn with 4x MSAA into a float target)
+const maxPR = () => Math.min( window.devicePixelRatio, isTouch ? 1.5 : 1.75, Math.sqrt( PIXEL_CAP / ( innerWidth * innerHeight ) ) );
+let MAX_PR = maxPR();
+let pr = Math.min( MAX_PR, isTouch ? 1.25 : 1.75 ), slowN = 0, fpsN = 0, fpsT = 0, fpsAvg = 60, adaptT = 0, adaptN = 0;
 renderer.setPixelRatio( pr );
 function frameStats( dt, playing ) {
 
@@ -1463,12 +1465,15 @@ function frameStats( dt, playing ) {
 
 	if ( ! playing ) { adaptT = 0; adaptN = 0; return; }
 	adaptT += dt; adaptN ++;
-	if ( adaptT < 2.5 ) return;
+	if ( adaptT < 1.5 ) return;
 	const f = adaptN / adaptT;
 	adaptT = 0; adaptN = 0;
 	let np = pr;
-	if ( f < 30 ) np = Math.max( 0.6, pr - ( f < 22 ? 0.25 : 0.12 ) );
-	else if ( f > 54 ) np = Math.min( MAX_PR, pr + 0.1 );
+	MAX_PR = maxPR();
+	// aim for 60: drop quickly when under 52, creep back up only after a steady stretch at full rate
+	if ( f < 52 ) { np = Math.max( 0.55, pr - ( f < 35 ? 0.25 : 0.1 ) ); slowN = 3; }
+	else if ( f > 58.5 && -- slowN < 0 ) np = Math.min( MAX_PR, pr + 0.08 );
+	np = Math.min( np, MAX_PR );
 	if ( Math.abs( np - pr ) > 0.01 ) { pr = np; renderer.setPixelRatio( pr ); renderer.setSize( innerWidth, innerHeight ); }
 
 }
@@ -1510,7 +1515,6 @@ async function startGame() {
 	$( 'menu' ).style.display = 'none';
 	$( 'hud' ).style.display = 'block';
 	if ( isTouch ) $( 'touch' ).style.display = 'block';
-	vehicle.mode = S.mode;
 	vehicle.setAuto( S.auto );
 	if ( ! started ) {
 
@@ -1623,7 +1627,7 @@ function loop( now ) {
 	wall.material.uniforms.uCar.value.copy( vehicle.pos );
 
 	// car visuals
-	car.root.position.copy( vehicle.pos );
+	car.root.position.copy( vehicle.vpos );
 	car.root.quaternion.copy( vehicle.quat );
 	_side.set( 1, 0, 0 ).applyQuaternion( vehicle.quat );
 	vehicle.wheels.forEach( ( w, i ) => {
@@ -1677,7 +1681,6 @@ function loop( now ) {
 selectCar( S.car );
 // real car models: swap them in as soon as they have loaded
 carModelsReady.then( n => { if ( ! n ) return; makeCar( S.car ); if ( showCar ) makeShowCar(); } );
-vehicle.mode = S.mode;
 openMenu();
 requestAnimationFrame( loop );
 

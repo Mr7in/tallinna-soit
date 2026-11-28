@@ -86,6 +86,23 @@ for ( let ty = 0; ty < T_TILES; ty ++ ) for ( let tx = 0; tx < T_TILES; tx ++ ) 
 
 }
 
+// smoothed terrain (separable [1 4 6 4 1], about 30 m) on the WHOLE grid, then cut into tiles:
+// smoothing each tile on its own left steps of up to 3.5 m along the 2 km tile borders
+{
+
+	const K = [ 1, 4, 6, 4, 1 ], B = new Float32Array( H.length ), S = new Float32Array( H.length );
+	for ( let y = 0; y < TW; y ++ ) for ( let x = 0; x < TW; x ++ ) { let s = 0, n = 0; for ( let k = - 2; k <= 2; k ++ ) { const xx = x + k; if ( xx < 0 || xx >= TW ) continue; s += H[ y * TW + xx ] * K[ k + 2 ]; n += K[ k + 2 ]; } B[ y * TW + x ] = s / n; }
+	for ( let y = 0; y < TW; y ++ ) for ( let x = 0; x < TW; x ++ ) { let s = 0, n = 0; for ( let k = - 2; k <= 2; k ++ ) { const yy = y + k; if ( yy < 0 || yy >= TW ) continue; s += B[ yy * TW + x ] * K[ k + 2 ]; n += K[ k + 2 ]; } S[ y * TW + x ] = s / n; }
+	for ( let ty = 0; ty < T_TILES; ty ++ ) for ( let tx = 0; tx < T_TILES; tx ++ ) {
+
+		const q = new Int16Array( ( T_TILE + 1 ) ** 2 );
+		for ( let y = 0; y <= T_TILE; y ++ ) for ( let x = 0; x <= T_TILE; x ++ ) q[ y * ( T_TILE + 1 ) + x ] = Math.round( S[ ( ty * T_TILE + y ) * TW + tx * T_TILE + x ] * 20 ); // 5 cm steps
+		writeFileSync( `${OUT}/s_${tx}_${ty}.bin`, Buffer.from( q.buffer ) );
+
+	}
+
+}
+
 const CW = ( T_TILES * T_TILE * T_CELL ) / COARSE + 1;
 const coarse = new Int16Array( CW * CW );
 for ( let y = 0; y < CW; y ++ ) for ( let x = 0; x < CW; x ++ ) coarse[ y * CW + x ] = Math.round( terrainAt( T_E0 + x * COARSE, T_N0 + y * COARSE ) * 10 );
@@ -345,7 +362,7 @@ for ( const [ name, url ] of Object.entries( SFX ) ) {
 writeFileSync( `${OUT}/manifest.json`, JSON.stringify( {
 	attribution: 'Hoonete 3D ruumiandmed, kõrgusmudel, puud ja rajatised: Maa- ja Ruumiamet',
 	gridE: GRID_E, gridN: GRID_N, chunk: CHUNK,
-	terrain: { e0: T_E0, n0: T_N0, cell: T_CELL, tile: T_TILE, tiles: T_TILES, coarse: COARSE, coarseW: CW },
+	terrain: { e0: T_E0, n0: T_N0, cell: T_CELL, tile: T_TILE, tiles: T_TILES, coarse: COARSE, coarseW: CW, smooth: 1 },
 	chunks, treeChunks, sounds: got,
 } ) );
 console.log( 'done' );

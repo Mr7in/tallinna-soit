@@ -324,7 +324,14 @@ export class World {
 			const t = this.t;
 			e.promise = tx < 0 || ty < 0 || tx >= t.tiles || ty >= t.tiles
 				? Promise.resolve()
-				: fetch( `./city/h_${key}.bin` ).then( r => r.arrayBuffer() ).then( b => { e.data = new Int16Array( b ); e.smooth = blur( e.data, t.tile + 1 ); } ).catch( () => {} );
+				: Promise.all( [ fetch( `./city/h_${key}.bin` ).then( r => r.arrayBuffer() ), t.smooth ? fetch( `./city/s_${key}.bin` ).then( r => r.arrayBuffer() ) : null ] ).then( ( [ b, sb ] ) => {
+
+					const data = new Int16Array( b );
+					// smoothed heights come from the build (blurred across tile borders, 5 cm steps); stored here in decimetres
+					if ( sb ) { const q = new Int16Array( sb ), f = new Float32Array( q.length ); for ( let i = 0; i < q.length; i ++ ) f[ i ] = q[ i ] / 2; e.smooth = f; } else e.smooth = blur( data, t.tile + 1 );
+					e.data = data;
+
+				} ).catch( () => {} );
 			this.tiles.set( key, e );
 
 		}
