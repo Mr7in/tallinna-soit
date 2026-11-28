@@ -1976,7 +1976,7 @@ function applyDetail() {
 	roads.radius = d === 2 ? 1 : 2;
 	roads.parked.phone = d === 2;
 	roads.parked.clear = vehicle.pos;
-	facades.radius = d === 2 ? 170 : 330;
+	facades.radius = d === 2 ? 170 : 400; // photos stay on the walls further out, so the change to drawn walls happens in the distance
 	facades.sharp = d !== 2; // the sharpening costs four extra texture reads: computers only
 	facades.maxTex = d === 2 ? 1024 : 4096; // photo facades at full resolution on computers
 	scene.fog.far = d === 2 ? 850 : 1250;

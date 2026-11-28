@@ -306,7 +306,7 @@ export class ParkedCars {
 
 		}
 
-		const near = ( this.phone ? 18 : 95 ) ** 2;
+		const near = ( this.phone ? 18 : 60 ) ** 2;
 		for ( const c of this.roads.chunks.values() ) for ( const car of c.cars || [] ) {
 
 			const hi = ( car.x - x ) ** 2 + ( car.z - z ) ** 2 < near;

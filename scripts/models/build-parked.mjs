@@ -2,8 +2,8 @@
 //   - one primitive per car: POSITION + COLOR_0 only (textures and materials baked into vertex colours),
 //     so every car model is one draw call per chunk and the file stays small
 //   - COLOR_0.a = 1 marks body paint: the game tints it per instance (src/parked.js)
-//   - interiors, colliders and invisible helpers dropped; two levels of detail per car (car_<id> ~5000 triangles,
-//     car_<id>_lo ~900 for distance and phones); normals rebuilt in the game
+//   - interiors, colliders and invisible helpers dropped; two levels of detail per car (car_<id> ~16000 triangles,
+//     car_<id>_lo ~2000 for distance and phones); normals rebuilt in the game
 //   - real length, ground at y = 0, footprint centred, length along Z
 // Usage: node build-parked.mjs (reads raw/*.glb, writes out/parked.glb). Credits: CREDITS.md
 import { NodeIO, Document } from '@gltf-transform/core';
@@ -36,13 +36,13 @@ const CARS = [
 	{ id: 'volvo_s60', src: 'e_volvo_s60', length: 4.58, paint: [ 'body' ] },
 	{ id: 'passat_b6', src: 'd_passat_b6', length: 4.77, paint: [ 'passat', 'passat_col', 'specialgrey' ], byColor: true },
 ];
-const TRIS = +( process.env.TRIS || 5000 ), TRIS_LO = +( process.env.TRIS_LO || 900 );
+const TRIS = +( process.env.TRIS || 16000 ), TRIS_LO = +( process.env.TRIS_LO || 2000 );
 
 const texCache = new Map();
 async function texels( tex ) {
 
 	if ( texCache.has( tex ) ) return texCache.get( tex );
-	const { data, info } = await sharp( Buffer.from( tex.getImage() ) ).resize( 256, 256, { fit: 'fill' } ).ensureAlpha().raw().toBuffer( { resolveWithObject: true } );
+	const { data, info } = await sharp( Buffer.from( tex.getImage() ) ).resize( 512, 512, { fit: 'fill' } ).ensureAlpha().raw().toBuffer( { resolveWithObject: true } );
 	const t = { data, w: info.width, h: info.height };
 	texCache.set( tex, t );
 	return t;

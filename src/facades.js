@@ -8,13 +8,17 @@ const REC = 7; // floats per leaf: res, x, z, y, r, texels, verts
 
 function facadeMaterial( tex, sharp ) {
 
-	const m = new THREE.MeshLambertMaterial( { map: tex, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 8 } );
+	const m = new THREE.MeshLambertMaterial( { map: tex, side: THREE.DoubleSide } );
 	m.defines = { SHARP: sharp ? 1 : 0 };
 	m.onBeforeCompile = s => {
 
 		s.vertexShader = s.vertexShader
 			.replace( '#include <common>', '#include <common>\nattribute vec4 uvRegion;\nvarying vec4 vRegion;' )
-			.replace( '#include <uv_vertex>', '#include <uv_vertex>\nvRegion = uvRegion;' );
+			.replace( '#include <uv_vertex>', '#include <uv_vertex>\nvRegion = uvRegion;' )
+			// The photo wall always wins over the drawn wall of the plain building behind it: every vertex is pulled
+			// 0.45 m towards the eye along its own line of sight. It lands on the same pixel, only nearer in depth,
+			// so the two walls can no longer flicker through each other at any angle or distance.
+			.replace( '#include <project_vertex>', '#include <project_vertex>\nmvPosition.xyz *= 1.0 - 0.45 / max( 1.5, length( mvPosition.xyz ) );\ngl_Position = projectionMatrix * mvPosition;' );
 		s.fragmentShader = s.fragmentShader
 			.replace( '#include <common>', '#include <common>\nvarying vec4 vRegion;' )
 			.replace( '#include <map_fragment>', `
