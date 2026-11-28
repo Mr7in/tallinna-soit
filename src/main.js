@@ -72,6 +72,7 @@ const S = {
 	music: store.get( 'music', 0.5 ),
 	colors: store.get( 'colors', {} ),
 	height: store.get( 'height', 0 ),
+	rims: store.get( 'rims', {} ),
 	feel: store.get( 'feel', 0.5 ),
 	exhaust: store.get( 'exhaust', 0 ),
 };
@@ -258,7 +259,9 @@ function makeCar( id ) {
 
 	if ( car ) { scene.remove( car.root, car.shadow ); car.dispose(); }
 	car = buildCar( id, S.colors[ id ] || 0 );
+	car.id = id;
 	setEnv( car, envTex, 0.9 );
+	car.setRim( RIMS[ S.rims[ id ] || 0 ] );
 	scene.add( car.root, car.shadow );
 
 }
@@ -313,6 +316,7 @@ function makeShowCar() {
 	if ( showCar ) { turntable.remove( showCar.root ); showCar.dispose(); }
 	showCar = buildCar( S.car, S.colors[ S.car ] || 0 );
 	showCar.id = S.car;
+	showCar.setRim( RIMS[ S.rims[ S.car ] || 0 ] );
 	setEnv( showCar, studioEnv, 0.55 );
 	showCar.root.position.y = 0.56;
 	turntable.add( showCar.root );
@@ -348,6 +352,7 @@ const OPTS = {
 	auto: { label: 'Käigukast', values: [ true, false ], names: [ 'Automaat', 'Manuaal' ], get: () => S.auto, set: v => { S.auto = v; vehicle.setAuto( v ); store.set( 'auto', v ); } },
 	car: { label: 'Auto', values: CAR_SPECS.map( c => c.id ), names: CAR_SPECS.map( c => c.name ), get: () => S.car, set: v => selectCar( v ) },
 	color: { label: 'Värv', values: [ 0, 1, 2, 3, 4, 'x' ], names: [ 'Tehase', 'Värv 2', 'Värv 3', 'Värv 4', 'Värv 5', 'Oma' ], get: () => typeof S.colors[ S.car ] === 'string' ? 'x' : S.colors[ S.car ] || 0, set: v => { setPaint( v === 'x' ? $( 'g-color' ).value : v ); } },
+	rim: { label: 'Veljed', values: [ 0, 1, 2, 3, 4, 5 ], names: [ 'Tehase', 'Mustad', 'Kuldsed', 'Valged', 'Punased', 'Sinised' ], get: () => S.rims[ S.car ] || 0, set: v => { S.rims[ S.car ] = v; store.set( 'rims', S.rims ); applyRims(); } },
 	height: { label: 'Kõrgus', values: [ 0, 1, 2 ], names: [ 'Tehase', 'Madal', 'Väga madal' ], get: () => S.height, set: v => { S.height = v; store.set( 'height', v ); applyTune(); } },
 	feel: { label: 'Sõidutunne', values: [ 0, 0.25, 0.5, 0.75, 1 ], names: [ 'Haardub', 'Pigem haardub', 'Keskmine', 'Pigem libiseb', 'Libiseb' ], get: () => S.feel, set: v => { S.feel = v; store.set( 'feel', v ); applyTune(); } },
 	exhaust: { label: 'Summuti', values: [ 0, 1 ], names: [ 'Tehase', 'Sport' ], get: () => S.exhaust, set: v => { S.exhaust = v; store.set( 'exhaust', v ); applyTune(); } },
@@ -365,6 +370,9 @@ function setPaint( v ) {
 	for ( const c of [ car, showCar ] ) if ( c ) { if ( typeof v === 'string' ) c.setHex( v ); else c.setColor( v ); }
 
 }
+
+const RIMS = [ null, 0x141416, 0xc9a13b, 0xf0f0ee, 0xb81d24, 0x2456c8 ];
+function applyRims() { for ( const c of [ car, showCar ] ) if ( c ) c.setRim( RIMS[ S.rims[ c.id || S.car ] || 0 ] ); }
 
 function applyTune() {
 
@@ -403,7 +411,7 @@ function buildOpts( el, keys ) {
 
 buildOpts( $( 'mopts' ), [ 'auto', 'cam', 'detail', 'sound', 'music' ] );
 buildOpts( $( 'hopts' ), [ 'place' ] );
-buildOpts( $( 'gopts' ), [ 'color', 'height', 'feel', 'exhaust' ] );
+buildOpts( $( 'gopts' ), [ 'color', 'rim', 'height', 'feel', 'exhaust' ] );
 buildOpts( $( 'popts' ), [ 'car', 'auto', 'color', 'cam', 'place', 'sound', 'music' ] );
 
 for ( const spec of CAR_SPECS ) {
@@ -573,6 +581,16 @@ addEventListener( 'pointerdown', () => audio.unlock() );
 addEventListener( 'keydown', e => {
 
 	audio.unlock();
+	if ( photo ) {
+
+		if ( e.code === 'Escape' || e.code === 'KeyV' ) photoMode( false );
+		else if ( e.code === 'Enter' || e.code === 'Space' ) photoSave();
+		else keys.add( e.code );
+		e.preventDefault();
+		return;
+
+	}
+
 	if ( mapOpen ) {
 
 		if ( e.code === 'KeyM' || e.code === 'Escape' ) closeMap();
@@ -610,11 +628,12 @@ addEventListener( 'keydown', e => {
 	if ( e.code === 'KeyH' ) audio.horn();
 	if ( e.code === 'KeyF' ) $( 'fps' ).style.display = $( 'fps' ).style.display === 'block' ? 'none' : 'block';
 	if ( e.code === 'KeyM' ) openMap();
+	if ( e.code === 'KeyV' ) photoMode( true );
 	if ( e.code === 'KeyN' ) { audio.nextTrack( true ); toast( 'Järgmine lugu' ); }
 
 } );
 addEventListener( 'keyup', e => keys.delete( e.code ) );
-addEventListener( 'blur', () => { keys.clear(); if ( started && ! inMenu && ! paused && ! mapOpen ) setPaused( true ); } );
+addEventListener( 'blur', () => { keys.clear(); if ( started && ! inMenu && ! paused && ! mapOpen && ! photo ) setPaused( true ); } );
 
 const padPrev = {};
 let padNavT = 0, padSeen = false;
@@ -762,7 +781,7 @@ canvasEl.addEventListener( 'pointerdown', e => {
 	if ( drag.id !== null && e.pointerType !== 'mouse' ) return;
 	drag.id = e.pointerId; drag.x = e.clientX; drag.y = e.clientY;
 	try { canvasEl.setPointerCapture( e.pointerId ); } catch { /* old browsers */ }
-	if ( ! inMenu && ! paused && started && e.pointerType === 'mouse' && e.button === 0 && canvasEl.requestPointerLock && ! document.pointerLockElement ) {
+	if ( ! inMenu && ! paused && ! photo && started && e.pointerType === 'mouse' && e.button === 0 && canvasEl.requestPointerLock && ! document.pointerLockElement ) {
 
 		try { const r = canvasEl.requestPointerLock(); if ( r && r.catch ) r.catch( () => {} ); } catch { /* not allowed */ }
 
@@ -788,6 +807,7 @@ addEventListener( 'pointermove', e => {
 
 	}
 
+	if ( photo ) { if ( e.pointerId !== drag.id && e.pointerType !== 'mouse' ) return; if ( e.pointerType === 'mouse' && ! e.buttons ) return; photo.yaw -= dx * 0.006; photo.pitch = Math.max( - 0.05, Math.min( 1.4, photo.pitch + dy * 0.004 ) ); return; }
 	if ( paused || ! started ) return;
 	const k = e.pointerType === 'mouse' ? 0.0045 : 0.009;
 	orbitBy( - dx * k, dy * k * 0.7 );
@@ -1695,6 +1715,68 @@ function placeSun() {
 
 }
 
+// ---------- photo mode: the world stands still, the camera is free around the car ----------
+let photo = null;
+function photoMode( on ) {
+
+	if ( on ) {
+
+		if ( ! started || inMenu || spawning || mapOpen || photo ) return;
+		if ( paused ) setPaused( false );
+		photo = { yaw: camYaw + Math.PI + 0.6, pitch: 0.18, dist: 8 };
+		keys.clear();
+		if ( document.pointerLockElement ) document.exitPointerLock();
+		$( 'hud' ).style.display = 'none'; $( 'touch' ).style.display = 'none'; $( 'photo' ).style.display = 'flex';
+
+	} else if ( photo ) {
+
+		photo = null;
+		$( 'hud' ).style.display = 'block'; if ( isTouch ) $( 'touch' ).style.display = 'block'; $( 'photo' ).style.display = 'none';
+		last = performance.now();
+
+	}
+
+}
+
+function photoFrame( dt ) {
+
+	const k = c => keys.has( c ), P = photo;
+	P.yaw += ( ( k( 'KeyA' ) || k( 'ArrowLeft' ) ? 1 : 0 ) - ( k( 'KeyD' ) || k( 'ArrowRight' ) ? 1 : 0 ) ) * dt * 1.2;
+	P.pitch = Math.max( - 0.05, Math.min( 1.4, P.pitch + ( ( k( 'KeyW' ) || k( 'ArrowUp' ) ? 1 : 0 ) - ( k( 'KeyS' ) || k( 'ArrowDown' ) ? 1 : 0 ) ) * dt * 0.8 ) );
+	P.dist = Math.max( 3.2, Math.min( 60, P.dist * Math.exp( ( ( k( 'KeyQ' ) ? 1 : 0 ) - ( k( 'KeyE' ) ? 1 : 0 ) ) * dt * 1.2 ) ) );
+	const p = vehicle.vpos, c = Math.cos( P.pitch );
+	camera.position.set( p.x + Math.sin( P.yaw ) * c * P.dist, p.y + 0.5 + Math.sin( P.pitch ) * P.dist, p.z + Math.cos( P.yaw ) * c * P.dist );
+	const gy = world.ground( camera.position.x, camera.position.z, p.y + 3 ) + 0.25;
+	if ( camera.position.y < gy ) camera.position.y = gy;
+	camera.lookAt( p.x, p.y + 0.35, p.z );
+	if ( camera.fov !== 44 ) { camera.fov = 44; camera.updateProjectionMatrix(); }
+	sky.position.copy( camera.position );
+	present( scene, camera );
+
+}
+
+function photoSave() {
+
+	if ( ! photo ) return;
+	present( scene, camera );
+	canvasEl.toBlob( b => {
+
+		if ( ! b ) return;
+		const a = document.createElement( 'a' );
+		a.href = URL.createObjectURL( b );
+		a.download = 'tallinn-racing-' + new Date().toISOString().slice( 0, 19 ).replace( /[:T]/g, '-' ) + '.png';
+		a.click();
+		setTimeout( () => URL.revokeObjectURL( a.href ), 4000 );
+
+	}, 'image/png' );
+
+}
+
+$( 'ph-save' ).onclick = photoSave;
+$( 'ph-x' ).onclick = () => photoMode( false );
+$( 'p-photo' ).onclick = () => { setPaused( false ); photoMode( true ); };
+canvasEl.addEventListener( 'wheel', e => { if ( photo ) { e.preventDefault(); photo.dist = Math.max( 3.2, Math.min( 60, photo.dist * Math.exp( e.deltaY * 0.0012 ) ) ); } }, { passive: false } );
+
 // ---------- start ----------
 function applyDetail() {
 
@@ -1785,6 +1867,8 @@ function loop( now ) {
 		return;
 
 	}
+
+	if ( photo ) { if ( audio.ctx ) audio.update( vehicle.rpm, 0, 0, 0, 0, true ); photoFrame( dt ); return; }
 
 	let input = IDLE_IN;
 	if ( inMenu ) pollPad( dt ); else input = readInput( dt );

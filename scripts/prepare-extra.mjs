@@ -1067,9 +1067,11 @@ try {
 	for ( const [ refs, t ] of ways ) {
 
 		const isPark = t.amenity === 'parking' && ( ! t.parking || t.parking === 'surface' );
+		// marked roadside parking (bays and lanes along the kerb): cars stand there in a row
+		const isStreet = t.amenity === 'parking' && ( t.parking === 'street_side' || t.parking === 'lane' );
 		const isPed = ( t.highway === 'pedestrian' && t.area === 'yes' ) || t[ 'area:highway' ] === 'footway' || t[ 'area:highway' ] === 'pedestrian';
 		const isIsland = t[ 'area:highway' ] === 'traffic_island';
-		if ( ! isPark && ! isPed && ! isIsland ) continue;
+		if ( ! isPark && ! isPed && ! isIsland && ! isStreet ) continue;
 		if ( refs.length < 4 || refs[ 0 ] !== refs[ refs.length - 1 ] ) continue;
 		const pts = refs.slice( 0, - 1 ).map( find );
 		if ( pts.some( i => i < 0 ) ) continue;
@@ -1079,7 +1081,7 @@ try {
 		if ( ! inside( cx, cz ) ) continue;
 		const flat = [];
 		for ( const p of pts ) flat.push( r2( nx[ p ] ), r2( nz[ p ] ) );
-		C( cx, cz ).a.push( [ isPark ? 0 : isPed ? 1 : 2, flat ] );
+		C( cx, cz ).a.push( [ isStreet ? 3 : isPark ? 0 : isPed ? 1 : 2, flat ] );
 
 	}
 

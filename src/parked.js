@@ -172,6 +172,7 @@ export class ParkedCars {
 		const Y = new THREE.Vector3( 0, 1, 0 ), ONE = new THREE.Vector3( 1, 1, 1 );
 		for ( const [ type, P ] of c.data.a || [] ) {
 
+			if ( type === 3 && P.length >= 6 ) { this.kerbside( c, P ); continue; }
 			if ( type !== 0 || P.length < 6 ) continue;
 			// size and the longest edge: stalls run along it
 			let area = 0, best = 0, ux = 1, uz = 0;
@@ -227,6 +228,55 @@ export class ParkedCars {
 				}
 
 			}
+
+		}
+
+	}
+
+	// marked roadside parking: a row of cars along the long side of the bay, about every second space taken
+	kerbside( c, P ) {
+
+		const W = this.world, mesh = this.mesh;
+		let best = 0, ux = 1, uz = 0, cx = 0, cz = 0, area = 0;
+		const n = P.length / 2;
+		for ( let i = 0, j = P.length - 2; i < P.length; j = i, i += 2 ) {
+
+			area += P[ j ] * P[ i + 1 ] - P[ i ] * P[ j + 1 ];
+			const dx = P[ i ] - P[ j ], dz = P[ i + 1 ] - P[ j + 1 ], L = Math.hypot( dx, dz );
+			if ( L > best ) { best = L; ux = dx / L; uz = dz / L; }
+			cx += P[ i ] / n; cz += P[ i + 1 ] / n;
+
+		}
+
+		area = Math.abs( area ) / 2;
+		const vx = - uz, vz = ux;
+		let u0 = 1e9, u1 = - 1e9, v0 = 1e9, v1 = - 1e9;
+		for ( let i = 0; i < P.length; i += 2 ) { const u = ( P[ i ] - cx ) * ux + ( P[ i + 1 ] - cz ) * uz, v = ( P[ i ] - cx ) * vx + ( P[ i + 1 ] - cz ) * vz; u0 = Math.min( u0, u ); u1 = Math.max( u1, u ); v0 = Math.min( v0, v ); v1 = Math.max( v1, v ); }
+		const depth = v1 - v0, len = u1 - u0;
+		if ( len < 5 || depth < 1.9 || depth > 7 || area < 10 ) return;
+		// a shallow bay: cars stand along the kerb; a deep one: nose to the kerb
+		const along = depth < 4.2, step = along ? 6.0 : 2.6, vc = ( v0 + v1 ) / 2;
+		const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), col = new THREE.Color(), probe = new THREE.Vector3();
+		const Y = new THREE.Vector3( 0, 1, 0 ), ONE = new THREE.Vector3( 1, 1, 1 );
+		const flip = hash( cx, cz, 9 ) < 0.5 ? Math.PI : 0;
+		for ( let u = u0 + step / 2 + 0.3; u < u1 - step / 2; u += step ) {
+
+			if ( c.cars.length >= ( this.phone ? 25 : 60 ) || mesh.instanceCount >= mesh.maxInstanceCount ) break;
+			const x = cx + u * ux + vc * vx, z = cz + u * uz + vc * vz;
+			if ( hash( x, z, 2 ) > 0.55 || ! inPoly( P, x, z ) ) continue;
+			if ( this.clear && Math.hypot( x - this.clear.x, z - this.clear.z ) < 10 ) continue;
+			if ( W.treesNear( x, z, 2.2 ).length ) continue;
+			const y = W.height( x, z );
+			if ( W.closest( probe.set( x, y + 1, z ), 2.2 ) ) continue;
+			const model = pick( this.table, hash( x, z, 3 ) );
+			const yaw = ( along ? Math.atan2( ux, uz ) : Math.atan2( vx, vz ) ) + flip + ( hash( x, z, 5 ) - 0.5 ) * 0.05;
+			const id = mesh.addInstance( model.loId );
+			mesh.setMatrixAt( id, m4.compose( pos.set( x, y + 0.02, z ), q.setFromAxisAngle( Y, yaw ), ONE ) );
+			mesh.setColorAt( id, col.setRGB( ...pick( PAINTS, hash( x, z, 6 ) ) ) );
+			c.cars.push( { id, model, x, z, y, yaw, hi: false } );
+			this.dirty = true;
+			const fx = Math.sin( yaw ), fz = Math.cos( yaw );
+			for ( const s of [ - 1, 1 ] ) c.props.push( { type: - 1, solid: true, x: x + fx * s * 1.25, z: z + fz * s * 1.25, y, h: 1.5, r: 0.95, fallen: false, fell() {} } );
 
 		}
 

@@ -145,6 +145,11 @@
   #card { position:absolute; left:32px; bottom:36%; opacity:0; transition:opacity .8s; border-left:3px solid var(--acc2); padding:4px 16px; text-shadow:0 2px 14px rgba(0,0,0,.9); }
   #card small { display:block; font:600 13px 'Barlow Condensed',sans-serif; letter-spacing:.3em; color:var(--acc2); }
   #card b { display:block; font:400 clamp(24px,4vw,46px) 'Michroma',sans-serif; text-transform:uppercase; }
+  #photo { position:fixed; left:50%; bottom:18px; transform:translateX(-50%); z-index:8; display:none; gap:8px; align-items:center; }
+  #photo span { background:var(--bg); border:1px solid var(--line); padding:9px 14px; font:500 13px 'Barlow',sans-serif; color:#c9cdd3; white-space:nowrap; }
+  #photo button { all:unset; cursor:pointer; background:var(--bg); border:1px solid var(--line); padding:9px 16px; font:600 15px 'Barlow Condensed',sans-serif; letter-spacing:.16em; text-transform:uppercase; }
+  #photo #ph-save { background:var(--acc); }
+  body.touch #photo span { display:none; }
   #flash { position:fixed; inset:0; z-index:7; background:#fff; opacity:0; pointer-events:none; }
   #status { position:fixed; z-index:9; }
   #steer { pointer-events:auto; position:absolute; left:10px; bottom:14px; width:46vw; max-width:300px; height:150px; border:1px solid rgba(255,255,255,.18); border-radius:18px; background:rgba(13,16,22,.3); }
@@ -164,7 +169,7 @@
 <canvas id="c"></canvas>
 
 <div id="menu">
-  <header id="brand"><h1>Tallinn Racing</h1><div class="ver">05:00 · V13</div></header>
+  <header id="brand"><h1>Tallinn Racing</h1><div class="ver">05:00 · V14</div></header>
   <nav id="home">
     <button class="big go nav" id="go">Sõida</button>
     <button class="big nav" data-view="modes">Režiimid</button>
@@ -195,7 +200,7 @@
     <div class="view" id="v-settings">
       <div class="sec"><h3>Seaded</h3><div id="mopts"></div></div>
       <div class="hint">
-        <kbd>W A S D</kbd> / nooled · <kbd>TÜHIK</kbd> käsipidur (drift) · <kbd>E</kbd><kbd>Q</kbd> käigud · <kbd>C</kbd> kaamera · hiir vaatab ringi · <kbd>M</kbd> kaart · <kbd>R</kbd> 3 sekundit tagasi · <kbd>N</kbd> järgmine lugu · <kbd>F</kbd> FPS · <kbd>ESC</kbd> paus<br>
+        <kbd>W A S D</kbd> / nooled · <kbd>TÜHIK</kbd> käsipidur (drift) · <kbd>E</kbd><kbd>Q</kbd> käigud · <kbd>C</kbd> kaamera · hiir vaatab ringi · <kbd>M</kbd> kaart · <kbd>R</kbd> 3 sekundit tagasi · <kbd>N</kbd> järgmine lugu · <kbd>V</kbd> fotorežiim · <kbd>F</kbd> FPS · <kbd>ESC</kbd> paus<br>
         Pult: <kbd>RT</kbd> gaas · <kbd>LT</kbd> pidur · <kbd>A</kbd> käsipidur · parem kang vaatab ringi · <kbd>LB</kbd><kbd>RB</kbd> käigud · <kbd>Y</kbd> kaamera · <kbd>SELECT</kbd> kaart · <kbd>B</kbd> tagasi · <kbd>START</kbd> paus
       </div>
       <div class="hint" id="credits">Majad, fassaadid, kõrgusmudel, puud, ortofoto: Maa- ja Ruumiamet · Tänavad: © OpenStreetMap · Helid: CC0 · Autod (Sketchfab): ddiaz-design, szymonpasterczyk, Lexyc16 · Pargitud autod (Sketchfab, CC BY 4.0): Ruletă, Black Snow, homicivan53, Fratzica, tonielpro520, Armored Wave, krkika · Puud: Deni S., Gravel Rally tree pack (CC BY 4.0)</div>
@@ -213,6 +218,7 @@
     <div class="acts">
       <button class="act primary nav" id="p-resume">Jätka</button>
       <button class="act nav" id="p-stop" style="display:none;grid-column:1/3">Lõpeta režiim</button>
+      <button class="act nav" id="p-photo" style="grid-column:1/3">Fotorežiim</button>
       <button class="act nav" id="p-reset">Tagasi teele</button>
       <button class="act nav" id="p-menu">Peamenüü</button>
     </div>
@@ -235,6 +241,7 @@
 </div>
 
 <div id="flash"></div>
+<div id="photo"><span>Lohista hiirega · rullik suumib · <b>ENTER</b> salvestab · <b>ESC</b> sulgeb</span><button id="ph-save">Salvesta pilt</button><button id="ph-x">Sulge</button></div>
 
 <div id="bigmap">
   <canvas id="bigc"></canvas>

@@ -1,6 +1,6 @@
 // Builds the game's world data from Maa- ja Ruumiamet open data (run at build time on Vercel or locally):
 //   - LOD2 buildings of Tallinn (OBJ)            -> public/city/c_X_Y.bin   (250 m chunks, with per-vertex base/top height)
-//   - DTM 10 m terrain (9 GeoTIFF map sheets)    -> public/city/h_TX_TY.bin (2 km tiles) + coarse.bin
+//   - DTM 5 m terrain (36 GeoTIFF map sheets)    -> public/city/h_TX_TY.bin, s_TX_TY.bin (2 km tiles) + coarse.bin
 //   - single trees from lidar (GeoPackage)       -> public/city/t_X_Y.bin
 //   - bridges (LOD1 traffic structures, OBJ)     -> public/city/bridges.bin
 //   - CC0 sound effects                           -> public/sfx/
@@ -15,7 +15,7 @@ const OUT = 'public/city';
 const GEO = 'https://geoportaal.maaruum.ee/index.php?lang_id=1&plugin_act=otsing';
 const GRID_E = 40500, GRID_N = 5993000; // Maa-amet L-EST tile grid origin (chunks align with z12 ortho tiles)
 const CHUNK = 250;
-const T_E0 = 530000, T_N0 = 6570000, T_CELL = 10, T_TILE = 200, T_TILES = 15; // DTM: 30 x 30 km, 2 km tiles
+const T_E0 = 530000, T_N0 = 6570000, T_CELL = 5, T_TILE = 400, T_TILES = 15; // DTM 5 m: 30 x 30 km, 2 km tiles
 const COARSE = 50;
 
 if ( existsSync( OUT + '/manifest.json' ) && ! process.env.FORCE_CITY ) { console.log( 'city data already prepared' ); process.exit( 0 ); }
@@ -24,12 +24,13 @@ mkdirSync( OUT, { recursive: true } );
 async function get( url, local ) {
 
 	if ( local && existsSync( local ) ) return new Uint8Array( readFileSync( local ) );
+	const keep = b => { if ( local ) { mkdirSync( join( local, '..' ), { recursive: true } ); writeFileSync( local, b ); } return b; };
 	for ( let attempt = 0; attempt < 3; attempt ++ ) {
 
 		try {
 
 			const r = await fetch( url, { headers: { 'User-Agent': 'tallinna-soit-build/1.0' } } );
-			if ( r.ok ) return new Uint8Array( await r.arrayBuffer() );
+			if ( r.ok ) { const b = new Uint8Array( await r.arrayBuffer() ); if ( /tif$/.test( url.split( '&f=' )[ 1 ]?.split( '&' )[ 0 ] || '' ) && b[ 0 ] !== 0x49 && b[ 0 ] !== 0x4d ) return null; /* no such sheet (open sea) */ return keep( b ); }
 			console.log( 'HTTP', r.status, url );
 
 		} catch ( e ) { console.log( 'fetch failed', String( e ) ); }
@@ -47,9 +48,13 @@ const loc = n => cache ? join( cache, n ) : null;
 console.log( 'terrain…' );
 const TW = T_TILES * T_TILE + 1;
 const H = new Float32Array( TW * TW ).fill( NaN );
-for ( const s of [ 6373, 6374, 6375, 6383, 6384, 6385, 6393, 6394, 6395 ] ) {
+let sheets = 0;
+// the 5 m model comes in 1:10 000 sheets (5 x 5 km): four to each of the nine 1:20 000 sheets of the area
+for ( const s of [ 6373, 6374, 6375, 6383, 6384, 6385, 6393, 6394, 6395 ].flatMap( s => [ 1, 2, 3, 4 ].map( q => s * 10 + q ) ) ) {
 
-	const buf = await get( `${GEO}&kaardiruut=${s}&andmetyyp=dem_10m_geotiff&dl=1&f=${s}_dtm_10m.tif&page_id=614`, loc( `dtm/${s}.tif` ) );
+	const buf = await get( `${GEO}&kaardiruut=${s}&andmetyyp=dem_5m_geotiff&dl=1&f=${s}_dtm_5m.tif&page_id=614`, loc( `dtm5/${s}.tif` ) );
+	if ( ! buf ) { console.log( 'no terrain sheet', s, '(sea)' ); continue; }
+	sheets ++;
 	const tif = await fromArrayBuffer( buf.buffer.slice( buf.byteOffset, buf.byteOffset + buf.byteLength ) );
 	const im = await tif.getImage();
 	const [ e0, , , n1 ] = im.getBoundingBox();
@@ -68,6 +73,7 @@ for ( const s of [ 6373, 6374, 6375, 6383, 6384, 6385, 6393, 6394, 6395 ] ) {
 
 }
 
+if ( sheets < 24 ) throw new Error( 'terrain: only ' + sheets + ' of 36 sheets arrived' );
 for ( let i = 0; i < H.length; i ++ ) if ( Number.isNaN( H[ i ] ) ) H[ i ] = - 0.4;
 const terrainAt = ( E, N ) => {
 
@@ -86,13 +92,18 @@ for ( let ty = 0; ty < T_TILES; ty ++ ) for ( let tx = 0; tx < T_TILES; tx ++ ) 
 
 }
 
-// smoothed terrain (separable [1 4 6 4 1], about 30 m) on the WHOLE grid, then cut into tiles:
+// smoothed terrain (separable [1 4 6 4 1] twice, about 15 m) on the WHOLE grid, then cut into tiles:
 // smoothing each tile on its own left steps of up to 3.5 m along the 2 km tile borders
 {
 
-	const K = [ 1, 4, 6, 4, 1 ], B = new Float32Array( H.length ), S = new Float32Array( H.length );
-	for ( let y = 0; y < TW; y ++ ) for ( let x = 0; x < TW; x ++ ) { let s = 0, n = 0; for ( let k = - 2; k <= 2; k ++ ) { const xx = x + k; if ( xx < 0 || xx >= TW ) continue; s += H[ y * TW + xx ] * K[ k + 2 ]; n += K[ k + 2 ]; } B[ y * TW + x ] = s / n; }
-	for ( let y = 0; y < TW; y ++ ) for ( let x = 0; x < TW; x ++ ) { let s = 0, n = 0; for ( let k = - 2; k <= 2; k ++ ) { const yy = y + k; if ( yy < 0 || yy >= TW ) continue; s += B[ yy * TW + x ] * K[ k + 2 ]; n += K[ k + 2 ]; } S[ y * TW + x ] = s / n; }
+	const K = [ 1, 4, 6, 4, 1 ], B = new Float32Array( H.length ), S = Float32Array.from( H );
+	for ( let pass = 0; pass < 2; pass ++ ) {
+
+		for ( let y = 0; y < TW; y ++ ) for ( let x = 0; x < TW; x ++ ) { let s = 0, n = 0; for ( let k = - 2; k <= 2; k ++ ) { const xx = x + k; if ( xx < 0 || xx >= TW ) continue; s += S[ y * TW + xx ] * K[ k + 2 ]; n += K[ k + 2 ]; } B[ y * TW + x ] = s / n; }
+		for ( let y = 0; y < TW; y ++ ) for ( let x = 0; x < TW; x ++ ) { let s = 0, n = 0; for ( let k = - 2; k <= 2; k ++ ) { const yy = y + k; if ( yy < 0 || yy >= TW ) continue; s += B[ yy * TW + x ] * K[ k + 2 ]; n += K[ k + 2 ]; } S[ y * TW + x ] = s / n; }
+
+	}
+
 	for ( let ty = 0; ty < T_TILES; ty ++ ) for ( let tx = 0; tx < T_TILES; tx ++ ) {
 
 		const q = new Int16Array( ( T_TILE + 1 ) ** 2 );

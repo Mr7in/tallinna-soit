@@ -430,6 +430,7 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 	// ---- the real car model replaces the procedural body and wheels when it has loaded ----
 	const model = MODELS[ id ];
 	const paints = [];
+	const rims = [];
 	if ( model ) {
 
 		for ( const o of body.children.slice() ) if ( o !== flame ) body.remove( o );
@@ -462,7 +463,15 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 			const hub = new THREE.Box3().setFromObject( w ).getCenter( new THREE.Vector3() );
 			pivot.position.copy( hub );
 			const wm = w.clone(); wm.position.sub( hub );
-			wm.traverse( o => { if ( o.isMesh ) { o.castShadow = true; o.material = o.material.clone(); } } );
+			wm.traverse( o => {
+
+				if ( ! o.isMesh ) return;
+				o.castShadow = true; o.material = o.material.clone();
+				// the bright parts of a wheel are the rim (the tyre is dark): they take the garage's rim colour
+				const c = o.material.color, lum = c.r * 0.3 + c.g * 0.5 + c.b * 0.2;
+				if ( lum > 0.12 || o.material.metalness > 0.6 ) rims.push( { m: o.material, color: c.clone(), map: o.material.map } );
+
+			} );
 			spin.add( wm ); pivot.add( spin ); body.add( pivot );
 			wheels.push( { pivot, spin, baseY: hub.y } );
 
@@ -526,6 +535,12 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 			}
 
 			return ci;
+
+		},
+				// rim colour: null = as the model came
+		setRim( hex ) {
+
+			for ( const r of rims ) { if ( hex === null || hex === undefined ) { r.m.color.copy( r.color ); r.m.map = r.map; } else { r.m.color.setHex( hex ); r.m.map = null; } r.m.needsUpdate = true; }
 
 		},
 		// any paint colour (garage colour picker)
