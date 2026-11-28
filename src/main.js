@@ -71,7 +71,8 @@ const S = {
 	place: 0, // the game always opens at Kristiine
 	detail: store.get( 'detail', isTouch ? 2 : 3 ),
 	cam: 0,
-	muted: store.get( 'muted', false ),
+	muted: false,
+	sfx: store.get( 'sfx', 1 ),
 	music: store.get( 'music', 0.5 ),
 	colors: store.get( 'colors', {} ),
 	height: store.get( 'height', 0 ),
@@ -80,6 +81,8 @@ const S = {
 	exhaust: store.get( 'exhaust', 0 ),
 	tacho: store.get( 'tacho', 0 ),
 };
+// the old on/off sound switch became two levels (game sound, music): "off" there means both at zero
+if ( store.get( 'muted', false ) ) { S.sfx = 0; S.music = 0; store.set( 'sfx', 0 ); store.set( 'music', 0 ); store.set( 'muted', false ); }
 if ( ! CAR_SPECS.find( c => c.id === S.car ) ) S.car = 'rally';
 const specOf = id => CAR_SPECS.find( c => c.id === id );
 
@@ -404,8 +407,8 @@ const OPTS = {
 	cam: { label: 'Kaamera', values: CAMS.map( ( _, i ) => i ), names: CAMS.map( c => c.name ), get: () => S.cam, set: v => { S.cam = v; } },
 	tacho: { label: 'Tahhomeeter', values: [ 0, 1 ], names: [ 'Analoog', 'Digiriba' ], get: () => S.tacho, set: v => { S.tacho = v; store.set( 'tacho', v ); applyTacho(); } },
 	detail: { label: 'Graafika', values: [ 2, 3 ], names: [ 'Kerge', 'Täis' ], get: () => S.detail, set: v => { S.detail = v; store.set( 'detail', v ); applyDetail(); } },
-	sound: { label: 'Heli', values: [ false, true ], names: [ 'Sees', 'Väljas' ], get: () => S.muted, set: v => { S.muted = v; audio.muted = v; store.set( 'muted', v ); if ( ! v ) audio.unlock(); audio.musicLevel(); } },
-	music: { label: 'Muusika', values: [ 0, 0.25, 0.5, 0.75, 1 ], names: [ 'Väljas', '25%', '50%', '75%', '100%' ], get: () => S.music, set: v => { S.music = v; store.set( 'music', v ); audio.musicLevel(); } },
+	sfx: { label: 'Mänguheli', values: [ 0, 0.25, 0.5, 0.75, 1 ], names: [ 'Väljas', '25%', '50%', '75%', '100%' ], get: () => S.sfx, set: v => { S.sfx = v; store.set( 'sfx', v ); audio.unlock(); audio.sfxLevel(); } },
+	music: { label: 'Muusika', values: [ 0, 0.25, 0.5, 0.75, 1 ], names: [ 'Väljas', '25%', '50%', '75%', '100%' ], get: () => S.music, set: v => { S.music = v; store.set( 'music', v ); audio.unlock(); audio.musicLevel(); } },
 };
 let pendingPlace = null;
 
@@ -457,10 +460,10 @@ function buildOpts( el, keys ) {
 
 }
 
-buildOpts( $( 'mopts' ), [ 'auto', 'cam', 'tacho', 'detail', 'sound', 'music' ] );
+buildOpts( $( 'mopts' ), [ 'auto', 'cam', 'tacho', 'detail', 'sfx', 'music' ] );
 buildOpts( $( 'hopts' ), [ 'place' ] );
 buildOpts( $( 'gopts' ), [ 'color', 'rim', 'height', 'feel', 'exhaust' ] );
-buildOpts( $( 'popts' ), [ 'car', 'auto', 'feel', 'exhaust', 'color', 'cam', 'tacho', 'place', 'sound', 'music' ] );
+buildOpts( $( 'popts' ), [ 'car', 'auto', 'feel', 'exhaust', 'color', 'cam', 'tacho', 'place', 'sfx', 'music' ] );
 
 for ( const spec of CAR_SPECS ) {
 
@@ -545,7 +548,7 @@ function setPaused( on ) {
 	$( 'pause' ).style.display = on ? 'grid' : 'none';
 	if ( on ) { clearTimeout( npT ); $( 'np' ).classList.remove( 'on' ); updateMiniPlayer(); }
 	$( 'p-where' ).textContent = game.run ? ( game.run.T || game.run.S ).name : PLACES[ S.place ].name;
-	$( 'p-stop' ).style.display = game.run ? '' : 'none';
+	$( 'p-stop' ).style.display = $( 'p-restart' ).style.display = game.run ? '' : 'none';
 	keys.clear();
 	if ( on ) { focusIdx = 0; moveFocus( 0 ); refreshUI(); } else {
 
@@ -564,6 +567,7 @@ $( 'p-reset' ).onclick = () => { setPaused( false ); resetCar(); };
 $( 'p-menu' ).onclick = () => { setPaused( false ); openMenu(); };
 $( 'p-garage' ).onclick = () => { setPaused( false ); game.stop(); openMenu(); showView( 'garage' ); };
 $( 'p-stop' ).onclick = () => { game.stop(); setPaused( false ); toast( t( 'Vaba sõit' ) ); };
+$( 'p-restart' ).onclick = () => { pendingPlace = null; setPaused( false ); skids.clear(); game.restart(); };
 $( 'pbtn' ).onclick = () => { setPaused( ! paused ); $( 'pbtn' ).blur(); }; // touch screens only: with a keyboard ESC pauses
 
 // ---------- main menu: the car parked in the city, four doors: drive, modes, garage, settings ----------
@@ -576,6 +580,7 @@ function showView( v ) {
 	if ( v === 'modes' ) buildModeList();
 	if ( v === 'boards' ) buildBoards();
 	if ( v === 'garage' ) { showIdle = 99; }
+	if ( v === 'settings' ) placeWidgets(); // the rev counter is on screen here as a preview
 	refreshUI();
 	focusIdx = 0; moveFocus( 0 );
 
@@ -1059,12 +1064,13 @@ function pollPad( dt ) {
 	}
 
 	if ( ev[ 9 ] ) { setPaused( true ); return null; }
-	if ( ev[ 5 ] ) vehicle.shift( 1 );
-	if ( ev[ 4 ] ) vehicle.shift( - 1 );
-	if ( ev[ 3 ] ) cycleCam();
+	// Xbox layout: Y gear up, X gear down, LB back on the road (respawn), RB camera, B horn
+	if ( ev[ 3 ] ) vehicle.shift( 1 );
+	if ( ev[ 2 ] ) vehicle.shift( - 1 );
+	if ( ev[ 5 ] ) cycleCam();
 	if ( ev[ 8 ] ) { openMap(); return null; }
-	if ( ev[ 1 ] ) rewind();
-	if ( ev[ 2 ] ) audio.horn();
+	if ( ev[ 4 ] ) rewind();
+	if ( ev[ 1 ] ) audio.horn();
 	return gp;
 
 }
@@ -1230,7 +1236,7 @@ const audio = {
 
 			const ctx = this.ctx = new ( window.AudioContext || window.webkitAudioContext )();
 			this.master = ctx.createGain();
-			this.master.gain.value = 0.9;
+			this.master.gain.value = 0.9 * S.sfx;
 			// one limiter on the way out: engine, tyres, crashes and music share the headroom
 			this.comp = ctx.createDynamicsCompressor();
 			this.comp.threshold.value = - 14; this.comp.knee.value = 12; this.comp.ratio.value = 5; this.comp.attack.value = 0.004; this.comp.release.value = 0.2;
@@ -1340,6 +1346,8 @@ const audio = {
 
 	},
 	musicTarget() { return this.muted ? 0 : S.music * 0.55; },
+	// car and world (engine, tyres, crashes, horn) share one level; the music has its own
+	sfxLevel() { if ( this.ctx ) this.master.gain.setTargetAtTime( 0.9 * S.sfx, this.ctx.currentTime, 0.05 ); },
 	musicLevel() {
 
 		if ( ! this.mel ) return;
@@ -1452,8 +1460,8 @@ const audio = {
 		// the music steps back a little when the engine works, and sounds muffled behind the menus
 		if ( this.musicGain && this.mel && ! this.mel.paused ) {
 
-			this.musicGain.gain.setTargetAtTime( this.musicTarget() * ( quiet ? 1 : 1 - 0.3 * Math.min( 1, throttle ) ), t, 0.4 );
-			this.musicLp.frequency.setTargetAtTime( paused ? 700 : 20000, t, 0.25 );
+			this.musicGain.gain.setTargetAtTime( this.musicTarget() * ( quiet ? 1 : 1 - 0.3 * S.sfx * Math.min( 1, throttle ) ), t, 0.4 );
+			this.musicLp.frequency.setTargetAtTime( ! inMenu && ( paused || mapOpen || photo ) ? 700 : 20000, t, 0.25 );
 
 		}
 
@@ -1906,6 +1914,7 @@ function applyTacho() {
 	el.classList.toggle( 'bar', bar );
 	el.width = bar ? 1200 : 500; el.height = bar ? 132 : 500;
 	placeWidgets();
+	if ( started ) drawTacho(); // resizing wiped the canvas: behind the pause menu nothing else would redraw it
 
 }
 
@@ -2604,7 +2613,7 @@ function loop( now ) {
 
 	present( scene, camera );
 	if ( ! spawning && ! inMenu ) { renderMinimap( dt ); updateStreet( dt ); }
-	if ( ! inMenu ) drawTacho();
+	if ( ! inMenu || menuView === 'settings' ) drawTacho(); // settings: the rev counter shows as a live preview
 
 }
 
