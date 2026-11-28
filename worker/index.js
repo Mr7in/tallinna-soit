@@ -1,0 +1,384 @@
+// Tallinn Racing API on Cloudflare Workers + D1: accounts (username, email, password) and leaderboards.
+// Everything under /api/ comes here; the game itself is served as static assets.
+//
+//   POST /api/signup   { username, email, password, lang }  -> { status: 'confirm' }   (confirmation email goes out)
+//   POST /api/confirm  { token }                            -> { token, username, email }
+//   POST /api/login    { email, password }                  -> { token, username, email }
+//   POST /api/logout                                        (Bearer)
+//   GET  /api/me                                            (Bearer) -> { username, email }
+//   POST /api/forgot   { email, lang }                      -> { ok: true }   (always, whether the email exists or not)
+//   GET  /api/reset?token=...                               -> a small page with a new password form
+//   POST /api/reset    { token, password }                  -> { ok: true }
+//   POST /api/times    { track, ms, car }                   (Bearer) -> { ok: true }
+//   GET  /api/board?track=...                               -> [ { username, ms, car } ] top ten
+
+import { sendMail } from './email.js';
+
+const DAY = 86400000;
+const SESSION_TTL = 180 * DAY, CONFIRM_TTL = 2 * DAY, RESET_TTL = 3600000;
+const PBKDF2_ITERATIONS = 100000;   // the most Workers allow
+const USERNAME = /^[A-Za-z0-9_.õäöüÕÄÖÜ-]{3,20}$/;
+const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
+
+const MSG = {
+	bad_request: [ 'Vigane päring', 'Bad request' ],
+	username: [ 'Kasutajanimi: 3 kuni 20 tähte või numbrit', 'Username: 3 to 20 letters or digits' ],
+	email: [ 'See e-posti aadress ei sobi', 'That email address does not look right' ],
+	password: [ 'Salasõna peab olema vähemalt 8 märki', 'The password must be at least 8 characters' ],
+	username_taken: [ 'See kasutajanimi on juba võetud', 'That username is already taken' ],
+	email_taken: [ 'Selle e-postiga konto on juba olemas. Logi sisse.', 'An account with this email already exists. Sign in.' ],
+	credentials: [ 'Vale e-post või salasõna', 'Wrong email or password' ],
+	unconfirmed: [ 'Kinnita enne oma e-post. Saatsime sulle kirja.', 'Confirm your email first. We sent you a message.' ],
+	link: [ 'See link ei kehti enam', 'This link is no longer valid' ],
+	auth: [ 'Logi uuesti sisse', 'Sign in again' ],
+	rate: [ 'Liiga palju katseid. Proovi natukese aja pärast uuesti.', 'Too many attempts. Try again in a little while.' ],
+	mail: [ 'Kirja saatmine ei õnnestunud. Proovi hiljem uuesti.', 'The email could not be sent. Try again later.' ],
+	time: [ 'Vigane aeg', 'Invalid time' ],
+	not_found: [ 'Ei leitud', 'Not found' ],
+	server: [ 'Midagi läks valesti', 'Something went wrong' ],
+};
+
+class ApiError extends Error {
+
+	constructor( code, status = 400 ) { super( code ); this.code = code; this.status = status; }
+
+}
+
+const json = ( data, status = 200 ) => new Response( JSON.stringify( data ), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } } );
+
+// ---------- crypto ----------
+const te = new TextEncoder();
+const b64 = { enc: buf => btoa( String.fromCharCode( ...new Uint8Array( buf ) ) ), dec: s => Uint8Array.from( atob( s ), c => c.charCodeAt( 0 ) ) };
+const hex = buf => [ ...new Uint8Array( buf ) ].map( b => b.toString( 16 ).padStart( 2, '0' ) ).join( '' );
+const sha256 = async s => hex( await crypto.subtle.digest( 'SHA-256', te.encode( s ) ) );
+const newToken = () => b64.enc( crypto.getRandomValues( new Uint8Array( 32 ) ) ).replace( /\+/g, '-' ).replace( /\//g, '_' ).replace( /=+$/, '' );
+
+async function pbkdf2( password, salt, iterations ) {
+
+	const key = await crypto.subtle.importKey( 'raw', te.encode( password ), 'PBKDF2', false, [ 'deriveBits' ] );
+	return new Uint8Array( await crypto.subtle.deriveBits( { name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256 ) );
+
+}
+
+async function hashPassword( password ) {
+
+	const salt = crypto.getRandomValues( new Uint8Array( 16 ) );
+	return [ 'pbkdf2', PBKDF2_ITERATIONS, b64.enc( salt ), b64.enc( await pbkdf2( password, salt, PBKDF2_ITERATIONS ) ) ].join( '$' );
+
+}
+
+async function verifyPassword( password, stored ) {
+
+	const [ kind, iterations, salt, hash ] = String( stored ).split( '$' );
+	if ( kind !== 'pbkdf2' ) return false;
+	const want = b64.dec( hash ), got = await pbkdf2( password, b64.dec( salt ), + iterations );
+	let diff = want.length ^ got.length;
+	for ( let i = 0; i < got.length; i ++ ) diff |= got[ i ] ^ want[ i % want.length ];
+	return diff === 0;
+
+}
+
+// ---------- helpers ----------
+async function body( request ) {
+
+	let j;
+	try { j = await request.json(); } catch { throw new ApiError( 'bad_request' ); }
+	if ( ! j || typeof j !== 'object' ) throw new ApiError( 'bad_request' );
+	return j;
+
+}
+
+const str = ( v, max ) => { if ( typeof v !== 'string' || v.length > max ) throw new ApiError( 'bad_request' ); return v; };
+
+// at most `limit` hits per `windowMs` for a key
+async function rateLimit( env, key, limit, windowMs ) {
+
+	const now = Date.now();
+	const row = await env.DB.prepare( 'insert into rate (key, n, reset_at) values (?1, 1, ?2) on conflict (key) do update set n = case when reset_at < ?3 then 1 else n + 1 end, reset_at = case when reset_at < ?3 then ?2 else reset_at end returning n' ).bind( key, now + windowMs, now ).first();
+	if ( row && row.n > limit ) throw new ApiError( 'rate', 429 );
+
+}
+
+async function issue( env, userId, kind, ttl ) {
+
+	const token = newToken();
+	await env.DB.prepare( 'insert into tokens (hash, user_id, kind, expires_at) values (?, ?, ?, ?)' ).bind( await sha256( token ), userId, kind, Date.now() + ttl ).run();
+	return token;
+
+}
+
+// the user behind a token of the given kind, or null
+async function lookup( env, token, kind ) {
+
+	if ( typeof token !== 'string' || token.length < 20 || token.length > 100 ) return null;
+	return env.DB.prepare( 'select u.id, u.email, u.username, u.confirmed, t.hash from tokens t join users u on u.id = t.user_id where t.hash = ? and t.kind = ? and t.expires_at > ?' ).bind( await sha256( token ), kind, Date.now() ).first();
+
+}
+
+async function signedIn( env, request ) {
+
+	const h = request.headers.get( 'Authorization' ) || '';
+	const user = h.startsWith( 'Bearer ' ) ? await lookup( env, h.slice( 7 ), 'session' ) : null;
+	if ( ! user ) throw new ApiError( 'auth', 401 );
+	return user;
+
+}
+
+const session = async ( env, user ) => ( { token: await issue( env, user.id, 'session', SESSION_TTL ), username: user.username, email: user.email } );
+
+// ---------- routes ----------
+const routes = {
+
+	async 'POST /api/signup'( request, env, ctx, ip, origin ) {
+
+		const j = await body( request );
+		const username = str( j.username, 40 ).trim(), email = str( j.email, 330 ).trim().toLowerCase(), password = str( j.password, 200 );
+		if ( ! USERNAME.test( username ) ) throw new ApiError( 'username' );
+		if ( ! EMAIL.test( email ) ) throw new ApiError( 'email' );
+		if ( password.length < 8 ) throw new ApiError( 'password' );
+		await rateLimit( env, 'signup:' + ip, 6, 3600000 );
+
+		// accounts that were never confirmed give their name and email back after two days
+		await env.DB.prepare( 'delete from users where confirmed = 0 and created_at < ?' ).bind( Date.now() - CONFIRM_TTL ).run();
+
+		const lower = username.toLowerCase();
+		const mine = await env.DB.prepare( 'select id, confirmed from users where email = ?' ).bind( email ).first();
+		if ( mine && mine.confirmed ) throw new ApiError( 'email_taken', 409 );
+		const other = await env.DB.prepare( 'select id from users where username_lower = ?' ).bind( lower ).first();
+		if ( other && ( ! mine || other.id !== mine.id ) ) throw new ApiError( 'username_taken', 409 );
+
+		const pass = await hashPassword( password );
+		let id = mine && mine.id;
+		if ( id ) {
+
+			// signing up again before confirming: the newest name and password win, old links stop working
+			await env.DB.batch( [
+				env.DB.prepare( 'update users set username = ?, username_lower = ?, pass = ? where id = ?' ).bind( username, lower, pass, id ),
+				env.DB.prepare( "delete from tokens where user_id = ? and kind = 'confirm'" ).bind( id ),
+			] );
+
+		} else {
+
+			id = crypto.randomUUID();
+			try { await env.DB.prepare( 'insert into users (id, email, username, username_lower, pass, created_at) values (?, ?, ?, ?, ?, ?)' ).bind( id, email, username, lower, pass, Date.now() ).run(); } catch { throw new ApiError( 'username_taken', 409 ); }
+
+		}
+
+		const token = await issue( env, id, 'confirm', CONFIRM_TTL );
+		if ( ! await sendMail( env, 'confirm', j.lang, email, origin + '/#confirm=' + token, origin ) ) throw new ApiError( 'mail', 502 );
+		return json( { status: 'confirm' } );
+
+	},
+
+	// the link in the email opens the game with #confirm=token, and the game posts the token here
+	async 'POST /api/confirm'( request, env ) {
+
+		const j = await body( request );
+		const user = await lookup( env, j.token, 'confirm' );
+		if ( ! user ) throw new ApiError( 'link', 410 );
+		await env.DB.batch( [
+			env.DB.prepare( 'update users set confirmed = 1 where id = ?' ).bind( user.id ),
+			env.DB.prepare( 'delete from tokens where hash = ?' ).bind( user.hash ),
+		] );
+		return json( await session( env, user ) );
+
+	},
+
+	async 'POST /api/login'( request, env, ctx, ip ) {
+
+		const j = await body( request );
+		const email = str( j.email, 330 ).trim().toLowerCase(), password = str( j.password, 200 );
+		await rateLimit( env, 'login:' + ip, 12, 600000 );
+		await rateLimit( env, 'login:' + email, 12, 600000 );
+		const user = await env.DB.prepare( 'select id, email, username, pass, confirmed from users where email = ?' ).bind( email ).first();
+		if ( ! user || ! await verifyPassword( password, user.pass ) ) throw new ApiError( 'credentials', 401 );
+		if ( ! user.confirmed ) throw new ApiError( 'unconfirmed', 403 );
+		return json( await session( env, user ) );
+
+	},
+
+	async 'POST /api/logout'( request, env ) {
+
+		const user = await signedIn( env, request );
+		await env.DB.prepare( 'delete from tokens where hash = ?' ).bind( user.hash ).run();
+		return json( { ok: true } );
+
+	},
+
+	async 'GET /api/me'( request, env ) {
+
+		const user = await signedIn( env, request );
+		return json( { username: user.username, email: user.email } );
+
+	},
+
+	async 'POST /api/forgot'( request, env, ctx, ip, origin ) {
+
+		const j = await body( request );
+		const email = str( j.email, 330 ).trim().toLowerCase();
+		if ( ! EMAIL.test( email ) ) throw new ApiError( 'email' );
+		await rateLimit( env, 'forgot:' + ip, 5, 3600000 );
+		await rateLimit( env, 'forgot:' + email, 3, 3600000 );
+		const user = await env.DB.prepare( 'select id from users where email = ?' ).bind( email ).first();
+		if ( user ) {
+
+			await env.DB.prepare( "delete from tokens where user_id = ? and kind = 'reset'" ).bind( user.id ).run();
+			const token = await issue( env, user.id, 'reset', RESET_TTL );
+			ctx.waitUntil( sendMail( env, 'reset', j.lang, email, origin + '/api/reset?lang=' + ( j.lang === 'en' ? 'en' : 'et' ) + '&token=' + token, origin ) );
+
+		}
+
+		return json( { ok: true } );
+
+	},
+
+	async 'GET /api/reset'( request ) {
+
+		const u = new URL( request.url );
+		return new Response( resetPage( u.searchParams.get( 'lang' ) === 'en' ? 'en' : 'et' ), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' } } );
+
+	},
+
+	async 'POST /api/reset'( request, env, ctx, ip ) {
+
+		const j = await body( request );
+		const password = str( j.password, 200 );
+		if ( password.length < 8 ) throw new ApiError( 'password' );
+		await rateLimit( env, 'reset:' + ip, 10, 3600000 );
+		const user = await lookup( env, j.token, 'reset' );
+		if ( ! user ) throw new ApiError( 'link', 410 );
+		// the link came by email, so the address is confirmed as well; every old session and link is dropped
+		await env.DB.batch( [
+			env.DB.prepare( 'update users set pass = ?, confirmed = 1 where id = ?' ).bind( await hashPassword( password ), user.id ),
+			env.DB.prepare( 'delete from tokens where user_id = ?' ).bind( user.id ),
+		] );
+		return json( { ok: true } );
+
+	},
+
+	// a finished lap or sprint: the best time per player, track and car is kept
+	async 'POST /api/times'( request, env ) {
+
+		const user = await signedIn( env, request );
+		const j = await body( request );
+		const track = str( j.track, 40 ), car = str( j.car, 20 ), ms = j.ms;
+		if ( ! track || ! car || ! Number.isInteger( ms ) || ms < 5000 || ms > 3600000 ) throw new ApiError( 'time' );
+		await rateLimit( env, 'times:' + user.id, 120, 3600000 );
+		await env.DB.prepare( 'insert into times (user_id, track, car, ms, set_at) values (?1, ?2, ?3, ?4, ?5) on conflict (user_id, track, car) do update set ms = excluded.ms, set_at = excluded.set_at where excluded.ms < times.ms' ).bind( user.id, track, car, ms, Date.now() ).run();
+		return json( { ok: true } );
+
+	},
+
+	// the board: each player's best time on a track, whatever the car
+	async 'GET /api/board'( request, env ) {
+
+		const track = new URL( request.url ).searchParams.get( 'track' ) || '';
+		if ( ! track || track.length > 40 ) throw new ApiError( 'bad_request' );
+		const { results } = await env.DB.prepare( 'select u.username, min(t.ms) as ms, t.car from times t join users u on u.id = t.user_id where t.track = ? group by t.user_id order by ms asc limit 10' ).bind( track ).all();
+		return new Response( JSON.stringify( results ), { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=15' } } );
+
+	},
+
+};
+
+// ---------- the new password page (opened from the reset email) ----------
+function resetPage( lang ) {
+
+	const T = lang === 'en'
+		? { title: 'Choose a new password', label: 'New password', hint: 'At least 8 characters', save: 'Save', done: 'Your password is changed. Sign in with the new one.', back: 'Back to the game' }
+		: { title: 'Vali uus salasõna', label: 'Uus salasõna', hint: 'Vähemalt 8 märki', save: 'Salvesta', done: 'Salasõna on vahetatud. Logi uue salasõnaga sisse.', back: 'Tagasi mängu' };
+	return `<!DOCTYPE html>
+<html lang="${lang}">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Tallinn Racing</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0c10;color:#eef0f2;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;padding:16px}
+main{width:100%;max-width:420px;background:#12151b;padding:0 0 28px}
+img{display:block;width:100%;height:auto}
+h1{font-size:22px;margin:12px 28px 16px}
+form,p{margin:0 28px}
+label{display:block;font-size:13px;color:#8a8f98;margin-bottom:6px}
+input{width:100%;padding:12px;font:inherit;color:#eef0f2;background:#0b0c10;border:1px solid #2a2f3a;border-radius:0}
+input:focus{outline:2px solid #e0442e;outline-offset:1px}
+button,a.btn{display:inline-block;margin-top:16px;padding:14px 28px;font:bold 16px/20px inherit;letter-spacing:2px;text-transform:uppercase;color:#fff;background:#e0442e;border:0;cursor:pointer;text-decoration:none}
+button:disabled{opacity:.5;cursor:default}
+#msg{min-height:24px;margin-top:12px;color:#f0a79b}
+</style>
+</head>
+<body>
+<main>
+<img src="/logo.png" width="600" height="150" alt="Tallinn Racing">
+<h1>${T.title}</h1>
+<form id="f">
+<label for="p">${T.label} · ${T.hint}</label>
+<input id="p" type="password" autocomplete="new-password" minlength="8" maxlength="200" required autofocus>
+<button id="b">${T.save}</button>
+<div id="msg" role="alert"></div>
+</form>
+<p id="done" hidden>${T.done}<br><a class="btn" href="/">${T.back}</a></p>
+</main>
+<script>
+const f = document.getElementById( 'f' ), b = document.getElementById( 'b' ), msg = document.getElementById( 'msg' );
+f.onsubmit = async e => {
+	e.preventDefault(); b.disabled = true; msg.textContent = '';
+	try {
+		const r = await fetch( '/api/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify( { token: new URLSearchParams( location.search ).get( 'token' ), password: document.getElementById( 'p' ).value, lang: ${JSON.stringify( lang )} } ) } );
+		const j = await r.json();
+		if ( ! r.ok ) throw new Error( j.error );
+		f.hidden = true; document.getElementById( 'done' ).hidden = false;
+	} catch ( err ) { msg.textContent = err.message; b.disabled = false; }
+};
+</script>
+</body>
+</html>`;
+
+}
+
+export default {
+
+	async fetch( request, env, ctx ) {
+
+		const url = new URL( request.url );
+		const handler = routes[ request.method + ' ' + url.pathname ];
+		let lang = url.searchParams.get( 'lang' ) === 'en' ? 'en' : 'et';
+		try {
+
+			if ( ! handler ) throw new ApiError( 'not_found', 404 );
+			if ( request.method === 'POST' ) {
+
+				// the game talks to its own origin only
+				const o = request.headers.get( 'Origin' );
+				if ( o && o !== url.origin ) throw new ApiError( 'bad_request', 403 );
+				try { const j = await request.clone().json(); if ( j && j.lang === 'en' ) lang = 'en'; } catch { /* the handler reports it */ }
+
+			}
+
+			return await handler( request, env, ctx, request.headers.get( 'CF-Connecting-IP' ) || 'local', url.origin );
+
+		} catch ( e ) {
+
+			const code = e instanceof ApiError ? e.code : 'server';
+			if ( code === 'server' ) console.error( e && e.stack || e );
+			return json( { code, error: MSG[ code ][ lang === 'en' ? 1 : 0 ] }, e instanceof ApiError ? e.status : 500 );
+
+		}
+
+	},
+
+	// once a day: drop expired tokens, old counters and accounts that were never confirmed
+	async scheduled( event, env ) {
+
+		const now = Date.now();
+		await env.DB.batch( [
+			env.DB.prepare( 'delete from tokens where expires_at < ?' ).bind( now ),
+			env.DB.prepare( 'delete from rate where reset_at < ?' ).bind( now ),
+			env.DB.prepare( 'delete from users where confirmed = 0 and created_at < ?' ).bind( now - CONFIRM_TTL ),
+		] );
+
+	},
+
+};

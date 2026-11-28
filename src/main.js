@@ -669,6 +669,7 @@ for ( const id of [ 'ac-user', 'ac-mail', 'ac-pass' ] ) $( id ).onkeydown = e =>
 $( 'ac-in' ).onclick = async () => { if ( ! account.enabled ) return refreshAccount(); try { await account.signIn( $( 'ac-mail' ).value.trim(), $( 'ac-pass' ).value ); $( 'ac-pass' ).value = ''; refreshAccount(); } catch ( e ) { refreshAccount( e.message ); } };
 $( 'ac-up' ).onclick = async () => { if ( ! account.enabled ) return refreshAccount(); try { const r = await account.signUp( $( 'ac-user' ).value, $( 'ac-mail' ).value.trim(), $( 'ac-pass' ).value ); $( 'ac-pass' ).value = ''; refreshAccount( r === 'confirm' ? t( 'Saatsime sulle kinnituskirja. Ava kiri ja kinnita oma e-post.' ) : undefined ); } catch ( e ) { refreshAccount( e.message ); } };
 $( 'ac-off' ).onclick = () => { account.signOut(); refreshAccount(); };
+$( 'ac-forgot' ).onclick = async () => { const mail = $( 'ac-mail' ).value.trim(); if ( ! mail ) return refreshAccount( t( 'Kirjuta oma e-post ja vajuta uuesti.' ) ); try { await account.forgot( mail ); refreshAccount( t( 'Kui selle e-postiga konto on olemas, saatsime sinna salasõna vahetamise lingi.' ) ); } catch ( e ) { refreshAccount( e.message ); } };
 account.fromLink().then( () => refreshAccount() );
 
 // ---------- language ----------

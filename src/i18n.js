@@ -50,6 +50,7 @@ const EN = {
 	'ring': 'lap', 'värav': 'gate', 'eelmine': 'last', 'finišini': 'to the finish',
 	// accounts
 	'Konto': 'Account', 'Edetabel': 'Leaderboard', 'Logi sisse': 'Sign in', 'Loo konto': 'Create account', 'Logi välja': 'Sign out', 'Kasutajanimi': 'Username', 'E-post': 'Email', 'Salasõna': 'Password',
+	'Unustasid salasõna?': 'Forgot your password?', 'Kirjuta oma e-post ja vajuta uuesti.': 'Type your email and press again.', 'Kui selle e-postiga konto on olemas, saatsime sinna salasõna vahetamise lingi.': 'If an account with this email exists, we sent a password reset link there.',
 	'Kontod ei ole veel sisse lülitatud.': 'Accounts are not switched on yet.', 'Saatsime sulle kinnituskirja. Ava kiri ja kinnita oma e-post.': 'We sent you a confirmation email. Open it and confirm your address.',
 	'Sisse logitud': 'Signed in', 'Edetabelis veel aegu ei ole.': 'No times on the board yet.', 'Logi sisse, et sinu ajad läheksid edetabelisse.': 'Sign in to put your times on the leaderboard.',
 	// controls

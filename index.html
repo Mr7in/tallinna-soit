@@ -196,6 +196,8 @@
   .langs button[aria-pressed=true] { color:var(--txt); border-color:var(--acc); }
   #acct .opt input { background:transparent; border:0; border-bottom:1px solid var(--line); color:var(--txt); font:500 15px 'Barlow',sans-serif; width:58%; text-align:right; outline:none; }
   #acct .msg { font:500 13px 'Barlow',sans-serif; color:var(--acc2); min-height:18px; margin:6px 0; }
+  #ac-forgot { display:block; margin:10px 0 0; padding:4px 0; background:none; border:0; color:inherit; opacity:.7; font:500 13px 'Barlow',sans-serif; text-decoration:underline; cursor:pointer; }
+  #ac-forgot:hover, #ac-forgot:focus-visible { opacity:1; }
   @media (max-width:760px) { #intro { grid-template-columns:1fr; grid-template-rows:auto 1fr; } #intro .txt { padding:16px; border-right:0; max-height:52vh; } #intro .mapw { min-height:36vh; } }
 </style>
 </head>
@@ -240,6 +242,7 @@
           <label class="opt"><span>E-post</span><input type="email" id="ac-mail" autocomplete="email"></label>
           <label class="opt"><span>Salasõna</span><input type="password" id="ac-pass" autocomplete="current-password"></label>
           <div class="acts" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px"><button class="act nav" id="ac-in">Logi sisse</button><button class="act nav" id="ac-up">Loo konto</button></div>
+          <button id="ac-forgot" type="button">Unustasid salasõna?</button>
         </div>
         <div id="ac-on" style="display:none"><div class="opt"><span>Sisse logitud</span><b id="ac-name"></b></div><button class="act nav" id="ac-off">Logi välja</button></div>
         <div class="msg" id="ac-msg"></div>
