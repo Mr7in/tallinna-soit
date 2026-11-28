@@ -1,7 +1,8 @@
 # Credits
 
 - Buildings, facades, terrain, trees, orthophoto: Maa- ja Ruumiamet
-- Streets: © OpenStreetMap contributors
+- Streets, and the runway, taxiways and aprons of Tallinn Airport: © OpenStreetMap contributors
+- Airport planes: an Airbus A220-300 built from simple shapes in src/a220.js, in airBaltic's Estonia, Latvia and Lithuania flag liveries
 - Engine, exhaust pop, tyre squeal and crash sounds: cut from YouTube clips supplied by the project owner
   ("Volvo 850 T-5R straight pipe exhaust", "Volvo 850 T5R Straight exhaust sound / Lots of bangs", "Volvo 850 T5 cold start Maximizer",
   "1987 BMW M3 E30 0-100km/h engine sound", "Subaru Impreza STi - Prodrive vs. Blitz Nur Spec R Exhaust",

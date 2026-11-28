@@ -13,6 +13,7 @@ import { StreetFinder } from './streetfinder.js';
 import { Game, fmtTime } from './modes.js';
 import { t, getLang, setLang, localize } from './i18n.js';
 import { account } from './account.js';
+import { Airport, gymkhanaTrack, ZONE } from './airport.js';
 
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
@@ -260,6 +261,8 @@ const facades = new Facades( world );
 roads.names.facades = facades;
 roads.onPropFall = p => { audio.bang( p.type === 3 ? 0.8 : 0.35 ); rumble( 0.6, 0.4, 120 ); };
 const skids = new Skids( scene );
+const airport = new Airport( world, scene );
+airport.vehicle = vehicle;
 let car = null;
 
 function makeCar( id ) {
@@ -686,14 +689,14 @@ function buildModeList() {
 
 		const b = game.best( T.id ), km = ( T.len / 1000 ).toFixed( 1 ) + ' km';
 		const br = game.best( T.id + '.r' );
-		row( T.name, b ? fmtTime( b.t ) : '-:--', `${km} · ${T.gates.length} ${t( 'väravat' )}${br ? ' · ' + t( 'tagurpidi' ) + ' ' + fmtTime( br.t ) : ''}`, () => {
+		row( t( T.name ), b ? fmtTime( b.t ) : '-:--', `${T.gym ? Math.round( T.len ) + ' m' : km} · ${T.gates.length} ${t( 'väravat' )}${br ? ' · ' + t( 'tagurpidi' ) + ' ' + fmtTime( br.t ) : ''}`, () => {
 
 			const show = rev => {
 
 				const U = rev ? game.reverseOf( T ) : T, bb = game.best( U.id ), ukm = ( U.len / 1000 ).toFixed( 1 ) + ' km';
 				const route = []; for ( let k = 0; k < U.pts.length; k += 3 ) route.push( ...EN_( U.pts[ k ], U.pts[ k + 1 ] ) );
 				route.push( route[ 0 ], route[ 1 ] );
-				openIntro( { kind: t( 'Ringrada' ), title: T.name, board: U.id, text: t( 'Sõida läbi kollaste väravate nende järjekorras. Punane värav on start ja finiš. Kollane nool ristmiku kohal näitab, kuhu pöörata, ja rada on sinise joonena minikaardil. Ringe võid sõita nii palju kui tahad: iga ringi aeg läheb kirja ja sinu parima ringi kummitus sõidab sinuga kaasa.' ),
+				openIntro( { kind: t( T.gym ? 'Kümkaana' : 'Ringrada' ), title: t( T.name ), board: U.id, text: T.gym ? t( 'Koonustega rada Tallinna lennujaama lõunapoolsel betoonplatsil, kohe Air Balticu lennukite kõrval. Sõida läbi väravate: slaalom koonuste vahelt, tagasipööre, täisring ümber posti ja uus tagasipööre. Valged jooned näitavad rada. Iga maha sõidetud koonus lisab ajale ühe sekundi. Käsipidur (tühik) aitab pöördeid driftiga võtta.' ) : t( 'Sõida läbi kollaste väravate nende järjekorras. Punane värav on start ja finiš. Kollane nool ristmiku kohal näitab, kuhu pöörata, ja rada on sinise joonena minikaardil. Ringe võid sõita nii palju kui tahad: iga ringi aeg läheb kirja ja sinu parima ringi kummitus sõidab sinuga kaasa.' ),
 					stats: [ [ ukm, t( 'pikkus' ) ], [ String( U.gates.length ), t( 'väravat' ) ], [ bb ? fmtTime( bb.t ) : '-:--', t( 'parim' ) ] ], route,
 					dir: { rev, flip: () => show( ! rev ) },
 					marks: [ mk( U.pts[ 0 ], U.pts[ 1 ], '#e0442e', t( 'START' ) + ' / ' + t( 'FINIŠ' ), 10, true ) ], go: () => { startGame(); game.startCircuit( i, rev ); } } );
@@ -724,6 +727,9 @@ function buildModeList() {
 		const B = game.jumpBest, f = ( r, n, u ) => r ? r.v.toFixed( n ) + ' ' + u : '-';
 		row( t( 'Hüppe rekordid' ), f( B.dist, 1, 'm' ), `${t( 'õhus' )} ${f( B.air, 2, 's' )} · ${t( 'kõrgus' )} ${f( B.h, 1, 'm' )}`, () => openIntro( { kind: t( 'Hüpped' ), title: t( 'Hüppe rekordid' ), text: t( 'Hüpped on sõites alati sees. Kui auto kõik neli ratast on maast lahti, hakkab mõõtmine: pikkus stardipunktist maandumiseni, aeg õhus ja suurim kõrgus maapinnast. Hüpe läheb kirja, kui maandud ratastele. Katusele või seina sisse lõppenud hüpe ei loe. Kolm rekordit on eraldi ja iga rekordi juures on auto, millega see sõideti. Otsi künkaid, kaldteid ja parkimismaju.' ),
 			stats: [ [ f( B.dist, 1, 'm' ), t( 'pikkus' ) ], [ f( B.air, 2, 's' ), t( 'õhus' ) ], [ f( B.h, 1, 'm' ), t( 'kõrgus' ) ] ], marks: [ mk( vehicle.pos.x, vehicle.pos.z, '#ffb400', t( 'START' ), 8 ) ], go: () => { game.stop(); startGame(); } } ) );
+		const ru = airport.runUp(), rp = airport.rd;
+		row( t( 'Lennujaama hüppemägi' ), f( B.dist, 1, 'm' ), t( 'Hoovõtt mööda lennurada, hüppemägi raja idaotsas' ), () => openIntro( { kind: t( 'Hüpped' ), title: t( 'Lennujaama hüppemägi' ), text: t( 'Tallinna lennujaama stardiraja idapoolses otsas, Ülemiste järvest eemal, on suur hüppemägi. Alustad raja peal, mägi on otse ees: üle kilomeetri hoovõttu, nii et anna täis gaasi ja hoia auto sirge. Kollased jooned raja peal näitavad maandumise kaugust iga 25 meetri tagant. Hüpe läheb kirja ainult siis, kui maandud ratastele.' ),
+			stats: [ [ f( B.dist, 1, 'm' ), t( 'pikkus' ) ], [ f( B.air, 2, 's' ), t( 'õhus' ) ], [ '3,2 m', t( 'mäe kõrgus' ) ] ], marks: [ mk( ru.x, ru.z, '#3ecf6a', t( 'START' ), 9, true ), mk( rp.lx, rp.lz, '#ffb400', t( 'Hüppemägi' ), 9, true ) ], focus: [ ( ru.x + rp.lx ) / 2, ( ru.z + rp.lz ) / 2, 1900 ], go: () => { game.stop(); startGame(); game.goTo( ru.x, ru.z, ru.yaw ); } } ) );
 
 	}
 	head( t( 'Avastused' ) );
@@ -1631,7 +1637,8 @@ function trySpawn( dt ) {
 	const ready = world.update( spawning.at.x, spawning.at.z );
 	roads.update( spawning.at.x, spawning.at.z );
 	facades.update( spawning.at.x, spawning.at.z );
-	if ( ( ready < 1 || ! roads.rasterAt( spawning.at.x, spawning.at.z ) ) && spawning.t < 20 ) return;
+	airport.update( 0, spawning.at.x, spawning.at.z );
+	if ( ( ready < 1 || ! roads.rasterAt( spawning.at.x, spawning.at.z ) || airport.pending( spawning.at.x, spawning.at.z ) ) && spawning.t < 20 ) return;
 
 	// prefer a spot on asphalt, clear of buildings and trees
 	const a = spawning.at;
@@ -2461,6 +2468,17 @@ async function boot() {
 	try { await world.init(); } catch ( e ) { $( 'loadmsg' ).textContent = t( 'Oih! Linna andmeid ei saanud laadida.' ); return; }
 	$( 'loadbar' ).style.width = '45%';
 	await game.load();
+	// Tallinn Airport park: the cone course joins the circuits, the south apron is a drift zone
+	if ( game.data ) {
+
+		game.data.tracks.push( gymkhanaTrack( ( x, z ) => world.height( x, z ) ) );
+		game.data.zones.push( ZONE );
+		game.refreshZones();
+
+	}
+
+	airport.onCone = () => { const r = game.run; if ( r && r.T && r.T.gym && r.state === 'run' ) { r.t += 1; r.cones = ( r.cones || 0 ) + 1; game.pop( t( 'KOONUS' ) + ' +1 s', 'bad', 1.1 ); } };
+	game.onGymStart = () => airport.resetCones();
 	syncRecords();
 	started = true;
 	// parked cars load after the city is up, so they never hold back the start
@@ -2579,6 +2597,7 @@ function loop( now ) {
 	world.animate( dt );
 	roads.animate( dt );
 	roads.parked.update( dt, vehicle.pos.x, vehicle.pos.z );
+	airport.update( dt, vehicle.pos.x, vehicle.pos.z );
 	roads.names.update( dt, vehicle.pos.x, vehicle.pos.z );
 	wall.material.uniforms.uCar.value.copy( vehicle.pos );
 
@@ -2645,6 +2664,7 @@ selectCar( S.car );
 carModelsReady.then( n => { if ( ! n ) return; makeCar( S.car ); if ( showCar ) makeShowCar(); } );
 openMenu();
 requestAnimationFrame( loop );
+if ( import.meta.env.DEV ) window.__tr = { game, vehicle, airport, world, startGame, camera, S };
 boot();
 
 // test hooks

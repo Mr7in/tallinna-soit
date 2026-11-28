@@ -45,7 +45,7 @@ function noise( ctx, s, base, amp, n, sizeMax = 2 ) {
 }
 
 const TEX = {};
-function textures() {
+export function textures() {
 
 	if ( TEX.asphalt ) return TEX;
 	TEX.asphalt = canvasTex( 512, 4, ( x, s ) => {
@@ -123,7 +123,7 @@ function surfaceMat( tex, factor, units ) {
 }
 
 // ---------- draped mesh builder ----------
-class Builder {
+export class Builder {
 
 	constructor( world, repeatM ) {
 

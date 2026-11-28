@@ -86,9 +86,15 @@ export class Game {
 	async load() {
 
 		try { this.data = await ( await fetch( './city/game.json' ) ).json(); } catch { this.data = { tracks: [], sprints: [], cams: [], zones: [], views: [], tokens: [] }; }
+		this.refreshZones();
+		return this.data;
+
+	}
+
+	refreshZones() {
+
 		const Z = this.data.zones.map( z => [ z[ 1 ] + ORIGIN_E, - z[ 2 ] + ORIGIN_N, z[ 3 ] || 110, z[ 0 ] ] );
 		for ( const m of [ this.mini, this.big ] ) if ( m ) m.zones = Z;
-		return this.data;
 
 	}
 
@@ -127,6 +133,7 @@ export class Game {
 		const b = this.best( T.id );
 		let ghost = null;
 		try { const g = this.store.get( 'ghost.' + T.id, null ); if ( g ) ghost = b64.dec( g ); } catch { ghost = null; }
+		if ( T.gym && this.onGymStart ) this.onGymStart();
 		this.run = { type: 'circuit', idx: i, rev: reverse, T, gates, next: 1, lap: 0, t: 0, total: 0, laps: [], splits: [], best: b, ghost, rec: [], recT: 0, state: 'spawn', count: 0, side: null, last: 0, turns: this.turnsOf( T ), prog: 0 };
 		// start a little before the line
 		const g0 = gates[ 0 ];
@@ -197,6 +204,8 @@ export class Game {
 	}
 
 	showArrows( r ) {
+
+		if ( r.T.noArrows ) { for ( const m of this.arrows ) m.visible = false; return; }
 
 		const T = r.T, P = T.pts, n = P.length / 3, p = this.vehicle.pos, cum = T.cum, L = cum[ n - 1 ];
 		// progress along the route: the nearest point a little ahead of the last one
@@ -294,7 +303,7 @@ export class Game {
 		// signed distance along the gate's direction; a pass = from behind to in front, close to the gate
 		const dx = p.x - g.x, dz = p.z - g.z;
 		const along = dx * Math.sin( g.yaw ) + dz * Math.cos( g.yaw ), across = Math.abs( dx * Math.cos( g.yaw ) - dz * Math.sin( g.yaw ) );
-		const near = across < 22 && Math.abs( p.y - g.y ) < 8;
+		const near = across < ( r.T && r.T.gw ? r.T.gw * 0.6 + 2 : 22 ) && Math.abs( p.y - g.y ) < 8;
 		const hit = near && r.side !== null && r.side < 0 && along >= 0 && along < 25;
 		r.side = near ? along : null;
 		return hit;
@@ -305,10 +314,10 @@ export class Game {
 
 		const v = this.vehicle, p = v.pos, G = r.gates, n = G.length;
 		const g = G[ r.next % n ];
-		this.placeGate( r.next % n === 0 ? this.gateF : this.gateA, g, 16 );
+		this.placeGate( r.next % n === 0 ? this.gateF : this.gateA, g, r.T.gw || 16 );
 		( r.next % n === 0 ? this.gateA : this.gateF ).visible = false;
 		const g2 = G[ ( r.next + 1 ) % n ];
-		this.placeGate( this.gateB, g2, 16 );
+		this.placeGate( this.gateB, g2, r.T.gw || 16 );
 		this.showArrows( r );
 		r.dist = Math.hypot( p.x - g.x, p.z - g.z );
 		for ( const m of [ this.mini, this.big ] ) m.marks = [ { E: g.x + ORIGIN_E, N: - g.z + ORIGIN_N, color: r.next % n === 0 ? '#e0442e' : '#f4c27a' } ];
@@ -363,6 +372,7 @@ export class Game {
 		this.pop( `${t( 'RING' )} ${r.lap} · ${fmtTime( lap )}`, isBest ? 'good' : '', 3, isBest ? t( 'UUS PARIM' ) : t( 'parim' ) + ' ' + fmtTime( r.best.t ) );
 		this.audio.bov && this.audio.bov( 1 );
 		r.t = 0; r.rec = []; r.recT = 0; r.splits = []; r.next = 1;
+		if ( r.T.gym && this.onGymStart ) this.onGymStart();
 
 	}
 
