@@ -48,6 +48,8 @@ const EN = {
 	'Vajuta ENTER või nuppu, et alustada': 'Press ENTER or the button to start',
 	// hud
 	'LÄKS': 'GO', 'RING': 'LAP', 'UUS PARIM': 'NEW BEST', 'UUS REKORD': 'NEW RECORD', 'KAAMERA': 'CAMERA', 'DRIFT KATKES': 'DRIFT LOST', 'TLN-MÄRK': 'TLN TOKEN', 'AVASTATUD': 'DISCOVERED', 'VAATEKOHT': 'VIEWPOINT', 'DRIFTITSOON': 'DRIFT ZONE',
+	'HÜPE': 'JUMP', 'HÜPE KATKES': 'JUMP LOST', 'maandu ratastele': 'land on your wheels', 'õhus': 'airtime', 'kõrgus': 'height', 'Hüpped': 'Jumps', 'Hüppe rekordid': 'Jump records',
+	'Hüpped on sõites alati sees. Kui auto kõik neli ratast on maast lahti, hakkab mõõtmine: pikkus stardipunktist maandumiseni, aeg õhus ja suurim kõrgus maapinnast. Hüpe läheb kirja, kui maandud ratastele. Katusele või seina sisse lõppenud hüpe ei loe. Kolm rekordit on eraldi ja iga rekordi juures on auto, millega see sõideti. Otsi künkaid, kaldteid ja parkimismaju.': 'Jumps are always on while you drive. When all four wheels leave the ground the measuring starts: the distance from take-off to landing, the time in the air and the greatest height above the ground. A jump counts when you land on your wheels. A jump that ends on the roof or in a wall does not count. The three records are kept separately, each with the car it was set in. Look for hills, ramps and multi-storey car parks.',
 	'ring': 'lap', 'värav': 'gate', 'eelmine': 'last', 'finišini': 'to the finish',
 	// accounts
 	'Konto': 'Account', 'Edetabel': 'Leaderboard', 'Logi sisse': 'Sign in', 'Loo konto': 'Create account', 'Logi välja': 'Sign out', 'Kasutajanimi': 'Username', 'E-post': 'Email', 'Salasõna': 'Password',

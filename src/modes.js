@@ -41,6 +41,9 @@ export class Game {
 		this.found = { tokens: new Set( this.store.get( 'tokens', [] ) ), views: new Set( this.store.get( 'views2', [] ) ) };
 		this.camBest = this.store.get( 'cams', {} );
 		this.zoneBest = this.store.get( 'zones', {} );
+		// jumps: personal records for the longest jump, the most airtime and the highest one, each with the car
+		this.jumpBest = this.store.get( 'jumps', {} ); // { dist: { v, car }, air: { v, car }, h: { v, car } }
+		this.jump = { air: false };
 		this.camCool = new Map();
 		this.near = { tokens: new Map(), views: new Map(), cams: new Map() };
 		this.scanT = 0;
@@ -388,8 +391,9 @@ export class Game {
 	always( dt, kmh, spawning ) {
 
 		const d = this.data;
-		if ( ! d || spawning ) return;
+		if ( ! d || spawning ) { this.jumpCancel(); return; }
 		const v = this.vehicle, p = v.pos;
+		this.jumps( dt, kmh );
 		// ---- what is near (rescanned twice a second) ----
 		this.scanT -= dt;
 		if ( this.scanT <= 0 ) {
@@ -474,6 +478,53 @@ export class Game {
 
 	}
 
+	// ---------- jumps ----------
+	// All four wheels off the ground starts a jump. It is measured from the take-off point: distance over the ground,
+	// time in the air and the highest clearance above the ground below the car (minus its ride height). A jump counts
+	// when the car lands on its wheels; small hops over kerbs and bumps are ignored.
+	jumpCancel() { this.jump = { air: false }; }
+
+	jumps( dt, kmh ) {
+
+		const J = this.jump, v = this.vehicle, p = v.pos;
+		const onW = v.wheels.reduce( ( n, w ) => n + ( w.contact ? 1 : 0 ), 0 );
+		const clr = p.y - this.world.ground( p.x, p.z, p.y + 0.5 );
+		// a teleport, a rewind or a reset moves the car further than it can drive in one frame
+		if ( J.px !== undefined && Math.hypot( p.x - J.px, p.z - J.pz ) > Math.max( 6, v.vel.length() * dt * 3 + 2 ) ) this.jumpCancel();
+		const K = this.jump;
+		K.px = p.x; K.pz = p.z;
+		if ( ! K.air ) {
+
+			if ( onW ) { K.base = K.base === undefined ? clr : K.base + ( clr - K.base ) * Math.min( 1, dt * 8 ); K.gx = p.x; K.gz = p.z; }
+			else if ( kmh > 20 && K.gx !== undefined ) Object.assign( K, { air: true, t: 0, x: K.gx, z: K.gz, h: 0, d: 0, hit: 0 } );
+			return;
+
+		}
+
+		K.t += dt;
+		K.h = Math.max( K.h, clr - ( K.base || 0.5 ) );
+		K.d = Math.hypot( p.x - K.x, p.z - K.z );
+		K.hit = Math.max( K.hit, v.impact );
+		const body = K.t > 0.15 && clr < ( K.base || 0.5 ) * 0.5; // came down on the roof or the side
+		if ( ! onW && ! body && K.t < 20 ) return;
+		K.air = false;
+		if ( K.t < 0.45 || K.d < 8 ) return; // a hop, not a jump
+		const up = new THREE.Vector3( 0, 1, 0 ).applyQuaternion( v.quat );
+		if ( body || up.y < 0.55 || K.hit > 0.45 ) { this.pop( t( 'HÜPE KATKES' ), 'bad', 1.8, `${K.d.toFixed( 1 )} m · ${t( 'maandu ratastele' )}` ); return; }
+		const car = v.spec.name || v.spec.id, B = this.jumpBest, recs = [];
+		for ( const [ k, val, label ] of [ [ 'dist', K.d, 'pikkus' ], [ 'air', K.t, 'õhus' ], [ 'h', Math.max( 0, K.h ), 'kõrgus' ] ] ) {
+
+			if ( ! B[ k ] || val > B[ k ].v ) { B[ k ] = { v: Math.round( val * 100 ) / 100, car }; recs.push( t( label ) ); }
+
+		}
+
+		if ( recs.length ) this.store.set( 'jumps', B );
+		const sub = `${t( 'õhus' )} ${K.t.toFixed( 2 )} s · ${t( 'kõrgus' )} ${Math.max( 0, K.h ).toFixed( 1 )} m`;
+		this.pop( `${t( 'HÜPE' )} · ${K.d.toFixed( 1 )} m`, recs.length ? 'good' : '', 3, recs.length ? `${t( 'UUS REKORD' )}: ${recs.join( ', ' )} · ${sub}` : sub );
+		this.audio.bov && recs.length && this.audio.bov( 0.6 );
+
+	}
+
 	// keep the meshes for the things within range
 	sync( map, list, range, want, make, off = 0 ) {
 
@@ -510,8 +561,10 @@ export class Game {
 		document.body.classList.toggle( 'run', !! r );
 		if ( ! r ) {
 
-			// free roam: only the drift combo and the zone name show up
-			if ( C.on && C.score > 120 ) { e.style.display = 'block'; e.innerHTML = `<small>${this.zone ? t( 'DRIFTITSOON' ) + ' · ' + this.zone[ 0 ] : 'DRIFT'}</small><b>${Math.round( C.score / 10 ) * 10}</b>`; }
+			// free roam: a jump in the air, the drift combo and the zone name show up
+			const J = this.jump;
+			if ( J.air && J.t > 0.3 && J.d > 4 ) { e.style.display = 'block'; e.innerHTML = `<small>${t( 'HÜPE' )}</small><b>${J.d.toFixed( 1 )} m</b><i>${t( 'õhus' )} ${J.t.toFixed( 1 )} s · ${t( 'kõrgus' )} ${Math.max( 0, J.h ).toFixed( 1 )} m</i>`; }
+			else if ( C.on && C.score > 120 ) { e.style.display = 'block'; e.innerHTML = `<small>${this.zone ? t( 'DRIFTITSOON' ) + ' · ' + this.zone[ 0 ] : 'DRIFT'}</small><b>${Math.round( C.score / 10 ) * 10}</b>`; }
 			else if ( this.zone ) { e.style.display = 'block'; e.innerHTML = `<small>${t( 'DRIFTITSOON' )} · ${this.zone[ 0 ]}</small><i>${t( 'rekord' )} ${this.zoneBest[ this.zone[ 0 ] ] || 0}</i>`; }
 			else e.style.display = 'none';
 			return;

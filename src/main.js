@@ -650,6 +650,14 @@ function buildModeList() {
 	const zoneMarks = sel => d.zones.map( z => mk( z[ 1 ], z[ 2 ], z === sel ? '#f4c27a' : '#8a8f98', z === sel ? z[ 0 ] : '', z === sel ? 10 : 5 ) );
 	d.zones.forEach( z => row( z[ 0 ], String( game.zoneBest[ z[ 0 ] ] || '-' ), t( 'Parim kombo' ), () => openIntro( { kind: t( 'Driftitsoon' ), title: z[ 0 ], text: t( 'Oranž ring kaardil on tsoon. Selle sees loeb iga külglibisemine punkte: mida kiiremini ja suurema nurga all, seda rohkem. Hoia libisemist katkestamata, siis kasvab kombo. Sein või pikk paus lõpetab kombo. Käsipidur (tühik) aitab auto külg ees liikuma saada.' ),
 		stats: [ [ String( game.zoneBest[ z[ 0 ] ] || '-' ), t( 'rekord' ) ], [ ( z[ 3 ] || 110 ) * 2 + ' m', t( 'tsooni läbimõõt' ) ] ], marks: [ mk( z[ 1 ], z[ 2 ], '#ff9a2e', z[ 0 ], 6, true ) ], zones: true, focus: [ z[ 1 ], z[ 2 ], ( z[ 3 ] || 110 ) * 2.2 ], go: () => { game.stop(); startGame(); game.goTo( z[ 1 ], z[ 2 ] ); } } ) ) );
+	head( t( 'Hüpped' ) );
+	{
+
+		const B = game.jumpBest, f = ( r, n, u ) => r ? r.v.toFixed( n ) + ' ' + u : '-';
+		row( t( 'Hüppe rekordid' ), f( B.dist, 1, 'm' ), `${t( 'õhus' )} ${f( B.air, 2, 's' )} · ${t( 'kõrgus' )} ${f( B.h, 1, 'm' )}`, () => openIntro( { kind: t( 'Hüpped' ), title: t( 'Hüppe rekordid' ), text: t( 'Hüpped on sõites alati sees. Kui auto kõik neli ratast on maast lahti, hakkab mõõtmine: pikkus stardipunktist maandumiseni, aeg õhus ja suurim kõrgus maapinnast. Hüpe läheb kirja, kui maandud ratastele. Katusele või seina sisse lõppenud hüpe ei loe. Kolm rekordit on eraldi ja iga rekordi juures on auto, millega see sõideti. Otsi künkaid, kaldteid ja parkimismaju.' ),
+			stats: [ [ f( B.dist, 1, 'm' ), t( 'pikkus' ) ], [ f( B.air, 2, 's' ), t( 'õhus' ) ], [ f( B.h, 1, 'm' ), t( 'kõrgus' ) ] ], marks: [ mk( vehicle.pos.x, vehicle.pos.z, '#ffb400', t( 'START' ), 8 ) ], go: () => { game.stop(); startGame(); } } ) );
+
+	}
 	head( t( 'Avastused' ) );
 	const top = Math.max( 0, ...Object.values( game.camBest ) );
 	row( t( 'Kiiruskaamerad' ), `${P.cams}/${P.camsAll}`, top ? `${t( 'Suurim kiirus' )}: ${top} km/h` : '', () => {
@@ -1478,6 +1486,7 @@ function rewind() {
 	vehicle.vel.set( 0, 0, 1 ).applyQuaternion( h.q ).multiplyScalar( Math.max( 0, Math.min( h.sp, 14 ) ) );
 	vehicle.drift = 0; vehicle.acc = 0;
 	skids.clear();
+	game.jumpCancel();
 	toast( t( '3 sekundit tagasi' ) );
 
 }
