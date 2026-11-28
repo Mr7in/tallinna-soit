@@ -6,7 +6,7 @@
 	"compatibility_date": "2026-11-01",
 	"assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": [ "/api/*" ] },
 	"d1_databases": [ { "binding": "DB", "database_name": "tallinn-racing", "database_id": "ba73ec4c-9fea-49b5-8ac8-edd3e8273211", "migrations_dir": "migrations" } ],
-	"vars": { "MAIL_FROM": "Tallinn Racing <noreply@tallinn.racing>" },
+	"vars": { "MAIL_FROM": "Tallinn Racing <racing@noclip.ee>" },
 	"triggers": { "crons": [ "17 3 * * *" ] },
 	"observability": { "enabled": true }
 	// secret: RESEND_API_KEY
