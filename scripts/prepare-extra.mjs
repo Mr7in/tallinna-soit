@@ -1004,9 +1004,10 @@ try {
 			{ id: 'mustamae2', name: 'Mustamäe ring', streets: [ 'Sõpruse pst', 'A. H. Tammsaare tee', 'Mustamäe tee', 'Endla', 'Koskla' ] },
 			{ id: 'lasnamae2', name: 'Lasnamäe kanal', streets: [ 'Juhan Smuuli tee', 'Laagna tee', 'Mustakivi tee', 'Peterburi tee' ] },
 			// the historic Pirita-Kose-Kloostrimetsa motorcycle circuit (1933-2006), on the roads of its route relation in
-			// OpenStreetMap, in the direction its one-way parts allow: start and finish by Kose mets, west to Pirita tee,
+			// OpenStreetMap: start and finish by Kose mets. swap: the lap routed below as reverse is the real direction,
+			// so it is the forward lap in the game (Martin's call, Nov 2026). Routed as written: west to Pirita tee,
 			// Merivälja tee, Kloostrimetsa tee, through the Padaorg bend (Uus kurv) onto Lükati tee, over Lükati sild and back
-			{ id: 'kloostrimetsa2', name: 'Kloostrimetsa ring', rel: 'Pirita-Kose-Kloostrimetsa ringrada', start: [ 59.4589, 24.8489 ], via: [ [ 59.46539, 24.83072 ], [ 59.46696, 24.85192 ], [ 59.46703, 24.86842 ], [ 59.46381, 24.86683 ] ] },
+			{ id: 'kloostrimetsa3', name: 'Kloostrimetsa ring', swap: true, rel: 'Pirita-Kose-Kloostrimetsa ringrada', start: [ 59.4589, 24.8489 ], via: [ [ 59.46539, 24.83072 ], [ 59.46696, 24.85192 ], [ 59.46703, 24.86842 ], [ 59.46381, 24.86683 ] ] },
 		];
 		for ( const T of TRACKS ) {
 
@@ -1040,7 +1041,9 @@ try {
 				if ( ! RW ) RW = T.back ? [ ...W ].reverse() : [ W[ 0 ], ...W.slice( 1 ).reverse() ];
 				let rev = null;
 				try { rev = asTrack( loop( RW, rpref || pref, lead ) ); } catch ( e ) { console.log( 'track reverse skipped:', T.name, String( e.message || e ) ); }
-				game.tracks.push( { id: T.id, name: T.name, ...fwd, r: rev } );
+				// swap: the lap routed as "reverse" is the real driving direction of the circuit, so the two change places
+				if ( T.swap && rev ) game.tracks.push( { id: T.id, name: T.name, ...rev, r: fwd } );
+				else game.tracks.push( { id: T.id, name: T.name, ...fwd, r: rev } );
 				console.log( 'track', T.name, ( fwd.len / 1000 ).toFixed( 1 ), 'km', fwd.pts.length / 3, 'points', fwd.gates.length, 'gates', rev ? 'reverse ' + ( rev.len / 1000 ).toFixed( 1 ) + ' km' : 'no reverse' );
 
 			} catch ( e ) { console.log( 'track skipped:', T.name, String( e.message || e ) ); }
@@ -1067,8 +1070,12 @@ try {
 
 		}
 
-		const ZONES = [ [ 'Haabersti ring', 'Paldiski mnt', 'Rannamõisa tee' ], [ 'Viru ring', 'Narva mnt', 'Pärnu mnt' ], [ 'Kristiine ristmik', 'Endla', 'Sõpruse pst' ], [ 'Russalka', 'Narva mnt', 'Pirita tee' ], [ 'Ülemiste', 'Tartu mnt', 'Peterburi tee' ], [ 'Balti jaam', 'Toompuiestee', 'Rannamäe tee' ], [ 'Vabaduse väljak', 'Kaarli pst', 'Pärnu mnt' ], [ 'Järve', 'Pärnu mnt', 'Järvevana tee' ], [ 'Mustamäe', 'A. H. Tammsaare tee', 'Sõpruse pst' ], [ 'Lasnamäe', 'Laagna tee', 'Mustakivi tee' ] ];
+		const ZONES = [ [ 'Haabersti ring', 'Paldiski mnt', 'Rannamõisa tee' ], [ 'Viru ring', 'Narva mnt', 'Pärnu mnt' ], [ 'Kristiine ristmik', 'Endla', 'Sõpruse pst' ], [ 'Ülemiste', 'Tartu mnt', 'Peterburi tee' ], [ 'Balti jaam', 'Toompuiestee', 'Rannamäe tee' ], [ 'Vabaduse väljak', 'Kaarli pst', 'Pärnu mnt' ], [ 'Järve', 'Pärnu mnt', 'Järvevana tee' ], [ 'Mustamäe', 'A. H. Tammsaare tee', 'Sõpruse pst' ], [ 'Lasnamäe', 'Laagna tee', 'Mustakivi tee' ] ];
 		for ( const [ name, A, B ] of ZONES ) { try { const m = meet( A, B ); let x = 0, z = 0; for ( const i of m.set ) { x += PX[ i ]; z += PZ[ i ]; } game.zones.push( [ name, r2( x / m.set.size ), r2( z / m.set.size ), 110 ] ); } catch ( e ) { console.log( 'zone skipped:', name, String( e.message || e ) ); } }
+		// car parks: the open surface lots of the two shopping centres (OpenStreetMap ways 48915225 and 34149727),
+		// the centre of the lot and a radius that covers it. The parked cars stay, they are part of the fun.
+		const LOTS = [ [ 'Ülemiste keskuse parkla', 59.42208, 24.79077, 100 ], [ 'Rocca al Mare keskuse parkla', 59.42615, 24.65357, 110 ] ];
+		for ( const [ name, la, lo, rad ] of LOTS ) { const [ x, z ] = ll( la, lo ); game.zones.push( [ name, r2( x ), r2( z ), rad ] ); }
 
 		// the fifteen viewpoints, in the order of a tour from west to east. A pair of street names instead of
 		// coordinates means "where these two streets meet".

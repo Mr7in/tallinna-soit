@@ -463,7 +463,8 @@ function buildOpts( el, keys ) {
 buildOpts( $( 'mopts' ), [ 'auto', 'cam', 'tacho', 'detail', 'sfx', 'music' ] );
 buildOpts( $( 'hopts' ), [ 'place' ] );
 buildOpts( $( 'gopts' ), [ 'color', 'rim', 'height', 'feel', 'exhaust' ] );
-buildOpts( $( 'popts' ), [ 'car', 'auto', 'feel', 'exhaust', 'color', 'cam', 'tacho', 'place', 'sfx', 'music' ] );
+buildOpts( $( 'popts' ), [ 'car', 'auto', 'feel', 'exhaust', 'color', 'cam', 'tacho' ] );
+buildOpts( $( 'psound' ), [ 'sfx', 'music' ] );
 
 for ( const spec of CAR_SPECS ) {
 
@@ -550,7 +551,7 @@ function setPaused( on ) {
 	$( 'p-where' ).textContent = game.run ? ( game.run.T || game.run.S ).name : PLACES[ S.place ].name;
 	$( 'p-stop' ).style.display = $( 'p-restart' ).style.display = game.run ? '' : 'none';
 	keys.clear();
-	if ( on ) { focusIdx = 0; moveFocus( 0 ); refreshUI(); } else {
+	if ( on ) { pauseView( 'main', 'p-resume' ); refreshUI(); } else {
 
 		if ( pendingPlace !== null ) { goPlace( pendingPlace ); pendingPlace = null; }
 		last = performance.now();
@@ -559,6 +560,27 @@ function setPaused( on ) {
 
 }
 
+// the pause menu: the main list (Jätka first and focused), with Seaded and Heli as their own pages
+let pauseAt = 'main';
+function focusOn( el ) { const items = navItems(); focusIdx = Math.max( 0, items.indexOf( el ) ); moveFocus( 0 ); }
+function pauseView( v, focusId ) {
+
+	pauseAt = v;
+	$( 'p-main' ).style.display = v === 'main' ? 'flex' : 'none';
+	$( 'pv-settings' ).style.display = v === 'settings' ? 'flex' : 'none';
+	$( 'pv-sound' ).style.display = v === 'sound' ? 'flex' : 'none';
+	$( 'p-title' ).textContent = t( v === 'settings' ? 'Seaded' : v === 'sound' ? 'Heli' : 'Paus' );
+	$( 'pause' ).querySelector( '.box' ).scrollTop = 0;
+	if ( v !== 'main' ) refreshUI();
+	focusOn( focusId ? $( focusId ) : null );
+
+}
+
+// back one level: a sub page returns to the main list, the main list resumes the drive
+function pauseBack() { if ( pauseAt !== 'main' ) pauseView( 'main', 'p-' + pauseAt ); else setPaused( false ); }
+$( 'p-settings' ).onclick = () => pauseView( 'settings' );
+$( 'p-sound' ).onclick = () => pauseView( 'sound' );
+for ( const b of document.querySelectorAll( '[data-pback]' ) ) b.onclick = () => pauseView( 'main', b.dataset.pback );
 $( 'p-resume' ).onclick = () => setPaused( false );
 $( 'm-next' ).onclick = () => audio.nextTrack( true );
 $( 'm-prev' ).onclick = () => audio.prevTrack();
@@ -991,7 +1013,7 @@ addEventListener( 'keydown', e => {
 		if ( s ) { navSide( s ); e.preventDefault(); return; }
 		if ( e.code === 'Enter' || e.code === 'Space' ) { navOk(); e.preventDefault(); return; }
 		if ( e.code === 'Escape' && intro ) closeIntro();
-		else if ( e.code === 'Escape' && paused ) setPaused( false );
+		else if ( e.code === 'Escape' && paused ) pauseBack();
 		else if ( e.code === 'Escape' && inMenu && menuView !== 'home' ) menuBack();
 		return;
 
@@ -1057,7 +1079,8 @@ function pollPad( dt ) {
 		if ( h ) navSide( h );
 		if ( ev[ 0 ] ) { audio.unlock(); navOk(); }
 		if ( ev[ 1 ] && intro ) closeIntro();
-		else if ( ( ev[ 1 ] || ev[ 9 ] ) && paused ) setPaused( false );
+		else if ( ev[ 1 ] && paused ) pauseBack();
+		else if ( ev[ 9 ] && paused ) setPaused( false );
 		else if ( ev[ 1 ] && inMenu && menuView !== 'home' ) menuBack();
 		return null;
 
@@ -1100,7 +1123,7 @@ function readInput( dt ) {
 		// right stick: look around the car
 		const rx = gp.axes[ 2 ] || 0, ry = gp.axes[ 3 ] || 0, rd = 0.15;
 		const ra = v => Math.abs( v ) < rd ? 0 : Math.sign( v ) * ( ( Math.abs( v ) - rd ) / ( 1 - rd ) ) ** 1.5;
-		if ( ra( rx ) || ra( ry ) ) orbitBy( ra( rx ) * 3.2 * dt, - ra( ry ) * 1.6 * dt );
+		if ( ra( rx ) || ra( ry ) ) orbitBy( - ra( rx ) * 3.2 * dt, - ra( ry ) * 1.6 * dt );
 		const b = i => gp.buttons[ i ] || { value: 0, pressed: false };
 		if ( b( 10 ).pressed || b( 11 ).pressed ) { orbit.yaw = 0; orbit.pitch = 0; }
 		if ( b( 7 ).value > 0.03 ) gas = b( 7 ).value;
@@ -2405,7 +2428,6 @@ function photoSave() {
 
 $( 'ph-save' ).onclick = photoSave;
 $( 'ph-x' ).onclick = () => photoMode( false );
-$( 'p-photo' ).onclick = () => { setPaused( false ); photoMode( true ); };
 canvasEl.addEventListener( 'wheel', e => { if ( photo ) { e.preventDefault(); photo.dist = Math.max( 3.2, Math.min( 60, photo.dist * Math.exp( e.deltaY * 0.0012 ) ) ); } }, { passive: false } );
 
 // ---------- start ----------
