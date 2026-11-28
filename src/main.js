@@ -534,8 +534,9 @@ function showView( v ) {
 
 	menuView = v;
 	document.body.classList.toggle( 'sub', v !== 'home' );
-	for ( const n of [ 'modes', 'garage', 'settings' ] ) document.body.classList.toggle( 'view-' + n, v === n );
+	for ( const n of [ 'modes', 'boards', 'garage', 'settings' ] ) document.body.classList.toggle( 'view-' + n, v === n );
 	if ( v === 'modes' ) buildModeList();
+	if ( v === 'boards' ) buildBoards();
 	if ( v === 'garage' ) { showIdle = 99; }
 	refreshUI();
 	focusIdx = 0; moveFocus( 0 );
@@ -553,7 +554,9 @@ function openMenu() {
 }
 
 for ( const b of document.querySelectorAll( '#home [data-view]' ) ) b.onclick = () => showView( b.dataset.view );
-$( 'm-back' ).onclick = () => showView( 'home' );
+// back: from one leaderboard to all of them, otherwise to the main menu
+function menuBack() { if ( menuView === 'boards' && lbSub ) buildBoards(); else showView( 'home' ); }
+$( 'm-back' ).onclick = menuBack;
 $( 'g-color' ).oninput = e => { setPaint( e.target.value ); refreshUI(); };
 $( 'g-plate' ).onchange = e => {
 
@@ -691,11 +694,206 @@ function refreshAccount( msg ) {
 }
 
 for ( const id of [ 'ac-user', 'ac-mail', 'ac-pass' ] ) $( id ).onkeydown = e => e.stopPropagation();
-$( 'ac-in' ).onclick = async () => { if ( ! account.enabled ) return refreshAccount(); try { await account.signIn( $( 'ac-mail' ).value.trim(), $( 'ac-pass' ).value ); $( 'ac-pass' ).value = ''; refreshAccount(); } catch ( e ) { refreshAccount( e.message ); } };
+$( 'ac-in' ).onclick = async () => { if ( ! account.enabled ) return refreshAccount(); try { await account.signIn( $( 'ac-mail' ).value.trim(), $( 'ac-pass' ).value ); $( 'ac-pass' ).value = ''; refreshAccount(); syncRecords(); } catch ( e ) { refreshAccount( e.message ); } };
 $( 'ac-up' ).onclick = async () => { if ( ! account.enabled ) return refreshAccount(); try { const r = await account.signUp( $( 'ac-user' ).value, $( 'ac-mail' ).value.trim(), $( 'ac-pass' ).value ); $( 'ac-pass' ).value = ''; refreshAccount( r === 'confirm' ? t( 'Saatsime sulle kinnituskirja. Ava kiri ja kinnita oma e-post.' ) : undefined ); } catch ( e ) { refreshAccount( e.message ); } };
 $( 'ac-off' ).onclick = () => { account.signOut(); refreshAccount(); };
 $( 'ac-forgot' ).onclick = async () => { const mail = $( 'ac-mail' ).value.trim(); if ( ! mail ) return refreshAccount( t( 'Kirjuta oma e-post ja vajuta uuesti.' ) ); try { await account.forgot( mail ); refreshAccount( t( 'Kui selle e-postiga konto on olemas, saatsime sinna salasõna vahetamise lingi.' ) ); } catch ( e ) { refreshAccount( e.message ); } };
-account.fromLink().then( () => refreshAccount() );
+account.fromLink().then( ok => { refreshAccount(); if ( ok ) syncRecords(); } );
+
+// records set on this device go up to the boards (the server keeps only what beats the player's best there)
+function syncRecords() {
+
+	const d = game.data;
+	if ( ! account.user || ! d ) return;
+	const carId = c => ( CAR_SPECS.find( s => s.id === c || s.name === c ) || { id: 'rally' } ).id;
+	const times = [], scores = [];
+	const ids = [ ...d.tracks.flatMap( T => [ T.id, T.id + '.r' ] ), ...d.sprints.map( ( _, i ) => 'sprint.' + i ) ];
+	for ( const id of ids ) { const b = game.best( id ); if ( b && isFinite( b.t ) ) times.push( { track: id, ms: Math.round( b.t * 1000 ), car: carId( b.car ) } ); }
+	for ( const k of [ 'dist', 'air', 'h' ] ) { const b = game.jumpBest[ k ]; if ( b ) scores.push( { board: 'jump.' + k, v: b.v, car: carId( b.car ) } ); }
+	if ( game.driftBest ) scores.push( { board: 'drift', v: game.driftBest.v, car: carId( game.driftBest.car ) } );
+	for ( const [ z, v ] of Object.entries( game.zoneBest ) ) scores.push( { board: 'zone.' + z, v, car: S.car } );
+	const top = Math.max( 0, ...Object.values( game.camBest ) );
+	if ( top ) scores.push( { board: 'speed', v: top, car: S.car } );
+	account.sync( { times, scores } );
+
+}
+
+// ---------- leaderboards ----------
+// The front page lists every board with its leader and your place; a board opens its top 50; a name opens that
+// player's records. Lap and sprint times: less is better. Jumps, drift and speed: more is better.
+let lbSub = null; // null = the front page, { board } or { player }
+let lbGen = 0;
+const carName = id => { const c = CAR_SPECS.find( s => s.id === id ); return c ? c.name : id || ''; };
+function boardInfo( id ) {
+
+	const d = game.data || { tracks: [], sprints: [] };
+	const fmtN = n => Math.round( n ).toLocaleString( 'et-EE' );
+	if ( id.startsWith( 'jump.' ) ) {
+
+		const k = id.slice( 5 );
+		return { group: 'jump', name: t( { dist: 'Pikim hüpe', air: 'Kauem õhus', h: 'Kõrgeim hüpe' }[ k ] ), fmt: v => k === 'air' ? v.toFixed( 2 ) + ' s' : v.toFixed( 1 ) + ' m' };
+
+	}
+
+	if ( id === 'drift' ) return { group: 'drift', name: t( 'Suurim driftikombo' ), fmt: fmtN };
+	if ( id.startsWith( 'zone.' ) ) return { group: 'drift', name: id.slice( 5 ), fmt: fmtN };
+	if ( id === 'speed' ) return { group: 'speed', name: t( 'Suurim kiirus kaamera all' ), fmt: v => Math.round( v ) + ' km/h' };
+	const ms = v => fmtTime( v / 1000 );
+	if ( id.startsWith( 'sprint.' ) ) { const s = d.sprints[ + id.slice( 7 ) ]; return { group: 'sprint', name: s ? s.name : id, fmt: ms }; }
+	const rev = id.endsWith( '.r' ), T = d.tracks.find( x => x.id === ( rev ? id.slice( 0, - 2 ) : id ) );
+	return { group: 'circuit', name: ( T ? T.name : id ) + ( rev ? ' · ' + t( 'tagurpidi' ) : '' ), fmt: ms };
+
+}
+
+function allBoards() {
+
+	const d = game.data || { tracks: [], sprints: [], zones: [] };
+	return [
+		[ t( 'Ringrajad' ), d.tracks.flatMap( T => [ T.id, T.id + '.r' ] ) ],
+		[ t( 'Sprint' ), d.sprints.map( ( _, i ) => 'sprint.' + i ) ],
+		[ t( 'Hüpped' ), [ 'jump.dist', 'jump.air', 'jump.h' ] ],
+		[ t( 'Drift' ), [ 'drift', ...d.zones.map( z => 'zone.' + z[ 0 ] ) ] ],
+		[ t( 'Kiirus' ), [ 'speed' ] ],
+	];
+
+}
+
+const lbEl = () => $( 'boardlist' );
+function lbHead( text ) { const e = document.createElement( 'div' ); e.className = 'mhead'; e.textContent = text; lbEl().append( e ); }
+function lbNote( text, fn ) {
+
+	const e = document.createElement( fn ? 'button' : 'div' );
+	e.className = 'lbnote' + ( fn ? ' nav' : '' ); e.textContent = text;
+	if ( fn ) e.onclick = fn;
+	lbEl().append( e ); return e;
+
+}
+
+function lbRow( title, right, sub, fn, mine ) {
+
+	const b = document.createElement( 'button' ); b.className = 'mrow nav' + ( mine ? ' mine' : '' );
+	b.innerHTML = '<b></b><em></em><small></small>';
+	b.children[ 0 ].textContent = title; b.children[ 1 ].textContent = right; b.children[ 2 ].textContent = sub;
+	b.onclick = fn; lbEl().append( b ); return b;
+
+}
+
+// one place on a board: rank, name, value, car
+function lbLine( rank, name, value, sub, mine, fn ) {
+
+	const b = document.createElement( fn ? 'button' : 'div' );
+	b.className = 'lbline' + ( fn ? ' nav' : '' ) + ( mine ? ' mine' : '' ) + ( rank <= 3 ? ' p' + rank : '' );
+	b.innerHTML = '<i></i><b></b><em></em><small></small>';
+	b.children[ 0 ].textContent = rank; b.children[ 1 ].textContent = name; b.children[ 2 ].textContent = value; b.children[ 3 ].textContent = sub;
+	if ( fn ) b.onclick = fn;
+	lbEl().append( b ); return b;
+
+}
+
+function lbStart( title, sub ) {
+
+	lbSub = sub;
+	$( 'lb-h' ).textContent = title;
+	lbEl().innerHTML = '';
+	if ( sub ) lbNote( '‹ ' + t( 'Kõik edetabelid' ), buildBoards );
+	return ++ lbGen;
+
+}
+
+function lbDone() { focusIdx = 0; moveFocus( 0 ); }
+function lbRedraw() { if ( ! lbSub ) buildBoards(); else if ( lbSub.board ) openBoard( lbSub.board ); else if ( lbSub.player ) openPlayer( lbSub.player ); else openOverall(); }
+
+async function buildBoards() {
+
+	const gen = lbStart( t( 'Edetabelid' ), null );
+	if ( ! account.user ) lbNote( t( 'Logi sisse, et ka sinu tulemused edetabelisse jõuaksid.' ) + ' ›', () => showView( 'settings' ) );
+	const wait = lbNote( t( 'Laen edetabeleid…' ) );
+	const L = await account.leaders();
+	if ( gen !== lbGen ) return;
+	wait.remove();
+	if ( ! L ) { lbNote( t( 'Edetabeleid ei saanud laadida. Proovi hiljem uuesti.' ) ); return lbDone(); }
+	lbHead( t( 'Üldarvestus' ) );
+	const o1 = L.overall[ 0 ], mo = L.myOverall;
+	lbRow( t( 'Üldarvestus' ), o1 ? `${o1.username} · ${o1.pts} p` : '-', ( mo ? `${t( 'Sina' )}: ${mo.rank}. · ${mo.pts} p · ` : '' ) + t( 'Punktid iga edetabeli kümne parima koha eest' ), openOverall, mo && mo.rank === 1 );
+	for ( const [ group, ids ] of allBoards() ) {
+
+		if ( ! ids.length ) continue;
+		lbHead( group );
+		for ( const id of ids ) {
+
+			const info = boardInfo( id ), top = L.boards[ id ], me = L.me && L.me[ id ];
+			const sub = [ top ? `${top.username} · ${carName( top.car )}` : t( 'Veel tulemusi ei ole' ) ];
+			if ( top ) sub.push( `${top.n} ${t( top.n === 1 ? 'mängija' : 'mängijat' )}` );
+			if ( me ) sub.push( `${t( 'Sina' )}: ${me.rank}. · ${info.fmt( me.v )}` );
+			lbRow( info.name, top ? info.fmt( top.v ) : '-', sub.join( ' · ' ), () => openBoard( id ), me && me.rank === 1 );
+
+		}
+
+	}
+
+	lbDone();
+
+}
+
+async function openBoard( id ) {
+
+	const info = boardInfo( id ), gen = lbStart( info.name, { board: id } );
+	const wait = lbNote( t( 'Laen edetabelit…' ) );
+	const B = await account.boardFull( id );
+	if ( gen !== lbGen ) return;
+	wait.remove();
+	if ( ! B ) { lbNote( t( 'Edetabelit ei saanud laadida. Proovi hiljem uuesti.' ) ); return lbDone(); }
+	lbHead( `${B.n} ${t( B.n === 1 ? 'mängija' : 'mängijat' )}` );
+	if ( ! B.rows.length ) lbNote( t( 'Siin pole veel kellegi tulemust. Sõida esimesena!' ) );
+	for ( const r of B.rows ) lbLine( r.rank, r.username, info.fmt( r.v ), carName( r.car ), r.mine, () => openPlayer( r.username ) );
+	if ( B.me && B.me.rank > 50 ) { lbHead( t( 'Sina' ) ); lbLine( B.me.rank, account.user, info.fmt( B.me.v ), carName( B.me.car ), true ); }
+	else if ( ! B.me && account.user ) lbNote( t( 'Sinu tulemust siin veel ei ole.' ) );
+	lbDone();
+
+}
+
+async function openOverall() {
+
+	const gen = lbStart( t( 'Üldarvestus' ), { overall: true } );
+	const wait = lbNote( t( 'Laen edetabelit…' ) );
+	const L = await account.leaders();
+	if ( gen !== lbGen ) return;
+	wait.remove();
+	if ( ! L ) { lbNote( t( 'Edetabelit ei saanud laadida. Proovi hiljem uuesti.' ) ); return lbDone(); }
+	lbNote( t( 'Iga edetabeli kümme parimat saavad punkte: 25, 18, 15, 12, 10, 8, 6, 4, 2 ja 1.' ) );
+	if ( ! L.overall.length ) lbNote( t( 'Siin pole veel kellegi tulemust. Sõida esimesena!' ) );
+	const line = r => lbLine( r.rank, r.username, r.pts + ' p', `${r.wins} × 1. · ${r.podiums} × ${t( 'poodium' )} · ${r.boards} ${t( 'edetabelit' )}`, r.mine, () => openPlayer( r.username ) );
+	for ( const r of L.overall ) line( r );
+	if ( L.myOverall && L.myOverall.rank > 20 ) { lbHead( t( 'Sina' ) ); line( L.myOverall ); }
+	lbDone();
+
+}
+
+async function openPlayer( name ) {
+
+	const gen = lbStart( name, { player: name } );
+	const wait = lbNote( t( 'Laen…' ) );
+	const P = await account.player( name );
+	if ( gen !== lbGen ) return;
+	wait.remove();
+	if ( ! P ) { lbNote( t( 'Mängijat ei leitud.' ) ); return lbDone(); }
+	if ( P.overall ) lbNote( `${t( 'Üldarvestus' )}: ${P.overall.rank}. · ${P.overall.pts} p · ${P.overall.wins} × 1.` );
+	const rows = new Map( P.rows.map( r => [ r.board, r ] ) );
+	let any = false;
+	for ( const [ group, ids ] of allBoards() ) {
+
+		const mine = ids.filter( id => rows.has( id ) );
+		if ( ! mine.length ) continue;
+		lbHead( group ); any = true;
+		for ( const id of mine ) { const r = rows.get( id ), info = boardInfo( id ); lbLine( r.rank, info.name, info.fmt( r.v ), `${carName( r.car )} · ${r.rank}/${r.n}`, P.username === account.user, () => openBoard( id ) ); }
+
+	}
+
+	// boards the game no longer has (a renamed zone) are left out
+	if ( ! any ) lbNote( t( 'Sellel mängijal pole veel tulemusi.' ) );
+	lbDone();
+
+}
 
 // ---------- language ----------
 function applyLang() {
@@ -705,6 +903,7 @@ function applyLang() {
 	refreshUI();
 	refreshAccount();
 	if ( menuView === 'modes' ) buildModeList();
+	if ( menuView === 'boards' ) lbRedraw();
 
 }
 
@@ -750,7 +949,7 @@ addEventListener( 'keydown', e => {
 		if ( e.code === 'Enter' || e.code === 'Space' ) { navOk(); e.preventDefault(); return; }
 		if ( e.code === 'Escape' && intro ) closeIntro();
 		else if ( e.code === 'Escape' && paused ) setPaused( false );
-		else if ( e.code === 'Escape' && inMenu && menuView !== 'home' ) showView( 'home' );
+		else if ( e.code === 'Escape' && inMenu && menuView !== 'home' ) menuBack();
 		return;
 
 	}
@@ -816,7 +1015,7 @@ function pollPad( dt ) {
 		if ( ev[ 0 ] ) { audio.unlock(); navOk(); }
 		if ( ev[ 1 ] && intro ) closeIntro();
 		else if ( ( ev[ 1 ] || ev[ 9 ] ) && paused ) setPaused( false );
-		else if ( ev[ 1 ] && inMenu && menuView !== 'home' ) showView( 'home' );
+		else if ( ev[ 1 ] && inMenu && menuView !== 'home' ) menuBack();
 		return null;
 
 	}
@@ -1730,6 +1929,7 @@ const game = new Game( { scene, world, roads, vehicle, store, audio, mini, big,
 	goTo: ( x, z, yaw ) => { keepYaw = yaw === undefined ? null : yaw; spawnAt( new THREE.Vector3( x, 0, z ) ); },
 		onMap: () => { miniFW = 0; },
 	onTime: ( track, secs, car ) => { account.submit( track, secs, car ); },
+	onScore: ( board, v, car ) => { account.score( board, v, car ); },
 	el: { mode: $( 'mode' ), pop: $( 'pop' ), count: $( 'count' ), card: $( 'card' ), flash: $( 'flash' ) } } );
 // The minimap is drawn north-up onto an oversized canvas only when the car has moved far enough or new tiles
 // arrived; every frame just shifts and rotates that canvas with a CSS transform (compositor only, no repaint).
@@ -2008,6 +2208,7 @@ async function boot() {
 	try { await world.init(); } catch ( e ) { $( 'loadmsg' ).textContent = t( 'Oih! Linna andmeid ei saanud laadida.' ); return; }
 	$( 'loadbar' ).style.width = '45%';
 	await game.load();
+	syncRecords();
 	started = true;
 	// parked cars load after the city is up, so they never hold back the start
 	setTimeout( () => roads.parked.load().catch( e => console.warn( 'parked cars', e ) ), 2500 );

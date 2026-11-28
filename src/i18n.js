@@ -55,6 +55,17 @@ const EN = {
 	'Konto': 'Account', 'Edetabel': 'Leaderboard', 'Logi sisse': 'Sign in', 'Loo konto': 'Create account', 'Logi välja': 'Sign out', 'Kasutajanimi': 'Username', 'E-post': 'Email', 'Salasõna': 'Password',
 	'Unustasid salasõna?': 'Forgot your password?', 'Kirjuta oma e-post ja vajuta uuesti.': 'Type your email and press again.', 'Kui selle e-postiga konto on olemas, saatsime sinna salasõna vahetamise lingi.': 'If an account with this email exists, we sent a password reset link there.',
 	'Kontod ei ole veel sisse lülitatud.': 'Accounts are not switched on yet.', 'Saatsime sulle kinnituskirja. Ava kiri ja kinnita oma e-post.': 'We sent you a confirmation email. Open it and confirm your address.',
+	// leaderboards
+	'Edetabelid': 'Leaderboards', 'Üldarvestus': 'Overall', 'Kõik edetabelid': 'All leaderboards', 'Sina': 'You', 'Sprint': 'Sprint', 'Drift': 'Drift', 'Kiirus': 'Speed',
+	'Pikim hüpe': 'Longest jump', 'Kauem õhus': 'Most airtime', 'Kõrgeim hüpe': 'Highest jump', 'Suurim driftikombo': 'Biggest drift combo', 'Suurim kiirus kaamera all': 'Top speed past a camera',
+	'mängija': 'player', 'mängijat': 'players', 'poodium': 'podium', 'edetabelit': 'boards', 'Veel tulemusi ei ole': 'No results yet',
+	'Punktid iga edetabeli kümne parima koha eest': 'Points for every top ten place on every board',
+	'Iga edetabeli kümme parimat saavad punkte: 25, 18, 15, 12, 10, 8, 6, 4, 2 ja 1.': 'The top ten of every board score points: 25, 18, 15, 12, 10, 8, 6, 4, 2 and 1.',
+	'Logi sisse, et ka sinu tulemused edetabelisse jõuaksid.': 'Sign in to get your results on the leaderboards too.',
+	'Laen edetabeleid…': 'Loading the leaderboards…', 'Laen edetabelit…': 'Loading the leaderboard…', 'Laen…': 'Loading…',
+	'Edetabeleid ei saanud laadida. Proovi hiljem uuesti.': 'The leaderboards could not be loaded. Try again later.', 'Edetabelit ei saanud laadida. Proovi hiljem uuesti.': 'The leaderboard could not be loaded. Try again later.',
+	'Siin pole veel kellegi tulemust. Sõida esimesena!': 'Nobody has a result here yet. Be the first!', 'Sinu tulemust siin veel ei ole.': 'You have no result here yet.',
+	'Mängijat ei leitud.': 'Player not found.', 'Sellel mängijal pole veel tulemusi.': 'This player has no results yet.',
 	'Sisse logitud': 'Signed in', 'Edetabelis veel aegu ei ole.': 'No times on the board yet.', 'Logi sisse, et sinu ajad läheksid edetabelisse.': 'Sign in to put your times on the leaderboard.',
 	// controls
 	'/ nooled ·': '/ arrows ·', 'käsipidur (drift) ·': 'handbrake (drift) ·', 'käigud ·': 'gears ·', 'kaamera · hiir vaatab ringi ·': 'camera · mouse looks around ·', 'kaart ·': 'map ·', '3 sekundit tagasi ·': '3 seconds back ·', 'järgmine lugu ·': 'next track ·', 'fotorežiim ·': 'photo mode ·', 'FPS ·': 'FPS ·', 'paus': 'pause',

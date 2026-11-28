@@ -43,6 +43,8 @@ export class Game {
 		this.zoneBest = this.store.get( 'zones', {} );
 		// jumps: personal records for the longest jump, the most airtime and the highest one, each with the car
 		this.jumpBest = this.store.get( 'jumps', {} ); // { dist: { v, car }, air: { v, car }, h: { v, car } }
+		// the biggest drift combo anywhere: { v, car }
+		this.driftBest = this.store.get( 'drift', null );
 		this.jump = { air: false };
 		this.camCool = new Map();
 		this.near = { tokens: new Map(), views: new Map(), cams: new Map() };
@@ -413,8 +415,9 @@ export class Game {
 			if ( Math.abs( p.x - c[ 0 ] ) > 16 || Math.abs( p.z - c[ 1 ] ) > 16 || kmh < 40 ) continue;
 			if ( ( this.camCool.get( i ) || 0 ) > this.t ) continue;
 			this.camCool.set( i, this.t + 6 );
-			const sp = Math.round( kmh ), rec = sp > ( this.camBest[ i ] || 0 );
+			const sp = Math.round( kmh ), rec = sp > ( this.camBest[ i ] || 0 ), top = Math.max( 0, ...Object.values( this.camBest ) );
 			if ( rec ) { this.camBest[ i ] = sp; this.store.set( 'cams', this.camBest ); }
+			if ( sp > top ) this.onScore && this.onScore( 'speed', sp, v.spec.id );
 			this.flash();
 			this.pop( `${t( 'KAAMERA' )} · ${sp} km/h`, rec ? 'good' : '', 2.4, rec ? t( 'UUS REKORD' ) : t( 'rekord' ) + ' ' + this.camBest[ i ] + ' km/h' );
 
@@ -438,7 +441,8 @@ export class Game {
 				if ( s >= 300 && ! crashed ) {
 
 					let sub = '';
-					if ( this.zone ) { const id = this.zone[ 0 ], rec = s > ( this.zoneBest[ id ] || 0 ); if ( rec ) { this.zoneBest[ id ] = s; this.store.set( 'zones', this.zoneBest ); } sub = id + ( rec ? ' · ' + t( 'UUS REKORD' ) : ' · ' + t( 'rekord' ) + ' ' + this.zoneBest[ id ] ); }
+					if ( ! this.driftBest || s > this.driftBest.v ) { this.driftBest = { v: s, car: v.spec.id }; this.store.set( 'drift', this.driftBest ); this.onScore && this.onScore( 'drift', s, v.spec.id ); }
+					if ( this.zone ) { const id = this.zone[ 0 ], rec = s > ( this.zoneBest[ id ] || 0 ); if ( rec ) { this.zoneBest[ id ] = s; this.store.set( 'zones', this.zoneBest ); this.onScore && this.onScore( 'zone.' + id, s, v.spec.id ); } sub = id + ( rec ? ' · ' + t( 'UUS REKORD' ) : ' · ' + t( 'rekord' ) + ' ' + this.zoneBest[ id ] ); }
 					this.pop( `DRIFT · ${s}`, 'good', 2.2, sub );
 
 				} else if ( crashed && s >= 300 ) this.pop( t( 'DRIFT KATKES' ), 'bad', 1.4 );
@@ -514,7 +518,7 @@ export class Game {
 		const car = v.spec.name || v.spec.id, B = this.jumpBest, recs = [];
 		for ( const [ k, val, label ] of [ [ 'dist', K.d, 'pikkus' ], [ 'air', K.t, 'õhus' ], [ 'h', Math.max( 0, K.h ), 'kõrgus' ] ] ) {
 
-			if ( ! B[ k ] || val > B[ k ].v ) { B[ k ] = { v: Math.round( val * 100 ) / 100, car }; recs.push( t( label ) ); }
+			if ( ! B[ k ] || val > B[ k ].v ) { B[ k ] = { v: Math.round( val * 100 ) / 100, car }; recs.push( t( label ) ); this.onScore && this.onScore( 'jump.' + k, B[ k ].v, v.spec.id ); }
 
 		}
 

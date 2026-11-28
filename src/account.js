@@ -55,6 +55,26 @@ export const account = {
 		try { await call( 'times', { method: 'POST', auth: true, body: { track, ms: Math.round( seconds * 1000 ), car } } ); return true; } catch { return false; }
 
 	},
+	// a jump, drift combo or speed camera record (more is better); the server keeps the best per board and car
+	async score( board, v, car ) {
+
+		if ( ! session ) return false;
+		try { await call( 'score', { method: 'POST', auth: true, body: { board, v, car } } ); return true; } catch { return false; }
+
+	},
+	// records set on this device before signing in: { times: [ { track, ms, car } ], scores: [ { board, v, car } ] }
+	async sync( data ) {
+
+		if ( ! session || ( ! data.times.length && ! data.scores.length ) ) return false;
+		try { await call( 'sync', { method: 'POST', auth: true, body: data } ); return true; } catch { return false; }
+
+	},
+	// the leaderboards page: { boards, me, overall, myOverall }, or null
+	async leaders() { try { return await call( 'leaders', { auth: !! session } ); } catch { return null; } },
+	// one full board: { id, n, rows: [ { rank, username, v, car, mine } ], me }, or null
+	async boardFull( id ) { try { return await call( 'board?id=' + encodeURIComponent( id ), { auth: !! session } ); } catch { return null; } },
+	// one player's records: { username, rows: [ { board, v, car, rank, n } ], overall }, or null
+	async player( name ) { try { return await call( 'player?u=' + encodeURIComponent( name ) ); } catch { return null; } },
 	// top ten of a track, or null when it cannot be read
 	async board( track ) {
 
