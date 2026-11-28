@@ -519,6 +519,9 @@ export class Vehicle {
 
 			}
 
+			// bridge parapets and tunnel walls
+			if ( world.barrier ) { const pen = world.barrier( c, cp ); if ( pen > 0 ) this.resolve( c, cp.clone(), pen, 0.08, 0.06, true ); }
+
 			// trees: big enough hit knocks them over, otherwise they act like a post
 			for ( const tr of this.trees || [] ) {
 

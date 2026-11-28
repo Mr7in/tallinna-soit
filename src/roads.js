@@ -164,7 +164,7 @@ class Builder {
 
 		}
 
-		const ys = Array.isArray( yAt ) ? yAt : null;
+		const ys = Array.isArray( yAt ) ? yAt : pts[ 0 ].length > 2 ? pts.map( p => p[ 2 ] ) : null;
 		const Y = ( k, t ) => ys ? ys[ k ] + ( ys[ Math.min( n - 1, k + 1 ) ] - ys[ k ] ) * t : yAt;
 		let pl = this.v( L[ 0 ][ 0 ], L[ 0 ][ 1 ], lift, Y( 0, 0 ) ), pr = this.v( R[ 0 ][ 0 ], R[ 0 ][ 1 ], lift, Y( 0, 0 ) );
 		for ( let k = 0; k + 1 < n; k ++ ) {
@@ -188,6 +188,7 @@ class Builder {
 	// vertical wall along a polyline at lateral offset off (left positive), from y+h0 to y+h1
 	wall( pts, off, ys, h0, h1 ) {
 
+		if ( ! ys ) ys = pts.map( p => p[ 2 ] );
 		for ( let k = 0; k + 1 < pts.length; k ++ ) {
 
 			const [ ax, az ] = pts[ k ], [ bx, bz ] = pts[ k + 1 ];
@@ -289,7 +290,7 @@ function runs( pts, keep, step = 1 ) {
 			if ( keep( x, z, ss ) ) {
 
 				if ( ! cur ) { cur = []; out.push( cur ); }
-				cur.push( [ x, z ] );
+				cur.push( pts[ k ].length > 2 ? [ x, z, pts[ k ][ 2 ] + ( pts[ k + 1 ][ 2 ] - pts[ k ][ 2 ] ) * t ] : [ x, z ] );
 
 			} else cur = null;
 
@@ -359,6 +360,8 @@ export class Roads {
 		this.mats.parking.color.setHex( 0xe6e6e6 );
 		this.mats.rail = new THREE.MeshLambertMaterial( { color: 0xc4c8cc, emissive: 0x2a2c2e, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 1, polygonOffsetUnits: - 8 } );
 		this.mats.sleeper = new THREE.MeshLambertMaterial( { color: 0x5b4b3d, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 0.5, polygonOffsetUnits: - 4 } );
+		world.barrier = ( p, n ) => this.barrier( p, n );
+		this.mats.tunnel =  new THREE.MeshLambertMaterial( { color: 0x8d8f8c, emissive: 0x23221f, side: THREE.DoubleSide } );
 		this.time = { value: 0 };
 
 	}
@@ -393,6 +396,7 @@ export class Roads {
 
 		const c = { key, alive: true, group: null, props: [], signals: [] };
 		const man = this.world.manifest, [ kx, ky ] = key.split( '_' ).map( Number );
+		c.kx = kx; c.ky = ky;
 		c.e0 = man.gridE + kx * man.chunk; c.n0 = man.gridN + ky * man.chunk;
 		this.chunks.set( key, c );
 		const tryBuild = () => {
@@ -419,13 +423,13 @@ export class Roads {
 		const B = {
 			asphalt: new Builder( W, 4 ), parking: new Builder( W, 4 ), paving: new Builder( W, 2.4 ), cobble: new Builder( W, 2 ),
 			gravel: new Builder( W, 3 ), kerb: new Builder( W, 1 ), mark: new Builder( W, 1 ),
-			rail: new Builder( W, 1 ), sleeper: new Builder( W, 1 ),
+			rail: new Builder( W, 1 ), sleeper: new Builder( W, 1 ), tunnel: new Builder( W, 3 ),
 		};
 		// junction lookup (this chunk); markings and kerbs stop short of junctions
-		const J = d.j || [];
+		const J = d.j || [], JS = 5;
 		const nearJ = ( x, z, pad ) => {
 
-			for ( let k = 0; k < J.length; k += 3 ) {
+			for ( let k = 0; k < J.length; k += JS ) {
 
 				const dx = J[ k ] - x, dz = J[ k + 1 ] - z, r = J[ k + 2 ] + pad;
 				if ( dx * dx + dz * dz < r * r ) return true;
@@ -436,24 +440,29 @@ export class Roads {
 
 		};
 
-		// 1 m raster of the drivable surface (grip and physics height) and of bridge decks
+		// 1 m rasters of this chunk: surface type (grip), and the height of the driving surface on three levels:
+		// streets on the ground, bridge decks, tunnels. Where roads overlap, the one whose centre line is nearest wins.
 		const N = 250, ras = new Uint8Array( N * N ), ox = c.e0 - ORIGIN_E, oz = - ( c.n0 - ORIGIN_N );
 		const cell = ( x, z ) => [ x - ox, oz - z ]; // metres east / north inside the chunk
-		const fillSeg = ( ax, az, bx, bz, hw, code, deckA, deckB ) => {
+		const LV = [ null, null, null ], LD = [ null, null, null ];
+		const level = t => LV[ t ] || ( LD[ t ] = new Float32Array( N * N ).fill( 1e9 ), LV[ t ] = new Float32Array( N * N ).fill( NaN ) );
+		const fillSeg = ( ax, az, bx, bz, hw, code, lv, ya, yb ) => {
 
 			const [ ai, aj ] = cell( ax, az ), [ bi, bj ] = cell( bx, bz );
 			const i0 = Math.max( 0, Math.floor( Math.min( ai, bi ) - hw ) ), i1 = Math.min( N - 1, Math.ceil( Math.max( ai, bi ) + hw ) );
 			const j0 = Math.max( 0, Math.floor( Math.min( aj, bj ) - hw ) ), j1 = Math.min( N - 1, Math.ceil( Math.max( aj, bj ) + hw ) );
+			if ( i0 > i1 || j0 > j1 ) return;
 			const dx = bi - ai, dy = bj - aj, l2 = dx * dx + dy * dy || 1;
+			const V = lv === undefined ? null : level( lv ), D = V && LD[ lv ];
 			for ( let j = j0; j <= j1; j ++ ) for ( let i = i0; i <= i1; i ++ ) {
 
 				const px = i + 0.5, py = j + 0.5;
 				const t = Math.max( 0, Math.min( 1, ( ( px - ai ) * dx + ( py - aj ) * dy ) / l2 ) );
-				const ex = ai + dx * t - px, ey = aj + dy * t - py;
-				if ( ex * ex + ey * ey > hw * hw ) continue;
+				const ex = ai + dx * t - px, ey = aj + dy * t - py, e2 = ex * ex + ey * ey;
+				if ( e2 > hw * hw ) continue;
 				const k = j * N + i;
-				if ( deckA !== undefined ) { ( c.deck || ( c.deck = new Float32Array( N * N ).fill( NaN ) ) )[ k ] = deckA + ( deckB - deckA ) * t; continue; }
-				if ( ras[ k ] === 0 || code === 1 ) ras[ k ] = code;
+				if ( V && e2 < D[ k ] ) { D[ k ] = e2; V[ k ] = ya + ( yb - ya ) * t; }
+				if ( code && ( ras[ k ] === 0 || code === 1 ) ) ras[ k ] = code;
 
 			}
 
@@ -480,7 +489,104 @@ export class Roads {
 
 		};
 
-		// areas first (parking, squares, traffic islands)
+		const codeOf = ( kind, surf ) => kind >= 4 ? ( kind === 5 || surf === 2 ? 3 : surf === 1 ? 4 : kind === 6 ? 1 : 2 ) : ( surf === 1 ? 4 : surf === 2 ? 3 : 1 );
+		const LEVEL = [ 0, 1, 2 ]; // road type -> level: ground, deck, tunnel
+		const walls = []; // bridge and tunnel edges the car cannot cross: ax, az, ay, bx, bz, by, half width, type
+
+		// ---- pass 1: heights and surface types (own roads, and the neighbours' roads that reach into this chunk) ----
+		for ( const w of d.w || [] ) {
+
+			const [ kind, width, , , type, , surf, flat ] = w, ys = w[ 9 ];
+			const hw = width / 2 + ( kind >= 4 ? 0 : 0.25 ), code = codeOf( kind, surf );
+			for ( let k = 0, q = 0; k + 3 < flat.length; k += 2, q ++ ) {
+
+				if ( ys ) {
+
+					fillSeg( flat[ k ], flat[ k + 1 ], flat[ k + 2 ], flat[ k + 3 ], hw + ( type ? 0.05 : 0 ), code, LEVEL[ type ], ys[ q ], ys[ q + 1 ] );
+					if ( type ) walls.push( flat[ k ], flat[ k + 1 ], ys[ q ], flat[ k + 2 ], flat[ k + 3 ], ys[ q + 1 ], width / 2, type );
+
+				} else fillSeg( flat[ k ], flat[ k + 1 ], flat[ k + 2 ], flat[ k + 3 ], hw, code );
+
+			}
+
+		}
+
+		const G = d.g || [];
+		for ( let k = 0; k < G.length; k += 10 ) {
+
+			const type = G[ k + 7 ], hw = G[ k + 6 ];
+			fillSeg( G[ k ], G[ k + 1 ], G[ k + 3 ], G[ k + 4 ], hw + 0.25 + ( type ? 0.05 : 0 ), codeOf( G[ k + 8 ], G[ k + 9 ] ), LEVEL[ type ], G[ k + 2 ], G[ k + 5 ] );
+			if ( type ) walls.push( G[ k ], G[ k + 1 ], G[ k + 2 ], G[ k + 3 ], G[ k + 4 ], G[ k + 5 ], hw, type );
+
+		}
+
+		for ( let k = 0; k < J.length; k += JS ) fillSeg( J[ k ], J[ k + 1 ], J[ k ], J[ k + 1 ], J[ k + 2 ] + 0.4, 1, LEVEL[ J[ k + 4 ] ], J[ k + 3 ], J[ k + 3 ] );
+		// footbridges
+		for ( const [ , width, , , flat ] of d.d || [] ) for ( let k = 0; k + 5 < flat.length; k += 3 ) fillSeg( flat[ k ], flat[ k + 1 ], flat[ k + 3 ], flat[ k + 4 ], width / 2 + 0.3, 0, 1, flat[ k + 2 ], flat[ k + 5 ] );
+
+		c.surf = ras; c.roadY = LV[ 0 ]; c.deck = LV[ 1 ]; c.tun = LV[ 2 ]; c.walls = walls.length ? walls : null;
+		// ---- the ground takes the shape of the streets: raised or cut to the road, blending out over 12 m ----
+		if ( LV[ 0 ] ) {
+
+			const V = LV[ 0 ], dist = new Float32Array( N * N ).fill( 1e9 ), del = new Float32Array( N * N );
+			let any = false;
+			for ( let j = 0; j < N; j ++ ) for ( let i = 0; i < N; i ++ ) {
+
+				const k = j * N + i, v = V[ k ];
+				if ( v !== v ) continue;
+				const dl = v - W.smoothAt( ox + i + 0.5, oz - j - 0.5 );
+				dist[ k ] = 0; del[ k ] = dl;
+				if ( Math.abs( dl ) > 0.03 ) any = true;
+
+			}
+
+			if ( any ) {
+
+				// two-pass chamfer distance transform that carries the height offset of the nearest street cell
+				const relax = ( k, k2, w ) => { const dd = dist[ k2 ] + w; if ( dd < dist[ k ] ) { dist[ k ] = dd; del[ k ] = del[ k2 ]; } };
+				for ( let j = 0; j < N; j ++ ) for ( let i = 0; i < N; i ++ ) {
+
+					const k = j * N + i;
+					if ( i > 0 ) relax( k, k - 1, 1 );
+					if ( j > 0 ) { relax( k, k - N, 1 ); if ( i > 0 ) relax( k, k - N - 1, 1.414 ); if ( i < N - 1 ) relax( k, k - N + 1, 1.414 ); }
+
+				}
+
+				for ( let j = N - 1; j >= 0; j -- ) for ( let i = N - 1; i >= 0; i -- ) {
+
+					const k = j * N + i;
+					if ( i < N - 1 ) relax( k, k + 1, 1 );
+					if ( j < N - 1 ) { relax( k, k + N, 1 ); if ( i < N - 1 ) relax( k, k + N + 1, 1.414 ); if ( i > 0 ) relax( k, k + N - 1, 1.414 ); }
+
+				}
+
+				const adj = new Float32Array( N * N );
+				for ( let k = 0; k < N * N; k ++ ) { const t = Math.min( 1, dist[ k ] / 12 ); adj[ k ] = del[ k ] * ( 1 - t * t * ( 3 - 2 * t ) ); }
+				c.adj = adj;
+
+			}
+
+		}
+
+		// tunnel mouths: where the ground would hang into the tunnel, it is cut away
+		if ( LV[ 2 ] ) {
+
+			const V = LV[ 2 ], data = new Uint8Array( N * N * 4 );
+			let any = false;
+			for ( let j = 0; j < N; j ++ ) for ( let i = 0; i < N; i ++ ) {
+
+				const k = j * N + i, v = V[ k ];
+				if ( v !== v ) continue;
+				if ( W.height( ox + i + 0.5, oz - j - 0.5 ) < v + 5.4 ) { data[ k * 4 ] = 255; any = true; }
+
+			}
+
+			if ( any ) { c.mask = new THREE.DataTexture( data, N, N ); c.mask.needsUpdate = true; W.setMask( key, c.mask ); }
+
+		}
+
+		// ---- pass 2: what you see ----
+		// areas (parking, squares, traffic islands)
 		for ( const [ type, flat ] of d.a || [] ) {
 
 			if ( type === 0 ) { B.parking.polygon( flat, 0.05 ); fillPoly( flat, 1 ); }
@@ -489,14 +595,10 @@ export class Roads {
 
 		}
 
-		// bridge decks: deck, parapets, underside and piers
 		const piers = [];
-		for ( const [ kind, width, , , flat ] of d.d || [] ) {
+		const deckBody = ( pts, ys, hw, width ) => {
 
-			const pts = [], ys = [];
-			for ( let k = 0; k < flat.length; k += 3 ) { pts.push( [ flat[ k ], flat[ k + 1 ] ] ); ys.push( flat[ k + 2 ] ); }
-			const hw = width / 2;
-			( kind >= 4 ? B.paving : B.asphalt ).strip( pts, - hw, hw, 0, 3, ys );
+			// the slab under the road, parapets, and piers down to the ground
 			B.kerb.strip( pts, - hw - 0.35, hw + 0.35, - 0.9, 4, ys );
 			for ( const side of [ - 1, 1 ] ) {
 
@@ -508,42 +610,56 @@ export class Roads {
 
 			for ( let k = 0; k + 1 < pts.length; k ++ ) {
 
-				fillSeg( pts[ k ][ 0 ], pts[ k ][ 1 ], pts[ k + 1 ][ 0 ], pts[ k + 1 ][ 1 ], hw + 0.3, 0, ys[ k ], ys[ k + 1 ] );
 				const L = Math.hypot( pts[ k + 1 ][ 0 ] - pts[ k ][ 0 ], pts[ k + 1 ][ 1 ] - pts[ k ][ 1 ] );
-				for ( let s = 12; s < L; s += 24 ) {
-
-					const t = s / L, x = pts[ k ][ 0 ] + ( pts[ k + 1 ][ 0 ] - pts[ k ][ 0 ] ) * t, z = pts[ k ][ 1 ] + ( pts[ k + 1 ][ 1 ] - pts[ k ][ 1 ] ) * t;
-					const top = ys[ k ] + ( ys[ k + 1 ] - ys[ k ] ) * t - 0.9, bot = W.height( x, z ) - 0.5;
-					if ( top - bot > 1.5 ) piers.push( x, z, bot, top, Math.atan2( pts[ k + 1 ][ 0 ] - pts[ k ][ 0 ], pts[ k + 1 ][ 1 ] - pts[ k ][ 1 ] ), width );
-
-				}
+				if ( ( pierK ++ ) % 3 ) continue; // a pier every third segment (about 24 m)
+				const x = ( pts[ k ][ 0 ] + pts[ k + 1 ][ 0 ] ) / 2, z = ( pts[ k ][ 1 ] + pts[ k + 1 ][ 1 ] ) / 2;
+				const top = ( ys[ k ] + ys[ k + 1 ] ) / 2 - 0.9, bot = W.height( x, z ) - 0.5;
+				// not in the middle of the street below
+				if ( top - bot > 1.8 && L > 1 && this.surfaceIn( c, x, z ) !== 1 ) piers.push( x, z, bot, top, Math.atan2( pts[ k + 1 ][ 0 ] - pts[ k ][ 0 ], pts[ k + 1 ][ 1 ] - pts[ k ][ 1 ] ), width );
 
 			}
+
+		};
+
+		let pierK = 0;
+		for ( const [ kind, width, , , flat ] of d.d || [] ) {
+
+			const pts = [], ys = [];
+			for ( let k = 0; k < flat.length; k += 3 ) { pts.push( [ flat[ k ], flat[ k + 1 ] ] ); ys.push( flat[ k + 2 ] ); }
+			( kind >= 4 ? B.paving : B.asphalt ).strip( pts, - width / 2, width / 2, 0, 3, ys );
+			deckBody( pts, ys, width / 2, width );
 
 		}
 
 		for ( const w of d.w || [] ) {
 
-			const [ kind, width, lanes, oneway, bridge, side, surf, flat ] = w, lanesF = w[ 8 ] || 0;
+			const [ kind, width, lanes, oneway, type, side, surf, flat ] = w, lanesF = w[ 8 ] || 0, ys = w[ 9 ];
 			const pts = [];
-			for ( let k = 0; k < flat.length; k += 2 ) pts.push( [ flat[ k ], flat[ k + 1 ] ] );
+			for ( let k = 0, q = 0; k < flat.length; k += 2, q ++ ) pts.push( ys ? [ flat[ k ], flat[ k + 1 ], ys[ q ] ] : [ flat[ k ], flat[ k + 1 ] ] );
 			const hw = width / 2;
-			const yAt = null;
-			const code = kind >= 4 ? ( kind === 5 || surf === 2 ? 3 : surf === 1 ? 4 : kind === 6 ? 1 : 2 ) : ( surf === 1 ? 4 : surf === 2 ? 3 : 1 );
-			for ( let k = 0; k + 1 < pts.length; k ++ ) fillSeg( pts[ k ][ 0 ], pts[ k ][ 1 ], pts[ k + 1 ][ 0 ], pts[ k + 1 ][ 1 ], hw + ( kind >= 4 ? 0 : 0.25 ), code );
 			if ( kind >= 4 ) {
 
 				// footways, cycleways, paths, tracks
 				const b = kind === 5 || surf === 2 ? B.gravel : surf === 1 ? B.cobble : kind === 6 ? B.asphalt : B.paving;
-				b.strip( pts, - hw, hw, bridge ? 0.08 : 0.06, 4, yAt );
+				b.strip( pts, - hw, hw, 0.06, 4 );
 				continue;
 
 			}
 
-			( surf === 1 ? B.cobble : surf === 2 ? B.gravel : B.asphalt ).strip( pts, - hw, hw, 0.07, 4, yAt );
-			if ( kind === 3 || bridge ) continue;
+			( surf === 1 ? B.cobble : surf === 2 ? B.gravel : B.asphalt ).strip( pts, - hw, hw, 0.07, 4 );
+			if ( type === 1 ) deckBody( pts, ys, hw, width );
+			if ( type === 2 ) {
+
+				// tunnel: walls and a ceiling; near the mouths the box stands out of the ground as the portal
+				for ( const sd of [ - 1, 1 ] ) B.tunnel.wall( pts, sd * ( hw + 0.3 ), ys, - 0.2, 5.0 );
+				B.tunnel.strip( pts, - hw - 0.3, hw + 0.3, 5.0, 4, ys );
+				B.mark.strip( pts, - 0.2, 0.2, 4.97, 4, ys ); // a strip of lights along the ceiling
+
+			}
+
+			if ( kind === 3 ) continue;
 			// kerbs and tagged pavements, cut back at junctions
-			const free = runs( pts, ( x, z ) => ! nearJ( x, z, 1.5 ) );
+			const free = type ? [] : runs( pts, ( x, z ) => ! nearJ( x, z, 1.5 ) );
 			for ( const r of free ) {
 
 				B.kerb.strip( r, hw, hw + 0.25, 0.064, 2 );
@@ -560,7 +676,7 @@ export class Roads {
 			const lw = 0.13;
 			const dashed = ( period, on ) => ( x, z, s ) => ( s % period ) < on && ! nearJ( x, z, 3 );
 			const solid = ( x, z ) => ! nearJ( x, z, 3 );
-			const line = ( off, keep, wd = lw ) => { for ( const r of runs( pts, keep ) ) B.mark.strip( r, off - wd / 2, off + wd / 2, 0.075, 2 ); };
+			const line = ( off, keep, wd = lw ) => { for ( const r of runs( pts, keep ) ) B.mark.strip( r, off - wd / 2, off + wd / 2, 0.078, 2 ); };
 			if ( width < 5.5 ) {
 
 				// small two-way street: a light dashed centre line
@@ -598,12 +714,7 @@ export class Roads {
 		}
 
 		// junction caps (fill the corners of crossings)
-		for ( let k = 0; k < J.length; k += 3 ) {
-
-			B.asphalt.disc( J[ k ], J[ k + 1 ], J[ k + 2 ] + 0.4, 0.07 );
-			fillSeg( J[ k ], J[ k + 1 ], J[ k ], J[ k + 1 ], J[ k + 2 ] + 0.4, 1 );
-
-		}
+		for ( let k = 0; k < J.length; k += JS ) B.asphalt.disc( J[ k ], J[ k + 1 ], J[ k + 2 ] + 0.4, 0.071, 14, J[ k + 3 ] );
 		// zebra crossings: stripes parallel to the road, across its full width
 		const X = d.x || [];
 		for ( let k = 0; k < X.length; k += 4 ) {
@@ -668,7 +779,7 @@ export class Roads {
 
 		}
 
-		const order = { parking: 1, gravel: 1, paving: 2, cobble: 2, asphalt: 3, kerb: 4, mark: 5, rail: 5, sleeper: 2 };
+		const order = { parking: 1, gravel: 1, paving: 2, cobble: 2, asphalt: 3, kerb: 4, mark: 5, rail: 5, sleeper: 2, tunnel: 4 };
 		for ( const k in B ) {
 
 			const m = B[ k ].mesh( this.mats[ k ], order[ k ] );
@@ -694,7 +805,6 @@ export class Roads {
 
 		}
 
-		c.surf = ras;
 		this.buildWater( c, d.wt || [], ras, g );
 		c.group = g;
 		this.names.build( c );
@@ -965,35 +1075,156 @@ export class Roads {
 
 	}
 
-	rasterAt( x, z ) {
+	// chunk under (x, z) and the position inside it (metres east / north); the last chunk is remembered
+	at( x, z ) {
 
 		const man = this.world.manifest;
 		if ( ! man ) return null;
-		const E = x + ORIGIN_E, Nn = - z + ORIGIN_N;
-		const cx = Math.floor( ( E - man.gridE ) / man.chunk ), cy = Math.floor( ( Nn - man.gridN ) / man.chunk );
-		const c = this.chunks.get( cx + '_' + cy );
+		const fe = x + ORIGIN_E - man.gridE, fn = - z + ORIGIN_N - man.gridN;
+		const cx = Math.floor( fe / 250 ), cy = Math.floor( fn / 250 );
+		let c = this._lc;
+		if ( ! c || c.kx !== cx || c.ky !== cy || ! c.alive ) { c = this.chunks.get( cx + '_' + cy ); if ( c && c.surf ) this._lc = c; }
 		if ( ! c || ! c.surf ) return null;
-		const i = Math.floor( E - c.e0 ), j = Math.floor( Nn - c.n0 );
-		if ( i < 0 || j < 0 || i >= 250 || j >= 250 ) return null;
+		this._fx = fe - cx * 250; this._fy = fn - cy * 250;
+		return c;
+
+	}
+
+	rasterAt( x, z ) {
+
+		const c = this.at( x, z );
+		if ( ! c ) return null;
+		const i = Math.min( 249, Math.floor( this._fx ) ), j = Math.min( 249, Math.floor( this._fy ) );
 		return [ c, j * 250 + i ];
+
+	}
+
+	// bilinear sample of a height raster (cell centres at +0.5 m); cells without a value are left out
+	sample( V, fx, fy ) {
+
+		const gx = fx - 0.5, gy = fy - 0.5;
+		const i0 = Math.max( 0, Math.min( 248, Math.floor( gx ) ) ), j0 = Math.max( 0, Math.min( 248, Math.floor( gy ) ) );
+		const ax = Math.max( 0, Math.min( 1, gx - i0 ) ), ay = Math.max( 0, Math.min( 1, gy - j0 ) );
+		const k = j0 * 250 + i0;
+		const a = V[ k ], b = V[ k + 1 ], c = V[ k + 250 ], d = V[ k + 251 ];
+		if ( a === a && b === b && c === c && d === d ) return ( a * ( 1 - ax ) + b * ax ) * ( 1 - ay ) + ( c * ( 1 - ax ) + d * ax ) * ay;
+		// at the edge of a road: the nearest cell that has a value
+		const n = V[ Math.min( 249, Math.floor( fy ) ) * 250 + Math.min( 249, Math.floor( fx ) ) ];
+		if ( n === n ) return n;
+		let s = 0, w = 0;
+		if ( a === a ) { const q = ( 1 - ax ) * ( 1 - ay ); s += a * q; w += q; }
+		if ( b === b ) { const q = ax * ( 1 - ay ); s += b * q; w += q; }
+		if ( c === c ) { const q = ( 1 - ax ) * ay; s += c * q; w += q; }
+		if ( d === d ) { const q = ax * ay; s += d * q; w += q; }
+		return w > 0.25 ? s / w : NaN;
 
 	}
 
 	surface( x, z ) {
 
-		const r = this.rasterAt( x, z );
-		return r ? r[ 0 ].surf[ r[ 1 ] ] : 0;
+		const c = this.at( x, z );
+		return c ? c.surf[ Math.min( 249, Math.floor( this._fy ) ) * 250 + Math.min( 249, Math.floor( this._fx ) ) ] : 0;
+
+	}
+
+	surfaceIn( c, x, z ) {
+
+		const i = Math.floor( x + ORIGIN_E - c.e0 ), j = Math.floor( - z + ORIGIN_N - c.n0 );
+		return i < 0 || j < 0 || i > 249 || j > 249 ? 0 : c.surf[ j * 250 + i ];
+
+	}
+
+	// how much the ground is raised or cut to meet the streets
+	adjAt( x, z ) {
+
+		const c = this.at( x, z );
+		if ( ! c || ! c.adj ) return 0;
+		return this.sample( c.adj, this._fx, this._fy );
+
+	}
+
+	// height of the driving surface under yRef: bridge deck, tunnel floor or street; null off the roads
+	driveY( x, z, yRef ) {
+
+		const c = this.at( x, z );
+		if ( ! c ) return null;
+		const fx = this._fx, fy = this._fy;
+		if ( c.deck ) {
+
+			const v = this.sample( c.deck, fx, fy );
+			// a deck counts only for a car near its level: under a viaduct the street below is the ground
+			if ( v === v && ( yRef === undefined || yRef > v - 1.5 ) ) return v + 0.065;
+
+		}
+
+		if ( c.tun ) {
+
+			const v = this.sample( c.tun, fx, fy );
+			if ( v === v && yRef !== undefined && yRef < v + 4.2 ) return v + 0.065;
+
+		}
+
+		if ( c.roadY ) {
+
+			const v = this.sample( c.roadY, fx, fy );
+			if ( v === v ) return v + 0.065 + this.railBump( x, z );
+
+		}
+
+		return null;
 
 	}
 
 	deckY( x, z, yRef ) {
 
-		const r = this.rasterAt( x, z );
-		if ( ! r || ! r[ 0 ].deck ) return null;
-		const v = r[ 0 ].deck[ r[ 1 ] ];
-		if ( v !== v ) return null;
-		// a deck counts only for a car near its level: under a viaduct the street below is the ground
-		return yRef === undefined || yRef > v - 1.5 ? v : null;
+		const c = this.at( x, z );
+		if ( ! c || ! c.deck ) return null;
+		const v = this.sample( c.deck, this._fx, this._fy );
+		return v === v && ( yRef === undefined || yRef > v - 1.5 ) ? v : null;
+
+	}
+
+	// lowest thing overhead at (x, z) for something at height y: tunnel ceiling or the underside of a deck
+	ceiling( x, z, y ) {
+
+		const c = this.at( x, z );
+		if ( ! c ) return Infinity;
+		let top = Infinity;
+		if ( c.tun ) { const v = this.sample( c.tun, this._fx, this._fy ); if ( v === v && y < v + 5 && y > v - 2 ) top = v + 5; }
+		if ( c.deck ) { const v = this.sample( c.deck, this._fx, this._fy ); if ( v === v && y < v - 1.6 ) top = Math.min( top, v - 0.9 ); }
+		return top;
+
+	}
+
+	// parapets of bridges and walls of tunnels: how far a ball of radius 0.62 at p is through one (0 = clear);
+	// n gets the direction that pushes it back
+	barrier( p, n ) {
+
+		const c = this.at( p.x, p.z );
+		if ( ! c || ! c.walls ) return 0;
+		const Wl = c.walls;
+		let best = 0;
+		for ( let k = 0; k < Wl.length; k += 8 ) {
+
+			const ax = Wl[ k ], az = Wl[ k + 1 ], dx = Wl[ k + 3 ] - ax, dz = Wl[ k + 4 ] - az, l2 = dx * dx + dz * dz;
+			if ( l2 < 0.01 ) continue;
+			const t = ( ( p.x - ax ) * dx + ( p.z - az ) * dz ) / l2;
+			if ( t < 0 || t > 1 ) continue;
+			const y = Wl[ k + 2 ] + ( Wl[ k + 5 ] - Wl[ k + 2 ] ) * t;
+			if ( p.y < y - 0.6 || p.y > y + ( Wl[ k + 7 ] === 2 ? 5 : 2.2 ) ) continue;
+			const l = Math.sqrt( l2 ), sx = dz / l, sz = - dx / l; // unit normal to the segment
+			const dl = ( p.x - ax ) * sx + ( p.z - az ) * sz, hw = Wl[ k + 6 ];
+			const pen = Math.abs( dl ) + 0.62 - ( hw + 0.25 );
+			if ( pen <= best || Math.abs( dl ) > hw + 1.2 ) continue;
+			// no wall where another deck or tunnel joins on that side
+			const sg = Math.sign( dl ) || 1, qx = ax + dx * t + sx * sg * ( hw + 1.3 ), qz = az + dz * t + sz * sg * ( hw + 1.3 );
+			const o = this.at( qx, qz ), V = o && ( Wl[ k + 7 ] === 2 ? o.tun : o.deck );
+			if ( V ) { const v = this.sample( V, this._fx, this._fy ); if ( v === v && Math.abs( v - y ) < 1.5 ) continue; }
+			best = pen; n.set( - sx * sg, 0, - sz * sg );
+
+		}
+
+		return best;
 
 	}
 
@@ -1069,6 +1300,9 @@ export class Roads {
 		}
 
 		this.falling = this.falling.filter( p => ! c.props.includes( p ) );
+		if ( this._lc === c ) this._lc = null;
+		if ( c.mask ) { this.world.setMask( key, null ); c.mask.dispose(); }
+		if ( c.adj || c.roadY ) this.world.resinkGround( c.e0 - ORIGIN_E - 5, - ( c.n0 - ORIGIN_N ) - 255, c.e0 - ORIGIN_E + 255, - ( c.n0 - ORIGIN_N ) + 5 );
 
 	}
 

@@ -97,20 +97,27 @@ const DETAIL = ( () => {
 } )();
 
 export const GROUND_TINT = new THREE.Color().setRGB( 1.3, 1.33, 1.4, THREE.LinearSRGBColorSpace );
-function groundMaterial( offset ) {
+const NOMASK = new THREE.DataTexture( new Uint8Array( [ 0, 0, 0, 0 ] ), 1, 1 );
+NOMASK.needsUpdate = true;
+function groundMaterial( offset, ox = 0, oz = 0, mask = null ) {
 
 	// lit so it takes shadows; the tint cancels the sky+sun light so the photo keeps its own brightness
 	const m = new THREE.MeshLambertMaterial( { color: GROUND_TINT, map: PLACEHOLDER, polygonOffset: !! offset, polygonOffsetFactor: offset || 0, polygonOffsetUnits: offset || 0 } );
+	m.userData.mask = { value: mask || NOMASK };
+	m.userData.mo = { value: new THREE.Vector2( ox, oz ) };
 	m.onBeforeCompile = s => {
 
 		s.uniforms.uDetail = { value: DETAIL };
+		s.uniforms.uMask = m.userData.mask;
+		s.uniforms.uMO = m.userData.mo;
 		s.vertexShader = s.vertexShader
 			.replace( '#include <common>', '#include <common>\nvarying vec3 vGW;' )
 			.replace( '#include <worldpos_vertex>', '#include <worldpos_vertex>\nvGW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;' )
 			.replace( '#include <fog_vertex>', '#include <fog_vertex>\nvGW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;' );
 		s.fragmentShader = s.fragmentShader
-			.replace( '#include <common>', '#include <common>\nvarying vec3 vGW;\nuniform sampler2D uDetail;' )
+			.replace( '#include <common>', '#include <common>\nvarying vec3 vGW;\nuniform sampler2D uDetail;\nuniform sampler2D uMask;\nuniform vec2 uMO;' )
 			.replace( '#include <map_fragment>', `#include <map_fragment>
+				if ( texture2D( uMask, vec2( vGW.x - uMO.x, uMO.y - vGW.z ) / 250.0 ).r > 0.5 ) discard;
 				float dn = texture2D( uDetail, vGW.xz * 0.45 ).r * 0.65 + texture2D( uDetail, vGW.xz * 0.07 ).r * 0.35;
 				diffuseColor.rgb *= 0.8 + dn * 0.42;` );
 
@@ -288,6 +295,7 @@ export class World {
 		this.falling = [];
 		this.onTreeFall = null;
 		this.foliage = new Foliage( this );
+		this.masks = new Map();
 
 	}
 
@@ -341,12 +349,25 @@ export class World {
 	}
 
 	// one smoothed height field for everything (ground, roads, trees, physics): no steps, no pits
-	height( x, z ) { return this.sample( x, z, true ); }
+	// the ground: smoothed terrain, raised or cut to meet the streets (which carry their own heights)
+	height( x, z ) { const h = this.sample( x, z, true ); return this.roads ? h + this.roads.adjAt( x, z ) : h; }
 
 	heightRaw( x, z ) { return this.sample( x, z, false ); }
 
-	// terrain blurred over ~30 m: roads and their physics use this, so streets are not wavy
-	heightSmooth( x, z ) { return this.sample( x, z, true ); }
+	heightSmooth( x, z ) { return this.height( x, z ); }
+
+	// smoothed terrain before the streets shape it
+	smoothAt( x, z ) { return this.sample( x, z, true ); }
+
+	// tunnel mouths: a mask per chunk, where the ground is not drawn
+	setMask( key, tex ) {
+
+		if ( tex ) this.masks.set( key, tex ); else this.masks.delete( key );
+		const c = this.chunks.get( key );
+		if ( c ) c.material.userData.mask.value = tex || NOMASK;
+		for ( const p of this.patches.values() ) if ( p.key === key && p.mesh ) p.mesh.material.userData.mask.value = tex || NOMASK;
+
+	}
 
 	sample( x, z, smooth ) {
 
@@ -397,9 +418,9 @@ export class World {
 
 		if ( this.roads ) {
 
-			const d = this.roads.deckY( x, z, yRef );
+			const d = this.roads.driveY( x, z, yRef );
 			if ( d !== null ) return d;
-			if ( this.roads.surface( x, z ) ) return this.heightSmooth( x, z ) + 0.065 + this.roads.railBump( x, z );
+			if ( this.roads.surface( x, z ) ) return this.height( x, z ) + 0.065 + this.roads.railBump( x, z );
 			const wl = this.roads.waterLevel( x, z );
 			if ( wl !== null ) return Math.min( this.height( x, z ), wl - 4 ); // deep enough to drown in
 
@@ -497,9 +518,9 @@ export class World {
 		const e0 = gridE + cx * chunk, n0 = gridN + cy * chunk;
 		const c = { cx, cy, e0, n0, alive: true, loaded: false, texZ: 0, texBusy: false, ground: null, bld: null, trees: null, treesLod: - 1 };
 		c.rect = { e0: e0 - 125, n0: n0 - 125, size: chunk + 250 };
-		c.material = groundMaterial( 1 ); // pushed back a little: the sharp photo patches win over it
-		c.bmat = buildingMaterial();
 		const key = cx + '_' + cy;
+		c.material = groundMaterial( 1, e0 - ORIGIN_E, - ( n0 - ORIGIN_N ), this.masks.get( key ) ); // pushed back a little: the sharp photo patches win over it
+		c.bmat = buildingMaterial();
 		const [ tx, ty ] = this.tileKey( e0 + 1, n0 + 1 );
 
 		const jobs = [ this.loadTerrain( tx, ty ).then( () => {
@@ -621,6 +642,9 @@ export class World {
 		c.culled = true;
 		let n = 0;
 		for ( let i = 0; i < T.n; i ++ ) {
+
+			const y = this.height( T.x[ i ], T.z[ i ] );
+			if ( Math.abs( y - T.y[ i ] ) > 0.05 ) { T.y[ i ] = y; n ++; }
 
 			const s = this.roads.surface( T.x[ i ], T.z[ i ] );
 			if ( s === 1 || s === 4 ) { T.gone[ i ] = 1; n ++; }
@@ -831,6 +855,8 @@ export class World {
 			this.patches.set( key, p );
 			const ptx = tx + dx, pty = ty + dy;
 			const e0 = GRID_E + ptx * tileM, n0 = GRID_N + pty * tileM;
+			const [ pcx, pcy ] = this.chunkOf( e0 + tileM / 2 - ORIGIN_E, - ( n0 + tileM / 2 - ORIGIN_N ) );
+			p.key = pcx + '_' + pcy;
 			Promise.all( [ loadTile( NEAR_Z, ptx, pty ), this.loadTerrain( ...this.tileKey( e0 + 1, n0 + 1 ) ), this.loadTerrain( ...this.tileKey( e0 + tileM - 1, n0 + tileM - 1 ) ) ] ).then( ( [ img ] ) => {
 
 				if ( ! p.alive || ! img ) return;
@@ -851,7 +877,8 @@ export class World {
 				tex.anisotropy = 8;
 				tex.needsUpdate = true;
 				// no negative polygon offset here: at low camera angles it pulled the ground over the wheels
-				const mat = groundMaterial( 0 );
+				const { gridE, gridN, chunk } = this.manifest;
+				const mat = groundMaterial( 0, gridE + pcx * chunk - ORIGIN_E, - ( gridN + pcy * chunk - ORIGIN_N ), this.masks.get( p.key ) );
 				mat.map = tex;
 				p.mesh = new THREE.Mesh( g, mat );
 				p.mesh.userData.lift = 0.03;

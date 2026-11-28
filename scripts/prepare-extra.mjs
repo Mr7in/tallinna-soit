@@ -13,7 +13,7 @@ const OE = 542000, ON = 6589000;
 const E0 = 530000, E1 = 560000, N0 = 6570000, N1 = 6600000;
 if ( existsSync( OUT + '/extra.json' ) && ! process.env.FORCE_CITY ) { console.log( 'extra data already prepared' ); process.exit( 0 ); }
 const CACHE = process.env.CITY_CACHE;
-const extra = { facadeChunks: [], osmChunks: [] };
+const extra = { facadeChunks: [], osmChunks: [], roadVersion: 2 };
 
 const chunkOfEN = ( E, N ) => [ Math.floor( ( E - GRID_E ) / CHUNK ), Math.floor( ( N - GRID_N ) / CHUNK ) ];
 
@@ -240,7 +240,8 @@ try {
 		let hw = t.highway || '';
 		const link = hw.endsWith( '_link' );
 		if ( link ) hw = hw.slice( 0, - 5 );
-		if ( t.tunnel && t.tunnel !== 'no' && t.tunnel !== 'building_passage' ) continue;
+		const tunnel = t.tunnel && t.tunnel !== 'no' && t.tunnel !== 'building_passage' ? 1 : 0;
+		if ( tunnel && ! CAR[ hw ] ) continue; // foot tunnels are left out
 		if ( t.area === 'yes' || t[ 'area:highway' ] || t.amenity === 'parking' ) continue; // areas handled below
 		const pts = refs.map( find );
 		if ( pts.some( i => i < 0 ) || pts.length < 2 ) continue;
@@ -271,7 +272,7 @@ try {
 		const lf = parseInt( t[ 'lanes:forward' ] ) || 0, lb = parseInt( t[ 'lanes:backward' ] ) || 0;
 		const lanesF = ! oneway && lf > 0 && lb > 0 ? lf : 0;
 		if ( lanesF ) lanes = Math.max( lanes, lf + lb + ( parseInt( t[ 'lanes:both_ways' ] ) || 0 ) );
-		roads.push( { pts, kind, width, lanes, oneway: oneway ? 1 : 0, bridge: t.bridge && t.bridge !== 'no' ? 1 : 0, side, surf, hw, lanesF } );
+		roads.push( { pts, kind, width, lanes, oneway: oneway ? 1 : 0, bridge: ! tunnel && t.bridge && t.bridge !== 'no' ? 1 : 0, tunnel, side, surf, hw, lanesF } );
 		if ( kind <= 3 ) pts.forEach( ( p, k ) => {
 
 			useCount[ p ] = Math.min( 255, useCount[ p ] + ( k === 0 || k === pts.length - 1 ? 1 : 2 ) );
@@ -286,7 +287,7 @@ try {
 	const CELL = 20, seg = new Map();
 	roads.forEach( ( r, ri ) => {
 
-		if ( r.kind > 3 ) return;
+		if ( r.kind > 3 || r.tunnel ) return;
 		for ( let k = 0; k + 1 < r.pts.length; k ++ ) {
 
 			const a = r.pts[ k ], b = r.pts[ k + 1 ];
@@ -344,7 +345,7 @@ try {
 		const tx = Math.floor( ( E - T.e0 ) / span ), ty = Math.floor( ( N - T.n0 ) / span ), key = tx + '_' + ty;
 		if ( ! tileCache.has( key ) ) {
 
-			const f = `${OUT}/h_${key}.bin`;
+			const f = `${OUT}/s_${key}.bin`;
 			tileCache.set( key, existsSync( f ) ? new Int16Array( readFileSync( f ).buffer.slice( 0 ) ) : null );
 
 		}
@@ -354,7 +355,7 @@ try {
 		const w = T.tile + 1, gx = ( E - T.e0 - tx * span ) / T.cell, gy = ( N - T.n0 - ty * span ) / T.cell;
 		const x0 = Math.max( 0, Math.min( w - 2, Math.floor( gx ) ) ), y0 = Math.max( 0, Math.min( w - 2, Math.floor( gy ) ) );
 		const ax = gx - x0, ay = gy - y0;
-		return ( ( d[ y0 * w + x0 ] * ( 1 - ax ) + d[ y0 * w + x0 + 1 ] * ax ) * ( 1 - ay ) + ( d[ ( y0 + 1 ) * w + x0 ] * ( 1 - ax ) + d[ ( y0 + 1 ) * w + x0 + 1 ] * ax ) * ay ) / 10;
+		return ( ( d[ y0 * w + x0 ] * ( 1 - ax ) + d[ y0 * w + x0 + 1 ] * ax ) * ( 1 - ay ) + ( d[ ( y0 + 1 ) * w + x0 ] * ( 1 - ax ) + d[ ( y0 + 1 ) * w + x0 + 1 ] * ax ) * ay ) / 20;
 
 	};
 
@@ -400,7 +401,7 @@ try {
 	const under = new Map();
 	roads.forEach( r => {
 
-		if ( r.bridge || r.kind > 3 ) return;
+		if ( r.bridge || r.tunnel || r.kind > 3 ) return;
 		for ( let k = 0; k + 1 < r.pts.length; k ++ ) {
 
 			const a = r.pts[ k ], b = r.pts[ k + 1 ];
@@ -427,7 +428,7 @@ try {
 	let decks = 0, fromData = 0, raised = 0;
 	for ( const r of roads ) {
 
-		if ( ! r.bridge ) continue;
+		if ( ! r.bridge || r.kind <= 3 ) continue; // car bridges get their heights from the road graph below
 		const own = new Set( r.pts );
 		// resample the way every ~4 m so the deck can follow the real structure
 		const P = [];
@@ -523,12 +524,261 @@ try {
 
 	}
 
-	console.log( 'bridges from the 3D structures', fromData, 'raised over streets', raised );
-	console.log( 'bridge deck pieces', decks );
+	console.log( 'footbridges from the 3D structures', fromData, 'raised over streets', raised, 'pieces', decks );
 
+	// ================= road heights: ONE height per road point, solved on the road graph =================
+	// Ground roads follow the (smoothed) terrain, bridges take the tops of the 3D traffic structures or span
+	// straight between their abutments, tunnels run straight between their portals. Roads share their junction
+	// points, so a bridge can never end above the street it joins: the street ramps up to it (at most 8 %).
+	const car = roads.filter( r => r.kind <= 3 );
+	const PX = [], PZ = [], PT = [], PTY = [], PF = [], PH = [], PB = [], adj = [];
+	const nodePid = new Map();
+	const addPt = ( x, z, type ) => { PX.push( x ); PZ.push( z ); PTY.push( type ); PT.push( terrain( x, z ) ); PF.push( 0 ); PH.push( NaN ); PB.push( type === 1 ? 1 : 0 ); adj.push( [] ); return PX.length - 1; };
+	const link = ( a, b ) => { const d = Math.hypot( PX[ a ] - PX[ b ], PZ[ a ] - PZ[ b ] ) || 0.01; adj[ a ].push( b, d ); adj[ b ].push( a, d ); };
+	const STEP = 8;
+	for ( const r of car ) {
+
+		const type = r.bridge ? 1 : r.tunnel ? 2 : 0;
+		r.type = type;
+		const chain = [];
+		for ( let k = 0; k < r.pts.length; k ++ ) {
+
+			const n = r.pts[ k ];
+			let pid = nodePid.get( n );
+			if ( pid === undefined ) { pid = addPt( nx[ n ], nz[ n ], type ); nodePid.set( n, pid ); }
+			else { if ( type === 0 ) PTY[ pid ] = 0; if ( type === 1 ) PB[ pid ] = 1; } // a point shared with a ground road is on the ground (abutment, portal)
+			if ( k > 0 ) {
+
+				const a = r.pts[ k - 1 ], L = Math.hypot( nx[ n ] - nx[ a ], nz[ n ] - nz[ a ] ), m = Math.max( 1, Math.ceil( L / STEP ) );
+				let last = chain[ chain.length - 1 ];
+				for ( let q = 1; q < m; q ++ ) { const id = addPt( nx[ a ] + ( nx[ n ] - nx[ a ] ) * q / m, nz[ a ] + ( nz[ n ] - nz[ a ] ) * q / m, type ); link( last, id ); chain.push( id ); last = id; }
+				if ( last !== pid ) link( last, pid );
+
+			}
+
+			if ( chain[ chain.length - 1 ] !== pid ) chain.push( pid );
+
+		}
+
+		r.chain = chain;
+
+	}
+
+	const NP = PX.length;
+	for ( let i = 0; i < NP; i ++ ) PH[ i ] = PT[ i ];
+	const relaxFree = () => {
+
+		// bridge and tunnel points without a measured height: straight between their neighbours
+		const free = [];
+		for ( let i = 0; i < NP; i ++ ) if ( PTY[ i ] !== 0 && ! PF[ i ] ) free.push( i );
+		for ( let it = 0; it < 4000; it ++ ) {
+
+			let md = 0;
+			for ( const i of free ) {
+
+				const A = adj[ i ];
+				let sum = 0, w = 0;
+				for ( let k = 0; k < A.length; k += 2 ) { sum += PH[ A[ k ] ] / A[ k + 1 ]; w += 1 / A[ k + 1 ]; }
+				if ( ! w ) continue;
+				const d = sum / w - PH[ i ];
+				PH[ i ] += 1.9 * d;
+				if ( Math.abs( d ) > md ) md = Math.abs( d );
+
+			}
+
+			if ( md < 0.002 ) break;
+
+		}
+
+	};
+
+	const smoothGround = () => {
+
+		for ( let it = 0; it < 25; it ++ ) for ( let i = 0; i < NP; i ++ ) {
+
+			if ( PTY[ i ] !== 0 || PF[ i ] ) continue;
+			const A = adj[ i ];
+			let sum = 0, w = 0;
+			for ( let k = 0; k < A.length; k += 2 ) { sum += PH[ A[ k ] ] / A[ k + 1 ]; w += 1 / A[ k + 1 ]; }
+			if ( w ) PH[ i ] = 0.62 * sum / w + 0.38 * PT[ i ];
+
+		}
+
+	};
+
+	const GMAX = 0.08;
+	const limitGrade = () => {
+
+		// a ground point may not be steeper than 8 % against its neighbours; measured points and decks do not move.
+		// Work list: only the points around a violation are looked at again.
+		let q = Array.from( { length: NP }, ( _, i ) => i );
+		const inQ = new Uint8Array( NP );
+		for ( let it = 0; it < 600 && q.length; it ++ ) {
+
+			const nq = [];
+			for ( const i of q ) {
+
+				inQ[ i ] = 0;
+				const A = adj[ i ], mi = PTY[ i ] === 0 && ! PF[ i ];
+				for ( let k = 0; k < A.length; k += 2 ) {
+
+					const j = A[ k ], mj = PTY[ j ] === 0 && ! PF[ j ];
+					if ( ! mi && ! mj ) continue;
+					const lim = GMAX * A[ k + 1 ], d = PH[ i ] - PH[ j ];
+					if ( Math.abs( d ) <= lim + 0.005 ) continue;
+					const ex = ( Math.abs( d ) - lim ) * Math.sign( d );
+					if ( mi && mj ) { PH[ i ] -= ex / 2; PH[ j ] += ex / 2; } else if ( mi ) PH[ i ] -= ex; else PH[ j ] += ex;
+					if ( ! inQ[ i ] ) { inQ[ i ] = 1; nq.push( i ); }
+					if ( ! inQ[ j ] ) { inQ[ j ] = 1; nq.push( j ); }
+
+				}
+
+			}
+
+			q = nq;
+
+		}
+
+	};
+
+	const solve = () => { relaxFree(); smoothGround(); relaxFree(); for ( let k = 0; k < 6; k ++ ) { limitGrade(); relaxFree(); } limitGrade(); };
+
+	// measured deck heights: the tops of the 3D structures under the points of bridge ways
+	let measured = 0;
+	const cand = new Map();
+	for ( let i = 0; i < NP; i ++ ) {
+
+		if ( ! PB[ i ] ) continue;
+		const c = structTops( PX[ i ], PZ[ i ] ).filter( h => h > PT[ i ] + 0.5 );
+		if ( ! c.length ) continue;
+		if ( Math.max( ...c ) - Math.min( ...c ) < 1 ) { PH[ i ] = c.reduce( ( a, b ) => a + b ) / c.length; PF[ i ] = 1; measured ++; } else cand.set( i, c );
+
+	}
+
+	solve();
+	// stacked structures: the top closest to the first solution
+	for ( const [ i, c ] of cand ) { PH[ i ] = c.reduce( ( a, b ) => Math.abs( b - PH[ i ] ) < Math.abs( a - PH[ i ] ) ? b : a ); PF[ i ] = 1; measured ++; }
+	// a measured point that would need a wall to reach its neighbours is a wrong match (another structure): let it go
+	for ( let pass = 0; pass < 3; pass ++ ) for ( let i = 0; i < NP; i ++ ) {
+
+		if ( ! PF[ i ] ) continue;
+		const A = adj[ i ];
+		for ( let k = 0; k < A.length; k += 2 ) if ( PF[ A[ k ] ] && Math.abs( PH[ i ] - PH[ A[ k ] ] ) > 0.14 * A[ k + 1 ] + 0.3 ) { PF[ i ] = 0; PF[ A[ k ] ] = 0; measured -= 2; }
+
+	}
+
+	solve();
+
+	// headroom: a bridge clears the road under it by 5.2 m, a tunnel stays 5.5 m under the road above it
+	const segGrid = new Map(), SG = 50;
+	car.forEach( ( r, ri ) => { for ( let k = 0; k + 1 < r.chain.length; k ++ ) {
+
+		const a = r.chain[ k ], b = r.chain[ k + 1 ];
+		for ( let gx = Math.floor( Math.min( PX[ a ], PX[ b ] ) / SG ); gx <= Math.floor( Math.max( PX[ a ], PX[ b ] ) / SG ); gx ++ ) for ( let gz = Math.floor( Math.min( PZ[ a ], PZ[ b ] ) / SG ); gz <= Math.floor( Math.max( PZ[ a ], PZ[ b ] ) / SG ); gz ++ ) {
+
+			const key = gx + ',' + gz;
+			if ( ! segGrid.has( key ) ) segGrid.set( key, [] );
+			segGrid.get( key ).push( a, b, ri );
+
+		}
+
+	} } );
+	let raisedN = 0, loweredN = 0, tight = 0;
+	const headroom = () => {
+
+		let changed = 0;
+		for ( const r of car ) {
+
+			if ( r.type === 0 ) continue;
+			const own = new Set( r.chain );
+			for ( let k = 0; k + 1 < r.chain.length; k ++ ) {
+
+				const a = r.chain[ k ], b = r.chain[ k + 1 ];
+				const S = segGrid.get( Math.floor( ( PX[ a ] + PX[ b ] ) / 2 / SG ) + ',' + Math.floor( ( PZ[ a ] + PZ[ b ] ) / 2 / SG ) );
+				if ( ! S ) continue;
+				for ( let q = 0; q < S.length; q += 3 ) {
+
+					const c = S[ q ], d = S[ q + 1 ], o = car[ S[ q + 2 ] ];
+					if ( o === r || o.type === r.type || own.has( c ) || own.has( d ) ) continue;
+					const t = segX( PX[ a ], PZ[ a ], PX[ b ], PZ[ b ], PX[ c ], PZ[ c ], PX[ d ], PZ[ d ] );
+					if ( t === null ) continue;
+					const mine = PH[ a ] + ( PH[ b ] - PH[ a ] ) * t;
+					const u = ( () => { const dx = PX[ d ] - PX[ c ], dz = PZ[ d ] - PZ[ c ], l2 = dx * dx + dz * dz || 1; return Math.max( 0, Math.min( 1, ( ( PX[ a ] + ( PX[ b ] - PX[ a ] ) * t - PX[ c ] ) * dx + ( PZ[ a ] + ( PZ[ b ] - PZ[ a ] ) * t - PZ[ c ] ) * dz ) / l2 ) ); } )();
+					const other = PH[ c ] + ( PH[ d ] - PH[ c ] ) * u;
+					if ( r.type === 1 && o.type !== 1 && mine - other < 5.0 ) {
+
+						// a measured deck stays where it is: the road under it is cut down instead (the smoothed terrain fills real cuttings)
+						if ( PF[ a ] === 1 || PF[ b ] === 1 ) { for ( const i of [ c, d ] ) if ( PTY[ i ] !== 1 && PF[ i ] !== 1 ) { PH[ i ] = Math.min( PH[ i ], mine - 5.2 ); PF[ i ] = 2; changed ++; loweredN ++; } }
+						else for ( const i of [ a, b ] ) if ( PTY[ i ] === 1 ) { PH[ i ] = Math.max( PH[ i ], other + 5.2 ); PF[ i ] = 2; changed ++; raisedN ++; }
+
+					} else if ( r.type === 2 && other - mine < 5.3 ) {
+
+						for ( const i of [ a, b ] ) if ( PTY[ i ] === 2 ) { PH[ i ] = Math.min( PH[ i ], other - 5.5 ); PF[ i ] = 2; changed ++; loweredN ++; }
+
+					}
+
+				}
+
+			}
+
+		}
+
+		return changed;
+
+	};
+
+	for ( let round = 0; round < 4; round ++ ) { if ( ! headroom() ) break; solve(); }
+	// report
+	let steep = 0, maxG = 0, kmB = 0, kmT = 0, kmG = 0; const dbg = {}, dbgL = [];
+	for ( let i = 0; i < NP; i ++ ) { const A = adj[ i ]; for ( let k = 0; k < A.length; k += 2 ) { const j = A[ k ]; if ( j < i ) continue; const g = Math.abs( PH[ i ] - PH[ j ] ) / A[ k + 1 ]; if ( A[ k + 1 ] > 2 ) { if ( g > 0.12 ) { steep ++; const key = [ PTY[ i ] + ( PF[ i ] ? 'F' : '' ), PTY[ j ] + ( PF[ j ] ? 'F' : '' ) ].sort().join( '-' ); dbg[ key ] = ( dbg[ key ] || 0 ) + 1; if ( g > 0.3 && dbgL.length < 8 ) dbgL.push( [ Math.round( PX[ i ] ), Math.round( PZ[ i ] ), + PH[ i ].toFixed( 1 ), + PH[ j ].toFixed( 1 ), + PT[ i ].toFixed( 1 ), + A[ k + 1 ].toFixed( 1 ), PF[ i ], PF[ j ], PTY[ i ], PTY[ j ] ] ); } if ( g > maxG ) maxG = g; } const t = Math.max( PTY[ i ], PTY[ j ] ); if ( t === 1 ) kmB += A[ k + 1 ]; else if ( t === 2 ) kmT += A[ k + 1 ]; else kmG += A[ k + 1 ]; } }
+	const roadStats = { points: NP, measured, raised: raisedN, lowered: loweredN, steepOver12: steep, maxGrade: + maxG.toFixed( 3 ), kmGround: + ( kmG / 1000 ).toFixed( 1 ), kmBridge: + ( kmB / 1000 ).toFixed( 2 ), kmTunnel: + ( kmT / 1000 ).toFixed( 2 ) };
+	console.log( 'road heights', JSON.stringify( roadStats ), JSON.stringify( dbg ) );
+	extra.roadStats = roadStats;
+
+	// car roads: pieces per chunk with a height for every point; pieces that reach into a neighbouring chunk are
+	// also listed there as "ghost" segments, so the driving surface and the shaped ground have no gaps at chunk borders
+	for ( const r of car ) {
+
+		let piece = null, pkey = null;
+		const ch = r.chain, hw = r.width / 2;
+		for ( let k = 0; k + 1 < ch.length; k ++ ) {
+
+			const a = ch[ k ], b = ch[ k + 1 ];
+			const mx = ( PX[ a ] + PX[ b ] ) / 2, mz = ( PZ[ a ] + PZ[ b ] ) / 2;
+			if ( ! inside( mx, mz ) ) { piece = null; continue; }
+			const c = C( mx, mz );
+			if ( c !== pkey || ! piece ) {
+
+				piece = [ r.kind, r2( r.width ), r.lanes, r.oneway, r.type, r.side, r.surf, [ r2( PX[ a ] ), r2( PZ[ a ] ) ], r.lanesF, [ r2( PH[ a ] ) ] ];
+				c.w.push( piece );
+				pkey = c;
+
+			}
+
+			piece[ 7 ].push( r2( PX[ b ] ), r2( PZ[ b ] ) );
+			piece[ 9 ].push( r2( PH[ b ] ) );
+			// ghosts
+			const pad = hw + 14;
+			const [ c0x, c0y ] = chunkOfEN( Math.min( PX[ a ], PX[ b ] ) - pad + OE, - ( Math.max( PZ[ a ], PZ[ b ] ) + pad ) + ON ), [ c1x, c1y ] = chunkOfEN( Math.max( PX[ a ], PX[ b ] ) + pad + OE, - ( Math.min( PZ[ a ], PZ[ b ] ) - pad ) + ON );
+			const [ ox, oy ] = chunkOfEN( mx + OE, - mz + ON );
+			for ( let cx = c0x; cx <= c1x; cx ++ ) for ( let cy = c0y; cy <= c1y; cy ++ ) {
+
+				if ( cx === ox && cy === oy ) continue;
+				const key = cx + '_' + cy;
+				let g = chunks.get( key );
+				if ( ! g ) { const ex = GRID_E + cx * CHUNK + 125 - OE, ez = - ( GRID_N + cy * CHUNK + 125 - ON ); if ( ! inside( ex, ez ) ) continue; g = C( ex, ez ); }
+				( g.g || ( g.g = [] ) ).push( r2( PX[ a ] ), r2( PZ[ a ] ), r2( PH[ a ] ), r2( PX[ b ] ), r2( PZ[ b ] ), r2( PH[ b ] ), r2( hw ), r.type, r.kind, r.surf );
+
+			}
+
+		}
+
+	}
+
+	// other ways (paths, tracks, cycleways): draped on the ground as before
 	for ( const r of roads ) {
 
-		if ( r.bridge ) continue;
+		if ( r.bridge || r.kind <= 3 ) continue;
 		let piece = null, pkey = null;
 		for ( let k = 0; k + 1 < r.pts.length; k ++ ) {
 
@@ -538,7 +788,7 @@ try {
 			const c = C( mx, mz );
 			if ( c !== pkey || ! piece ) {
 
-				piece = [ r.kind, r2( r.width ), r.lanes, r.oneway, r.bridge, r.side, r.surf, [ r2( nx[ a ] ), r2( nz[ a ] ) ], r.lanesF ];
+				piece = [ r.kind, r2( r.width ), r.lanes, r.oneway, 0, r.side, r.surf, [ r2( nx[ a ] ), r2( nz[ a ] ) ], r.lanesF ];
 				c.w.push( piece );
 				pkey = c;
 
@@ -556,7 +806,8 @@ try {
 		if ( useCount[ p ] < 3 || ! inside( nx[ p ], nz[ p ] ) ) continue;
 		let w = 0;
 		for ( const [ ri ] of L ) w = Math.max( w, roads[ ri ].width );
-		C( nx[ p ], nz[ p ] ).j.push( r2( nx[ p ] ), r2( nz[ p ] ), r2( w / 2 ) );
+		const pid = nodePid.get( p );
+		C( nx[ p ], nz[ p ] ).j.push( r2( nx[ p ] ), r2( nz[ p ] ), r2( w / 2 ), r2( pid === undefined ? terrain( nx[ p ], nz[ p ] ) : PH[ pid ] ), pid === undefined ? 0 : PTY[ pid ] );
 
 	}
 

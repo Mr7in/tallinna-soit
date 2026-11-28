@@ -1213,8 +1213,11 @@ function updateCamera( dt ) {
 	to.normalize();
 	const hit = world.raycast( from, to, dist );
 	if ( hit ) want.copy( from ).addScaledVector( to, Math.max( 2, hit.distance - 0.6 ) );
-	const gy = world.height( want.x, want.z ) + 0.8;
+	// stay above what the car drives on, and under a tunnel ceiling or a deck the car is beneath
+	const gy = world.ground( want.x, want.z, p.y + 2 ) + 0.8;
 	if ( want.y < gy ) want.y = gy;
+	const top = Math.min( roads.ceiling( p.x, p.z, p.y ), roads.ceiling( want.x, want.z, p.y ), roads.ceiling( ( p.x + want.x ) / 2, ( p.z + want.z ) / 2, p.y ) );
+	if ( want.y > top - 0.5 ) { want.y = Math.max( gy - 0.3, top - 0.5 ); if ( top - p.y < 7 ) { const y = want.y; want.lerp( p, 0.35 ); want.y = y; } }
 
 	camPos.lerp( want, 1 - Math.exp( - dt * ( orbit.idle < 0.3 ? 20 : 8 ) ) );
 	camLook.lerp( p.clone().addScaledVector( UP, 0.9 ).addScaledVector( f, c.look ), 1 - Math.exp( - dt * 14 ) );
