@@ -504,6 +504,7 @@ function setPaused( on ) {
 	paused = on;
 	if ( on && document.pointerLockElement ) document.exitPointerLock();
 	$( 'pause' ).style.display = on ? 'grid' : 'none';
+	$( 'p-now' ).textContent = audio.track ? trackLabel( audio.track ) : '';
 	$( 'p-where' ).textContent = game.run ? ( game.run.T || game.run.S ).name : PLACES[ S.place ].name;
 	$( 'p-stop' ).style.display = game.run ? '' : 'none';
 	keys.clear();
@@ -517,6 +518,7 @@ function setPaused( on ) {
 }
 
 $( 'p-resume' ).onclick = () => setPaused( false );
+$( 'p-next' ).onclick = () => audio.nextTrack( true );
 $( 'p-reset' ).onclick = () => { setPaused( false ); resetCar(); };
 $( 'p-menu' ).onclick = () => { setPaused( false ); openMenu(); };
 $( 'p-garage' ).onclick = () => { setPaused( false ); game.stop(); openMenu(); showView( 'garage' ); };
@@ -740,7 +742,7 @@ addEventListener( 'keydown', e => {
 	if ( e.code === 'KeyF' ) $( 'fps' ).style.display = $( 'fps' ).style.display === 'none' ? 'block' : 'none';
 	if ( e.code === 'KeyM' ) openMap();
 	if ( e.code === 'KeyV' ) photoMode( true );
-	if ( e.code === 'KeyN' ) { audio.nextTrack( true ); toast( t( 'Järgmine lugu' ) ); }
+	if ( e.code === 'KeyN' ) audio.nextTrack( true );
 
 } );
 addEventListener( 'keyup', e => keys.delete( e.code ) );
@@ -929,6 +931,9 @@ addEventListener( 'pointermove', e => {
 // ---------- audio: recorded engines per car (public/audio), CC0 samples (tree fall), synth fallback ----------
 const ENGINE_RPM = [ 900, 2200, 3400, 4600, 5800, 7000 ];
 const MUSIC = [ 'tln447-1.mp3', 'tln447-2.mp3', 'tln447-3.mp3', 'tln447-4.mp3', 'tln447-5.mp3' ];
+const ARTIST = 'Ace Riker';
+const TRACK_NAMES = { 'tln447-1.mp3': 'Ülemiste Overdrive', 'tln447-2.mp3': 'Kristiine Sunset', 'tln447-3.mp3': 'Mustamäe Static', 'tln447-4.mp3': 'Kesklinna Cruise', 'tln447-5.mp3': 'Kalamaja Neon' };
+const trackLabel = f => '♪ ' + ARTIST + ' · ' + ( TRACK_NAMES[ f ] || f );
 const audio = {
 	ctx: null, muted: S.muted, bufs: {}, engine: null,
 	unlock() {
@@ -1009,7 +1014,8 @@ const audio = {
 
 		this.track = this.queue.shift();
 		this.mel.src = './music/' + this.track;
-		if ( started && ! inMenu ) toast( '♪ TLN447 · ' + this.track.replace( /\D/g, '' ) );
+		if ( started && ! inMenu ) toast( trackLabel( this.track ) );
+		const pn = document.getElementById( 'p-now' ); if ( pn ) pn.textContent = trackLabel( this.track );
 		this.musicLevel();
 
 	},
