@@ -3,6 +3,8 @@
 //   plate: [x, z, yaw, colour, street, house number]; yaw turns +Z to the wall's outward normal
 //   colour (Tallinn standard by district): 0 blue (Kesklinn, Põhja-Tallinn, Kristiine, Lasnamäe, Mustamäe,
 //   Haabersti), 1 green (Nõmme), 2 white with brown (Pirita), 3 brown (Vanalinn, Kadriorg)
+// and the named streets themselves for the HUD (which street the car is on) -> public/city/streets.json
+//   { names: [..], lines: [ [ name index, x0, z0, x1, z1, .. ] ] } in whole metres, world x / z
 // Data © OpenStreetMap contributors (ODbL)
 import { writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -27,7 +29,7 @@ else for ( let a = 0; a < 3 && ! gz; a ++ ) {
 
 }
 
-if ( ! gz ) { console.log( 'street names skipped: no osm' ); writeFileSync( OUT + '/names.json', '[]' ); process.exit( 0 ); }
+if ( ! gz ) { console.log( 'street names skipped: no osm' ); writeFileSync( OUT + '/names.json', '[]' ); writeFileSync( OUT + '/streets.json', '{"names":[],"lines":[]}' ); process.exit( 0 ); }
 const xml = gunzipSync( gz ).toString( 'utf8' );
 
 // ---- parse (one element per line) ----
@@ -35,6 +37,8 @@ const nodes = new Map(); // id -> [x, z]
 const ways = new Map(); // id -> refs (every way, for boundary relations)
 const streets = [], buildings = [], rels = [];
 const STREET = /^(primary|secondary|tertiary|unclassified|residential|living_street|trunk|pedestrian)(_link)?$/;
+const DRIVEN = /^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|pedestrian|service|road)(_link)?$/; // every named way a car can be on
+const driven = [];
 const unesc = s => s.replace( /&quot;/g, '"' ).replace( /&apos;/g, "'" ).replace( /&lt;/g, '<' ).replace( /&gt;/g, '>' ).replace( /&amp;/g, '&' );
 const attr = ( line, k ) => { const i = line.indexOf( ' ' + k + '="' ); if ( i < 0 ) return null; const s = i + k.length + 3; return line.slice( s, line.indexOf( '"', s ) ); };
 let cur = null, tags = null, members = null, wid = 0, pos = 0;
@@ -56,6 +60,7 @@ while ( pos < xml.length ) {
 
 		ways.set( wid, cur );
 		if ( tags.name && STREET.test( tags.highway || '' ) && tags.area !== 'yes' ) streets.push( [ cur, tags.name ] );
+		if ( tags.name && DRIVEN.test( tags.highway || '' ) && tags.area !== 'yes' ) driven.push( [ cur, tags.name ] );
 		if ( tags.building && tags[ 'addr:street' ] && tags[ 'addr:housenumber' ] ) buildings.push( [ cur, tags[ 'addr:street' ], tags[ 'addr:housenumber' ] ] );
 		cur = null; tags = null;
 
@@ -71,6 +76,45 @@ while ( pos < xml.length ) {
 
 console.log( 'streets', streets.length, 'addressed buildings', buildings.length, 'boundaries', rels.length );
 const pt = id => nodes.get( id );
+
+// ---- the named streets for the HUD: thinned to 2 m, whole metres, only what lies in or near the play area ----
+{
+
+	const LIMIT = 11400, names = [], idx = new Map(), lines = [];
+	const thin = P => {
+
+		// Douglas-Peucker
+		const keep = new Uint8Array( P.length ); keep[ 0 ] = keep[ P.length - 1 ] = 1;
+		const st = [ [ 0, P.length - 1 ] ];
+		while ( st.length ) {
+
+			const [ a, b ] = st.pop();
+			let m = - 1, md = 2;
+			const ax = P[ a ][ 0 ], az = P[ a ][ 1 ], dx = P[ b ][ 0 ] - ax, dz = P[ b ][ 1 ] - az, L = Math.hypot( dx, dz ) || 1;
+			for ( let i = a + 1; i < b; i ++ ) { const d = Math.abs( ( P[ i ][ 0 ] - ax ) * dz - ( P[ i ][ 1 ] - az ) * dx ) / L; if ( d > md ) { md = d; m = i; } }
+			if ( m > 0 ) { keep[ m ] = 1; st.push( [ a, m ], [ m, b ] ); }
+
+		}
+
+		return P.filter( ( _, i ) => keep[ i ] );
+
+	};
+	let pts = 0;
+	for ( const [ refs, name ] of driven ) {
+
+		const P = refs.map( pt ).filter( Boolean );
+		if ( P.length < 2 || ! P.some( p => Math.hypot( p[ 0 ], p[ 1 ] ) < LIMIT ) ) continue;
+		if ( ! idx.has( name ) ) { idx.set( name, names.length ); names.push( name ); }
+		const T = thin( P );
+		lines.push( [ idx.get( name ), ...T.flatMap( p => [ Math.round( p[ 0 ] ), Math.round( p[ 1 ] ) ] ) ] );
+		pts += T.length;
+
+	}
+
+	writeFileSync( OUT + '/streets.json', JSON.stringify( { names, lines } ) );
+	console.log( 'named streets', names.length, 'ways', lines.length, 'points', pts );
+
+}
 
 // ---- districts with their own plate colour: outer rings of the boundary relations ----
 function rings( members ) {

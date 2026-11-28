@@ -68,7 +68,10 @@ const EN = {
 	'Mängijat ei leitud.': 'Player not found.', 'Sellel mängijal pole veel tulemusi.': 'This player has no results yet.',
 	'Sisse logitud': 'Signed in', 'Edetabelis veel aegu ei ole.': 'No times on the board yet.', 'Logi sisse, et sinu ajad läheksid edetabelisse.': 'Sign in to put your times on the leaderboard.',
 	// controls
-	'/ nooled ·': '/ arrows ·', 'käsipidur (drift) ·': 'handbrake (drift) ·', 'käigud ·': 'gears ·', 'kaamera · hiir vaatab ringi ·': 'camera · mouse looks around ·', 'kaart ·': 'map ·', '3 sekundit tagasi ·': '3 seconds back ·', 'järgmine lugu ·': 'next track ·', 'fotorežiim ·': 'photo mode ·', 'FPS ·': 'FPS ·', 'paus': 'pause',
+	'/ nooled ·': '/ arrows ·', 'käsipidur (drift) ·': 'handbrake (drift) ·', 'käigud ·': 'gears ·', 'kaamera · parem hiireklahv + hiir vaatab ringi ·': 'camera · hold the right mouse button and move to look around ·',
+	'Tahhomeetrit ja minikaarti saab hiirega lohistada, minikaarti nurgast suurendada. Topeltklikk viib tagasi algsesse kohta.': 'Drag the rev counter and the minimap with the mouse, resize the minimap from its corner. Double click puts them back.',
+	'Tahhomeeter': 'Rev counter', 'Analoog': 'Analogue', 'Digiriba': 'Digital strip',
+	'See koht on mängualast väljas. Vali koht kaardi värvilisel osal.': 'That place is outside the game area. Pick a spot on the coloured part of the map.', 'kaart ·': 'map ·', '3 sekundit tagasi ·': '3 seconds back ·', 'järgmine lugu ·': 'next track ·', 'fotorežiim ·': 'photo mode ·', 'FPS ·': 'FPS ·', 'paus': 'pause',
 	'Pult:': 'Controller:', 'gaas ·': 'throttle ·', 'pidur ·': 'brake ·', 'käsipidur · parem kang vaatab ringi ·': 'handbrake · right stick looks around ·', 'kaamera ·': 'camera ·', 'tagasi ·': 'back ·', 'TÜHIK': 'SPACE',
 };
 

@@ -9,33 +9,51 @@ const MAXZ = 14;
 const cache = new Map();
 let gen = 0; // bumps whenever a tile becomes drawable, so cached maps know to redraw
 export const tileGen = () => gen;
-function tile( layer, z, x, y ) {
+function tile( layer, z, x, y, pin = false ) {
 
 	const key = layer + z + '/' + x + '/' + y;
 	const now = performance.now();
 	let t = cache.get( key );
+	// a tile that failed to load is asked for again after a moment (it used to stay blank for good)
+	if ( t && t.fail && now - t.fail > 2500 ) { t.dead = true; cache.delete( key ); t = null; }
 	if ( ! t ) {
 
-		if ( cache.size >= 420 ) {
+		if ( cache.size >= 520 ) {
 
-			// drop the least recently used third (never what was drawn in the last 2 s)
-			const list = [ ...cache.entries() ].filter( e => now - e[ 1 ].used > 2000 ).sort( ( a, b ) => a[ 1 ].used - b[ 1 ].used ).slice( 0, 140 );
+			// drop the least recently used third (never what was drawn in the last 2 s, never the pinned overview)
+			const list = [ ...cache.entries() ].filter( e => ! e[ 1 ].pin && now - e[ 1 ].used > 2000 ).sort( ( a, b ) => a[ 1 ].used - b[ 1 ].used ).slice( 0, 170 );
 			for ( const [ k, v ] of list ) { v.dead = true; v.img.removeAttribute( 'src' ); cache.delete( k ); }
 
 		}
 
-		t = { img: new Image(), ok: false, used: now, dead: false };
+		t = { img: new Image(), ok: false, used: now, dead: false, pin, fail: 0 };
 		t.img.crossOrigin = 'anonymous';
 		t.img.decoding = 'async';
+		const ready = () => { if ( ! t.dead && ! t.ok && t.img.naturalWidth ) { t.ok = true; gen ++; } };
+		// decode off the main thread before the first drawImage, otherwise each new tile stalls a frame.
+		// A decode() that is refused must not leave a loaded tile blank, so the load event counts as well.
+		t.img.onload = () => { if ( t.img.decode ) t.img.decode().then( ready, ready ); else ready(); };
+		t.img.onerror = () => { if ( ! t.dead ) t.fail = performance.now(); };
 		t.img.src = TMS + layer + '/' + z + '/' + x + '/' + y + ( layer === 'foto' ? '.jpg' : '.png' );
-		// decode off the main thread before the first drawImage, otherwise each new tile stalls a frame
-		t.img.decode().then( () => { if ( ! t.dead ) { t.ok = true; gen ++; } }, () => {} );
 		cache.set( key, t );
 
 	}
 
+	if ( pin ) t.pin = true;
 	t.used = now;
 	return t;
+
+}
+
+// The whole play area as coarse photo tiles, kept for good: a map that opens over streets whose sharp tiles
+// are still on their way shows this overview at once instead of a blank green sheet.
+const OVERVIEW_Z = 8;
+export function warmOverview( E, N, R ) {
+
+	const tileM = RES0 / 2 ** OVERVIEW_Z * 256;
+	const x0 = Math.floor( ( E - R - GRID_E ) / tileM ), x1 = Math.floor( ( E + R - GRID_E ) / tileM );
+	const y0 = Math.floor( ( N - R - GRID_N ) / tileM ), y1 = Math.floor( ( N + R - GRID_N ) / tileM );
+	for ( let y = y0; y <= y1; y ++ ) for ( let x = x0; x <= x1; x ++ ) tile( 'foto', OVERVIEW_Z, x, y, true );
 
 }
 
@@ -53,6 +71,7 @@ export class TileMap {
 		this.car = null; // { E, N, yaw }
 		this.places = [];
 		this.cursor = false;
+		this.bound = 0; // radius of the play area around the origin (m): the map is grey outside it
 
 	}
 
@@ -88,31 +107,59 @@ export class TileMap {
 		ctx.setTransform( d, 0, 0, d, 0, 0 );
 		ctx.translate( W / 2, H / 2 );
 		if ( this.rotate ) ctx.rotate( - this.heading );
-		const R = Math.hypot( W, H ) / 2 * this.mpp; // metres from the centre to a corner
-		const tx0 = Math.floor( ( this.E - R - GRID_E ) / tileM ), tx1 = Math.floor( ( this.E + R - GRID_E ) / tileM );
-		const ty0 = Math.floor( ( this.N - R - GRID_N ) / tileM ), ty1 = Math.floor( ( this.N + R - GRID_N ) / tileM );
+		// tiles under the view (a rotated map needs the circle through its corners), nearest to the centre first:
+		// what you look at arrives before the edges
+		const RX = ( this.rotate ? Math.hypot( W, H ) : W ) / 2 * this.mpp, RY = ( this.rotate ? Math.hypot( W, H ) : H ) / 2 * this.mpp;
+		const tx0 = Math.floor( ( this.E - RX - GRID_E ) / tileM ), tx1 = Math.floor( ( this.E + RX - GRID_E ) / tileM );
+		const ty0 = Math.floor( ( this.N - RY - GRID_N ) / tileM ), ty1 = Math.floor( ( this.N + RY - GRID_N ) / tileM );
+		const order = [];
+		const fx = ( this.E - GRID_E ) / tileM - 0.5, fy = ( this.N - GRID_N ) / tileM - 0.5;
+		for ( let ty = ty0; ty <= ty1; ty ++ ) for ( let tx = tx0; tx <= tx1; tx ++ ) order.push( [ ( tx - fx ) ** 2 + ( ty - fy ) ** 2, tx, ty ] );
+		order.sort( ( a, b ) => a[ 0 ] - b[ 0 ] );
 		ctx.imageSmoothingEnabled = true;
 		for ( const layer of this.labels ? [ 'foto', 'hybriid' ] : [ 'foto' ] ) {
 
-			for ( let ty = ty0; ty <= ty1; ty ++ ) for ( let tx = tx0; tx <= tx1; tx ++ ) {
+			for ( const [ , tx, ty ] of order ) {
 
 				const e0 = GRID_E + tx * tileM, n1 = GRID_N + ( ty + 1 ) * tileM;
 				const x = ( e0 - this.E ) * k, y = ( this.N - n1 ) * k, s = tileM * k;
+				// street names wait until the photo under them is asked for: the photo is what the map is read by
+				if ( layer === 'hybriid' ) { const f = cache.get( 'foto' + z + '/' + tx + '/' + ty ); if ( ! f || ! f.ok ) continue; }
 				const t = tile( layer, z, tx, ty );
 				if ( t.ok ) { ctx.drawImage( t.img, x, y, s + 0.6, s + 0.6 ); continue; }
 				if ( layer !== 'foto' ) continue;
 				// not loaded yet: a scaled-up parent tile keeps the map from flashing
-				for ( let up = 1; up <= 4 && z - up >= 5; up ++ ) {
+				for ( let up = 1; z - up >= 5; up ++ ) {
 
 					const pz = z - up, pM = RES0 / 2 ** pz * 256;
 					const px = Math.floor( ( e0 + 1 - GRID_E ) / pM ), py = Math.floor( ( n1 - 1 - GRID_N ) / pM );
 					const p = cache.get( 'foto' + pz + '/' + px + '/' + py );
-					if ( ! p || ! p.ok || p.dead ) { if ( up === 1 || up === 3 ) tile( 'foto', pz, px, py ); continue; } // the coarse parent arrives first, so a fresh map is never blank for long
+					if ( ! p || ! p.ok || p.dead ) { if ( up === 2 ) tile( 'foto', pz, px, py ); continue; } // one coarser level is fetched as a stand-in; the pinned overview is already there
+					p.used = performance.now();
 					const f = 256 / 2 ** up, sx = ( e0 - ( GRID_E + px * pM ) ) / pM * 256, sy = ( ( GRID_N + ( py + 1 ) * pM ) - n1 ) / pM * 256;
 					ctx.drawImage( p.img, sx, sy, f, f, x, y, s + 0.6, s + 0.6 );
 					break;
 
 				}
+
+			}
+
+		}
+
+		// outside the play area the map is grey and dimmed, with the border drawn: what is in colour can be driven
+		if ( this.bound ) {
+
+			const bx = ( ORIGIN_E - this.E ) * k, by = ( this.N - ORIGIN_N ) * k, br = this.bound * k, D = Math.hypot( W, H );
+			if ( Math.hypot( bx, by ) + D / 2 > br ) {
+
+				ctx.save();
+				ctx.beginPath(); ctx.rect( - D, - D, 2 * D, 2 * D ); ctx.arc( bx, by, br, 0, Math.PI * 2 ); ctx.clip( 'evenodd' );
+				ctx.globalCompositeOperation = 'saturation'; ctx.fillStyle = '#808080'; ctx.fillRect( - D, - D, 2 * D, 2 * D );
+				ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = 'rgba(22,24,28,.5)'; ctx.fillRect( - D, - D, 2 * D, 2 * D );
+				ctx.restore();
+				ctx.beginPath(); ctx.arc( bx, by, br, 0, Math.PI * 2 );
+				ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(13,16,22,.75)'; ctx.stroke();
+				ctx.lineWidth = 2.5; ctx.strokeStyle = '#e0442e'; ctx.setLineDash( [ 12, 8 ] ); ctx.stroke(); ctx.setLineDash( [] );
 
 			}
 
@@ -204,6 +251,8 @@ export class TileMap {
 		this.mpp = Math.max( 1.2, ( e1 - e0 ) / Math.max( 50, this.w ) * pad, ( n1 - n0 ) / Math.max( 50, this.h ) * pad );
 
 	}
+
+	inside( E, N ) { return ! this.bound || Math.hypot( E - ORIGIN_E, N - ORIGIN_N ) <= this.bound; }
 
 	zoomAt( f, px = this.w / 2, py = this.h / 2 ) {
 

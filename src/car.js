@@ -501,8 +501,11 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 
 				if ( ! o.isMesh ) return;
 				o.castShadow = true; o.material = o.material.clone();
-				// the bright parts of a wheel are the rim (the tyre is dark): they take the garage's rim colour
+				// the bright parts of a wheel are the rim: they take the garage's rim colour. The tyre never does,
+				// whatever its material looks like (the Subaru's tyre is a white material under a dark texture, so
+				// it used to be taken for a rim and was painted along with it).
 				const c = o.material.color, lum = c.r * 0.3 + c.g * 0.5 + c.b * 0.2;
+				if ( /tire|tyre|rubber/i.test( o.material.name ) ) return;
 				if ( lum > 0.12 || o.material.metalness > 0.6 ) rims.push( { m: o.material, color: c.clone(), map: o.material.map } );
 
 			} );
@@ -544,19 +547,43 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 
 	// brake lights: two soft red glows at the rear corners
 	const glowTex = ( () => { const c = document.createElement( 'canvas' ); c.width = c.height = 64; const x = c.getContext( '2d' ), g = x.createRadialGradient( 32, 32, 1, 32, 32, 31 ); g.addColorStop( 0, 'rgba(255,255,255,1)' ); g.addColorStop( 0.35, 'rgba(255,255,255,0.45)' ); g.addColorStop( 1, 'rgba(255,255,255,0)' ); x.fillStyle = g; x.fillRect( 0, 0, 64, 64 ); return new THREE.CanvasTexture( c ); } )();
-	const brakeMat = new THREE.MeshBasicMaterial( { map: glowTex, color: 0xff2414, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false } );
-	// brake glows sit on the tail lamps themselves: a ray from behind finds the body surface at the lamp
-	const LAMPS = { rally: [ 0.6, 0.93, 0.46, 0.26 ], touring: [ 0.66, 1.0, 0.24, 0.5 ], coupe: [ 0.55, 0.65, 0.4, 0.2 ] }[ id ] || [ 0.56, 0.9, 0.46, 0.26 ]; // x, y, width, height
+	const brakeMat = new THREE.MeshBasicMaterial( { map: glowTex, color: 0xff2414, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide } );
+	// brake glows sit on the tail lamps themselves. Lamp boxes are measured from the models (the red lens of each
+	// car, body frame): centre x, centre y, width, height. The Subaru's lamps are low, level with the number
+	// plate (y 0.62 to 0.78); its glow used to be drawn 23 cm higher, on the boot lid, where the body hid it.
+	const LAMPS = { rally: [ 0.57, 0.7, 0.42, 0.18 ], touring: [ 0.65, 0.92, 0.22, 0.46 ], coupe: [ 0.52, 0.65, 0.42, 0.17 ] }[ id ] || [ 0.56, 0.9, 0.46, 0.26 ];
+	// Each glow is a small grid that follows the lamp: a ray from behind finds the body under every point of the
+	// grid, so the glow wraps round the corner with the lens and floats 3 cm clear of it, never inside the body.
 	body.updateMatrixWorld( true );
 	const inv = new THREE.Matrix4().copy( body.matrixWorld ).invert(), rc = new THREE.Raycaster();
+	const back = new THREE.Vector3( 0, 0, 1 ).transformDirection( body.matrixWorld );
+	const surfaceZ = ( x, y ) => {
+
+		rc.set( new THREE.Vector3( x, y, D.zR - 2 ).applyMatrix4( body.matrixWorld ), back ); rc.far = 4;
+		// meshes only: the Volvo carries a few line objects, and a ray 'hits' a line from a metre away
+		const h = rc.intersectObject( body, true ).find( q => q.object.isMesh && ! q.object.userData.sh );
+		return h ? h.point.applyMatrix4( inv ).z : null;
+
+	};
 	for ( const sx of [ - 1, 1 ] ) {
 
-		const o = new THREE.Vector3( sx * LAMPS[ 0 ], LAMPS[ 1 ], D.zR - 2 ).applyMatrix4( body.matrixWorld );
-		rc.set( o, new THREE.Vector3( 0, 0, 1 ).transformDirection( body.matrixWorld ) ); rc.far = 4;
-		const h = rc.intersectObject( body, true ).find( x => ! x.object.userData.sh );
-		const z = h ? h.point.applyMatrix4( inv ).z : D.zR;
-		const b = new THREE.Mesh( new THREE.PlaneGeometry( LAMPS[ 2 ], LAMPS[ 3 ] ), brakeMat );
-		b.position.set( sx * LAMPS[ 0 ], LAMPS[ 1 ], z - 0.025 ); b.rotation.y = Math.PI; b.userData.sh = 1; b.renderOrder = 8; body.add( b );
+		const NX = 8, NY = 3, g = new THREE.PlaneGeometry( LAMPS[ 2 ], LAMPS[ 3 ], NX, NY ), pos = g.attributes.position;
+		const zc = surfaceZ( sx * LAMPS[ 0 ], LAMPS[ 1 ] ) ?? D.zR;
+		// the plane faces backwards (turned half a turn about Y), so its local x runs the other way
+		const X = i => sx * LAMPS[ 0 ] - pos.getX( i ), Y = i => LAMPS[ 1 ] + pos.getY( i ), at = ( c, r ) => r * ( NX + 1 ) + c;
+		// Walk outwards from the lamp's centre and keep a point only while the surface carries on smoothly from
+		// its neighbour. A ray that slips past the edge of the body lands deep inside the car (on a window, a
+		// seat): such a point stays at its neighbour's depth instead of dragging the glow into the cabin.
+		const Z = new Float32Array( pos.count ), step = ( c, r, from ) => { const z = surfaceZ( X( at( c, r ) ), Y( at( c, r ) ) ); Z[ at( c, r ) ] = z !== null && Math.abs( z - from ) < 0.1 ? z : from; return Z[ at( c, r ) ]; };
+		const mc = NX / 2, mr = [ 1, 2 ];
+		for ( const r0 of mr ) step( mc, r0, zc );
+		for ( let r = mr[ 0 ] - 1; r >= 0; r -- ) step( mc, r, Z[ at( mc, r + 1 ) ] );
+		for ( let r = mr[ 1 ] + 1; r <= NY; r ++ ) step( mc, r, Z[ at( mc, r - 1 ) ] );
+		for ( let r = 0; r <= NY; r ++ ) { for ( let c = mc + 1; c <= NX; c ++ ) step( c, r, Z[ at( c - 1, r ) ] ); for ( let c = mc - 1; c >= 0; c -- ) step( c, r, Z[ at( c + 1, r ) ] ); }
+		for ( let i = 0; i < pos.count; i ++ ) pos.setXYZ( i, X( i ), Y( i ), Z[ i ] - 0.03 );
+		g.computeBoundingSphere();
+		const b = new THREE.Mesh( g, brakeMat );
+		b.userData.sh = 1; b.renderOrder = 8; body.add( b );
 
 	}
 

@@ -8,7 +8,8 @@ import { toLest } from './lest.js';
 import { Roads } from './roads.js';
 import { Facades } from './facades.js';
 import { Skids } from './skids.js';
-import { TileMap, worldToEN, enToWorld, tileGen } from './map.js';
+import { TileMap, worldToEN, enToWorld, tileGen, warmOverview } from './map.js';
+import { StreetFinder } from './streetfinder.js';
 import { Game, fmtTime } from './modes.js';
 import { t, getLang, setLang, localize } from './i18n.js';
 import { account } from './account.js';
@@ -77,6 +78,7 @@ const S = {
 	rims: store.get( 'rims', {} ),
 	feel: store.get( 'feel', 0.5 ),
 	exhaust: store.get( 'exhaust', 0 ),
+	tacho: store.get( 'tacho', 0 ),
 };
 if ( ! CAR_SPECS.find( c => c.id === S.car ) ) S.car = 'rally';
 const specOf = id => CAR_SPECS.find( c => c.id === id );
@@ -363,6 +365,7 @@ const OPTS = {
 	exhaust: { label: 'Summuti', values: [ 0, 1 ], names: [ 'Tehase', 'Sport' ], get: () => S.exhaust, set: v => { S.exhaust = v; store.set( 'exhaust', v ); applyTune(); } },
 	place: { label: 'Koht', values: PLACES.map( ( _, i ) => i ), names: PLACES.map( p => p.name ), get: () => S.place, set: v => { S.place = v; store.set( 'place', v ); if ( ! started ) return; if ( inMenu ) { game.stop(); goPlace( v ); } else pendingPlace = v; } },
 	cam: { label: 'Kaamera', values: CAMS.map( ( _, i ) => i ), names: CAMS.map( c => c.name ), get: () => S.cam, set: v => { S.cam = v; } },
+	tacho: { label: 'Tahhomeeter', values: [ 0, 1 ], names: [ 'Analoog', 'Digiriba' ], get: () => S.tacho, set: v => { S.tacho = v; store.set( 'tacho', v ); applyTacho(); } },
 	detail: { label: 'Graafika', values: [ 2, 3 ], names: [ 'Kerge', 'Täis' ], get: () => S.detail, set: v => { S.detail = v; store.set( 'detail', v ); applyDetail(); } },
 	sound: { label: 'Heli', values: [ false, true ], names: [ 'Sees', 'Väljas' ], get: () => S.muted, set: v => { S.muted = v; audio.muted = v; store.set( 'muted', v ); if ( ! v ) audio.unlock(); audio.musicLevel(); } },
 	music: { label: 'Muusika', values: [ 0, 0.25, 0.5, 0.75, 1 ], names: [ 'Väljas', '25%', '50%', '75%', '100%' ], get: () => S.music, set: v => { S.music = v; store.set( 'music', v ); audio.musicLevel(); } },
@@ -417,10 +420,10 @@ function buildOpts( el, keys ) {
 
 }
 
-buildOpts( $( 'mopts' ), [ 'auto', 'cam', 'detail', 'sound', 'music' ] );
+buildOpts( $( 'mopts' ), [ 'auto', 'cam', 'tacho', 'detail', 'sound', 'music' ] );
 buildOpts( $( 'hopts' ), [ 'place' ] );
 buildOpts( $( 'gopts' ), [ 'color', 'rim', 'height', 'feel', 'exhaust' ] );
-buildOpts( $( 'popts' ), [ 'car', 'auto', 'feel', 'exhaust', 'color', 'cam', 'place', 'sound', 'music' ] );
+buildOpts( $( 'popts' ), [ 'car', 'auto', 'feel', 'exhaust', 'color', 'cam', 'tacho', 'place', 'sound', 'music' ] );
 
 for ( const spec of CAR_SPECS ) {
 
@@ -459,8 +462,6 @@ function refreshUI() {
 	$( 'ci-kg' ).textContent = sp.mass;
 	$( 'ci-rpm' ).textContent = sp.redline;
 	$( 'ci-drive' ).textContent = DRIVE[ sp.drive ];
-	$( 'i-car' ).textContent = sp.name;
-	$( 'i-place' ).textContent = PLACES[ S.place ].name;
 	if ( inMenu && menuView === 'garage' && ( ! showCar || showCar.id !== S.car ) ) makeShowCar();
 	const cv = S.colors[ S.car ];
 	if ( typeof cv === 'string' ) $( 'g-color' ).value = cv;
@@ -526,7 +527,7 @@ $( 'p-reset' ).onclick = () => { setPaused( false ); resetCar(); };
 $( 'p-menu' ).onclick = () => { setPaused( false ); openMenu(); };
 $( 'p-garage' ).onclick = () => { setPaused( false ); game.stop(); openMenu(); showView( 'garage' ); };
 $( 'p-stop' ).onclick = () => { game.stop(); setPaused( false ); toast( t( 'Vaba sõit' ) ); };
-$( 'pbtn' ).onclick = () => { setPaused( ! paused ); $( 'pbtn' ).blur(); };
+$( 'pbtn' ).onclick = () => { setPaused( ! paused ); $( 'pbtn' ).blur(); }; // touch screens only: with a keyboard ESC pauses
 
 // ---------- main menu: the car parked in the city, four doors: drive, modes, garage, settings ----------
 let menuView = 'home', menuAng = 0.6;
@@ -1115,28 +1116,28 @@ if ( isTouch ) document.body.classList.add( 'touch' );
 const canvasEl = $( 'c' );
 const drag = { id: null, x: 0, y: 0 };
 let showTurn = 0, showIdle = 99, showPitch = 0;
+let lookHeld = false; // right mouse button down while driving: the mouse turns the camera around the car
 canvasEl.addEventListener( 'pointerdown', e => {
 
 	if ( drag.id !== null && e.pointerType !== 'mouse' ) return;
 	drag.id = e.pointerId; drag.x = e.clientX; drag.y = e.clientY;
 	try { canvasEl.setPointerCapture( e.pointerId ); } catch { /* old browsers */ }
-	if ( ! inMenu && ! paused && ! photo && started && e.pointerType === 'mouse' && e.button === 0 && canvasEl.requestPointerLock && ! document.pointerLockElement ) {
-
-		try { const r = canvasEl.requestPointerLock(); if ( r && r.catch ) r.catch( () => {} ); } catch { /* not allowed */ }
-
-	}
 
 } );
 const endDrag = e => { if ( e.pointerId === drag.id ) drag.id = null; };
 canvasEl.addEventListener( 'pointerup', endDrag );
 canvasEl.addEventListener( 'pointercancel', endDrag );
+// the right button is the look button, so it must not open the browser's menu over the game
+addEventListener( 'contextmenu', e => { if ( ! e.target.closest || ! e.target.closest( 'input, textarea' ) ) e.preventDefault(); } );
+for ( const ev of [ 'pointerdown', 'pointerup', 'pointercancel' ] ) addEventListener( ev, e => { if ( e.pointerType === 'mouse' ) lookHeld = ( e.buttons & 2 ) !== 0; } );
+addEventListener( 'blur', () => { lookHeld = false; } );
 addEventListener( 'pointermove', e => {
 
-	const locked = document.pointerLockElement === canvasEl;
+	const mouse = e.pointerType === 'mouse';
+	if ( mouse ) lookHeld = ( e.buttons & 2 ) !== 0;
 	let dx, dy;
-	if ( locked ) { dx = e.movementX; dy = e.movementY; }
-	else if ( e.pointerId === drag.id ) { dx = e.clientX - drag.x; dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; }
-	else if ( e.pointerType === 'mouse' && ! e.buttons && e.target === canvasEl ) { dx = e.movementX || 0; dy = e.movementY || 0; }
+	if ( e.pointerId === drag.id ) { dx = e.clientX - drag.x; dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; }
+	else if ( mouse && lookHeld ) { dx = e.movementX || 0; dy = e.movementY || 0; }
 	else return;
 	if ( inMenu ) {
 
@@ -1146,9 +1147,12 @@ addEventListener( 'pointermove', e => {
 
 	}
 
-	if ( photo ) { if ( e.pointerId !== drag.id && e.pointerType !== 'mouse' ) return; if ( e.pointerType === 'mouse' && ! e.buttons ) return; photo.yaw -= dx * 0.006; photo.pitch = Math.max( - 0.05, Math.min( 1.4, photo.pitch + dy * 0.004 ) ); return; }
+	if ( photo ) { if ( e.pointerId !== drag.id && ! mouse ) return; if ( mouse && ! e.buttons ) return; photo.yaw -= dx * 0.006; photo.pitch = Math.max( - 0.05, Math.min( 1.4, photo.pitch + dy * 0.004 ) ); return; }
 	if ( paused || ! started ) return;
-	const k = e.pointerType === 'mouse' ? 0.0045 : 0.009;
+	// driving: moving the mouse alone does nothing; hold the right button and move to look around the car.
+	// A finger swipe on a touch screen still looks around.
+	if ( mouse && ! lookHeld ) return;
+	const k = mouse ? 0.0045 : 0.009;
 	orbitBy( - dx * k, dy * k * 0.7 );
 
 } );
@@ -1781,6 +1785,7 @@ function updateCamera( dt ) {
 	camYaw += dy * Math.min( 1, dt * 4 );
 	const c = CAMS[ S.cam ];
 	orbit.idle += dt;
+	if ( lookHeld ) orbit.idle = 0; // the view stays where you hold it
 	if ( orbit.idle > 1.6 && Math.abs( vehicle.speed ) > 2 ) {
 
 		const k = 1 - Math.exp( - dt * 2.5 );
@@ -1856,7 +1861,75 @@ function toast( t ) { const el = $( 'toast' ); el.textContent = t; el.style.opac
 
 const tctx = $( 'tacho' ).getContext( '2d' );
 const FONT = '"Barlow Condensed", sans-serif';
+function applyTacho() {
+
+	const el = $( 'tacho' ), bar = S.tacho === 1;
+	el.classList.toggle( 'bar', bar );
+	el.width = bar ? 1200 : 500; el.height = bar ? 132 : 500;
+	placeWidgets();
+
+}
+
+// Digital strip: gear, speed, a segmented rev bar with the red line, boost, gearbox and handbrake in one low band
+// that can sit in the middle of the screen without covering the road.
+function drawTachoBar() {
+
+	const c = tctx, W = 1200, H = 132;
+	c.clearRect( 0, 0, W, H );
+	c.beginPath(); c.roundRect( 1, 1, W - 2, H - 2, 14 );
+	c.fillStyle = 'rgba(12,13,15,.8)'; c.fill();
+	c.lineWidth = 2; c.strokeStyle = 'rgba(255,255,255,.15)'; c.stroke();
+	const hot = vehicle.rpm > vehicle.redline - 250;
+	c.textBaseline = 'middle';
+	// gear
+	const g = vehicle.gear === - 1 ? 'R' : vehicle.gear === 0 ? 'N' : String( vehicle.gear );
+	c.textAlign = 'center'; c.font = `700 104px ${FONT}`; c.fillStyle = hot ? '#e0442e' : '#ffffff';
+	c.fillText( g, 70, H / 2 + 6 );
+	c.fillStyle = 'rgba(255,255,255,.13)'; c.fillRect( 136, 22, 2, H - 44 );
+	// speed
+	c.textAlign = 'right'; c.font = `600 92px ${FONT}`; c.fillStyle = '#ffffff';
+	c.fillText( Math.round( Math.abs( vehicle.speed ) * 3.6 ), 318, H / 2 + 6 );
+	c.textAlign = 'left'; c.font = `500 22px ${FONT}`; c.fillStyle = '#8d939c';
+	c.fillText( 'KM/H', 328, H / 2 + 30 );
+	c.fillStyle = 'rgba(255,255,255,.13)'; c.fillRect( 398, 22, 2, H - 44 );
+	// revs: 48 segments, the red zone marked, thousands underneath
+	const max = Math.ceil( ( vehicle.limit + 300 ) / 1000 ) * 1000;
+	const x0 = 424, x1 = 944, n = 48, sw = ( x1 - x0 ) / n;
+	for ( let i = 0; i < n; i ++ ) {
+
+		const r = ( i + 0.5 ) / n * max, on = r <= vehicle.rpm, red = r >= vehicle.redline;
+		c.fillStyle = on ? ( red || hot ? '#e0442e' : '#eceef1' ) : red ? 'rgba(224,68,46,.3)' : 'rgba(255,255,255,.1)';
+		c.fillRect( x0 + i * sw, 28, sw - 3, 46 );
+
+	}
+
+	c.textAlign = 'center'; c.font = `600 22px ${FONT}`;
+	for ( let r = 0; r <= max; r += 1000 ) { c.fillStyle = r >= vehicle.redline ? '#e0442e' : '#8d939c'; c.fillText( r / 1000, x0 + r / max * ( x1 - x0 ), 98 ); }
+	c.textAlign = 'right'; c.font = `600 22px ${FONT}`; c.fillStyle = '#8d939c';
+	c.fillText( 'x1000', x1, 118 );
+	c.fillStyle = 'rgba(255,255,255,.13)'; c.fillRect( 966, 22, 2, H - 44 );
+	// gearbox, boost, handbrake
+	c.textAlign = 'left'; c.font = `600 24px ${FONT}`;
+	c.fillStyle = vehicle.auto ? '#f4c27a' : '#8d939c';
+	c.fillText( vehicle.auto ? 'AUTO' : 'MANUAAL', 988, 40 );
+	if ( ctl.handbrake ) { c.textAlign = 'right'; c.fillStyle = '#e0442e'; c.font = `700 26px ${FONT}`; c.fillText( 'P', 1176, 40 ); c.textAlign = 'left'; }
+	c.font = `500 20px ${FONT}`; c.fillStyle = '#8d939c';
+	c.fillText( Math.round( vehicle.rpm / 10 ) * 10 + ' P/MIN', 988, 72 );
+	if ( vehicle.spec.turbo ) {
+
+		c.fillText( 'TURBO', 988, 102 );
+		const bx = 1056, bw = 120;
+		c.fillStyle = 'rgba(255,255,255,0.12)'; c.fillRect( bx, 96, bw, 10 );
+		c.fillStyle = vehicle.boost > 0.8 ? '#f4c27a' : '#9aa4b0';
+		c.fillRect( bx, 96, bw * Math.max( 0, Math.min( 1, vehicle.boost ) ), 10 );
+
+	}
+
+}
+
 function drawTacho() {
+
+	if ( S.tacho === 1 ) return drawTachoBar();
 
 	const c = tctx, W = 500, cx = 250, cy = 250, R = 220;
 	c.clearRect( 0, 0, W, W );
@@ -1923,6 +1996,7 @@ const mini = new TileMap( $( 'mini' ), { labels: true, rotate: false } );
 const big = new TileMap( $( 'bigc' ), { labels: true, rotate: false } );
 big.places = PLACES.map( p => { const { E, N } = toLest( p.lat, p.lon ); return { name: p.name, E, N }; } );
 big.cursor = true;
+big.bound = mini.bound = BOUNDARY; // in colour: where you can drive and teleport; grey: outside the game
 let mapOpen = false;
 const game = new Game( { scene, world, roads, vehicle, store, audio, mini, big,
 	toast: t => toast( t ),
@@ -1943,7 +2017,7 @@ function renderMinimap( dt ) {
 	if ( Math.hypot( dx, dy ) > miniFW * 0.12 || ( miniDrawT <= 0 && miniGen !== tileGen() ) || miniFW === 0 ) {
 
 		miniFW = $( 'mapframe' ).offsetWidth;
-		mini.mpp = 340 / Math.max( 60, miniFW );
+		mini.mpp = 340 / Math.max( 60, Math.min( 200, miniFW ) ); // up to 200 px the frame shows the same streets; a bigger frame shows more of them
 		mini.E = miniE = E; mini.N = miniN = N;
 		miniGen = tileGen();
 		mini.draw();
@@ -1968,6 +2042,7 @@ function openMap() {
 	const { E, N } = worldToEN( vehicle.pos.x, vehicle.pos.z );
 	big.E = E; big.N = N; big.mpp = 2.2;
 	big.car = { E, N, yaw: vehicle.yaw };
+	clearTimeout( mapNoteT ); delete $( 'bm-tip' ).dataset.was; $( 'bm-tip' ).classList.remove( 'warn' );
 	$( 'bigmap' ).querySelector( '.title small' ).textContent = t( isTouch ? 'Puuduta kohta, kuhu tahad sõita' : 'Kliki kohta, kuhu tahad sõita' );
 	$( 'bm-tip' ).innerHTML = t( isTouch ? 'Lohista · näpista suumiks · <b>puuduta kohta</b> = teleport' : padSeen ? 'Kang liigutab · RT/LT suumib · <b>A</b> = teleport · <b>B</b> sulgeb' : 'Lohista · rullik suumib · <b>kliki</b> = teleport · <b>M</b> sulgeb' );
 
@@ -1982,10 +2057,15 @@ function closeMap() {
 
 }
 
+let mapNoteT = 0;
+function mapNote( html ) { const el = $( 'bm-tip' ), was = el.dataset.was || el.innerHTML; el.dataset.was = was; el.innerHTML = html; el.classList.add( 'warn' ); clearTimeout( mapNoteT ); mapNoteT = setTimeout( () => { el.innerHTML = el.dataset.was; delete el.dataset.was; el.classList.remove( 'warn' ); }, 1800 ); }
+
 function teleport( E, N ) {
 
 	let { x, z } = enToWorld( E, N );
 	const r = Math.hypot( x, z ), lim = BOUNDARY - 60;
+	// the grey part of the map is outside the game: no teleport there (it used to drop you at the border)
+	if ( r > BOUNDARY ) { mapNote( t( 'See koht on mängualast väljas. Vali koht kaardi värvilisel osal.' ) ); return; }
 	if ( r > lim ) { x *= lim / r; z *= lim / r; }
 	closeMap();
 	keepYaw = null;
@@ -2039,7 +2119,6 @@ function teleport( E, N ) {
 	$( 'bm-out' ).onclick = () => big.zoomAt( 1 / 0.6 );
 	$( 'bm-x' ).onclick = () => closeMap();
 	$( 'bm-car' ).onclick = () => { const p = worldToEN( vehicle.pos.x, vehicle.pos.z ); big.E = p.E; big.N = p.N; };
-	$( 'mapframe' ).addEventListener( 'pointerdown', e => { e.stopPropagation(); e.preventDefault(); openMap(); } );
 
 }
 
@@ -2050,6 +2129,110 @@ function updateBigMap( dt ) {
 	const py = ( k( 'ArrowUp' ) || k( 'KeyW' ) ? 1 : 0 ) - ( k( 'ArrowDown' ) || k( 'KeyS' ) ? 1 : 0 );
 	if ( px || py ) big.pan( px * 600 * dt, py * 600 * dt );
 	big.draw();
+
+}
+
+// ---------- HUD widgets: the rev counter and the minimap can be dragged anywhere, the minimap resized ----------
+// A widget keeps its place as the fraction of the screen its centre sits at, so it survives a resized window.
+// Untouched widgets stay where the stylesheet puts them. Double click puts a widget back.
+const layout = store.get( 'hud', {} );
+const widgets = [];
+function placeWidgets() {
+
+	for ( const w of widgets ) {
+
+		const L = layout[ w.key() ], el = w.el;
+		if ( ! L || isTouch ) { el.style.left = el.style.top = el.style.right = el.style.bottom = el.style.transform = ''; if ( w.size ) el.style.width = el.style.height = ''; continue; }
+		if ( w.size && L.s ) { const sz = Math.max( w.size[ 0 ], Math.min( w.size[ 1 ], innerWidth - 8, innerHeight - 8, L.s ) ); el.style.width = el.style.height = sz + 'px'; }
+		const bw = el.offsetWidth, bh = el.offsetHeight;
+		const x = Math.max( 4, Math.min( innerWidth - bw - 4, L.x * innerWidth - bw / 2 ) ), y = Math.max( 4, Math.min( innerHeight - bh - 4, L.y * innerHeight - bh / 2 ) );
+		el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.right = el.style.bottom = 'auto'; el.style.transform = 'none';
+
+	}
+
+	miniFW = 0;
+
+}
+
+function widget( el, key, { size = null, grip = null, click = null } = {} ) {
+
+	const w = { el, key, size };
+	widgets.push( w );
+	let mode = null, sx = 0, sy = 0, ox = 0, oy = 0, os = 0, moved = 0;
+	const keep = () => { const r = el.getBoundingClientRect(); layout[ key() ] = { x: ( r.left + r.width / 2 ) / innerWidth, y: ( r.top + r.height / 2 ) / innerHeight, s: size ? r.width : 0 }; };
+	el.addEventListener( 'pointerdown', e => {
+
+		if ( e.button !== 0 ) return;
+		e.stopPropagation(); e.preventDefault();
+		if ( e.pointerType === 'touch' || isTouch ) { if ( click ) click(); return; } // phones: fixed layout, a tap is a tap
+		const r = el.getBoundingClientRect();
+		mode = grip && e.target === grip ? 'size' : 'move';
+		sx = e.clientX; sy = e.clientY; ox = r.left; oy = r.top; os = r.width; moved = 0;
+		try { el.setPointerCapture( e.pointerId ); } catch { /* synthetic */ }
+		el.classList.add( 'drag' );
+
+	} );
+	el.addEventListener( 'pointermove', e => {
+
+		if ( ! mode ) return;
+		const dx = e.clientX - sx, dy = e.clientY - sy;
+		moved = Math.max( moved, Math.abs( dx ) + Math.abs( dy ) );
+		if ( moved < 5 ) return;
+		if ( mode === 'size' ) {
+
+			// the corner follows the mouse, the opposite corner stays put
+			const sz = Math.max( size[ 0 ], Math.min( size[ 1 ], innerWidth - ox - 4, innerHeight - oy - 4, os + Math.max( dx, dy ) ) );
+			el.style.width = el.style.height = sz + 'px';
+			el.style.left = ox + 'px'; el.style.top = oy + 'px';
+			miniFW = 0;
+
+		} else {
+
+			el.style.left = Math.max( 4, Math.min( innerWidth - el.offsetWidth - 4, ox + dx ) ) + 'px';
+			el.style.top = Math.max( 4, Math.min( innerHeight - el.offsetHeight - 4, oy + dy ) ) + 'px';
+
+		}
+
+		el.style.right = el.style.bottom = 'auto'; el.style.transform = 'none';
+
+	} );
+	const end = e => {
+
+		if ( ! mode ) return;
+		const was = mode; mode = null;
+		el.classList.remove( 'drag' );
+		if ( moved < 5 ) { if ( e.type === 'pointerup' && was === 'move' && click ) click(); return; }
+		keep(); store.set( 'hud', layout );
+
+	};
+	el.addEventListener( 'pointerup', end );
+	el.addEventListener( 'pointercancel', end );
+	el.addEventListener( 'dblclick', e => { e.preventDefault(); delete layout[ key() ]; store.set( 'hud', layout ); placeWidgets(); } );
+	return w;
+
+}
+
+widget( $( 'tacho' ), () => S.tacho === 1 ? 'bar' : 'dial' ); // the dial and the strip each remember their own place
+// the minimap: drag to move, drag the corner to resize; a click still opens the big map, as does M
+let mapClickT = 0;
+widget( $( 'mapframe' ), () => 'map', { size: [ 120, 560 ], grip: $( 'mapgrip' ), click: () => { clearTimeout( mapClickT ); mapClickT = setTimeout( openMap, 230 ); } } );
+$( 'mapframe' ).addEventListener( 'dblclick', () => clearTimeout( mapClickT ) );
+addEventListener( 'resize', placeWidgets );
+applyTacho();
+
+// ---------- street name: the street the car is on, top left ----------
+const streets = new StreetFinder();
+let streetT = 0, streetName = null;
+function updateStreet( dt ) {
+
+	if ( ( streetT -= dt ) > 0 ) return;
+	streetT = 0.3;
+	const n = streets.at( vehicle.pos.x, vehicle.pos.z );
+	if ( n === streetName ) return;
+	streetName = n;
+	const el = $( 'street' );
+	el.textContent = n;
+	el.style.display = n ? '' : 'none';
 
 }
 
@@ -2228,6 +2411,8 @@ function startGame() {
 	$( 'menu' ).style.display = 'none';
 	$( 'hud' ).style.display = 'block';
 	if ( isTouch ) $( 'touch' ).style.display = 'block';
+	placeWidgets();
+	warmOverview( ...Object.values( worldToEN( 0, 0 ) ), BOUNDARY + 1500 );
 	vehicle.setAuto( S.auto );
 	orbit.yaw = 0; orbit.pitch = 0;
 	last = performance.now();
@@ -2379,7 +2564,7 @@ function loop( now ) {
 	placeSun();
 
 	present( scene, camera );
-	if ( ! spawning && ! inMenu ) renderMinimap( dt );
+	if ( ! spawning && ! inMenu ) { renderMinimap( dt ); updateStreet( dt ); }
 	if ( ! inMenu ) drawTacho();
 
 }
@@ -2393,4 +2578,4 @@ requestAnimationFrame( loop );
 boot();
 
 // test hooks
-window.__game = { game, startGame, get inMenu() { return inMenu; }, audio, renderer, scene, camera, sun, openMap, closeMap, teleport, big, mini, orbit, get mapOpen() { return mapOpen; }, vehicle, world, roads, facades, ctl, keys, skids, CAR_SPECS, S, selectCar, setPaused, cycle, get car() { return car; }, get spawning() { return spawning; }, get paused() { return paused; } };
+window.__game = { streets, layout, placeWidgets, game, startGame, get inMenu() { return inMenu; }, audio, renderer, scene, camera, sun, openMap, closeMap, teleport, big, mini, orbit, get mapOpen() { return mapOpen; }, vehicle, world, roads, facades, ctl, keys, skids, CAR_SPECS, S, selectCar, setPaused, cycle, get car() { return car; }, get spawning() { return spawning; }, get paused() { return paused; } };
