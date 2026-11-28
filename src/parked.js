@@ -62,12 +62,13 @@ function inPoly( P, x, z ) {
 }
 
 // vertex colours as they are; where alpha = 1 (paint) the per-car colour takes over
-function paintMaterial() {
+function paintMaterial( env ) {
 
-	const m = new THREE.MeshStandardMaterial( { vertexColors: true, roughness: 0.45, metalness: 0.25 } );
+	const m = new THREE.MeshStandardMaterial( { vertexColors: true, roughness: 0.5, metalness: 0.2, envMap: env || null, envMapIntensity: 0.85 } );
 	m.onBeforeCompile = s => {
 
-		s.vertexShader = s.vertexShader.replace( '#include <color_vertex>', `
+		s.vertexShader = s.vertexShader.replace( '#include <common>', '#include <common>\nvarying float vPaint;' ).replace( '#include <color_vertex>', `
+			vPaint = color.a;
 			vColor = vec4( color.rgb, 1.0 );
 			#ifdef USE_BATCHING_COLOR
 				vColor.rgb = mix( color.rgb, getBatchingColor( getIndirectIndex( gl_DrawID ) ).rgb, color.a );
@@ -75,10 +76,20 @@ function paintMaterial() {
 			#ifdef USE_INSTANCING_COLOR
 				vColor.rgb = mix( color.rgb, instanceColor.rgb, color.a );
 			#endif
-		` );
+				` );
+		// paint is glossy like lacquer; the dark, unpainted parts of the body (windows) shine like glass; the rest stays matt
+		s.fragmentShader = s.fragmentShader
+			.replace( '#include <common>', '#include <common>\nvarying float vPaint;\nfloat pGlass;' )
+			.replace( '#include <color_fragment>', `#include <color_fragment>
+				pGlass = ( 1.0 - vPaint ) * ( 1.0 - smoothstep( 0.015, 0.06, dot( vColor.rgb, vec3( 0.3333 ) ) ) );
+				diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.16, 0.2, 0.25 ), pGlass * 0.6 );` )
+			.replace( '#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+				roughnessFactor = mix( mix( roughnessFactor, 0.24, vPaint ), 0.06, pGlass );` )
+			.replace( '#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+				metalnessFactor = mix( mix( metalnessFactor, 0.45, vPaint ), 0.9, pGlass );` );
 
 	};
-	m.customProgramCacheKey = () => 'parked-paint';
+	m.customProgramCacheKey = () => 'parked-paint3';
 	return m;
 
 }
@@ -129,7 +140,7 @@ export class ParkedCars {
 		let nv = 0, ni = 0;
 		for ( const g of Object.values( geo ) ) { nv += g.getAttribute( 'position' ).count; ni += g.index.count; }
 		const max = this.phone ? 200 : 600;
-		const mesh = new THREE.BatchedMesh( max, nv, ni, paintMaterial() );
+		const mesh = new THREE.BatchedMesh( max, nv, ni, paintMaterial( this.roads.env ) );
 		mesh.perObjectFrustumCulled = true;
 		mesh.frustumCulled = false; // cars come and go with the chunks: cull per car instead
 		mesh.castShadow = ! this.phone;
@@ -137,6 +148,15 @@ export class ParkedCars {
 		for ( const m of this.models ) { m.hiId = mesh.addGeometry( m.hi ); m.loId = mesh.addGeometry( m.lo ); m.hi.dispose(); m.lo.dispose(); }
 		this.mesh = mesh;
 		this.roads.group.add( mesh );
+		// a soft dark patch under every car ties it to the ground
+		const cv = document.createElement( 'canvas' ); cv.width = cv.height = 64;
+		const cx = cv.getContext( '2d' ), gr = cx.createRadialGradient( 32, 32, 6, 32, 32, 31 );
+		gr.addColorStop( 0, 'rgba(0,0,0,0.62)' ); gr.addColorStop( 0.6, 'rgba(0,0,0,0.4)' ); gr.addColorStop( 1, 'rgba(0,0,0,0)' );
+		cx.fillStyle = gr; cx.fillRect( 0, 0, 64, 64 );
+		const sh = new THREE.InstancedMesh( new THREE.PlaneGeometry( 2.5, 5.4 ).rotateX( - Math.PI / 2 ), new THREE.MeshBasicMaterial( { map: new THREE.CanvasTexture( cv ), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: - 4, polygonOffsetUnits: - 12 } ), max );
+		sh.count = 0; sh.frustumCulled = false; sh.renderOrder = 6; sh.userData.sh = 1;
+		this.shadows = sh;
+		this.roads.group.add( sh );
 		for ( const c of this.roads.chunks.values() ) if ( c.group ) this.fill( c );
 
 	}
@@ -198,7 +218,8 @@ export class ParkedCars {
 					const id = mesh.addInstance( model.loId );
 					mesh.setMatrixAt( id, m4.compose( pos.set( x, y + 0.02, z ), q.setFromAxisAngle( Y, yaw ), ONE ) );
 					mesh.setColorAt( id, col.setRGB( ...pick( PAINTS, hash( x, z, 6 ) ) ) );
-					c.cars.push( { id, model, x, z, hi: false } );
+					c.cars.push( { id, model, x, z, y, yaw, hi: false } );
+					this.dirty = true;
 					// two solid posts along the body: the player bumps into parked cars, they never fall over
 					const fx = Math.sin( yaw ), fz = Math.cos( yaw );
 					for ( const s of [ - 1, 1 ] ) c.props.push( { type: - 1, solid: true, x: x + fx * s * 1.25, z: z + fz * s * 1.25, y, h: 1.5, r: 0.95, fallen: false, fell() {} } );
@@ -216,6 +237,7 @@ export class ParkedCars {
 		if ( ! c.cars || ! this.mesh ) return;
 		for ( const car of c.cars ) this.mesh.deleteInstance( car.id );
 		c.cars = null;
+		this.dirty = true;
 
 	}
 
@@ -224,7 +246,17 @@ export class ParkedCars {
 
 		if ( ! this.mesh || ( this.t -= dt ) > 0 ) return;
 		this.t = 0.4;
-		const near = ( this.phone ? 18 : 70 ) ** 2;
+		if ( this.dirty && this.shadows ) {
+
+			this.dirty = false;
+			const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), Y = new THREE.Vector3( 0, 1, 0 ), ONE = new THREE.Vector3( 1, 1, 1 );
+			let n = 0;
+			for ( const c of this.roads.chunks.values() ) for ( const car of c.cars || [] ) { if ( n >= this.shadows.instanceMatrix.count ) break; this.shadows.setMatrixAt( n ++, m4.compose( p.set( car.x, car.y + 0.09, car.z ), q.setFromAxisAngle( Y, car.yaw ), ONE ) ); }
+			this.shadows.count = n; this.shadows.instanceMatrix.needsUpdate = true;
+
+		}
+
+		const near = ( this.phone ? 18 : 95 ) ** 2;
 		for ( const c of this.roads.chunks.values() ) for ( const car of c.cars || [] ) {
 
 			const hi = ( car.x - x ) ** 2 + ( car.z - z ) ** 2 < near;

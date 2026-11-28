@@ -131,7 +131,7 @@ export class Vehicle {
 
 		if ( this.auto ) return;
 		const g = Math.max( - 1, Math.min( this.spec.gears.length, this.gear + d ) );
-		if ( g !== this.gear ) { this.gear = g; this.shiftT = 0.12; }
+		if ( g !== this.gear ) { this.gear = g; this.shiftT = 0.12; this.events.push( [ 'shift', 1 ] ); }
 
 	}
 
@@ -186,7 +186,7 @@ export class Vehicle {
 
 			this.popT -= dt;
 			if ( throttle > 0.3 ) this.popT = 0;
-			else if ( Math.random() < dt * 14 ) this.events.push( [ 'pop', Math.min( 1, this.rpm / 6500 ) ] );
+			else if ( Math.random() < dt * 14 * ( this.popK || 1 ) ) this.events.push( [ 'pop', Math.min( 1, this.rpm / 6500 ) ] );
 
 		}
 
@@ -231,8 +231,8 @@ export class Vehicle {
 			// use road speed (not spinning wheels) to pick gears, with hysteresis
 			const roadRpm = Math.abs( vF ) / this.radius * GS[ this.gear ] * FIN * 60 / ( 2 * Math.PI );
 			const lowerRpm = this.gear > 1 ? roadRpm * GS[ this.gear - 1 ] / GS[ this.gear ] : Infinity;
-			if ( this.rpm > this.redline - 400 && roadRpm > this.redline - 1200 && this.gear < S.gears.length ) { this.gear ++; this.shiftT = 0.22; this.sinceShift = 0; if ( this.boost > 0.5 ) this.events.push( [ 'bov', this.boost * 0.7 ], [ 'pop', 0.9 ] ); }
-			else if ( this.gear > 1 && this.sinceShift > 0.8 && roadRpm < ( throttle > 0.8 ? this.redline * 0.47 : 2100 ) && lowerRpm < this.redline - 1000 ) { this.gear --; this.shiftT = 0.15; this.sinceShift = 0; }
+			if ( this.rpm > this.redline - 400 && roadRpm > this.redline - 1200 && this.gear < S.gears.length ) { this.gear ++; this.shiftT = 0.14; this.sinceShift = 0; this.events.push( [ 'shift', 1 ] ); if ( this.boost > 0.5 ) this.events.push( [ 'bov', this.boost * 0.7 ], [ 'pop', 0.9 ] ); }
+			else if ( this.gear > 1 && this.sinceShift > 0.8 && roadRpm < ( throttle > 0.8 ? this.redline * 0.47 : 2100 ) && lowerRpm < this.redline - 1000 ) { this.gear --; this.shiftT = 0.1; this.sinceShift = 0; this.events.push( [ 'shift', 1 ] ); }
 
 		}
 

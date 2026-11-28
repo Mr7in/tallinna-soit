@@ -9,6 +9,7 @@ import { Roads } from './roads.js';
 import { Facades } from './facades.js';
 import { Skids } from './skids.js';
 import { TileMap, worldToEN, enToWorld, tileGen } from './map.js';
+import { Game, fmtTime } from './modes.js';
 
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
@@ -70,6 +71,9 @@ const S = {
 	muted: store.get( 'muted', false ),
 	music: store.get( 'music', 0.5 ),
 	colors: store.get( 'colors', {} ),
+	height: store.get( 'height', 0 ),
+	feel: store.get( 'feel', 0.5 ),
+	exhaust: store.get( 'exhaust', 0 ),
 };
 if ( ! CAR_SPECS.find( c => c.id === S.car ) ) S.car = 'rally';
 const specOf = id => CAR_SPECS.find( c => c.id === id );
@@ -308,6 +312,7 @@ function makeShowCar() {
 
 	if ( showCar ) { turntable.remove( showCar.root ); showCar.dispose(); }
 	showCar = buildCar( S.car, S.colors[ S.car ] || 0 );
+	showCar.id = S.car;
 	setEnv( showCar, studioEnv, 0.55 );
 	showCar.root.position.y = 0.56;
 	turntable.add( showCar.root );
@@ -342,14 +347,33 @@ const CAMS = [
 const OPTS = {
 	auto: { label: 'Käigukast', values: [ true, false ], names: [ 'Automaat', 'Manuaal' ], get: () => S.auto, set: v => { S.auto = v; vehicle.setAuto( v ); store.set( 'auto', v ); } },
 	car: { label: 'Auto', values: CAR_SPECS.map( c => c.id ), names: CAR_SPECS.map( c => c.name ), get: () => S.car, set: v => selectCar( v ) },
-	color: { label: 'Värv', values: [ 0, 1, 2, 3, 4 ], names: [ 'Tehase', 'Värv 2', 'Värv 3', 'Värv 4', 'Värv 5' ], get: () => S.colors[ S.car ] || 0, set: v => { S.colors[ S.car ] = v; store.set( 'colors', S.colors ); car && car.setColor( v ); showCar && showCar.setColor( v ); } },
-	place: { label: 'Koht', values: PLACES.map( ( _, i ) => i ), names: PLACES.map( p => p.name ), get: () => S.place, set: v => { S.place = v; store.set( 'place', v ); if ( started && ! inMenu ) pendingPlace = v; } },
+	color: { label: 'Värv', values: [ 0, 1, 2, 3, 4, 'x' ], names: [ 'Tehase', 'Värv 2', 'Värv 3', 'Värv 4', 'Värv 5', 'Oma' ], get: () => typeof S.colors[ S.car ] === 'string' ? 'x' : S.colors[ S.car ] || 0, set: v => { setPaint( v === 'x' ? $( 'g-color' ).value : v ); } },
+	height: { label: 'Kõrgus', values: [ 0, 1, 2 ], names: [ 'Tehase', 'Madal', 'Väga madal' ], get: () => S.height, set: v => { S.height = v; store.set( 'height', v ); applyTune(); } },
+	feel: { label: 'Sõidutunne', values: [ 0, 0.25, 0.5, 0.75, 1 ], names: [ 'Haardub', 'Pigem haardub', 'Keskmine', 'Pigem libiseb', 'Libiseb' ], get: () => S.feel, set: v => { S.feel = v; store.set( 'feel', v ); applyTune(); } },
+	exhaust: { label: 'Summuti', values: [ 0, 1 ], names: [ 'Tehase', 'Sport' ], get: () => S.exhaust, set: v => { S.exhaust = v; store.set( 'exhaust', v ); applyTune(); } },
+	place: { label: 'Koht', values: PLACES.map( ( _, i ) => i ), names: PLACES.map( p => p.name ), get: () => S.place, set: v => { S.place = v; store.set( 'place', v ); if ( ! started ) return; if ( inMenu ) { game.stop(); goPlace( v ); } else pendingPlace = v; } },
 	cam: { label: 'Kaamera', values: CAMS.map( ( _, i ) => i ), names: CAMS.map( c => c.name ), get: () => S.cam, set: v => { S.cam = v; } },
-	detail: { label: 'Graafika', values: [ 2, 3 ], names: [ 'Tahvel', 'Arvuti' ], get: () => S.detail, set: v => { S.detail = v; store.set( 'detail', v ); } },
+	detail: { label: 'Graafika', values: [ 2, 3 ], names: [ 'Kerge', 'Täis' ], get: () => S.detail, set: v => { S.detail = v; store.set( 'detail', v ); applyDetail(); } },
 	sound: { label: 'Heli', values: [ false, true ], names: [ 'Sees', 'Väljas' ], get: () => S.muted, set: v => { S.muted = v; audio.muted = v; store.set( 'muted', v ); if ( ! v ) audio.unlock(); audio.musicLevel(); } },
 	music: { label: 'Muusika', values: [ 0, 0.25, 0.5, 0.75, 1 ], names: [ 'Väljas', '25%', '50%', '75%', '100%' ], get: () => S.music, set: v => { S.music = v; store.set( 'music', v ); audio.musicLevel(); } },
 };
 let pendingPlace = null;
+
+function setPaint( v ) {
+
+	S.colors[ S.car ] = v; store.set( 'colors', S.colors );
+	for ( const c of [ car, showCar ] ) if ( c ) { if ( typeof v === 'string' ) c.setHex( v ); else c.setColor( v ); }
+
+}
+
+function applyTune() {
+
+	vehicle.rest = 0.3 - [ 0, 0.035, 0.065 ][ S.height ];
+	vehicle.feel = S.feel;
+	vehicle.popK = S.exhaust ? 2.2 : 1;
+	audio.exhaust = S.exhaust;
+
+}
 
 function cycle( key, d ) {
 
@@ -377,7 +401,9 @@ function buildOpts( el, keys ) {
 
 }
 
-buildOpts( $( 'mopts' ), [ 'auto', 'color', 'place', 'detail', 'sound', 'music' ] );
+buildOpts( $( 'mopts' ), [ 'auto', 'cam', 'detail', 'sound', 'music' ] );
+buildOpts( $( 'hopts' ), [ 'place' ] );
+buildOpts( $( 'gopts' ), [ 'color', 'height', 'feel', 'exhaust' ] );
 buildOpts( $( 'popts' ), [ 'car', 'auto', 'color', 'cam', 'place', 'sound', 'music' ] );
 
 for ( const spec of CAR_SPECS ) {
@@ -400,7 +426,7 @@ const DESCS = {
 };
 function refreshUI() {
 
-	for ( const row of document.querySelectorAll( '.opt' ) ) {
+	for ( const row of document.querySelectorAll( '.opt[data-opt]' ) ) {
 
 		const o = OPTS[ row.dataset.opt ];
 		row.querySelector( 'em' ).textContent = o.names[ o.values.indexOf( o.get() ) ] ?? '';
@@ -418,8 +444,10 @@ function refreshUI() {
 	$( 'ci-drive' ).textContent = DRIVE[ sp.drive ];
 	$( 'i-car' ).textContent = sp.name;
 	$( 'i-place' ).textContent = PLACES[ S.place ].name;
-	if ( inMenu && ( ! showCar || showCar.id !== S.car ) ) makeShowCar();
-	else if ( showCar ) showCar.setColor( S.colors[ S.car ] || 0 );
+	if ( inMenu && menuView === 'garage' && ( ! showCar || showCar.id !== S.car ) ) makeShowCar();
+	const cv = S.colors[ S.car ];
+	if ( typeof cv === 'string' ) $( 'g-color' ).value = cv;
+	try { $( 'g-plate' ).value = localStorage.getItem( 'tsoit2.plate.' + S.car ) || ''; } catch { /* private mode */ }
 
 }
 
@@ -428,7 +456,7 @@ let focusIdx = 0;
 function navItems() {
 
 	const root = paused ? $( 'pause' ) : inMenu ? $( 'menu' ) : null;
-	return root ? [ ...root.querySelectorAll( '.nav' ) ] : [];
+	return root ? [ ...root.querySelectorAll( '.nav' ) ].filter( el => el.offsetParent !== null ) : [];
 
 }
 
@@ -459,7 +487,8 @@ function setPaused( on ) {
 	paused = on;
 	if ( on && document.pointerLockElement ) document.exitPointerLock();
 	$( 'pause' ).style.display = on ? 'grid' : 'none';
-	$( 'p-where' ).textContent = PLACES[ S.place ].name;
+	$( 'p-where' ).textContent = game.run ? ( game.run.T || game.run.S ).name : PLACES[ S.place ].name;
+	$( 'p-stop' ).style.display = game.run ? '' : 'none';
 	keys.clear();
 	if ( on ) { focusIdx = 0; moveFocus( 0 ); refreshUI(); } else {
 
@@ -473,7 +502,22 @@ function setPaused( on ) {
 $( 'p-resume' ).onclick = () => setPaused( false );
 $( 'p-reset' ).onclick = () => { setPaused( false ); resetCar(); };
 $( 'p-menu' ).onclick = () => { setPaused( false ); openMenu(); };
+$( 'p-stop' ).onclick = () => { game.stop(); setPaused( false ); toast( 'Vaba sõit' ); };
 $( 'pbtn' ).onclick = () => { setPaused( ! paused ); $( 'pbtn' ).blur(); };
+
+// ---------- main menu: the car parked in the city, four doors: drive, modes, garage, settings ----------
+let menuView = 'home', menuAng = 0.6;
+function showView( v ) {
+
+	menuView = v;
+	document.body.classList.toggle( 'sub', v !== 'home' );
+	for ( const n of [ 'modes', 'garage', 'settings' ] ) document.body.classList.toggle( 'view-' + n, v === n );
+	if ( v === 'modes' ) buildModeList();
+	if ( v === 'garage' ) { showIdle = 99; }
+	refreshUI();
+	focusIdx = 0; moveFocus( 0 );
+
+}
 
 function openMenu() {
 
@@ -481,15 +525,48 @@ function openMenu() {
 	$( 'menu' ).style.display = 'grid';
 	$( 'hud' ).style.display = 'none';
 	$( 'touch' ).style.display = 'none';
-	focusIdx = navItems().indexOf( $( 'go' ) );
-	moveFocus( 0 );
-	refreshUI();
+	showView( 'home' );
+
+}
+
+for ( const b of document.querySelectorAll( '#home [data-view]' ) ) b.onclick = () => showView( b.dataset.view );
+$( 'm-back' ).onclick = () => showView( 'home' );
+$( 'g-color' ).oninput = e => { setPaint( e.target.value ); refreshUI(); };
+$( 'g-plate' ).onchange = e => {
+
+	const t = e.target.value.toUpperCase().replace( /[^A-Z0-9 ]/g, '' ).trim();
+	try { if ( t ) localStorage.setItem( 'tsoit2.plate.' + S.car, t ); else localStorage.removeItem( 'tsoit2.plate.' + S.car ); } catch { /* private mode */ }
+	makeCar( S.car ); makeShowCar();
+
+};
+$( 'g-plate' ).onkeydown = e => e.stopPropagation();
+
+function buildModeList() {
+
+	const el = $( 'modelist' ), d = game.data;
+	el.innerHTML = '';
+	if ( ! d ) return;
+	const row = ( title, right, sub, fn ) => { const b = document.createElement( 'button' ); b.className = 'mrow nav'; b.innerHTML = '<b></b><em></em><small></small>'; b.children[ 0 ].textContent = title; b.children[ 1 ].textContent = right; b.children[ 2 ].textContent = sub; b.onclick = fn; el.append( b ); };
+	const head = t => { const h = document.createElement( 'div' ); h.className = 'mhead'; h.textContent = t; el.append( h ); };
+	const P = game.progress();
+	row( 'Vaba sõit', '', 'Sõida kuhu tahad. Kaamerad, driftitsoonid ja avastused on alati sees.', () => { game.stop(); startGame(); } );
+	head( 'Ringrajad' );
+	d.tracks.forEach( ( t, i ) => { const b = game.best( t.id ); row( t.name, b ? fmtTime( b.t ) : '-:--', `${( t.len / 1000 ).toFixed( 1 )} km · ${t.gates.length} väravat${b && b.total3 ? ' · 3 ringi ' + fmtTime( b.total3 ) : ''} · sõidad oma parima ringi kummituse vastu`, () => { startGame(); game.startCircuit( i ); } ); } );
+	head( 'Sprint: punktist punkti, tee valid ise' );
+	d.sprints.forEach( ( s, i ) => { const b = game.best( 'sprint.' + i ); row( s.name, b ? fmtTime( b.t ) : '-:--', `${( s.air / 1000 ).toFixed( 1 )} km linnulennult`, () => { startGame(); game.startSprint( i ); } ); } );
+	head( `Driftitsoonid ${P.zones}/${P.zonesAll}` );
+	d.zones.forEach( z => row( z[ 0 ], String( game.zoneBest[ z[ 0 ] ] || '-' ), 'Parim driftikombo selles tsoonis. Vajuta, et sinna sõita.', () => { game.stop(); startGame(); game.goTo( z[ 1 ], z[ 2 ] ); } ) );
+	head( 'Avastused' );
+	const top = Math.max( 0, ...Object.values( game.camBest ) );
+	row( 'Kiiruskaamerad', `${P.cams}/${P.camsAll}`, top ? `Suurim kiirus kaamera all: ${top} km/h` : 'Sõida kaamerast mööda nii kiiresti kui saad.', () => { const i = d.cams.findIndex( ( _, k ) => ! game.camBest[ k ] ); const c = d.cams[ Math.max( 0, i ) ]; game.stop(); startGame(); game.goTo( c[ 0 ] + 60, c[ 1 ] + 60 ); } );
+	row( 'Vaatekohad', `${P.views}/${P.viewsAll}`, 'Sinine valgussammas kaardil. Jää ringi sees seisma.', () => {} );
+	row( 'TLN-märgid', `${P.tokens}/${P.tokensAll}`, 'Peidetud hoovidesse ja parklatesse üle linna.', () => {} );
 
 }
 
 // ---------- input ----------
 const keys = new Set();
-const touch = { left: false, right: false, gas: false, brake: false, hand: false };
+const touch = { left: false, right: false, gas: false, brake: false, hand: false, steer: 0, steerOn: false };
 const ctl = { throttle: 0, brake: 0, steer: 0, handbrake: false };
 
 addEventListener( 'pointerdown', () => audio.unlock() );
@@ -516,6 +593,7 @@ addEventListener( 'keydown', e => {
 		if ( s ) { navSide( s ); e.preventDefault(); return; }
 		if ( e.code === 'Enter' || e.code === 'Space' ) { navOk(); e.preventDefault(); return; }
 		if ( e.code === 'Escape' && paused ) setPaused( false );
+		else if ( e.code === 'Escape' && inMenu && menuView !== 'home' ) showView( 'home' );
 		return;
 
 	}
@@ -528,10 +606,11 @@ addEventListener( 'keydown', e => {
 	if ( e.code === 'KeyQ' ) vehicle.shift( - 1 );
 	if ( e.code === 'KeyG' ) { cycle( 'auto', 1 ); toast( S.auto ? 'Automaat' : 'Manuaal' ); }
 	if ( e.code === 'KeyC' ) cycleCam();
-	if ( e.code === 'KeyR' ) resetCar();
+	if ( e.code === 'KeyR' ) rewind();
 	if ( e.code === 'KeyH' ) audio.horn();
 	if ( e.code === 'KeyF' ) $( 'fps' ).style.display = $( 'fps' ).style.display === 'block' ? 'none' : 'block';
 	if ( e.code === 'KeyM' ) openMap();
+	if ( e.code === 'KeyN' ) { audio.nextTrack( true ); toast( 'Järgmine lugu' ); }
 
 } );
 addEventListener( 'keyup', e => keys.delete( e.code ) );
@@ -578,6 +657,7 @@ function pollPad( dt ) {
 		if ( h ) navSide( h );
 		if ( ev[ 0 ] ) { audio.unlock(); navOk(); }
 		if ( ( ev[ 1 ] || ev[ 9 ] ) && paused ) setPaused( false );
+		else if ( ev[ 1 ] && inMenu && menuView !== 'home' ) showView( 'home' );
 		return null;
 
 	}
@@ -587,7 +667,7 @@ function pollPad( dt ) {
 	if ( ev[ 4 ] ) vehicle.shift( - 1 );
 	if ( ev[ 3 ] ) cycleCam();
 	if ( ev[ 8 ] ) { openMap(); return null; }
-	if ( ev[ 1 ] ) resetCar();
+	if ( ev[ 1 ] ) rewind();
 	if ( ev[ 2 ] ) audio.horn();
 	return gp;
 
@@ -601,6 +681,7 @@ function readInput( dt ) {
 	let steer = ( k( 'ArrowLeft' ) || k( 'KeyA' ) || touch.left ? 1 : 0 ) - ( k( 'ArrowRight' ) || k( 'KeyD' ) || touch.right ? 1 : 0 );
 	let hand = k( 'Space' ) || touch.hand;
 	let analog = false;
+	if ( touch.steerOn ) { steer = touch.steer; analog = true; }
 
 	const gp = pollPad( dt );
 	if ( gp ) {
@@ -631,6 +712,7 @@ function readInput( dt ) {
 	ctl.brake = rate( ctl.brake, brk, 5, 10 );
 	ctl.steer = analog ? steer : rate( ctl.steer, steer, Math.sign( steer ) && Math.sign( steer ) !== Math.sign( ctl.steer ) ? 12 : 7, 9 );
 	ctl.handbrake = hand;
+	if ( game.hold || game.cine ) { ctl.throttle = 0; ctl.handbrake = true; if ( game.cine ) ctl.brake = 1; }
 	return ctl;
 
 }
@@ -658,6 +740,18 @@ for ( const pad of document.querySelectorAll( '#touch .pad' ) ) {
 }
 
 if ( isTouch ) document.body.classList.add( 'touch' );
+{
+
+	// steering zone: slide the thumb left and right
+	const z = $( 'steer' ), knob = z.firstElementChild;
+	let id = null, x0 = 0;
+	const set = v => { touch.steer = v; knob.style.transform = `translateX(${ ( - v * 70 ).toFixed( 0 ) }px)`; };
+	z.addEventListener( 'pointerdown', e => { e.preventDefault(); id = e.pointerId; x0 = e.clientX; touch.steerOn = true; set( 0 ); try { z.setPointerCapture( id ); } catch { /* old browsers */ } audio.unlock(); } );
+	z.addEventListener( 'pointermove', e => { if ( e.pointerId !== id ) return; const d = Math.max( - 1, Math.min( 1, ( e.clientX - x0 ) / 70 ) ); set( - Math.sign( d ) * Math.abs( d ) ** 1.3 ); } );
+	const end = e => { if ( e.pointerId !== id ) return; id = null; touch.steerOn = false; set( 0 ); };
+	z.addEventListener( 'pointerup', end ); z.addEventListener( 'pointercancel', end );
+
+}
 
 // ---------- mouse / touch: look around the car while driving, turn the car in the showroom ----------
 const canvasEl = $( 'c' );
@@ -713,7 +807,10 @@ const audio = {
 			const ctx = this.ctx = new ( window.AudioContext || window.webkitAudioContext )();
 			this.master = ctx.createGain();
 			this.master.gain.value = 0.9;
-			this.master.connect( ctx.destination );
+			// one limiter on the way out: engine, tyres, crashes and music share the headroom
+			this.comp = ctx.createDynamicsCompressor();
+			this.comp.threshold.value = - 14; this.comp.knee.value = 12; this.comp.ratio.value = 5; this.comp.attack.value = 0.004; this.comp.release.value = 0.2;
+			this.master.connect( this.comp ).connect( ctx.destination );
 			this.lp = ctx.createBiquadFilter();
 			this.lp.type = 'lowpass';
 			this.lp.frequency.value = 4000;
@@ -732,6 +829,9 @@ const audio = {
 			this.twBp = ctx.createBiquadFilter(); this.twBp.type = 'bandpass'; this.twBp.frequency.value = 3000; this.twBp.Q.value = 4;
 			this.twN = ctx.createGain(); this.twN.gain.value = 0;
 			wn.connect( this.twBp ).connect( this.twN ).connect( this.master ); wn.start();
+			// tyre roar and wind: they grow with speed and give the sense of going fast; a rumble on cobbles and gravel
+			const mk = ( type, f, q ) => { const src = ctx.createBufferSource(); src.buffer = nb; src.loop = true; const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = ctx.createGain(); g.gain.value = 0; src.connect( fl ).connect( g ).connect( this.master ); src.start( 0, Math.random() ); return { fl, g }; };
+			this.roar = mk( 'lowpass', 220, 0.6 ); this.wind = mk( 'bandpass', 900, 0.5 ); this.rough = mk( 'lowpass', 120, 1.2 );
 			if ( world.manifest ) this.load();
 			this.musicInit();
 
@@ -744,7 +844,8 @@ const audio = {
 		const el = this.mel = new Audio();
 		el.preload = 'auto';
 		this.musicGain = this.ctx.createGain(); this.musicGain.gain.value = 0;
-		this.ctx.createMediaElementSource( el ).connect( this.musicGain ).connect( this.ctx.destination );
+		this.musicLp = this.ctx.createBiquadFilter(); this.musicLp.type = 'lowpass'; this.musicLp.frequency.value = 20000;
+		this.ctx.createMediaElementSource( el ).connect( this.musicLp ).connect( this.musicGain ).connect( this.comp );
 		el.onended = () => this.nextTrack();
 		this.queue = [];
 		this.nextTrack();
@@ -776,6 +877,7 @@ const audio = {
 
 		this.track = this.queue.shift();
 		this.mel.src = './music/' + this.track;
+		if ( started && ! inMenu ) toast( '♪ TLN447 · ' + this.track.replace( /\D/g, '' ) );
 		this.musicLevel();
 
 	},
@@ -875,10 +977,28 @@ const audio = {
 		L[ i ].w += ( 1 - a ) * share; L[ i + 1 ].w += a * share;
 
 	},
-	update( rpm, throttle, slide, speed, boost = 0, quiet = false ) {
+	update( rpm, throttle, slide, speed, boost = 0, quiet = false, surf = 1 ) {
 
 		if ( ! this.ctx ) return;
 		const t = this.ctx.currentTime, mute = this.muted || quiet ? 0 : 1;
+		if ( this.roar ) {
+
+			const k = Math.min( 1, speed / 55 );
+			this.roar.g.gain.setTargetAtTime( k * k * 0.5 * mute, t, 0.15 ); this.roar.fl.frequency.setTargetAtTime( 160 + k * 420, t, 0.2 );
+			this.wind.g.gain.setTargetAtTime( k * k * k * 0.3 * mute, t, 0.2 ); this.wind.fl.frequency.setTargetAtTime( 600 + k * 1500, t, 0.2 );
+			const rg = surf === 4 ? 0.55 : surf === 3 || surf === 0 ? 0.4 : 0;
+			this.rough.g.gain.setTargetAtTime( rg * Math.min( 1, speed / 14 ) * mute, t, 0.08 ); this.rough.fl.frequency.setTargetAtTime( 70 + Math.min( 1, speed / 30 ) * ( surf === 4 ? 240 : 120 ), t, 0.1 );
+
+		}
+
+		// the music steps back a little when the engine works, and sounds muffled behind the menus
+		if ( this.musicGain && this.mel && ! this.mel.paused ) {
+
+			this.musicGain.gain.setTargetAtTime( this.musicTarget() * ( quiet ? 1 : 1 - 0.3 * Math.min( 1, throttle ) ), t, 0.4 );
+			this.musicLp.frequency.setTargetAtTime( paused ? 700 : 20000, t, 0.25 );
+
+		}
+
 		// the same loops serve every car: higher-revving engines play them a little faster
 		const r = rpm * ( 7200 / vehicle.redline ) ** 0.5;
 		if ( this.car ) {
@@ -893,7 +1013,7 @@ const audio = {
 			for ( const l of c.loops ) l.w = 0;
 			this.mixSet( c.on, fT, Math.sqrt( m ) + Math.sqrt( 1 - m ) * hand * 0.8 );
 			this.mixSet( c.off, fT, Math.sqrt( 1 - m ) * ( 1 - hand ) );
-			const vol = ( 0.32 + m * 0.4 ) * mute;
+			const vol = ( 0.32 + m * 0.4 ) * mute * ( this.exhaust ? 1.3 : 1 );
 			for ( const l of c.loops ) {
 
 				l.g.gain.setTargetAtTime( l.w * vol, t, 0.035 );
@@ -1077,6 +1197,8 @@ function trySpawn( dt ) {
 	camLook.copy( pick );
 	camYaw = yaw;
 	hideStatus();
+	hist.length = 0;
+	if ( ! booted ) { booted = true; const l = $( 'loading' ); l.style.opacity = 0; setTimeout( () => { l.style.display = 'none'; }, 700 ); }
 
 }
 
@@ -1121,7 +1243,35 @@ function updateWater( dt ) {
 
 }
 
-let keepYaw = null;
+let keepYaw = null, booted = false;
+// R: three seconds back in time (the car's own trail), or back to the last gate in a run
+const hist = [];
+let histT = 0;
+function trail( dt ) {
+
+	histT -= dt;
+	if ( histT > 0 ) return;
+	histT = 0.25;
+	if ( vehicle.wheels.every( w => w.contact ) && world.surface( vehicle.pos.x, vehicle.pos.z ) && Math.abs( vehicle.speed ) > 2 ) { hist.push( { p: vehicle.pos.clone(), q: vehicle.quat.clone(), sp: vehicle.speed } ); if ( hist.length > 40 ) hist.shift(); }
+
+}
+
+function rewind() {
+
+	if ( spawning ) return;
+	if ( game.run && game.resetToGate() ) return;
+	const h = hist[ Math.max( 0, hist.length - 13 ) ];
+	if ( ! h ) return resetCar();
+	hist.length = Math.max( 0, hist.length - 13 );
+	vehicle.pos.copy( h.p ); vehicle.quat.copy( h.q );
+	vehicle.angVel.set( 0, 0, 0 );
+	vehicle.vel.set( 0, 0, 1 ).applyQuaternion( h.q ).multiplyScalar( Math.max( 0, Math.min( h.sp, 14 ) ) );
+	vehicle.drift = 0; vehicle.acc = 0;
+	skids.clear();
+	toast( '3 sekundit tagasi' );
+
+}
+
 function resetCar() {
 
 	if ( spawning ) return;
@@ -1167,6 +1317,36 @@ function updateCamera( dt ) {
 	}
 
 	const p = vehicle.vpos;
+	if ( inMenu ) {
+
+		// the car parked in the city, the camera drifting slowly around it
+		menuAng += dt * 0.1;
+		const wide = innerWidth > 760, R = wide ? 8.2 : 9.5;
+		camera.position.set( p.x + Math.sin( menuAng ) * R, p.y + 1.5, p.z + Math.cos( menuAng ) * R );
+		const gy = world.ground( camera.position.x, camera.position.z, p.y + 2 ) + 0.5;
+		if ( camera.position.y < gy ) camera.position.y = gy;
+		const sx = Math.cos( menuAng ), sz = - Math.sin( menuAng ), off = wide ? - 1.6 : 0;
+		camera.lookAt( p.x + sx * off, p.y + ( wide ? 0.3 : 1.1 ), p.z + sz * off );
+		if ( camera.fov !== 42 ) { camera.fov = 42; camera.updateProjectionMatrix(); }
+		camPos.copy( camera.position ); camLook.copy( p ); camYaw = vehicle.yaw;
+		return;
+
+	}
+
+	if ( game.cine ) {
+
+		// viewpoint: rise behind the car and look at the landmark
+		const c = game.cine, k = Math.min( 1, c.t / c.dur ), e = k * k * ( 3 - 2 * k );
+		const dx = c.lx - c.x, dz = c.lz - c.z, l = Math.hypot( dx, dz ) || 1, ux = dx / l, uz = dz / l;
+		const sw = Math.sin( e * Math.PI - Math.PI / 2 ) * 9;
+		camera.position.set( c.x - ux * ( 9 + e * 10 ) - uz * sw, c.y + 3 + e * 16, c.z - uz * ( 9 + e * 10 ) + ux * sw );
+		camera.lookAt( c.x + ux * Math.min( l, 160 ), c.y + 6 + e * 4, c.z + uz * Math.min( l, 160 ) );
+		if ( camera.fov !== 50 ) { camera.fov = 50; camera.updateProjectionMatrix(); }
+		camPos.copy( camera.position ); camLook.copy( p );
+		return;
+
+	}
+
 	// follow the direction of travel when sliding, so drifts look good
 	const vh = _v.set( vehicle.vel.x, 0, vehicle.vel.z );
 	let yaw = vehicle.yaw;
@@ -1243,6 +1423,7 @@ function cycleCam() { S.cam = ( S.cam + 1 ) % CAMS.length; toast( CAMS[ S.cam ].
 // ---------- HUD ----------
 function showStatus( a, b ) {
 
+	if ( ! booted ) { $( 'loadmsg' ).textContent = a; return; }
 	const s = $( 'status' );
 	s.style.display = '';
 	s.textContent = a;
@@ -1325,6 +1506,11 @@ const big = new TileMap( $( 'bigc' ), { labels: true, rotate: false } );
 big.places = PLACES.map( p => { const { E, N } = toLest( p.lat, p.lon ); return { name: p.name, E, N }; } );
 big.cursor = true;
 let mapOpen = false;
+const game = new Game( { scene, world, roads, vehicle, store, audio, mini, big,
+	toast: t => toast( t ),
+	goTo: ( x, z, yaw ) => { keepYaw = yaw === undefined ? null : yaw; spawnAt( new THREE.Vector3( x, 0, z ) ); },
+	onMap: () => { miniFW = 0; },
+	el: { mode: $( 'mode' ), pop: $( 'pop' ), count: $( 'count' ), card: $( 'card' ), flash: $( 'flash' ) } } );
 // The minimap is drawn north-up onto an oversized canvas only when the car has moved far enough or new tiles
 // arrived; every frame just shifts and rotates that canvas with a CSS transform (compositor only, no repaint).
 const miniCar = $( 'minicar' );
@@ -1510,41 +1696,56 @@ function placeSun() {
 }
 
 // ---------- start ----------
-async function startGame() {
+function applyDetail() {
 
+	const d = S.detail;
+	world.radius = d;
+	roads.radius = d === 2 ? 1 : 2;
+	roads.parked.phone = d === 2;
+	roads.parked.clear = vehicle.pos;
+	facades.radius = d === 2 ? 170 : 330;
+	facades.sharp = d !== 2; // the sharpening costs four extra texture reads: computers only
+	facades.maxTex = d === 2 ? 1024 : 4096; // photo facades at full resolution on computers
+	scene.fog.far = d === 2 ? 850 : 1250;
+	scene.fog.near = d === 2 ? 300 : 450;
+	const sz = d === 2 ? 1024 : 2048, ext = d === 2 ? 55 : 85;
+	if ( sun.shadow.map ) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+	sun.shadow.mapSize.set( sz, sz );
+	Object.assign( sun.shadow.camera, { left: - ext, right: ext, top: ext, bottom: - ext, near: 50, far: 600 } );
+	sun.shadow.camera.updateProjectionMatrix();
+
+}
+
+// the city loads behind the loading screen; the menu then shows the car parked where the last drive began
+async function boot() {
+
+	applyDetail();
+	applyTune();
+	$( 'loadbar' ).style.width = '20%';
+	try { await world.init(); } catch ( e ) { $( 'loadmsg' ).textContent = 'Oih! Linna andmeid ei saanud laadida.'; return; }
+	$( 'loadbar' ).style.width = '45%';
+	await game.load();
+	started = true;
+	// parked cars load after the city is up, so they never hold back the start
+	setTimeout( () => roads.parked.load().catch( e => console.warn( 'parked cars', e ) ), 2500 );
+	goPlace( S.place );
+	last = performance.now();
+
+}
+
+function startGame() {
+
+	if ( ! started ) return;
 	audio.unlock();
 	audio.nextTrack( true ); // a new song every time the drive starts
 	inMenu = false;
+	document.body.classList.remove( 'sub', 'view-modes', 'view-garage', 'view-settings' );
+	menuView = 'home';
 	$( 'menu' ).style.display = 'none';
 	$( 'hud' ).style.display = 'block';
 	if ( isTouch ) $( 'touch' ).style.display = 'block';
 	vehicle.setAuto( S.auto );
-	if ( ! started ) {
-
-		const d = S.detail;
-		world.radius = d;
-		roads.radius = d === 2 ? 1 : 2;
-		roads.parked.phone = d === 2;
-		roads.parked.clear = vehicle.pos;
-		facades.radius = d === 2 ? 170 : 330;
-		facades.sharp = d !== 2; // the sharpening costs four extra texture reads: computers only
-		facades.maxTex = d === 2 ? 1024 : 4096; // photo facades at full resolution on computers
-		scene.fog.far = d === 2 ? 850 : 1250;
-		scene.fog.near = d === 2 ? 300 : 450;
-		const sz = d === 2 ? 1024 : 2048, ext = d === 2 ? 55 : 85;
-		sun.shadow.mapSize.set( sz, sz );
-		Object.assign( sun.shadow.camera, { left: - ext, right: ext, top: ext, bottom: - ext, near: 50, far: 600 } );
-		sun.shadow.camera.updateProjectionMatrix();
-		showStatus( 'Laen linna', 'Maa-ameti 3D-majad ja ortofoto' );
-		try { await world.init(); } catch ( e ) { showStatus( 'Oih!', 'Linna andmeid ei saanud laadida.' ); return; }
-		started = true;
-		// parked cars load after the city is up, so they never hold back the start
-		setTimeout( () => roads.parked.load().catch( e => console.warn( 'parked cars', e ) ), 2500 );
-		if ( audio.ctx ) audio.load();
-
-	}
-
-	goPlace( S.place );
+	orbit.yaw = 0; orbit.pitch = 0;
 	last = performance.now();
 
 }
@@ -1555,13 +1756,17 @@ $( 'go' ).onclick = startGame;
 let last = performance.now();
 let chunkT = 0, shadowT = 0, lastBang = false;
 const _side = new THREE.Vector3();
+const IDLE_IN = { throttle: 0, brake: 0, steer: 0, handbrake: true };
 function loop( now ) {
 
 	requestAnimationFrame( loop );
+	if ( window.__game.freeze ) { last = now; return; }
 	const dt = Math.min( 0.1, ( now - last ) / 1000 );
 	last = now;
 
-	if ( inMenu ) {
+	if ( ! started ) { pollPad( dt ); return; }
+
+	if ( inMenu && menuView === 'garage' ) {
 
 		frameStats( dt, false );
 		pollPad( dt );
@@ -1570,8 +1775,6 @@ function loop( now ) {
 		return;
 
 	}
-
-	if ( ! started ) { pollPad( dt ); renderShowroom( dt ); return; }
 
 	if ( mapOpen ) {
 
@@ -1583,8 +1786,9 @@ function loop( now ) {
 
 	}
 
-	const input = readInput( dt );
-	frameStats( dt, ! paused && ! spawning );
+	let input = IDLE_IN;
+	if ( inMenu ) pollPad( dt ); else input = readInput( dt );
+	frameStats( dt, ! paused && ! spawning && ! inMenu );
 	if ( paused ) {
 
 		if ( audio.ctx ) audio.update( vehicle.rpm, 0, 0, 0, 0, true );
@@ -1593,12 +1797,17 @@ function loop( now ) {
 
 	}
 
-	if ( spawning ) trySpawn( dt );
-	else {
+	if ( spawning ) {
+
+		trySpawn( dt );
+		if ( ! booted && spawning ) $( 'loadbar' ).style.width = Math.round( 45 + 50 * Math.min( 1, spawning.t / 6 ) ) + '%';
+
+	} else {
 
 		vehicle.update( dt, input );
 		updateWater( dt );
-		if ( vehicle.pos.y < world.height( vehicle.pos.x, vehicle.pos.z ) - 6 && ! sink.on ) resetCar();
+		trail( dt );
+		if ( vehicle.pos.y < world.ground( vehicle.pos.x, vehicle.pos.z, vehicle.pos.y + 3 ) - 8 && ! sink.on ) resetCar();
 		// city limit: the grid wall pushes the car back
 		const r = Math.hypot( vehicle.pos.x, vehicle.pos.z );
 		if ( r > BOUNDARY - 2.4 ) {
@@ -1621,6 +1830,7 @@ function loop( now ) {
 
 	}
 
+	if ( ! inMenu ) game.update( dt, !! spawning );
 	shadowT -= dt;
 	if ( shadowT <= 0 ) { tagShadows(); shadowT = 1; }
 	world.animate( dt );
@@ -1645,23 +1855,29 @@ function loop( now ) {
 		const rb = w.contact && w.cp ? roads.railBump( w.cp.x, w.cp.z ) : 0;
 		if ( rb > 0.012 && ! w.onRail && Math.abs( vehicle.speed ) > 1.5 ) { audio.clack( Math.min( 1, Math.abs( vehicle.speed ) / 15 ) ); if ( i === 0 ) rumble( 0.25, 0.4, 60 ); }
 		w.onRail = rb > 0.012;
-		if ( ! spawning && w.contact && hard && w.slide > 0.32 && w.cp ) skids.add( i, w.cp, _side, Math.min( 1, ( w.slide - 0.25 ) * 2 ), w.cp.y + 0.02 );
+		// rear tyres draw the line in a drift, any tyre when it spins or locks
+		const mark = Math.max( w.slide, w.front ? 0 : Math.min( 1, Math.abs( vehicle.slide ) * 2.2 ) * vehicle.drift );
+		if ( ! spawning && w.contact && hard && mark > 0.32 && w.cp ) skids.add( i, w.cp, _side, Math.min( 1, ( mark - 0.25 ) * 2 ), w.cp.y + 0.02 );
 		else skids.add( i, null, null, 0 );
 
 	} );
 	const gy = world.ready ? world.ground( vehicle.pos.x, vehicle.pos.z, vehicle.pos.y ) : 0;
-	car.shadow.position.set( vehicle.pos.x, gy + 0.1, vehicle.pos.z );
+	car.shadow.position.set( vehicle.vpos.x, gy + 0.1, vehicle.vpos.z );
 	car.shadow.rotation.z = vehicle.yaw;
 	car.shadow.material.opacity = 0.7 * Math.max( 0, 1 - ( vehicle.pos.y - gy - 0.6 ) / 6 );
 
 	if ( vehicle.impact > 0.15 && ! lastBang ) { audio.bang( vehicle.impact ); rumble( vehicle.impact, vehicle.impact, 160 ); }
 	lastBang = vehicle.impact > 0.15;
 	vehicle.impact *= Math.exp( - dt * 6 );
-	const slide = Math.max( ...vehicle.wheels.map( w => w.contact ? w.slide : 0 ) );
-	audio.update( vehicle.rpm, vehicle.throttle, slide, Math.abs( vehicle.speed ), vehicle.boost );
+	// what the tyres sound like: wheelspin and lock-up, and the slide angle of a drift
+	const slide = Math.max( Math.min( 1, Math.abs( vehicle.slide ) * 2 ) * ( vehicle.wheels.some( w => w.contact ) ? 1 : 0 ), ...vehicle.wheels.map( w => w.contact ? w.slide : 0 ) );
+	audio.update( vehicle.rpm, vehicle.throttle, slide, Math.abs( vehicle.speed ), vehicle.boost, inMenu, vehicle.wheels[ 2 ].contact ? vehicle.wheels[ 2 ].surf : 1 );
+	car.setBrake( inMenu ? 0 : Math.max( ctl.brake, ctl.handbrake ? 0.7 : 0 ) );
 	for ( const [ kind, k ] of vehicle.events ) {
 
+		if ( inMenu ) break;
 		if ( kind === 'bov' ) audio.bov( k );
+		else if ( kind === 'shift' ) audio.clack( 0.7 );
 		else { audio.pop( k ); car.pop( k ); }
 
 	}
@@ -1675,8 +1891,8 @@ function loop( now ) {
 	placeSun();
 
 	present( scene, camera );
-	if ( ! spawning ) renderMinimap( dt );
-	drawTacho();
+	if ( ! spawning && ! inMenu ) renderMinimap( dt );
+	if ( ! inMenu ) drawTacho();
 
 }
 
@@ -1686,6 +1902,7 @@ selectCar( S.car );
 carModelsReady.then( n => { if ( ! n ) return; makeCar( S.car ); if ( showCar ) makeShowCar(); } );
 openMenu();
 requestAnimationFrame( loop );
+boot();
 
 // test hooks
-window.__game = { audio, renderer, scene, camera, sun, openMap, closeMap, teleport, big, mini, orbit, get mapOpen() { return mapOpen; }, vehicle, world, roads, facades, ctl, keys, skids, CAR_SPECS, S, selectCar, setPaused, startGame, cycle, get car() { return car; }, get spawning() { return spawning; }, get paused() { return paused; } };
+window.__game = { game, startGame, get inMenu() { return inMenu; }, audio, renderer, scene, camera, sun, openMap, closeMap, teleport, big, mini, orbit, get mapOpen() { return mapOpen; }, vehicle, world, roads, facades, ctl, keys, skids, CAR_SPECS, S, selectCar, setPaused, cycle, get car() { return car; }, get spawning() { return spawning; }, get paused() { return paused; } };

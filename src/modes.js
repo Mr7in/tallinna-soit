@@ -1,0 +1,442 @@
+import * as THREE from 'three';
+import { ORIGIN_E, ORIGIN_N } from './world.js';
+
+// Game modes on top of free roam. Nothing is locked, nothing is earned: every mode is there from the first second.
+//   circuit  - four city loops with gates, lap times, a ghost of your best lap
+//   sprint   - from A to B by any route
+//   always on while driving: speed cameras (top speed past each), drift zones (best combo in each),
+//   viewpoints (stop there for a look around) and hidden TLN tokens
+// Data: public/city/game.json (built by scripts/prepare-extra.mjs from the street network).
+
+export const fmtTime = t => {
+
+	if ( ! isFinite( t ) ) return '-:--.-';
+	const m = Math.floor( t / 60 ), s = t - m * 60;
+	return m + ':' + ( s < 10 ? '0' : '' ) + s.toFixed( 1 );
+
+};
+
+const b64 = {
+	enc( f32 ) { const u = new Uint8Array( f32.buffer, f32.byteOffset, f32.byteLength ); let s = ''; for ( let i = 0; i < u.length; i += 0x8000 ) s += String.fromCharCode.apply( null, u.subarray( i, i + 0x8000 ) ); return btoa( s ); },
+	dec( str ) { const s = atob( str ), u = new Uint8Array( s.length ); for ( let i = 0; i < s.length; i ++ ) u[ i ] = s.charCodeAt( i ); return new Float32Array( u.buffer ); },
+};
+
+const AMBER = 0xf4c27a, RED = 0xe0442e, CYAN = 0x6fd6ff;
+
+export class Game {
+
+	constructor( o ) {
+
+		Object.assign( this, o ); // scene, world, roads, vehicle, store, toast, audio, el, goTo, mini, big
+		this.data = null;
+		this.run = null; // active circuit or sprint
+		this.hold = false; // car held on the line during the countdown
+		this.cine = null; // viewpoint camera: { t, x, z, lx, lz, name }
+		this.group = new THREE.Group();
+		this.scene.add( this.group );
+		this.t = 0;
+		this.combo = { on: false, score: 0, t: 0, idle: 0, peak: 0 };
+		this.found = { tokens: new Set( this.store.get( 'tokens', [] ) ), views: new Set( this.store.get( 'views', [] ) ) };
+		this.camBest = this.store.get( 'cams', {} );
+		this.zoneBest = this.store.get( 'zones', {} );
+		this.camCool = new Map();
+		this.near = { tokens: new Map(), views: new Map(), cams: new Map() };
+		this.scanT = 0;
+		this.zone = null;
+
+		// ---- shared 3D pieces ----
+		const glow = c => new THREE.MeshBasicMaterial( { color: c, transparent: true, opacity: 0.85, depthWrite: false, fog: false } );
+		this.mats = { gate: glow( AMBER ), gate2: glow( 0xffffff ), finish: glow( RED ), token: new THREE.MeshBasicMaterial( { color: AMBER, fog: false } ), beam: new THREE.MeshBasicMaterial( { color: CYAN, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, fog: false } ), ghost: new THREE.MeshBasicMaterial( { color: 0xffffff, transparent: true, opacity: 0.28, depthWrite: false } ) };
+		this.mats.gate2.opacity = 0.3;
+		const arch = mat => {
+
+			const g = new THREE.Group();
+			for ( const s of [ - 1, 1 ] ) { const p = new THREE.Mesh( new THREE.BoxGeometry( 0.35, 6, 0.35 ), mat ); p.position.set( s * 0.5, 3, 0 ); p.userData.side = s; g.add( p ); }
+			const bar = new THREE.Mesh( new THREE.BoxGeometry( 1, 0.5, 0.35 ), mat ); bar.position.y = 6; bar.userData.bar = 1; g.add( bar );
+			g.userData.sh = 1; g.traverse( m => { m.userData.sh = 1; m.renderOrder = 9; } );
+			g.visible = false;
+			this.group.add( g );
+			return g;
+
+		};
+
+		this.gateA = arch( this.mats.gate ); this.gateB = arch( this.mats.gate2 ); this.gateF = arch( this.mats.finish );
+		this.ghost = new THREE.Mesh( new THREE.BoxGeometry( 1.7, 1.15, 4.3 ), this.mats.ghost );
+		this.ghost.userData.sh = 1; this.ghost.visible = false; this.ghost.renderOrder = 9;
+		this.group.add( this.ghost );
+		this.tokenGeo = new THREE.OctahedronGeometry( 0.7, 0 );
+		this.beamGeo = new THREE.CylinderGeometry( 5, 5, 60, 20, 1, true ).translate( 0, 30, 0 );
+		this.ringGeo = new THREE.TorusGeometry( 5, 0.12, 6, 40 ).rotateX( Math.PI / 2 );
+
+	}
+
+	async load() {
+
+		try { this.data = await ( await fetch( './city/game.json' ) ).json(); } catch { this.data = { tracks: [], sprints: [], cams: [], zones: [], views: [], tokens: [] }; }
+		return this.data;
+
+	}
+
+	// ---------- records ----------
+	best( id ) { return this.store.get( 'best.' + id, null ); }
+
+	progress() {
+
+		const d = this.data || { tokens: [], views: [], cams: [], zones: [] };
+		return { tokens: this.found.tokens.size, tokensAll: d.tokens.length, views: this.found.views.size, viewsAll: d.views.length, cams: Object.keys( this.camBest ).length, camsAll: d.cams.length, zones: Object.keys( this.zoneBest ).length, zonesAll: d.zones.length };
+
+	}
+
+	// ---------- start / stop ----------
+	startCircuit( i ) {
+
+		const T = this.data.tracks[ i ];
+		if ( ! T ) return;
+		const P = T.pts, n = P.length / 3;
+		const gates = T.gates.map( k => { const a = Math.max( 0, k - 1 ), b = Math.min( n - 1, k + 1 ); return { x: P[ k * 3 ], z: P[ k * 3 + 1 ], y: P[ k * 3 + 2 ], yaw: Math.atan2( P[ b * 3 ] - P[ a * 3 ], P[ b * 3 + 1 ] - P[ a * 3 + 1 ] ) }; } );
+		const b = this.best( T.id );
+		let ghost = null;
+		try { const g = this.store.get( 'ghost.' + T.id, null ); if ( g ) ghost = b64.dec( g ); } catch { ghost = null; }
+		this.run = { type: 'circuit', T, gates, next: 1, lap: 0, t: 0, total: 0, laps: [], splits: [], best: b, ghost, rec: [], recT: 0, state: 'spawn', count: 0, side: null, last: 0 };
+		// start a little before the line
+		const g0 = gates[ 0 ];
+		this.goTo( g0.x - Math.sin( g0.yaw ) * 14, g0.z - Math.cos( g0.yaw ) * 14, g0.yaw );
+		this.setRoute( P );
+		this.hold = true;
+		this.panel();
+
+	}
+
+	startSprint( i ) {
+
+		const S = this.data.sprints[ i ];
+		if ( ! S ) return;
+		this.run = { type: 'sprint', S, t: 0, best: this.best( 'sprint.' + i ), id: 'sprint.' + i, state: 'spawn', count: 0 };
+		this.goTo( S.a[ 0 ], S.a[ 1 ], Math.atan2( S.b[ 0 ] - S.a[ 0 ], S.b[ 1 ] - S.a[ 1 ] ) );
+		this.setRoute( null, [ S.b ] );
+		this.hold = true;
+		this.panel();
+
+	}
+
+	stop() {
+
+		this.run = null; this.hold = false;
+		this.gateA.visible = this.gateB.visible = this.gateF.visible = this.ghost.visible = false;
+		this.setRoute( null );
+		this.el.count.style.display = 'none';
+		this.panel();
+
+	}
+
+	// back to the last gate (R during a run)
+	resetToGate() {
+
+		const r = this.run;
+		if ( ! r ) return false;
+		if ( r.type === 'sprint' ) { this.startSprint( this.data.sprints.indexOf( r.S ) ); return true; }
+		const g = r.gates[ ( r.next + r.gates.length - 1 ) % r.gates.length ];
+		this.goTo( g.x, g.z, g.yaw );
+		r.side = null;
+		return true;
+
+	}
+
+	setRoute( P, marks = [] ) {
+
+		const en = P ? [] : null;
+		if ( P ) for ( let k = 0; k < P.length; k += 6 ) en.push( P[ k ] + ORIGIN_E, - P[ k + 1 ] + ORIGIN_N );
+		const mk = marks.map( m => ( { E: m[ 0 ] + ORIGIN_E, N: - m[ 1 ] + ORIGIN_N, color: '#e0442e' } ) );
+		for ( const m of [ this.mini, this.big ] ) { m.route = en; m.marks = mk; }
+		this.onMap && this.onMap();
+
+	}
+
+	placeGate( obj, g, width ) {
+
+		obj.visible = true;
+		obj.position.set( g.x, this.world.ground( g.x, g.z, g.y + 2 ), g.z );
+		obj.rotation.y = g.yaw;
+		const hw = width / 2;
+		for ( const m of obj.children ) { if ( m.userData.side ) m.position.x = m.userData.side * hw; if ( m.userData.bar ) m.scale.x = width; }
+
+	}
+
+	// ---------- per frame ----------
+	update( dt, spawning ) {
+
+		this.t += dt;
+		const v = this.vehicle, p = v.pos, kmh = Math.abs( v.speed ) * 3.6;
+		const r = this.run;
+		if ( r && ! spawning ) {
+
+			if ( r.state === 'spawn' ) { r.state = 'count'; r.count = 3.2; }
+			if ( r.state === 'count' ) {
+
+				r.count -= dt;
+				const c = this.el.count;
+				c.style.display = 'block';
+				c.textContent = r.count > 0.2 ? Math.ceil( r.count - 0.2 ) : 'LÄKS';
+				if ( r.count <= 0.2 ) { this.hold = false; if ( r.state === 'count' && r.count <= 0.2 && ! r.go ) { r.go = true; this.audio.horn && this.audio.bov( 0.8 ); } }
+				if ( r.count <= - 0.6 ) { c.style.display = 'none'; r.state = 'run'; }
+
+			}
+
+			if ( ! this.hold ) r.t += dt;
+			if ( r.type === 'circuit' ) this.circuit( r, dt ); else this.sprint( r, dt );
+
+		}
+
+		this.always( dt, kmh, spawning );
+		// spin the tokens, pulse the gates
+		for ( const m of this.near.tokens.values() ) { m.rotation.y += dt * 2.4; m.position.y = m.userData.y + 1.3 + Math.sin( this.t * 2 + m.userData.y ) * 0.2; }
+		this.mats.gate.opacity = 0.7 + 0.25 * Math.sin( this.t * 6 );
+		this.panelT = ( this.panelT || 0 ) - dt;
+		if ( this.panelT <= 0 ) { this.panel(); this.panelT = 0.1; }
+
+	}
+
+	crossed( r, g, p ) {
+
+		// signed distance along the gate's direction; a pass = from behind to in front, close to the gate
+		const dx = p.x - g.x, dz = p.z - g.z;
+		const along = dx * Math.sin( g.yaw ) + dz * Math.cos( g.yaw ), across = Math.abs( dx * Math.cos( g.yaw ) - dz * Math.sin( g.yaw ) );
+		const near = across < 22 && Math.abs( p.y - g.y ) < 8;
+		const hit = near && r.side !== null && r.side < 0 && along >= 0 && along < 25;
+		r.side = near ? along : null;
+		return hit;
+
+	}
+
+	circuit( r, dt ) {
+
+		const v = this.vehicle, p = v.pos, G = r.gates, n = G.length;
+		const g = G[ r.next % n ];
+		this.placeGate( r.next % n === 0 ? this.gateF : this.gateA, g, 16 );
+		( r.next % n === 0 ? this.gateA : this.gateF ).visible = false;
+		const g2 = G[ ( r.next + 1 ) % n ];
+		this.placeGate( this.gateB, g2, 16 );
+		r.dist = Math.hypot( p.x - g.x, p.z - g.z );
+		for ( const m of [ this.mini, this.big ] ) m.marks = [ { E: g.x + ORIGIN_E, N: - g.z + ORIGIN_N, color: r.next % n === 0 ? '#e0442e' : '#f4c27a' } ];
+		// ghost of the best lap
+		if ( r.ghost && r.state === 'run' ) {
+
+			const k = r.t / 0.1, i = Math.floor( k ), cnt = r.ghost.length / 7;
+			if ( i + 1 < cnt ) {
+
+				const a = i * 7, b = a + 7, f = k - i, G0 = r.ghost;
+				this.ghost.visible = true;
+				this.ghost.position.set( G0[ a ] + ( G0[ b ] - G0[ a ] ) * f, G0[ a + 1 ] + ( G0[ b + 1 ] - G0[ a + 1 ] ) * f, G0[ a + 2 ] + ( G0[ b + 2 ] - G0[ a + 2 ] ) * f );
+				this.ghost.quaternion.set( G0[ a + 3 ], G0[ a + 4 ], G0[ a + 5 ], G0[ a + 6 ] );
+				this.ghost.visible = this.ghost.position.distanceTo( p ) > 6;
+
+			} else this.ghost.visible = false;
+
+		}
+
+		if ( r.state !== 'run' && this.hold ) return;
+		// record this lap
+		r.recT -= dt;
+		if ( r.recT <= 0 ) { r.recT += 0.1; r.rec.push( p.x, p.y, p.z, v.quat.x, v.quat.y, v.quat.z, v.quat.w ); }
+		if ( ! this.crossed( r, g, p ) ) return;
+		r.side = null;
+		const at = r.next % n;
+		if ( at !== 0 ) {
+
+			// split against the best lap
+			r.splits[ at ] = r.t;
+			if ( r.best && r.best.splits && r.best.splits[ at ] ) { const d = r.t - r.best.splits[ at ]; this.pop( ( d <= 0 ? '−' : '+' ) + Math.abs( d ).toFixed( 1 ), d <= 0 ? 'good' : 'bad', 1.2 ); }
+			this.audio.clack && this.audio.clack( 1 );
+			r.next ++;
+			return;
+
+		}
+
+		// lap done
+		const lap = r.t;
+		r.laps.push( lap ); r.lap ++; r.total += lap;
+		const isBest = ! r.best || lap < r.best.t;
+		if ( isBest ) {
+
+			r.best = { t: lap, splits: r.splits.slice(), car: v.spec.id, total3: r.best ? r.best.total3 : null };
+			try { const f = new Float32Array( r.rec ); this.store.set( 'ghost.' + r.T.id, b64.enc( f ) ); r.ghost = f; } catch { /* storage full: no ghost */ }
+
+		}
+
+		if ( r.laps.length >= 3 ) { const t3 = r.laps.slice( - 3 ).reduce( ( a, b ) => a + b ); if ( ! r.best.total3 || t3 < r.best.total3 ) r.best.total3 = t3; }
+		this.store.set( 'best.' + r.T.id, r.best );
+		this.pop( `RING ${r.lap} · ${fmtTime( lap )}`, isBest ? 'good' : '', 3, isBest ? 'UUS PARIM' : 'parim ' + fmtTime( r.best.t ) );
+		this.audio.bov && this.audio.bov( 1 );
+		r.t = 0; r.rec = []; r.recT = 0; r.splits = []; r.next = 1;
+
+	}
+
+	sprint( r ) {
+
+		const p = this.vehicle.pos, b = r.S.b;
+		const g = { x: b[ 0 ], z: b[ 1 ], y: b[ 2 ], yaw: 0 };
+		this.gateF.visible = true;
+		this.gateF.position.set( g.x, this.world.ground( g.x, g.z, g.y + 2 ), g.z );
+		this.gateF.rotation.y = Math.atan2( p.x - g.x, p.z - g.z );
+		for ( const m of this.gateF.children ) { if ( m.userData.side ) m.position.x = m.userData.side * 9; if ( m.userData.bar ) m.scale.x = 18; }
+		r.dist = Math.hypot( p.x - b[ 0 ], p.z - b[ 1 ] );
+		if ( r.state === 'run' && r.dist < 16 && Math.abs( p.y - b[ 2 ] ) < 8 ) {
+
+			const t = r.t, isBest = ! r.best || t < r.best.t;
+			if ( isBest ) { r.best = { t, car: this.vehicle.spec.id }; this.store.set( 'best.' + r.id, r.best ); }
+			this.pop( `FINIŠ · ${fmtTime( t )}`, isBest ? 'good' : '', 4, isBest ? 'UUS PARIM' : 'parim ' + fmtTime( r.best.t ) );
+			this.audio.bov && this.audio.bov( 1 );
+			r.state = 'done';
+			this.result = { name: r.S.name, t, best: r.best.t };
+			setTimeout( () => { if ( this.run === r ) this.stop(); }, 4200 );
+
+		}
+
+	}
+
+	// speed cameras, drift combos and zones, tokens, viewpoints
+	always( dt, kmh, spawning ) {
+
+		const d = this.data;
+		if ( ! d || spawning ) return;
+		const v = this.vehicle, p = v.pos;
+		// ---- what is near (rescanned twice a second) ----
+		this.scanT -= dt;
+		if ( this.scanT <= 0 ) {
+
+			this.scanT = 0.5;
+			this.sync( this.near.tokens, d.tokens, 260, i => ! this.found.tokens.has( i ), ( t, i ) => { const m = new THREE.Mesh( this.tokenGeo, this.mats.token ); m.position.set( t[ 0 ], t[ 2 ] + 1.3, t[ 1 ] ); m.userData.y = t[ 2 ]; m.userData.sh = 1; return m; } );
+			this.sync( this.near.views, d.views, 700, () => true, ( t, i ) => { const m = new THREE.Mesh( this.beamGeo, this.mats.beam ); m.position.set( t[ 1 ], t[ 3 ], t[ 2 ] ); m.userData.sh = 1; m.renderOrder = 9; const ring = new THREE.Mesh( this.ringGeo, this.mats.gate2 ); ring.position.y = 0.3; ring.userData.sh = 1; m.add( ring ); return m; }, 1 );
+			this.zone = null;
+			for ( const z of d.zones ) if ( Math.hypot( p.x - z[ 1 ], p.z - z[ 2 ] ) < z[ 3 ] ) this.zone = z;
+
+		}
+
+		// ---- speed cameras ----
+		for ( let i = 0; i < d.cams.length; i ++ ) {
+
+			const c = d.cams[ i ];
+			if ( Math.abs( p.x - c[ 0 ] ) > 16 || Math.abs( p.z - c[ 1 ] ) > 16 || kmh < 40 ) continue;
+			if ( ( this.camCool.get( i ) || 0 ) > this.t ) continue;
+			this.camCool.set( i, this.t + 6 );
+			const sp = Math.round( kmh ), rec = sp > ( this.camBest[ i ] || 0 );
+			if ( rec ) { this.camBest[ i ] = sp; this.store.set( 'cams', this.camBest ); }
+			this.flash();
+			this.pop( `KAAMERA · ${sp} km/h`, rec ? 'good' : '', 2.4, rec ? 'UUS REKORD' : 'rekord ' + this.camBest[ i ] + ' km/h' );
+
+		}
+
+		// ---- drift combo ----
+		const C = this.combo, sliding = v.drift > 0 && Math.abs( v.slide ) > 0.24 && kmh > 35;
+		if ( sliding ) {
+
+			if ( ! C.on ) { C.on = true; C.score = 0; C.t = 0; }
+			C.t += dt; C.idle = 0;
+			C.score += Math.abs( v.slide ) * kmh * dt * ( 6 + Math.min( 10, C.t ) * 1.2 );
+
+		} else if ( C.on ) {
+
+			C.idle += dt;
+			if ( C.idle > 1.1 || v.impact > 0.3 ) {
+
+				C.on = false;
+				const s = Math.round( C.score / 10 ) * 10, crashed = v.impact > 0.3;
+				if ( s >= 300 && ! crashed ) {
+
+					let sub = '';
+					if ( this.zone ) { const id = this.zone[ 0 ], rec = s > ( this.zoneBest[ id ] || 0 ); if ( rec ) { this.zoneBest[ id ] = s; this.store.set( 'zones', this.zoneBest ); } sub = id + ( rec ? ' · UUS REKORD' : ' · rekord ' + this.zoneBest[ id ] ); }
+					this.pop( `DRIFT · ${s}`, 'good', 2.2, sub );
+
+				} else if ( crashed && s >= 300 ) this.pop( 'DRIFT KATKES', 'bad', 1.4 );
+
+			}
+
+		}
+
+		// ---- tokens ----
+		for ( const [ i, m ] of this.near.tokens ) {
+
+			const t = d.tokens[ i ];
+			if ( Math.abs( p.x - t[ 0 ] ) > 3.6 || Math.abs( p.z - t[ 1 ] ) > 3.6 || Math.abs( p.y - t[ 2 ] ) > 4 ) continue;
+			this.found.tokens.add( i ); this.store.set( 'tokens', [ ...this.found.tokens ] );
+			this.group.remove( m ); this.near.tokens.delete( i );
+			this.audio.bov && this.audio.bov( 0.6 );
+			this.pop( `TLN-MÄRK · ${this.found.tokens.size}/${d.tokens.length}`, 'good', 2.6 );
+
+		}
+
+		// ---- viewpoints: stop inside the ring ----
+		if ( ! this.cine && ! this.run ) for ( const [ i ] of this.near.views ) {
+
+			const t = d.views[ i ];
+			if ( Math.hypot( p.x - t[ 1 ], p.z - t[ 2 ] ) > 6 || kmh > 4 || ( this.viewCool || 0 ) > this.t ) continue;
+			const first = ! this.found.views.has( i );
+			this.found.views.add( i ); this.store.set( 'views', [ ...this.found.views ] );
+			this.viewCool = this.t + 30;
+			this.cine = { t: 0, dur: 7, x: p.x, y: p.y, z: p.z, lx: t[ 4 ], lz: t[ 5 ], name: t[ 0 ] };
+			const c = this.el.card;
+			c.innerHTML = `<small>${first ? 'AVASTATUD' : 'VAATEKOHT'} · ${this.found.views.size}/${d.views.length}</small><b>${t[ 0 ]}</b>`;
+			c.style.opacity = 1;
+
+		}
+
+		if ( this.cine ) { this.cine.t += dt; if ( this.cine.t > this.cine.dur || kmh > 12 ) { this.cine = null; this.el.card.style.opacity = 0; } }
+
+	}
+
+	// keep the meshes for the things within range
+	sync( map, list, range, want, make, off = 0 ) {
+
+		const p = this.vehicle.pos;
+		for ( let i = 0; i < list.length; i ++ ) {
+
+			const t = list[ i ], near = Math.hypot( p.x - t[ off ], p.z - t[ off + 1 ] ) < range && want( i );
+			if ( near && ! map.has( i ) ) { const m = make( t, i ); this.group.add( m ); map.set( i, m ); }
+			else if ( ! near && map.has( i ) ) { this.group.remove( map.get( i ) ); map.delete( i ); }
+
+		}
+
+	}
+
+	// ---------- HUD ----------
+	flash() { const f = this.el.flash; f.style.transition = 'none'; f.style.opacity = 0.85; requestAnimationFrame( () => { f.style.transition = 'opacity .5s'; f.style.opacity = 0; } ); }
+
+	pop( text, cls = '', secs = 2, sub = '' ) {
+
+		const e = this.el.pop;
+		e.className = cls;
+		e.innerHTML = `<b></b><small></small>`;
+		e.firstChild.textContent = text; e.lastChild.textContent = sub;
+		e.style.opacity = 1;
+		clearTimeout( this.popT );
+		this.popT = setTimeout( () => { e.style.opacity = 0; }, secs * 1000 );
+
+	}
+
+	panel() {
+
+		const e = this.el.mode, r = this.run;
+		const C = this.combo;
+		document.body.classList.toggle( 'run', !! r );
+		if ( ! r ) {
+
+			// free roam: only the drift combo and the zone name show up
+			if ( C.on && C.score > 120 ) { e.style.display = 'block'; e.innerHTML = `<small>${this.zone ? 'DRIFTITSOON · ' + this.zone[ 0 ] : 'DRIFT'}</small><b>${Math.round( C.score / 10 ) * 10}</b>`; }
+			else if ( this.zone ) { e.style.display = 'block'; e.innerHTML = `<small>DRIFTITSOON · ${this.zone[ 0 ]}</small><i>rekord ${this.zoneBest[ this.zone[ 0 ] ] || 0}</i>`; }
+			else e.style.display = 'none';
+			return;
+
+		}
+
+		e.style.display = 'block';
+		const dist = r.dist === undefined ? '' : r.dist > 950 ? ( r.dist / 1000 ).toFixed( 1 ) + ' km' : Math.round( r.dist / 10 ) * 10 + ' m';
+		if ( r.type === 'circuit' ) {
+
+			const n = r.gates.length;
+			e.innerHTML = `<small>${r.T.name} · ring ${r.lap + 1} · värav ${( ( r.next - 1 ) % n ) + 1}/${n}</small><b>${fmtTime( r.t )}</b><i>parim ${r.best ? fmtTime( r.best.t ) : '-'}${r.laps.length ? ' · eelmine ' + fmtTime( r.laps[ r.laps.length - 1 ] ) : ''} · ${dist}</i>`;
+
+		} else e.innerHTML = `<small>SPRINT · ${r.S.name}</small><b>${fmtTime( r.t )}</b><i>parim ${r.best ? fmtTime( r.best.t ) : '-'} · finišini ${dist}</i>`;
+
+	}
+
+}

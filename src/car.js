@@ -499,8 +499,19 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 	shadow.rotation.x = - Math.PI / 2;
 	shadow.renderOrder = 6;
 
+	// brake lights: two soft red glows at the rear corners; headlights: a pool of light on the road ahead
+	const glowTex = ( () => { const c = document.createElement( 'canvas' ); c.width = c.height = 64; const x = c.getContext( '2d' ), g = x.createRadialGradient( 32, 32, 1, 32, 32, 31 ); g.addColorStop( 0, 'rgba(255,255,255,1)' ); g.addColorStop( 0.35, 'rgba(255,255,255,0.45)' ); g.addColorStop( 1, 'rgba(255,255,255,0)' ); x.fillStyle = g; x.fillRect( 0, 0, 64, 64 ); return new THREE.CanvasTexture( c ); } )();
+	const brakeMat = new THREE.MeshBasicMaterial( { map: glowTex, color: 0xff2414, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false } );
+	const beamMat = new THREE.MeshBasicMaterial( { map: glowTex, color: 0xffe6b8, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: - 6, polygonOffsetUnits: - 20 } );
+	const rearZ = new THREE.Box3().setFromObject( body ).min.z - GROUND * 0;
+	for ( const sx of [ - 1, 1 ] ) { const b = new THREE.Mesh( new THREE.PlaneGeometry( 0.5, 0.32 ), brakeMat ); b.position.set( sx * 0.56, 0.9, ( isFinite( rearZ ) ? rearZ : D.zR ) - 0.03 ); b.rotation.y = Math.PI; b.userData.sh = 1; b.renderOrder = 8; body.add( b ); }
+	const beam = new THREE.Mesh( new THREE.PlaneGeometry( 7, 13 ).rotateX( - Math.PI / 2 ), beamMat );
+	beam.position.set( 0, 0.06, D.zF + 6.2 ); beam.userData.sh = 1; beam.renderOrder = 6;
+	body.add( beam );
+
 	let ci = 0;
 	const car = {
+		setBrake( k ) { brakeMat.opacity += ( Math.min( 1, k * 1.6 ) * 0.95 - brakeMat.opacity ) * 0.4; },
 		id, root, body, wheels, shadow, colors: D.colors,
 		setColor( i ) {
 
@@ -517,6 +528,13 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 			return ci;
 
 		},
+		// any paint colour (garage colour picker)
+		setHex( hex ) {
+
+			M.paint.color.set( hex );
+			for ( const p of paints ) { p.m.color.set( hex ); p.m.map = null; p.m.needsUpdate = true; }
+
+		},
 		nextColor() { return car.setColor( ci + 1 ); },
 		pop( k = 1 ) { buzz( k ); flameT = 0.07 + 0.05 * k; flame.scale.set( 0.8 + Math.random() * 0.6, 0.8 + Math.random() * 0.6, 0.6 + k * ( 0.6 + Math.random() ) ); },
 		animate( dt ) {
@@ -528,7 +546,7 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 		},
 		dispose() { root.traverse( o => { if ( o.isMesh && ! o.userData.shared ) o.geometry.dispose(); } ); },
 	};
-	car.setColor( colorIndex );
+	if ( typeof colorIndex === 'string' ) car.setHex( colorIndex ); else car.setColor( colorIndex );
 	return car;
 
 }

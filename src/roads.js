@@ -6,6 +6,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { ORIGIN_E, ORIGIN_N } from './world.js';
 
 const PIER = new THREE.BoxGeometry( 1, 1, 1 );
+const GLOW = new THREE.BoxGeometry( 0.3, 0.05, 0.56 ).translate( 0, 8.045, 1.21 );
+const GLOW_MAT = new THREE.MeshBasicMaterial( { color: 0xfff0cc, toneMapped: false } );
+GLOW_MAT.color.multiplyScalar( 2.4 );
 
 // Streets drawn from OpenStreetMap: asphalt, pavements, kerbs, lane markings, zebra crossings,
 // parking lots, plus street furniture (lamps, traffic lights, bus shelters, speed cameras, signs, benches, bins).
@@ -406,7 +409,8 @@ export class Roads {
 			const [ cx, cy ] = key.split( '_' ).map( Number );
 			const man = this.world.manifest;
 			const e = man.gridE + cx * man.chunk + 125, n = man.gridN + cy * man.chunk + 125;
-			this.world.loadTerrain( ...this.world.tileKey( e, n ) ).then( () => c.alive && this.build( c, c.data ) );
+			// built one chunk per frame (see animate), nearest first: no pile-up of work in a single frame
+			this.world.loadTerrain( ...this.world.tileKey( e, n ) ).then( () => { if ( c.alive ) ( this.queue || ( this.queue = [] ) ).push( c ); } );
 
 		};
 
@@ -851,9 +855,20 @@ export class Roads {
 				c.props.push( p );
 
 			} );
-			im.computeBoundingSphere();
-			g.add( im );
-			if ( + type === 2 ) {
+							im.computeBoundingSphere();
+				g.add( im );
+				if ( + type === 1 ) {
+
+					// five in the morning: the street lamps are still on
+					const gl = new THREE.InstancedMesh( GLOW, GLOW_MAT, list.length );
+					gl.userData.sh = 1;
+					list.forEach( ( p, i ) => { p.glow = gl; gl.setMatrixAt( i, this.matrix( p, m4 ) ); } );
+					gl.computeBoundingSphere();
+					g.add( gl );
+
+				}
+
+				if ( + type === 2 ) {
 
 				const sig = list.concat( this.buildArms( c, list, g ) );
 				c.signals = sig;
@@ -968,6 +983,7 @@ export class Roads {
 		if ( p.fallen ) return;
 		p.fallen = true;
 		p.fall = { axis: new THREE.Vector3( dz, 0, - dx ).normalize(), angle: 0, v: 0 };
+		if ( p.glow ) { p.glow.setMatrixAt( p.slot, new THREE.Matrix4().makeScale( 0, 0, 0 ) ); p.glow.instanceMatrix.needsUpdate = true; }
 		this.falling.push( p );
 		if ( this.onPropFall ) this.onPropFall( p );
 
@@ -1248,6 +1264,13 @@ export class Roads {
 	}
 
 	animate( dt ) {
+
+		if ( this.queue && this.queue.length ) {
+
+			const c = this.queue.shift();
+			if ( c.alive && ! c.group ) this.build( c, c.data );
+
+		}
 
 		this.t += dt;
 		this.time.value += dt;

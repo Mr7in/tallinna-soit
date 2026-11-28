@@ -118,6 +118,30 @@ export class TileMap {
 
 		}
 
+		// the route of the running mode, and its markers (next gate, finish)
+		if ( this.route && this.route.length > 3 ) {
+
+			const R = this.route;
+			ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+			for ( const [ wd, col ] of [ [ 7, 'rgba(13,16,22,.7)' ], [ 3.5, '#f4c27a' ] ] ) {
+
+				ctx.lineWidth = wd; ctx.strokeStyle = col;
+				ctx.beginPath();
+				for ( let q = 0; q < R.length; q += 2 ) { const x = ( R[ q ] - this.E ) * k, y = ( this.N - R[ q + 1 ] ) * k; if ( q ) ctx.lineTo( x, y ); else ctx.moveTo( x, y ); }
+				ctx.stroke();
+
+			}
+
+		}
+
+		for ( const m of this.marks || [] ) {
+
+			const x = ( m.E - this.E ) * k, y = ( this.N - m.N ) * k;
+			ctx.fillStyle = m.color || '#e0442e'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5;
+			ctx.beginPath(); ctx.arc( x, y, 7, 0, 7 ); ctx.fill(); ctx.stroke();
+
+		}
+
 		// places
 		ctx.font = '600 13px "Barlow Condensed", sans-serif';
 		ctx.textAlign = 'center';

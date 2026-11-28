@@ -272,7 +272,7 @@ try {
 		const lf = parseInt( t[ 'lanes:forward' ] ) || 0, lb = parseInt( t[ 'lanes:backward' ] ) || 0;
 		const lanesF = ! oneway && lf > 0 && lb > 0 ? lf : 0;
 		if ( lanesF ) lanes = Math.max( lanes, lf + lb + ( parseInt( t[ 'lanes:both_ways' ] ) || 0 ) );
-		roads.push( { pts, kind, width, lanes, oneway: oneway ? 1 : 0, bridge: ! tunnel && t.bridge && t.bridge !== 'no' ? 1 : 0, tunnel, side, surf, hw, lanesF } );
+		roads.push( { pts, kind, width, lanes, oneway: oneway ? 1 : 0, bridge: ! tunnel && t.bridge && t.bridge !== 'no' ? 1 : 0, tunnel, side, surf, hw, lanesF, name: t.name || '' } );
 		if ( kind <= 3 ) pts.forEach( ( p, k ) => {
 
 			useCount[ p ] = Math.min( 255, useCount[ p ] + ( k === 0 || k === pts.length - 1 ? 1 : 2 ) );
@@ -734,6 +734,165 @@ try {
 	const roadStats = { points: NP, measured, raised: raisedN, lowered: loweredN, steepOver12: steep, maxGrade: + maxG.toFixed( 3 ), kmGround: + ( kmG / 1000 ).toFixed( 1 ), kmBridge: + ( kmB / 1000 ).toFixed( 2 ), kmTunnel: + ( kmT / 1000 ).toFixed( 2 ) };
 	console.log( 'road heights', JSON.stringify( roadStats ), JSON.stringify( dbg ) );
 	extra.roadStats = roadStats;
+
+	// ================= game data: circuits, sprints, speed cameras, drift zones, viewpoints, hidden tokens =================
+	{
+
+		const byName = new Map();
+		for ( const r of car ) { if ( ! r.name || r.kind > 2 ) continue; if ( ! byName.has( r.name ) ) byName.set( r.name, [] ); const L = byName.get( r.name ); for ( const i of r.chain ) L.push( i ); }
+		// directed graph (one-way streets are respected, so a route uses the right carriageway)
+		const out = Array.from( { length: NP }, () => [] );
+		for ( const r of car ) for ( let k = 0; k + 1 < r.chain.length; k ++ ) {
+
+			const a = r.chain[ k ], b = r.chain[ k + 1 ], d = Math.hypot( PX[ a ] - PX[ b ], PZ[ a ] - PZ[ b ] ) || 0.01;
+			out[ a ].push( b, d, r ); if ( ! r.oneway ) out[ b ].push( a, d, r );
+
+		}
+
+		// where two named streets meet: the shared points, or the closest pair of points
+		const meet = ( A, B, hint ) => {
+
+			const a = byName.get( A ), b = byName.get( B );
+			if ( ! a || ! b ) throw new Error( 'street not found: ' + ( a ? B : A ) );
+			// candidates: points of A within 60 m of B; with a hint (the previous way point) the nearest one to it
+			const grid = new Map();
+			for ( const j of b ) { const k = Math.floor( PX[ j ] / 60 ) + ',' + Math.floor( PZ[ j ] / 60 ); if ( ! grid.has( k ) ) grid.set( k, [] ); grid.get( k ).push( j ); }
+			let c = - 1, best = 1e18;
+			for ( const lim of [ 60, 300 ] ) {
+
+				const R = Math.ceil( lim / 60 );
+				for ( const i of a ) {
+
+					let d = 1e9;
+					for ( let gx = - R; gx <= R; gx ++ ) for ( let gz = - R; gz <= R; gz ++ ) for ( const j of grid.get( ( Math.floor( PX[ i ] / 60 ) + gx ) + ',' + ( Math.floor( PZ[ i ] / 60 ) + gz ) ) || [] ) d = Math.min( d, Math.hypot( PX[ i ] - PX[ j ], PZ[ i ] - PZ[ j ] ) );
+					if ( d > lim ) continue;
+					const score = d * 3 + ( hint === undefined ? 0 : Math.hypot( PX[ i ] - PX[ hint ], PZ[ i ] - PZ[ hint ] ) );
+					if ( score < best ) { best = score; c = i; }
+
+				}
+
+				if ( c >= 0 ) break;
+
+			}
+
+			if ( c < 0 ) throw new Error( `${A} and ${B} do not meet` );
+			// every point of either street close to the meeting point (both carriageways)
+			const near = [ ...a, ...b ].filter( i => ( PX[ i ] - PX[ c ] ) ** 2 + ( PZ[ i ] - PZ[ c ] ) ** 2 < 70 * 70 );
+			return { c, set: new Set( near ) };
+
+		};
+
+		const route = ( from, targets, pref ) => {
+
+			// Dijkstra from a set of points to the first of the targets
+			const dist = new Map(), prev = new Map(), heap = [];
+			const push = ( d, i ) => { heap.push( [ d, i ] ); let k = heap.length - 1; while ( k > 0 ) { const p = ( k - 1 ) >> 1; if ( heap[ p ][ 0 ] <= heap[ k ][ 0 ] ) break; [ heap[ p ], heap[ k ] ] = [ heap[ k ], heap[ p ] ]; k = p; } };
+			const pop = () => { const top = heap[ 0 ], last = heap.pop(); if ( heap.length ) { heap[ 0 ] = last; let k = 0; for ( ;; ) { let m = k; const l = k * 2 + 1, r = l + 1; if ( l < heap.length && heap[ l ][ 0 ] < heap[ m ][ 0 ] ) m = l; if ( r < heap.length && heap[ r ][ 0 ] < heap[ m ][ 0 ] ) m = r; if ( m === k ) break; [ heap[ m ], heap[ k ] ] = [ heap[ k ], heap[ m ] ]; k = m; } } return top; };
+			for ( const i of from ) { dist.set( i, 0 ); push( 0, i ); }
+			while ( heap.length ) {
+
+				const [ d, i ] = pop();
+				if ( d > dist.get( i ) ) continue;
+				if ( targets.has( i ) && d > 30 ) { const path = [ i ]; let q = i; while ( prev.has( q ) ) { q = prev.get( q ); path.push( q ); } return path.reverse(); }
+				if ( d > 30000 ) break;
+				const O = out[ i ];
+				for ( let k = 0; k < O.length; k += 3 ) {
+
+					const r = O[ k + 2 ], nd = d + O[ k + 1 ] * ( pref.has( r.name ) ? 0.45 : r.kind === 3 ? 4 : 1 );
+					if ( nd < ( dist.get( O[ k ] ) ?? 1e18 ) ) { dist.set( O[ k ], nd ); prev.set( O[ k ], i ); push( nd, O[ k ] ); }
+
+				}
+
+			}
+
+			return null;
+
+		};
+
+		const game = { tracks: [], sprints: [], cams: [], zones: [], views: [], tokens: [] };
+		const TRACKS = [
+			{ id: 'vanalinn', name: 'Vanalinna ring', streets: [ 'Kaarli pst', 'Toompuiestee', 'Rannamäe tee', 'Põhja pst', 'Mere pst', 'Pärnu mnt' ] },
+			{ id: 'pirita', name: 'Pirita rannatee', streets: [ 'Narva mnt', 'Pirita tee', 'Merivälja tee', 'Pirita tee' ], back: true },
+			{ id: 'mustamae', name: 'Mustamäe kolmnurk', streets: [ 'Endla', 'Sõpruse pst', 'A. H. Tammsaare tee', 'Mustamäe tee' ] },
+			{ id: 'lasnamae', name: 'Lasnamäe kanal', streets: [ 'Juhan Smuuli tee', 'Laagna tee', 'Mustakivi tee', 'Peterburi tee' ] },
+		];
+		for ( const T of TRACKS ) {
+
+			try {
+
+				const S = T.streets, pref = new Set( S ), W = [];
+				// way points: where each street meets the next one (a loop: the last meets the first)
+				if ( T.back ) { W.push( meet( S[ 0 ], S[ 1 ] ) ); W.push( meet( S[ 1 ], S[ 2 ], W[ 0 ].c ) ); }
+				else { for ( let k = 1; k < S.length; k ++ ) W.push( meet( S[ k - 1 ], S[ k ], W.length ? W[ W.length - 1 ].c : undefined ) ); W.unshift( meet( S[ S.length - 1 ], S[ 0 ], W[ 0 ].c ) ); }
+				let path = null, cur = W[ 0 ].set;
+				const legs = W.length;
+				for ( let k = 1; k <= legs; k ++ ) {
+
+					const target = k === legs ? ( path ? new Set( [ path[ 0 ] ] ) : W[ 0 ].set ) : W[ k % legs ].set;
+					const leg = route( cur, target, pref );
+					if ( ! leg ) throw new Error( 'no route on leg ' + k );
+					if ( ! path ) path = leg; else path = path.concat( leg.slice( 1 ) );
+					cur = [ path[ path.length - 1 ] ];
+					if ( k === 1 ) cur = [ path[ path.length - 1 ] ];
+
+				}
+
+				// the first leg started from a set of points: close the loop on the point it actually used
+				const pts = [], cum = [ 0 ];
+				for ( let k = 0; k < path.length; k ++ ) { const i = path[ k ]; pts.push( r2( PX[ i ] ), r2( PZ[ i ] ), r2( PH[ i ] ) ); if ( k ) cum.push( cum[ k - 1 ] + Math.hypot( PX[ i ] - PX[ path[ k - 1 ] ], PZ[ i ] - PZ[ path[ k - 1 ] ] ) ); }
+				const len = cum[ cum.length - 1 ];
+				// gates about every 350 m (index into the points), the first one is start / finish
+				const nG = Math.max( 4, Math.round( len / 350 ) ), gates = [];
+				for ( let g = 0; g < nG; g ++ ) { const want = len * g / nG; let k = 0; while ( k < cum.length - 2 && cum[ k ] < want ) k ++; gates.push( k ); }
+				game.tracks.push( { id: T.id, name: T.name, len: Math.round( len ), pts, gates } );
+				console.log( 'track', T.name, ( len / 1000 ).toFixed( 1 ), 'km', path.length, 'points', gates.length, 'gates' );
+
+			} catch ( e ) { console.log( 'track skipped:', T.name, String( e.message || e ) ); }
+
+		}
+
+		// nearest drivable street point (not a service road, not a bridge or tunnel)
+		const snapGrid = new Map();
+		for ( const r of car ) { if ( r.kind > 2 || r.type ) continue; for ( const i of r.chain ) { const k = Math.floor( PX[ i ] / 100 ) + ',' + Math.floor( PZ[ i ] / 100 ); if ( ! snapGrid.has( k ) ) snapGrid.set( k, [] ); snapGrid.get( k ).push( i ); } }
+		const snap = ( x, z, maxD = 400 ) => {
+
+			let best = - 1, bd = maxD * maxD;
+			const R = Math.ceil( maxD / 100 );
+			for ( let gx = - R; gx <= R; gx ++ ) for ( let gz = - R; gz <= R; gz ++ ) for ( const i of snapGrid.get( ( Math.floor( x / 100 ) + gx ) + ',' + ( Math.floor( z / 100 ) + gz ) ) || [] ) { const d = ( PX[ i ] - x ) ** 2 + ( PZ[ i ] - z ) ** 2; if ( d < bd ) { bd = d; best = i; } }
+			return best;
+
+		};
+
+		const ll = ( lat, lon ) => { const { E, N } = toLest( lat, lon ); return [ E - OE, - ( N - ON ) ]; };
+		const SPR = [ [ 'Kristiine - Pirita', 59.42735, 24.72105, 59.4668, 24.8280 ], [ 'Telliskivi - Ülemiste', 59.44006, 24.72893, 59.4223, 24.7985 ], [ 'Mustamäe - Lennusadam', 59.4048, 24.6885, 59.4516, 24.738 ], [ 'Kadriorg - Vabaduse väljak', 59.43808, 24.78886, 59.43353, 24.7443 ] ];
+		for ( const [ name, la, lo, lb, lob ] of SPR ) {
+
+			const a = snap( ...ll( la, lo ) ), b = snap( ...ll( lb, lob ) );
+			if ( a < 0 || b < 0 ) { console.log( 'sprint skipped', name ); continue; }
+			game.sprints.push( { name, a: [ r2( PX[ a ] ), r2( PZ[ a ] ), r2( PH[ a ] ) ], b: [ r2( PX[ b ] ), r2( PZ[ b ] ), r2( PH[ b ] ) ], air: Math.round( Math.hypot( PX[ a ] - PX[ b ], PZ[ a ] - PZ[ b ] ) ) } );
+
+		}
+
+		const ZONES = [ [ 'Haabersti ring', 'Paldiski mnt', 'Rannamõisa tee' ], [ 'Viru ring', 'Narva mnt', 'Pärnu mnt' ], [ 'Kristiine ristmik', 'Endla', 'Sõpruse pst' ], [ 'Russalka', 'Narva mnt', 'Pirita tee' ], [ 'Ülemiste', 'Tartu mnt', 'Peterburi tee' ], [ 'Balti jaam', 'Toompuiestee', 'Rannamäe tee' ], [ 'Vabaduse väljak', 'Kaarli pst', 'Pärnu mnt' ], [ 'Järve', 'Pärnu mnt', 'Järvevana tee' ], [ 'Mustamäe', 'A. H. Tammsaare tee', 'Sõpruse pst' ], [ 'Lasnamäe', 'Laagna tee', 'Mustakivi tee' ] ];
+		for ( const [ name, A, B ] of ZONES ) { try { const m = meet( A, B ); let x = 0, z = 0; for ( const i of m.set ) { x += PX[ i ]; z += PZ[ i ]; } game.zones.push( [ name, r2( x / m.set.size ), r2( z / m.set.size ), 110 ] ); } catch ( e ) { console.log( 'zone skipped:', name, String( e.message || e ) ); } }
+
+		const VIEWS = [ [ 'Lauluväljak', 59.4446, 24.8075 ], [ 'Linnahall', 59.4460, 24.7530 ], [ 'Lennusadam', 59.4516, 24.7380 ], [ 'Russalka', 59.4436, 24.7876 ], [ 'Maarjamäe memoriaal', 59.4560, 24.8130 ], [ 'Pirita klooster', 59.4668, 24.8360 ], [ 'Teletorn', 59.4712, 24.8875 ], [ 'Kadrioru loss', 59.4385, 24.7910 ], [ 'Balti jaam', 59.4400, 24.7372 ], [ 'Telliskivi', 59.4401, 24.7289 ], [ 'Noblessner', 59.4518, 24.7310 ], [ 'Stroomi rand', 59.4420, 24.6880 ], [ 'Rocca al Mare', 59.4316, 24.6370 ], [ 'Ülemiste järv', 59.4135, 24.7650 ], [ 'Paljassaare', 59.4640, 24.7030 ] ];
+		for ( const [ name, la, lo ] of VIEWS ) { const [ x, z ] = ll( la, lo ), i = snap( x, z, 600 ); if ( i < 0 ) { console.log( 'view skipped', name ); continue; } game.views.push( [ name, r2( PX[ i ] ), r2( PZ[ i ] ), r2( PH[ i ] ), Math.round( x ), Math.round( z ) ] ); }
+
+		// speed cameras: the mapped ones plus the fixed list below (added to the props further down)
+		for ( const [ p, t ] of nodeTags ) if ( t.highway === 'speed_camera' && inside( nx[ p ], nz[ p ] ) ) { const i = snap( nx[ p ], nz[ p ], 60 ); if ( i >= 0 ) game.cams.push( [ r2( PX[ i ] ), r2( PZ[ i ] ) ] ); }
+		for ( const [ lat, lon ] of [ [ 59.44458723857479, 24.79708873943973 ], [ 59.44265859068342, 24.79388862019304 ], [ 59.427181984104614, 24.720624787474502 ], [ 59.4338, 24.7700 ], [ 59.4215, 24.7480 ], [ 59.4060, 24.7010 ], [ 59.4385, 24.8400 ], [ 59.4290, 24.6600 ] ] ) { const i = snap( ...ll( lat, lon ), 300 ); if ( i >= 0 && ! game.cams.some( c => Math.hypot( c[ 0 ] - PX[ i ], c[ 1 ] - PZ[ i ] ) < 150 ) ) game.cams.push( [ r2( PX[ i ] ), r2( PZ[ i ] ) ] ); }
+
+		// hidden tokens: one on a back street or car park lane in each cell of a 10 x 10 grid over the city, 50 of them
+		const cells = new Map(), hsh = i => { const h = Math.sin( PX[ i ] * 12.9898 + PZ[ i ] * 78.233 ) * 43758.5453; return h - Math.floor( h ); };
+		for ( const r of car ) { if ( r.kind !== 3 || r.type ) continue; for ( const i of r.chain ) { if ( Math.hypot( PX[ i ] - 295, PZ[ i ] + 50 ) > 7000 ) continue; const k = Math.floor( ( PX[ i ] + 7000 ) / 1400 ) + ',' + Math.floor( ( PZ[ i ] + 7000 ) / 1400 ); const c = cells.get( k ); if ( ! c || hsh( i ) < hsh( c ) ) cells.set( k, i ); } }
+		const picks = [ ...cells.values() ].sort( ( a, b ) => hsh( a ) - hsh( b ) ).slice( 0, 50 );
+		for ( const i of picks ) game.tokens.push( [ r2( PX[ i ] ), r2( PZ[ i ] ), r2( PH[ i ] ) ] );
+		writeFileSync( `${OUT}/game.json`, JSON.stringify( game ) );
+		console.log( 'game data: tracks', game.tracks.length, 'sprints', game.sprints.length, 'cameras', game.cams.length, 'drift zones', game.zones.length, 'viewpoints', game.views.length, 'tokens', game.tokens.length );
+		extra.roadStats.tracks = game.tracks.length;
+
+	}
 
 	// car roads: pieces per chunk with a height for every point; pieces that reach into a neighbouring chunk are
 	// also listed there as "ghost" segments, so the driving surface and the shaped ground have no gaps at chunk borders
