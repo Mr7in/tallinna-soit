@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Foliage, patchHide, hiddenDepth } from './foliage.js';
+import { cutMesh, boxBounds, passageCaps } from './passages.js';
 
 // World frame: X = east, Y = up, Z = south (metres, L-EST97 shifted to ORIGIN).
 export const ORIGIN_E = 542000, ORIGIN_N = 6589000;
@@ -255,10 +256,12 @@ function buildingMaterial() {
 				col = mix( col, vec3( 0.88, 0.87, 0.83 ), bars * 0.8 );
 				diffuseColor.rgb = mix( col, vec3( 0.0 ), gRoof );
 				gGlass = max( gGlass, win );
+				// the ceiling of a passage under a building: plain concrete, not the roof photo
+				if ( vBT.x < - 500.0 ) { gRoof = 0.0; gGlass = 0.0; diffuseColor.rgb = vec3( 0.46, 0.45, 0.43 ); }
 			` )
 			.replace( '#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 0.18, gGlass * ( 1.0 - gRoof ) );' )
 			.replace( '#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix( metalnessFactor, 0.35, gGlass * ( 1.0 - gRoof ) );' )
-			.replace( '#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gPhoto * gRoof * 0.95;' );
+			.replace( '#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gPhoto * gRoof * 0.95;\n// a passage ceiling gets no sun: a little bounce light from the street\nif ( vBT.x < - 500.0 ) totalEmissiveRadiance += vec3( 0.09, 0.087, 0.082 );' );
 
 	};
 
@@ -608,6 +611,20 @@ export class World {
 
 	}
 
+	// streets under buildings: the boxes near this mesh are cut out of it (src/passages.js)
+	passageCut( mesh ) {
+
+		const all = this.manifest && this.manifest.passages;
+		if ( ! all || ! all.length ) return null;
+		const p = mesh.pos;
+		let x0 = 1e9, x1 = - 1e9, z0 = 1e9, z1 = - 1e9;
+		for ( let i = 0; i < p.length; i += 3 ) { if ( p[ i ] < x0 ) x0 = p[ i ]; if ( p[ i ] > x1 ) x1 = p[ i ]; if ( p[ i + 2 ] < z0 ) z0 = p[ i + 2 ]; if ( p[ i + 2 ] > z1 ) z1 = p[ i + 2 ]; }
+		const near = all.filter( b => { const bb = boxBounds( b ); return bb[ 1 ] > x0 && bb[ 0 ] < x1 && bb[ 3 ] > z0 && bb[ 2 ] < z1; } );
+		if ( ! near.length ) return null;
+		try { return cutMesh( mesh, near ); } catch ( e ) { console.warn( 'passage cut', e ); return null; }
+
+	}
+
 	makeBuildings( buf, c ) {
 
 		const hdr = new Uint32Array( buf, 0, 4 );
@@ -632,11 +649,41 @@ export class World {
 
 		}
 
+		let P = pos, UV = uv, BT = bt, I = idx.subarray( 0, ni );
+		const cut = this.passageCut( { pos, attrs: [ uv, bt ], index: I } );
+		if ( cut ) {
+
+			// close the hole: a ceiling (plain concrete, marked by aBT.x = -1000) and the side walls
+			const quads = passageCaps( cut.cut, v => v[ 5 ] + ',' + v[ 6 ] );
+			const n0 = cut.pos.length / 3, n1 = n0 + quads.length * 4;
+			P = new Float32Array( n1 * 3 ); P.set( cut.pos );
+			UV = new Float32Array( n1 * 2 ); UV.set( cut.attrs[ 0 ] );
+			BT = new Float32Array( n1 * 2 ); BT.set( cut.attrs[ 1 ] );
+			I = new Uint32Array( cut.index.length + quads.length * 6 ); I.set( cut.index );
+			let w = cut.index.length;
+			quads.forEach( ( q, k ) => {
+
+				const b = n0 + k * 4;
+				q.pts.forEach( ( p, j ) => {
+
+					P.set( p, ( b + j ) * 3 );
+					UV[ ( b + j ) * 2 ] = ( p[ 0 ] + ORIGIN_E - c.rect.e0 ) / c.rect.size;
+					UV[ ( b + j ) * 2 + 1 ] = ( - p[ 2 ] + ORIGIN_N - c.rect.n0 ) / c.rect.size;
+					BT[ ( b + j ) * 2 ] = q.ceiling ? - 1000 : q.sample[ 5 ];
+					BT[ ( b + j ) * 2 + 1 ] = q.ceiling ? - 990 : q.sample[ 6 ];
+
+				} );
+				I.set( [ b, b + 1, b + 2, b, b + 2, b + 3 ], w ); w += 6;
+
+			} );
+
+		}
+
 		const g = new THREE.BufferGeometry();
-		g.setAttribute( 'position', new THREE.BufferAttribute( pos, 3 ) );
-		g.setAttribute( 'uv', new THREE.BufferAttribute( uv, 2 ) );
-		g.setAttribute( 'aBT', new THREE.BufferAttribute( bt, 2 ) );
-		g.setIndex( new THREE.BufferAttribute( idx.subarray( 0, ni ), 1 ) );
+		g.setAttribute( 'position', new THREE.BufferAttribute( P, 3 ) );
+		g.setAttribute( 'uv', new THREE.BufferAttribute( UV, 2 ) );
+		g.setAttribute( 'aBT', new THREE.BufferAttribute( BT, 2 ) );
+		g.setIndex( new THREE.BufferAttribute( I, 1 ) );
 		g.computeBoundingSphere();
 		g.computeBoundsTree();
 		return new THREE.Mesh( g, c.bmat );

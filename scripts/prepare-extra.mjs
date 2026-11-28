@@ -6,6 +6,7 @@ import { writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { unzipSync } from 'fflate';
 import { toLest } from '../src/lest.js';
+import { makePassageBoxes } from '../src/passages.js';
 
 const OUT = 'public/city';
 const GRID_E = 40500, GRID_N = 5993000, CHUNK = 250;
@@ -280,7 +281,9 @@ try {
 		if ( lanesF ) lanes = Math.max( lanes, lf + lb + ( parseInt( t[ 'lanes:both_ways' ] ) || 0 ) );
 		// for the circuits: a car may legally drive here (no bus-only street, no closed or private road), and in which direction
 		const noCar = hw === 'busway' || /^(no|private)$/.test( t.motor_vehicle || t.motorcar || t.access || '' ) && ! /^(yes|designated|destination)$/.test( t.motorcar || t.motor_vehicle || '' ) ? 1 : 0;
-		roads.push( { pts, kind, width, lanes, oneway: oneway ? 1 : 0, back: t.oneway === '-1' ? 1 : 0, bridge: ! tunnel && t.bridge && t.bridge !== 'no' ? 1 : 0, tunnel, side, surf, hw, lanesF, name: t.name || '', id: wid, noCar } );
+		// a street under a building (Gonsiori under the Kaubamaja - Viru keskus bridge, arches): cut out of the 3D buildings
+		const passage = ( t.covered === 'yes' || t.tunnel === 'building_passage' ) && ! tunnel && ! ( + t.layer < 0 ) && ! ( + t.level < 0 ) && t.location !== 'underground' && t.service !== 'parking_aisle' ? 1 : 0;
+		roads.push( { pts, kind, width, lanes, oneway: oneway ? 1 : 0, back: t.oneway === '-1' ? 1 : 0, bridge: ! tunnel && t.bridge && t.bridge !== 'no' ? 1 : 0, tunnel, side, surf, hw, lanesF, name: t.name || '', id: wid, noCar, passage } );
 		if ( kind <= 3 ) pts.forEach( ( p, k ) => {
 
 			useCount[ p ] = Math.min( 255, useCount[ p ] + ( k === 0 || k === pts.length - 1 ? 1 : 2 ) );
@@ -778,6 +781,25 @@ try {
 	};
 
 	for ( let round = 0; round < 4; round ++ ) { if ( ! headroom() ) break; solve(); }
+	// passages under buildings: boxes the client cuts out of the buildings (src/passages.js)
+	try {
+
+		const segs = [];
+		for ( const r of roads ) {
+
+			if ( ! r.passage ) continue;
+			const isCar = r.kind <= 3 && r.chain;
+			const clear = isCar ? ( r.kind <= 2 ? 5.5 : 4.0 ) : 3.0, hw = r.width / 2 + ( isCar ? 2.0 : 0.8 );
+			if ( isCar ) for ( let k = 0; k + 1 < r.chain.length; k ++ ) { const a = r.chain[ k ], b = r.chain[ k + 1 ]; segs.push( { ax: PX[ a ], az: PZ[ a ], ay: PH[ a ], bx: PX[ b ], bz: PZ[ b ], by: PH[ b ], hw, clear } ); }
+			else if ( r.kind === 4 || r.kind === 6 ) for ( let k = 0; k + 1 < r.pts.length; k ++ ) { const a = r.pts[ k ], b = r.pts[ k + 1 ]; segs.push( { ax: nx[ a ], az: nz[ a ], ay: terrain( nx[ a ], nz[ a ] ), bx: nx[ b ], bz: nz[ b ], by: terrain( nx[ b ], nz[ b ] ), hw, clear } ); }
+
+		}
+
+		extra.passages = makePassageBoxes( segs );
+		console.log( 'passages under buildings', extra.passages.length, 'from', segs.length, 'pieces' );
+
+	} catch ( e ) { console.log( 'passages failed', String( e ) ); }
+
 	// report
 	let steep = 0, maxG = 0, kmB = 0, kmT = 0, kmG = 0; const dbg = {}, dbgL = [];
 	for ( let i = 0; i < NP; i ++ ) { const A = adj[ i ]; for ( let k = 0; k < A.length; k += 2 ) { const j = A[ k ]; if ( j < i ) continue; const g = Math.abs( PH[ i ] - PH[ j ] ) / A[ k + 1 ]; if ( A[ k + 1 ] > 2 ) { if ( g > 0.12 ) { steep ++; const key = [ PTY[ i ] + ( PF[ i ] ? 'F' : '' ), PTY[ j ] + ( PF[ j ] ? 'F' : '' ) ].sort().join( '-' ); dbg[ key ] = ( dbg[ key ] || 0 ) + 1; if ( g > 0.3 && dbgL.length < 8 ) dbgL.push( [ Math.round( PX[ i ] ), Math.round( PZ[ i ] ), + PH[ i ].toFixed( 1 ), + PH[ j ].toFixed( 1 ), + PT[ i ].toFixed( 1 ), + A[ k + 1 ].toFixed( 1 ), PF[ i ], PF[ j ], PTY[ i ], PTY[ j ] ] ); } if ( g > maxG ) maxG = g; } const t = Math.max( PTY[ i ], PTY[ j ] ); if ( t === 1 ) kmB += A[ k + 1 ]; else if ( t === 2 ) kmT += A[ k + 1 ]; else kmG += A[ k + 1 ]; } }

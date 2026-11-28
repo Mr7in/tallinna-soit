@@ -198,10 +198,30 @@ export class Facades {
 
 		}
 
+		let P = p, UV = new Float32Array( uv ), REG = reg;
+		// streets under buildings: the photo walls across the passage are cut out like the plain buildings
+		const wp = new Float32Array( vc * 3 );
+		for ( let k = 0; k < vc; k ++ ) { wp[ k * 3 ] = p[ k * 3 ] + cx; wp[ k * 3 + 1 ] = p[ k * 3 + 1 ] + cy; wp[ k * 3 + 2 ] = p[ k * 3 + 2 ] + cz; }
+		const cut = this.world.passageCut( { pos: wp, attrs: [ UV, Float32Array.from( reg ) ], index: null } );
+		if ( cut ) {
+
+			const ix = cut.index, n = ix.length;
+			P = new Float32Array( n * 3 ); UV = new Float32Array( n * 2 ); REG = new Uint16Array( n * 4 );
+			for ( let k = 0; k < n; k ++ ) {
+
+				const i = ix[ k ];
+				P[ k * 3 ] = cut.pos[ i * 3 ] - cx; P[ k * 3 + 1 ] = cut.pos[ i * 3 + 1 ] - cy; P[ k * 3 + 2 ] = cut.pos[ i * 3 + 2 ] - cz;
+				UV[ k * 2 ] = cut.attrs[ 0 ][ i * 2 ]; UV[ k * 2 + 1 ] = cut.attrs[ 0 ][ i * 2 + 1 ];
+				for ( let j = 0; j < 4; j ++ ) REG[ k * 4 + j ] = Math.round( cut.attrs[ 1 ][ i * 4 + j ] );
+
+			}
+
+		}
+
 		const g = new THREE.BufferGeometry();
-		g.setAttribute( 'position', new THREE.BufferAttribute( p, 3 ) );
-		g.setAttribute( 'uv', new THREE.BufferAttribute( new Float32Array( uv ), 2 ) );
-		g.setAttribute( 'uvRegion', new THREE.BufferAttribute( reg, 4, true ) );
+		g.setAttribute( 'position', new THREE.BufferAttribute( P, 3 ) );
+		g.setAttribute( 'uv', new THREE.BufferAttribute( UV, 2 ) );
+		g.setAttribute( 'uvRegion', new THREE.BufferAttribute( REG, 4, true ) );
 		g.computeVertexNormals();
 		g.computeBoundingSphere();
 		const tex = new THREE.Texture( img );
