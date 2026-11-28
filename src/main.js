@@ -327,6 +327,39 @@ function makeShowCar() {
 
 }
 
+// the part of the screen the menu leaves free: a column on the right, or above the sheet on a portrait phone
+function menuContent() {
+
+	const W = innerWidth, H = innerHeight, r = $( 'panel' ).getBoundingClientRect();
+	if ( ! r.width ) return { x: 0, y: 0, w: W, h: H };
+	if ( r.width >= W - 2 ) {
+
+		// below the title, and below the car's name when the garage shows it
+		const ci = $( 'carinfo' ).getBoundingClientRect(), top = ci.height && ci.top < r.top ? ci.bottom + 4 : $( 'brand' ).offsetHeight;
+		return { x: 0, y: top, w: W, h: Math.max( 120, r.top - top ) };
+
+	}
+	// the garage's car name sits low in the free column: frame the car above it
+	const ci = $( 'carinfo' ).getBoundingClientRect(), h = ci.height ? Math.max( H * 0.55, ci.top - 8 ) : H;
+	return { x: r.right, y: 0, w: Math.max( 160, W - r.right ), h };
+
+}
+
+// shift the picture so the camera's centre lands in the middle of that free space (eased when the sheet grows or shrinks)
+function frameContent( cam, dt ) {
+
+	const c = menuContent(), W = innerWidth, H = innerHeight, u = cam.userData;
+	const tx = c.x + c.w / 2, ty = c.y + c.h / 2;
+	if ( u.fx === undefined || u.fw !== W || u.fh !== H ) { u.fx = tx; u.fy = ty; u.fw = W; u.fh = H; }
+	const k = Math.min( 1, dt * 7 );
+	u.fx += ( tx - u.fx ) * k; u.fy += ( ty - u.fy ) * k;
+	cam.setViewOffset( W, H, W / 2 - u.fx, H / 2 - u.fy, W, H );
+	return c;
+
+}
+
+function unframe( cam ) { if ( cam.view && cam.view.enabled ) { cam.clearViewOffset(); cam.userData.fx = undefined; } }
+
 function renderShowroom( dt ) {
 
 		showIdle += dt;
@@ -336,9 +369,13 @@ function renderShowroom( dt ) {
 	if ( window.__game && window.__game.turn !== undefined ) turntable.rotation.y = window.__game.turn;
 	else { if ( showIdle > 3 ) showTurn += dt * 0.25; turntable.rotation.y += ( showTurn - turntable.rotation.y ) * Math.min( 1, dt * 12 ); }
 	if ( showIdle > 3 ) showPitch *= 1 - Math.min( 1, dt * 1.5 );
-	const wide = innerWidth > 760;
-	showCam.position.set( wide ? 1.2 : 0, 1.55 + showPitch * 8, 8.6 - showPitch * 3 );
-	showCam.lookAt( wide ? 1.4 : 0, wide ? 0.55 : 0.1, 0 );
+	// the car sits in the middle of the space the menu leaves free, backed off until it fits there
+	const c = frameContent( showCam, dt ), H = innerHeight;
+	const fov = c.w < c.h * 1.15 ? 40 : 30;
+	if ( showCam.fov !== fov ) { showCam.fov = fov; showCam.updateProjectionMatrix(); }
+	const tn = Math.tan( fov * Math.PI / 360 ), d = Math.max( 8.6, 2.35 / ( tn * c.w / H ), 1.35 / ( tn * c.h / H ) ), k = d / 8.6;
+	showCam.position.set( 0, ( 1.55 + showPitch * 8 ) * k, ( 8.6 - showPitch * 3 ) * k );
+	showCam.lookAt( 0, 0.55, 0 );
 	present( show, showCam );
 
 }
@@ -1739,17 +1776,19 @@ function updateCamera( dt ) {
 	}
 
 	const p = vehicle.vpos;
+	if ( ! inMenu ) unframe( camera );
 	if ( inMenu ) {
 
 		// the car parked in the city, the camera drifting slowly around it
 		menuAng += dt * 0.1;
-		const wide = innerWidth > 760, R = wide ? 8.2 : 9.5;
-		camera.position.set( p.x + Math.sin( menuAng ) * R, p.y + 1.5, p.z + Math.cos( menuAng ) * R );
+		const c = frameContent( camera, dt ), H = innerHeight;
+		const fov = c.w < c.h * 1.15 ? 50 : 42;
+		if ( camera.fov !== fov ) { camera.fov = fov; camera.updateProjectionMatrix(); }
+		const tn = Math.tan( fov * Math.PI / 360 ), R = Math.max( 8.2, 2.9 / ( tn * c.w / H ), 1.6 / ( tn * c.h / H ) );
+		camera.position.set( p.x + Math.sin( menuAng ) * R, p.y + 1.2 + R * 0.04, p.z + Math.cos( menuAng ) * R );
 		const gy = world.ground( camera.position.x, camera.position.z, p.y + 2 ) + 0.5;
 		if ( camera.position.y < gy ) camera.position.y = gy;
-		const sx = Math.cos( menuAng ), sz = - Math.sin( menuAng ), off = wide ? - 1.6 : 0;
-		camera.lookAt( p.x + sx * off, p.y + ( wide ? 0.3 : 1.1 ), p.z + sz * off );
-		if ( camera.fov !== 42 ) { camera.fov = 42; camera.updateProjectionMatrix(); }
+		camera.lookAt( p.x, p.y + 0.5, p.z );
 		camPos.copy( camera.position ); camLook.copy( p ); camYaw = vehicle.yaw;
 		return;
 
