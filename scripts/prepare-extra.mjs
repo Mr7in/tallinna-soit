@@ -120,6 +120,7 @@ try {
 	const allWays = new Map(); // way id -> node refs (for multipolygon relations)
 	const rels = [];
 	const turnRels = []; // turn restrictions: [ members [ type, ref, role ], tags ]
+	const routeRels = new Map(); // road route relations by name -> way ids (a historic circuit is mapped as one)
 	let cur = null, curTags = null, curType = 0, curId = 0, members = null;
 	const attr = ( line, k ) => {
 
@@ -177,6 +178,7 @@ try {
 
 			if ( curTags.type === 'multipolygon' && isWater( curTags ) ) rels.push( [ members, curTags ] );
 			if ( curTags.type === 'restriction' && members.all ) turnRels.push( [ members.all, curTags ] );
+			if ( curTags.type === 'route' && curTags.route === 'road' && curTags.name ) routeRels.set( curTags.name, members.map( m => m[ 0 ] ) );
 			curTags = null; members = null; curType = 0;
 
 		} else if ( line.startsWith( '<nd ' ) ) {
@@ -903,12 +905,12 @@ try {
 		};
 
 		// a way point given as coordinates: the street points of the listed streets within 40 m of it
-		const near = ( lat, lon, names ) => {
+		const near = ( lat, lon, pts ) => {
 
 			const [ x, z ] = ll( lat, lon );
 			const set = new Set();
 			let c = - 1, bd = 1e18;
-			for ( const n of names ) for ( const i of byName.get( n ) || [] ) { const d = ( PX[ i ] - x ) ** 2 + ( PZ[ i ] - z ) ** 2; if ( d < 40 * 40 ) set.add( i ); if ( d < bd ) { bd = d; c = i; } }
+			for ( const i of pts ) { const d = ( PX[ i ] - x ) ** 2 + ( PZ[ i ] - z ) ** 2; if ( d < 40 * 40 ) set.add( i ); if ( d < bd ) { bd = d; c = i; } }
 			if ( c < 0 || bd > 120 * 120 ) throw new Error( `no street near ${lat}, ${lon}` );
 			if ( ! set.size ) set.add( c );
 			return { c, set };
@@ -947,7 +949,7 @@ try {
 
 					const n = O[ k ];
 					if ( p >= 0 && ! turnOk( p, c, n ) ) continue;
-					relax( d + O[ k + 1 ] * ( pref.has( O[ k + 2 ].name ) ? 0.45 : 1 ), j, c, n, st );
+					relax( d + O[ k + 1 ] * pref( O[ k + 2 ] ), j, c, n, st );
 
 				}
 
@@ -959,13 +961,13 @@ try {
 
 		// a lap through the way points in order. First a rough lap from the first way point, then the real one from a
 		// start line about 150 m into the first street, all the way round and over that line again: legal everywhere.
-		const loop = ( W, pref ) => {
+		const loop = ( W, pref, lead = 150 ) => {
 
 			const T = [ ...W.slice( 1 ), W[ 0 ] ];
 			const rough = route( [ ...W[ 0 ].set ].map( i => [ - 1, i ] ), T, () => true, pref );
 			if ( ! rough ) throw new Error( 'no legal route' );
 			let k = 1, run = 0;
-			while ( k < rough.length - 2 && run < 150 ) { run += Math.hypot( PX[ rough[ k ] ] - PX[ rough[ k - 1 ] ], PZ[ rough[ k ] ] - PZ[ rough[ k - 1 ] ] ); k ++; }
+			while ( k < rough.length - 2 && run < lead ) { run += Math.hypot( PX[ rough[ k ] ] - PX[ rough[ k - 1 ] ], PZ[ rough[ k ] ] - PZ[ rough[ k - 1 ] ] ); k ++; }
 			const s = rough[ k ], s1 = rough[ k + 1 ];
 			const path = route( [ [ rough[ k - 1 ], s ] ], T, ( p, c ) => c === s && turnOk( p, c, s1 ), pref );
 			if ( ! path ) throw new Error( 'no legal lap' );
@@ -1001,24 +1003,43 @@ try {
 			// Endla and right onto Koskla to Sõpruse pst (in real traffic the right turn back is not at the Kristiine junction)
 			{ id: 'mustamae2', name: 'Mustamäe ring', streets: [ 'Sõpruse pst', 'A. H. Tammsaare tee', 'Mustamäe tee', 'Endla', 'Koskla' ] },
 			{ id: 'lasnamae2', name: 'Lasnamäe kanal', streets: [ 'Juhan Smuuli tee', 'Laagna tee', 'Mustakivi tee', 'Peterburi tee' ] },
-			// the historic Pirita-Kose-Kloostrimetsa motorcycle circuit (1933-2006), as the route relation in OpenStreetMap:
-			// Lükati tee, Kose tee, Rummu tee, Pirita tee, Merivälja tee, Kloostrimetsa tee
-			{ id: 'kloostrimetsa', name: 'Kloostrimetsa ring', streets: [ 'Lükati tee', 'Kose tee', 'Rummu tee', 'Pirita tee', 'Merivälja tee', 'Kloostrimetsa tee' ] },
+			// the historic Pirita-Kose-Kloostrimetsa motorcycle circuit (1933-2006), on the roads of its route relation in
+			// OpenStreetMap, in the direction its one-way parts allow: start and finish by Kose mets, west to Pirita tee,
+			// Merivälja tee, Kloostrimetsa tee, through the Padaorg bend (Uus kurv) onto Lükati tee, over Lükati sild and back
+			{ id: 'kloostrimetsa2', name: 'Kloostrimetsa ring', rel: 'Pirita-Kose-Kloostrimetsa ringrada', start: [ 59.4589, 24.8489 ], via: [ [ 59.46539, 24.83072 ], [ 59.46696, 24.85192 ], [ 59.46703, 24.86842 ], [ 59.46381, 24.86683 ] ] },
 		];
 		for ( const T of TRACKS ) {
 
 			try {
 
-				const S = T.streets, pref = new Set( S ), W = [];
+				const S = T.streets || [], W = [];
+				let pref = r => S.includes( r.name ) ? 0.45 : 1, lead = 150, RW = null, rpref = null;
+				if ( T.rel ) {
+
+					// along the roads of the route relation; any other road costs more
+					const R = new Set( ( routeRels.get( T.rel ) || [] ).map( id => wayRoad.get( id ) ).filter( Boolean ) );
+					if ( ! R.size ) throw new Error( 'route relation not found: ' + T.rel );
+					const pts = [];
+					for ( const r of R ) if ( legal( r ) ) for ( const i of r.chain ) pts.push( i );
+					pref = r => R.has( r ) ? 0.4 : 3;
+					// the start line on the given spot: the first way point, the lap starts right there
+					for ( const [ la, lo ] of [ T.start, ...T.via ] ) W.push( near( la, lo, pts ) );
+					lead = 1;
+					// reverse: the same spots, but on any carriageway of those roads (the relation is one-way in places)
+					const names = new Set( [ ...R ].map( r => r.name ).filter( Boolean ) ), all = [];
+					for ( const r of car ) if ( legal( r ) && ( R.has( r ) || names.has( r.name ) ) ) for ( const i of r.chain ) all.push( i );
+					RW = [ T.start, ...[ ...T.via ].reverse() ].map( ( [ la, lo ] ) => near( la, lo, all ) );
+					rpref = r => R.has( r ) || names.has( r.name ) ? 0.45 : 1.5;
+
+				}
 				// way points: where each street meets the next one (a loop: the last meets the first)
-				if ( T.via ) for ( const [ la, lo ] of T.via ) W.push( near( la, lo, S ) );
 				else if ( T.back ) { W.push( meet( S[ 0 ], S[ 1 ] ) ); W.push( meet( S[ 1 ], S[ 2 ], W[ 0 ].c ) ); }
 				else { for ( let k = 1; k < S.length; k ++ ) W.push( meet( S[ k - 1 ], S[ k ], W.length ? W[ W.length - 1 ].c : undefined ) ); W.unshift( meet( S[ S.length - 1 ], S[ 0 ], W[ 0 ].c ) ); }
-				const fwd = asTrack( loop( W, pref ) );
+				const fwd = asTrack( loop( W, pref, lead ) );
 				// reverse: the same way points the other way round (an out and back starts from the far end)
-				const RW = T.back ? [ ...W ].reverse() : [ W[ 0 ], ...W.slice( 1 ).reverse() ];
+				if ( ! RW ) RW = T.back ? [ ...W ].reverse() : [ W[ 0 ], ...W.slice( 1 ).reverse() ];
 				let rev = null;
-				try { rev = asTrack( loop( RW, pref ) ); } catch ( e ) { console.log( 'track reverse skipped:', T.name, String( e.message || e ) ); }
+				try { rev = asTrack( loop( RW, rpref || pref, lead ) ); } catch ( e ) { console.log( 'track reverse skipped:', T.name, String( e.message || e ) ); }
 				game.tracks.push( { id: T.id, name: T.name, ...fwd, r: rev } );
 				console.log( 'track', T.name, ( fwd.len / 1000 ).toFixed( 1 ), 'km', fwd.pts.length / 3, 'points', fwd.gates.length, 'gates', rev ? 'reverse ' + ( rev.len / 1000 ).toFixed( 1 ) + ' km' : 'no reverse' );
 
