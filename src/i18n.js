@@ -17,7 +17,7 @@ const EN = {
 	'Summuti': 'Exhaust', 'Sport': 'Sport', 'Koht': 'Place', 'Kaamera': 'Camera', 'Taga': 'Chase', 'Kaugel': 'Far', 'Kapott': 'Bonnet', 'Stange': 'Bumper', 'Droon': 'Drone',
 	'Graafika': 'Graphics', 'Kerge': 'Light', 'Täis': 'Full', 'Heli': 'Sound', 'Sees': 'On', 'Väljas': 'Off', 'Muusika': 'Music', 'Keel': 'Language',
 	// pause
-	'Paus': 'Paused', 'Jätka': 'Resume', 'Lõpeta režiim': 'End mode', 'Fotorežiim': 'Photo mode', 'Tagasi teele': 'Back on the road', 'Peamenüü': 'Main menu',
+	'Paus': 'Paused', 'Jätka': 'Resume', 'Lõpeta režiim': 'End mode', 'Alusta uuesti': 'Restart', 'Mänguheli': 'Game sound', 'Fotorežiim': 'Photo mode', 'Tagasi teele': 'Back on the road', 'Peamenüü': 'Main menu',
 	'Salvesta pilt': 'Save picture', 'Sulge': 'Close', 'Kaart': 'Map', 'Minu auto': 'My car',
 	'Kliki kohta, kuhu tahad sõita': 'Click where you want to drive', 'Puuduta kohta, kuhu tahad sõita': 'Tap where you want to drive',
 	'Lohista · näpista suumiks · <b>puuduta kohta</b> = teleport': 'Drag · pinch to zoom · <b>tap a place</b> = teleport',
@@ -72,7 +72,7 @@ const EN = {
 	'Tahhomeetrit ja minikaarti saab hiirega lohistada, minikaarti nurgast suurendada. Topeltklikk viib tagasi algsesse kohta.': 'Drag the rev counter and the minimap with the mouse, resize the minimap from its corner. Double click puts them back.',
 	'Tahhomeeter': 'Rev counter', 'Analoog': 'Analogue', 'Digiriba': 'Digital strip',
 	'See koht on mängualast väljas. Vali koht kaardi värvilisel osal.': 'That place is outside the game area. Pick a spot on the coloured part of the map.', 'kaart ·': 'map ·', '3 sekundit tagasi ·': '3 seconds back ·', 'järgmine lugu ·': 'next track ·', 'fotorežiim ·': 'photo mode ·', 'FPS ·': 'FPS ·', 'paus': 'pause',
-	'Pult:': 'Controller:', 'gaas ·': 'throttle ·', 'pidur ·': 'brake ·', 'käsipidur · parem kang vaatab ringi ·': 'handbrake · right stick looks around ·', 'kaamera ·': 'camera ·', 'tagasi ·': 'back ·', 'TÜHIK': 'SPACE',
+	'Pult:': 'Controller:', 'gaas ·': 'throttle ·', 'pidur ·': 'brake ·', 'käsipidur · parem kang vaatab ringi ·': 'handbrake · right stick looks around ·', 'kaamera ·': 'camera ·', 'tagasi ·': 'back ·', 'tagasi teele ·': 'back on the road ·', 'signaal ·': 'horn ·', 'TÜHIK': 'SPACE',
 };
 
 let lang = 'et';

@@ -452,6 +452,7 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 	const model = MODELS[ id ];
 	const paints = [];
 	let shell = null;
+	const plates = []; // they are bolted to the shell: they drop with it in the garage
 	const rims = [];
 	if ( model ) {
 
@@ -526,7 +527,8 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 				const m = new THREE.Mesh( geo, mat );
 				m.position.set( 0, y, z );
 				if ( back ) m.rotation.y = Math.PI;
-				body.add( m );
+				m.userData.y0 = y;
+				body.add( m ); plates.push( m );
 
 			}
 
@@ -590,7 +592,7 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 		let ci = 0;
 	const car = {
 		// garage: the shell drops over the wheels by this much (metres)
-		setDrop( d ) { if ( shell ) { if ( shell.userData.y0 === undefined ) shell.userData.y0 = shell.position.y; shell.position.y = shell.userData.y0 - d; } },
+		setDrop( d ) { if ( shell ) { if ( shell.userData.y0 === undefined ) shell.userData.y0 = shell.position.y; shell.position.y = shell.userData.y0 - d; for ( const m of plates ) m.position.y = m.userData.y0 - d; } },
 		setBrake( k ) { brakeMat.opacity += ( Math.min( 1, k * 1.6 ) * 0.95 - brakeMat.opacity ) * 0.4; },
 		id, root, body, wheels, shadow, colors: D.colors,
 		setColor( i ) {

@@ -74,6 +74,11 @@
 
   /* ---------- HUD ---------- */
   #hud { position:fixed; inset:0; pointer-events:none; z-index:5; display:none; }
+  /* settings: the rev counter alone shows through as a live preview of the chosen style */
+  body.view-settings #hud { display:block !important; z-index:11; }
+  body.view-settings #hud > :not(#tacho) { display:none !important; }
+  body.view-settings #tacho { pointer-events:none; }
+  body.view-settings #tacho.bar { left:calc(50% + var(--pw) / 2); width:min(600px, calc(100vw - var(--pw) - 24px)); height:auto; aspect-ratio:1200/132; }
   #pbtn { pointer-events:auto; position:absolute; left:14px; top:14px; width:44px; height:44px; display:none; place-items:center; background:var(--bg); border:1px solid var(--line); color:var(--txt); font:600 20px 'Barlow Condensed',sans-serif; cursor:pointer; }
   /* the street the car is on, as a Tallinn street plate */
   #street { position:absolute; left:14px; top:14px; max-width:min(46vw,420px); padding:5px 14px 6px; background:#1c3a8c; color:#fff; border:2px solid #fff; border-radius:4px; box-shadow:0 0 0 2px #1c3a8c, 0 2px 10px rgba(0,0,0,.45); font:700 19px/1.15 Arial, Helvetica, sans-serif; letter-spacing:.01em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -315,7 +320,7 @@
       <div class="hint" id="keys">
         <kbd>W A S D</kbd> / nooled · <kbd>TÜHIK</kbd> käsipidur (drift) · <kbd>E</kbd><kbd>Q</kbd> käigud · <kbd>C</kbd> kaamera · parem hiireklahv + hiir vaatab ringi · <kbd>M</kbd> kaart · <kbd>R</kbd> 3 sekundit tagasi · <kbd>N</kbd> järgmine lugu · <kbd>V</kbd> fotorežiim · <kbd>F</kbd> FPS · <kbd>ESC</kbd> paus<br>
         Tahhomeetrit ja minikaarti saab hiirega lohistada, minikaarti nurgast suurendada. Topeltklikk viib tagasi algsesse kohta.<br>
-        Pult: <kbd>RT</kbd> gaas · <kbd>LT</kbd> pidur · <kbd>A</kbd> käsipidur · parem kang vaatab ringi · <kbd>LB</kbd><kbd>RB</kbd> käigud · <kbd>Y</kbd> kaamera · <kbd>SELECT</kbd> kaart · <kbd>B</kbd> tagasi · <kbd>START</kbd> paus
+        Pult: <kbd>RT</kbd> gaas · <kbd>LT</kbd> pidur · <kbd>A</kbd> käsipidur · parem kang vaatab ringi · <kbd>Y</kbd><kbd>X</kbd> käigud · <kbd>RB</kbd> kaamera · <kbd>LB</kbd> tagasi teele · <kbd>B</kbd> signaal · <kbd>SELECT</kbd> kaart · <kbd>START</kbd> paus
       </div>
       <div class="hint" id="credits">Majad, fassaadid, kõrgusmudel, puud, ortofoto: Maa- ja Ruumiamet · Tänavad: © OpenStreetMap · Helid: CC0 · Autod (Sketchfab): ddiaz-design, szymonpasterczyk, Lexyc16 · Pargitud autod (Sketchfab, CC BY 4.0): Ruletă, Black Snow, homicivan53, Fratzica, tonielpro520, Armored Wave, krkika · Puud: Deni S., Gravel Rally tree pack (CC BY 4.0)</div>
     </div>
@@ -352,6 +357,7 @@
     </div>
     <div class="acts">
       <button class="act primary nav" id="p-resume">Jätka</button>
+      <button class="act nav" id="p-restart" style="display:none;grid-column:1/3">Alusta uuesti</button>
       <button class="act nav" id="p-stop" style="display:none;grid-column:1/3">Lõpeta režiim</button>
       <button class="act nav" id="p-photo" style="grid-column:1/3">Fotorežiim</button>
       <button class="act nav" id="p-garage" style="grid-column:1/3">Garaaž</button>

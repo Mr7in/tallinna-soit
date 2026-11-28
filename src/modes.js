@@ -127,7 +127,7 @@ export class Game {
 		const b = this.best( T.id );
 		let ghost = null;
 		try { const g = this.store.get( 'ghost.' + T.id, null ); if ( g ) ghost = b64.dec( g ); } catch { ghost = null; }
-		this.run = { type: 'circuit', T, gates, next: 1, lap: 0, t: 0, total: 0, laps: [], splits: [], best: b, ghost, rec: [], recT: 0, state: 'spawn', count: 0, side: null, last: 0, turns: this.turnsOf( T ), prog: 0 };
+		this.run = { type: 'circuit', idx: i, rev: reverse, T, gates, next: 1, lap: 0, t: 0, total: 0, laps: [], splits: [], best: b, ghost, rec: [], recT: 0, state: 'spawn', count: 0, side: null, last: 0, turns: this.turnsOf( T ), prog: 0 };
 		// start a little before the line
 		const g0 = gates[ 0 ];
 		this.goTo( g0.x - Math.sin( g0.yaw ) * 14, g0.z - Math.cos( g0.yaw ) * 14, g0.yaw );
@@ -146,6 +146,17 @@ export class Game {
 		this.setRoute( null, [ S.b ] );
 		this.hold = true;
 		this.panel();
+
+	}
+
+	// the pause menu's "start again": back on the start line, clock at zero, countdown from the top
+	restart() {
+
+		const r = this.run;
+		if ( ! r ) return false;
+		if ( r.type === 'sprint' ) this.startSprint( this.data.sprints.indexOf( r.S ) );
+		else this.startCircuit( r.idx, r.rev );
+		return true;
 
 	}
 
