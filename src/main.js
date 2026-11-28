@@ -622,13 +622,13 @@ function buildModeList() {
 
 			const show = rev => {
 
-				const U = rev ? game.reverseOf( T ) : T, bb = game.best( U.id );
+				const U = rev ? game.reverseOf( T ) : T, bb = game.best( U.id ), ukm = ( U.len / 1000 ).toFixed( 1 ) + ' km';
 				const route = []; for ( let k = 0; k < U.pts.length; k += 3 ) route.push( ...EN_( U.pts[ k ], U.pts[ k + 1 ] ) );
 				route.push( route[ 0 ], route[ 1 ] );
 				openIntro( { kind: t( 'Ringrada' ), title: T.name, board: U.id, text: t( 'Sõida läbi kollaste väravate nende järjekorras. Punane värav on start ja finiš. Kollane nool ristmiku kohal näitab, kuhu pöörata, ja rada on sinise joonena minikaardil. Ringe võid sõita nii palju kui tahad: iga ringi aeg läheb kirja ja sinu parima ringi kummitus sõidab sinuga kaasa.' ),
-					stats: [ [ km, t( 'pikkus' ) ], [ String( T.gates.length ), t( 'väravat' ) ], [ bb ? fmtTime( bb.t ) : '-:--', t( 'parim' ) ] ], route,
+					stats: [ [ ukm, t( 'pikkus' ) ], [ String( U.gates.length ), t( 'väravat' ) ], [ bb ? fmtTime( bb.t ) : '-:--', t( 'parim' ) ] ], route,
 					dir: { rev, flip: () => show( ! rev ) },
-					marks: [ mk( T.pts[ 0 ], T.pts[ 1 ], '#e0442e', t( 'START' ) + ' / ' + t( 'FINIŠ' ), 10, true ) ], go: () => { startGame(); game.startCircuit( i, rev ); } } );
+					marks: [ mk( U.pts[ 0 ], U.pts[ 1 ], '#e0442e', t( 'START' ) + ' / ' + t( 'FINIŠ' ), 10, true ) ], go: () => { startGame(); game.startCircuit( i, rev ); } } );
 
 			};
 

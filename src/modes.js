@@ -4,7 +4,7 @@ import { t } from './i18n.js';
 const tr = t;
 
 // Game modes on top of free roam. Nothing is locked, nothing is earned: every mode is there from the first second.
-//   circuit  - four city loops with gates, lap times, a ghost of your best lap
+//   circuit  - city loops with gates, lap times, a ghost of your best lap
 //   sprint   - from A to B by any route
 //   always on while driving: speed cameras (top speed past each), drift zones (best combo in each),
 //   viewpoints (stop there for a look around) and hidden TLN tokens
@@ -87,10 +87,12 @@ export class Game {
 
 	}
 
-	// a circuit the other way round: the same start line, the points and gates in reverse order
+	// a circuit the other way round. The build routes it on its own (T.r) so it keeps to the traffic rules: the other
+	// carriageway, its own legal turns. Old data without it: the same points in reverse order.
 	reverseOf( T ) {
 
 		if ( T.rev ) return T.rev;
+		if ( T.r ) { T.rev = { ...T, id: T.id + '.r', pts: T.r.pts, gates: T.r.gates, len: T.r.len, r: null, rev: null, turns: null, cum: null, isRev: true }; return T.rev; }
 		const P = T.pts, n = P.length / 3, Q = new Array( P.length );
 		for ( let k = 0; k < n; k ++ ) { const s = ( n - k ) % n; Q[ k * 3 ] = P[ s * 3 ]; Q[ k * 3 + 1 ] = P[ s * 3 + 1 ]; Q[ k * 3 + 2 ] = P[ s * 3 + 2 ]; }
 		const gates = T.gates.map( g => ( n - g ) % n ).sort( ( a, b ) => a - b );

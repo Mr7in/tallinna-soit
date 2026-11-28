@@ -2,7 +2,7 @@ async () => { const g = window.__game; g.S.muted = true; g.audio.muted = true;
   for (let i=0;i<120 && (document.getElementById('loading').style.display!=='none');i++) await new Promise(r=>setTimeout(r,1000));
   const G=g.game, v=g.vehicle, W=g.world, R=g.roads; const out=[];
   const tick=()=>new Promise(r=>setTimeout(r,0));
-  for (const ti of [0,1,2,3]) {
+  for (const ti of window.__game.game.data.tracks.map((_,i)=>i)) {
     g.freeze=false; g.startGame(); G.startCircuit(ti);
     for (let i=0;i<120 && g.spawning;i++) await new Promise(r=>setTimeout(r,500));
     await new Promise(r=>setTimeout(r,1500)); g.freeze=true;

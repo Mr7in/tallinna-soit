@@ -119,6 +119,7 @@ try {
 	const ways = [];
 	const allWays = new Map(); // way id -> node refs (for multipolygon relations)
 	const rels = [];
+	const turnRels = []; // turn restrictions: [ members [ type, ref, role ], tags ]
 	let cur = null, curTags = null, curType = 0, curId = 0, members = null;
 	const attr = ( line, k ) => {
 
@@ -168,11 +169,14 @@ try {
 
 		} else if ( line.startsWith( '<member ' ) && members ) {
 
-			if ( attr( line, 'type' ) === 'way' ) members.push( [ + attr( line, 'ref' ), attr( line, 'role' ) ] );
+			const mt = attr( line, 'type' );
+			if ( mt === 'way' ) members.push( [ + attr( line, 'ref' ), attr( line, 'role' ) ] );
+			( members.all || ( members.all = [] ) ).push( [ mt, + attr( line, 'ref' ), attr( line, 'role' ) ] );
 
 		} else if ( line === '</relation>' ) {
 
 			if ( curTags.type === 'multipolygon' && isWater( curTags ) ) rels.push( [ members, curTags ] );
+			if ( curTags.type === 'restriction' && members.all ) turnRels.push( [ members.all, curTags ] );
 			curTags = null; members = null; curType = 0;
 
 		} else if ( line.startsWith( '<nd ' ) ) {
@@ -190,7 +194,7 @@ try {
 
 		} else if ( line === '</way>' ) {
 
-			if ( curTags.highway || curTags[ 'area:highway' ] || curTags.amenity === 'parking' || /^(fence|hedge|wall)$/.test( curTags.barrier || '' ) || RAIL.test( curTags.railway || '' ) || isWater( curTags ) ) ways.push( [ cur, curTags ] );
+			if ( curTags.highway || curTags[ 'area:highway' ] || curTags.amenity === 'parking' || /^(fence|hedge|wall)$/.test( curTags.barrier || '' ) || RAIL.test( curTags.railway || '' ) || isWater( curTags ) ) ways.push( [ cur, curTags, curId ] );
 			allWays.set( curId, cur );
 			curTags = null; curType = 0;
 
@@ -235,7 +239,7 @@ try {
 	const roads = [];
 	const useCount = new Uint8Array( nn );
 	const nodeWays = new Map(); // node index -> [road index, position in road]
-	for ( const [ refs, t ] of ways ) {
+	for ( const [ refs, t, wid ] of ways ) {
 
 		let hw = t.highway || '';
 		const link = hw.endsWith( '_link' );
@@ -272,7 +276,9 @@ try {
 		const lf = parseInt( t[ 'lanes:forward' ] ) || 0, lb = parseInt( t[ 'lanes:backward' ] ) || 0;
 		const lanesF = ! oneway && lf > 0 && lb > 0 ? lf : 0;
 		if ( lanesF ) lanes = Math.max( lanes, lf + lb + ( parseInt( t[ 'lanes:both_ways' ] ) || 0 ) );
-		roads.push( { pts, kind, width, lanes, oneway: oneway ? 1 : 0, bridge: ! tunnel && t.bridge && t.bridge !== 'no' ? 1 : 0, tunnel, side, surf, hw, lanesF, name: t.name || '' } );
+		// for the circuits: a car may legally drive here (no bus-only street, no closed or private road), and in which direction
+		const noCar = hw === 'busway' || /^(no|private)$/.test( t.motor_vehicle || t.motorcar || t.access || '' ) && ! /^(yes|designated|destination)$/.test( t.motorcar || t.motor_vehicle || '' ) ? 1 : 0;
+		roads.push( { pts, kind, width, lanes, oneway: oneway ? 1 : 0, back: t.oneway === '-1' ? 1 : 0, bridge: ! tunnel && t.bridge && t.bridge !== 'no' ? 1 : 0, tunnel, side, surf, hw, lanesF, name: t.name || '', id: wid, noCar } );
 		if ( kind <= 3 ) pts.forEach( ( p, k ) => {
 
 			useCount[ p ] = Math.min( 255, useCount[ p ] + ( k === 0 || k === pts.length - 1 ? 1 : 2 ) );
@@ -291,7 +297,7 @@ try {
 		if ( t.railway !== 'tram' || ! t.bridge || t.bridge === 'no' ) continue;
 		const pts = refs.map( find );
 		if ( pts.some( i => i < 0 ) || pts.length < 2 ) continue;
-		roads.push( { pts, kind: 2, width: 5, lanes: 1, oneway: 1, bridge: 1, tunnel: 0, side: 0, surf: 0, hw: 'tram', lanesF: 0, name: '', tram: 1 } );
+		roads.push( { pts, kind: 2, width: 5, lanes: 1, oneway: 1, bridge: 1, tunnel: 0, side: 0, surf: 0, hw: 'tram', lanesF: 0, name: '', tram: 1, noCar: 1 } );
 		tramDecks ++;
 
 	}
@@ -782,14 +788,86 @@ try {
 
 		const byName = new Map();
 		for ( const r of car ) { if ( ! r.name || r.kind > 2 ) continue; if ( ! byName.has( r.name ) ) byName.set( r.name, [] ); const L = byName.get( r.name ); for ( const i of r.chain ) L.push( i ); }
-		// directed graph (one-way streets are respected, so a route uses the right carriageway)
+		// The circuits follow the traffic rules of the real city: only streets a car may use (no service roads, car
+		// parks, bus-only streets or closed roads), one-way streets in their direction only, no U-turns, and every
+		// OpenStreetMap turn restriction (no left turn, only straight on, ...) at the junction it is mapped on.
+		const legal = r => r.kind <= 2 && ! r.noCar && ! r.tram;
 		const out = Array.from( { length: NP }, () => [] );
-		for ( const r of car ) for ( let k = 0; k + 1 < r.chain.length; k ++ ) {
+		for ( const r of car ) if ( legal( r ) ) for ( let k = 0; k + 1 < r.chain.length; k ++ ) {
 
 			const a = r.chain[ k ], b = r.chain[ k + 1 ], d = Math.hypot( PX[ a ] - PX[ b ], PZ[ a ] - PZ[ b ] ) || 0.01;
-			out[ a ].push( b, d, r ); if ( ! r.oneway ) out[ b ].push( a, d, r );
+			if ( ! r.back ) out[ a ].push( b, d, r );
+			if ( ! r.oneway || r.back ) out[ b ].push( a, d, r );
 
 		}
+
+		// turn restrictions on the road points: at point v, coming from a point of F, the next point may (only) or may not be in T
+		const wayRoad = new Map();
+		for ( const r of car ) if ( r.id ) wayRoad.set( r.id, r );
+		const around = ( r, v ) => { const ch = r.chain, o = []; for ( let k = 0; k < ch.length; k ++ ) if ( ch[ k ] === v ) { if ( k > 0 ) o.push( ch[ k - 1 ] ); if ( k + 1 < ch.length ) o.push( ch[ k + 1 ] ); } return o; };
+		const turnRule = new Map(), viaWayRules = [];
+		let nRules = 0;
+		for ( const [ M, t ] of turnRels ) {
+
+			const kind = t.restriction || t[ 'restriction:motorcar' ] || t[ 'restriction:motor_vehicle' ] || '';
+			if ( ! /^(no|only)_/.test( kind ) || /(motorcar|motor_vehicle)/.test( t.except || '' ) ) continue;
+			const ways = role => M.filter( m => m[ 0 ] === 'way' && m[ 2 ] === role ).map( m => wayRoad.get( m[ 1 ] ) ).filter( Boolean );
+			const F = ways( 'from' ), T = ways( 'to' ), only = kind.startsWith( 'only_' );
+			if ( ! F.length || ! T.length ) continue;
+			const vn = M.find( m => m[ 0 ] === 'node' && m[ 2 ] === 'via' );
+			if ( vn ) {
+
+				const v = nodePid.get( find( vn[ 1 ] ) );
+				if ( v === undefined ) continue;
+				if ( ! only && F.length === 1 && F[ 0 ] === T[ 0 ] ) continue; // no U-turn: never allowed anyway
+				const rule = { F: new Set( F.flatMap( r => around( r, v ) ) ), T: new Set( T.flatMap( r => around( r, v ) ) ), only, kind, id: M };
+				if ( ! rule.F.size || ! rule.T.size ) continue;
+				if ( ! turnRule.has( v ) ) turnRule.set( v, [] );
+				turnRule.get( v ).push( rule );
+				nRules ++;
+
+			} else {
+
+				const V = ways( 'via' );
+				if ( V.length ) viaWayRules.push( { F, V, T, only, kind } );
+
+			}
+
+		}
+
+		console.log( 'turn restrictions', nRules, 'at a junction,', viaWayRules.length, 'over a way' );
+		const turnOk = ( p, c, n ) => {
+
+			if ( n === p ) return false;
+			const R = turnRule.get( c );
+			if ( R ) for ( const q of R ) if ( q.F.has( p ) && ( q.only ? ! q.T.has( n ) : q.T.has( n ) ) ) return false;
+			return true;
+
+		};
+
+		// the restrictions over a way (the from way, then the via ways, then the to way): checked on a finished route
+		const pointRoads = new Map();
+		for ( const r of car ) for ( const i of r.chain ) { if ( ! pointRoads.has( i ) ) pointRoads.set( i, [] ); pointRoads.get( i ).push( r ); }
+		const edgeRoad = ( a, b ) => { const O = out[ a ]; for ( let k = 0; k < O.length; k += 3 ) if ( O[ k ] === b ) return O[ k + 2 ]; return null; };
+		const breaksViaWay = path => {
+
+			const seq = [];
+			for ( let k = 0; k + 1 < path.length; k ++ ) { const r = edgeRoad( path[ k ], path[ k + 1 ] ); if ( ! seq.length || seq[ seq.length - 1 ] !== r ) seq.push( r ); }
+			const L = seq.length, ring = [ ...seq, ...seq ];
+			for ( const q of viaWayRules ) for ( let k = 0; k < L; k ++ ) {
+
+				if ( ! q.F.includes( ring[ k ] ) ) continue;
+				let j = k + 1;
+				while ( j < k + L && q.V.includes( ring[ j ] ) ) j ++;
+				if ( j === k + 1 ) continue;
+				const hit = q.T.includes( ring[ j ] );
+				if ( q.only ? ! hit : hit ) return q.kind + ' at ' + ( ring[ k ].name || ring[ k ].id );
+
+			}
+
+			return null;
+
+		};
 
 		// where two named streets meet: the shared points, or the closest pair of points
 		const meet = ( A, B, hint ) => {
@@ -824,24 +902,52 @@ try {
 
 		};
 
-		const route = ( from, targets, pref ) => {
+		// a way point given as coordinates: the street points of the listed streets within 40 m of it
+		const near = ( lat, lon, names ) => {
 
-			// Dijkstra from a set of points to the first of the targets
+			const [ x, z ] = ll( lat, lon );
+			const set = new Set();
+			let c = - 1, bd = 1e18;
+			for ( const n of names ) for ( const i of byName.get( n ) || [] ) { const d = ( PX[ i ] - x ) ** 2 + ( PZ[ i ] - z ) ** 2; if ( d < 40 * 40 ) set.add( i ); if ( d < bd ) { bd = d; c = i; } }
+			if ( c < 0 || bd > 120 * 120 ) throw new Error( `no street near ${lat}, ${lon}` );
+			if ( ! set.size ) set.add( c );
+			return { c, set };
+
+		};
+
+		// legal route on the street graph: Dijkstra over directed steps (previous point, point), so that every turn
+		// can be checked, in layers: layer j = the first j way points passed. A way point is passed at any of its
+		// points, whichever makes the whole lap shortest (not the first one the search happens to reach).
+		// starts: [ [ prev or -1, point ] ], T: the way points in order, done( prev, point ): the end of the last layer
+		const route = ( starts, T, done, pref ) => {
+
+			const m = T.length, key = ( j, p, c ) => ( j * ( NP + 1 ) + p + 1 ) * NP + c;
 			const dist = new Map(), prev = new Map(), heap = [];
-			const push = ( d, i ) => { heap.push( [ d, i ] ); let k = heap.length - 1; while ( k > 0 ) { const p = ( k - 1 ) >> 1; if ( heap[ p ][ 0 ] <= heap[ k ][ 0 ] ) break; [ heap[ p ], heap[ k ] ] = [ heap[ k ], heap[ p ] ]; k = p; } };
-			const pop = () => { const top = heap[ 0 ], last = heap.pop(); if ( heap.length ) { heap[ 0 ] = last; let k = 0; for ( ;; ) { let m = k; const l = k * 2 + 1, r = l + 1; if ( l < heap.length && heap[ l ][ 0 ] < heap[ m ][ 0 ] ) m = l; if ( r < heap.length && heap[ r ][ 0 ] < heap[ m ][ 0 ] ) m = r; if ( m === k ) break; [ heap[ m ], heap[ k ] ] = [ heap[ k ], heap[ m ] ]; k = m; } } return top; };
-			for ( const i of from ) { dist.set( i, 0 ); push( 0, i ); }
+			const push = ( d, s ) => { heap.push( [ d, s ] ); let k = heap.length - 1; while ( k > 0 ) { const p = ( k - 1 ) >> 1; if ( heap[ p ][ 0 ] <= heap[ k ][ 0 ] ) break; [ heap[ p ], heap[ k ] ] = [ heap[ k ], heap[ p ] ]; k = p; } };
+			const pop = () => { const top = heap[ 0 ], last = heap.pop(); if ( heap.length ) { heap[ 0 ] = last; let k = 0; for ( ;; ) { let q = k; const l = k * 2 + 1, r = l + 1; if ( l < heap.length && heap[ l ][ 0 ] < heap[ q ][ 0 ] ) q = l; if ( r < heap.length && heap[ r ][ 0 ] < heap[ q ][ 0 ] ) q = r; if ( q === k ) break; [ heap[ q ], heap[ k ] ] = [ heap[ k ], heap[ q ] ]; k = q; } } return top; };
+			const relax = ( d, j, p, c, from ) => { const s = key( j, p, c ); if ( d < ( dist.get( s ) ?? 1e18 ) ) { dist.set( s, d ); prev.set( s, from ); push( d, [ j, p, c ] ); } };
+			for ( const [ p, c ] of starts ) relax( 0, 0, p, c, null );
 			while ( heap.length ) {
 
-				const [ d, i ] = pop();
-				if ( d > dist.get( i ) ) continue;
-				if ( targets.has( i ) && d > 30 ) { const path = [ i ]; let q = i; while ( prev.has( q ) ) { q = prev.get( q ); path.push( q ); } return path.reverse(); }
-				if ( d > 30000 ) break;
-				const O = out[ i ];
+				const [ d, st ] = pop(), [ j, p, c ] = st;
+				if ( d > dist.get( key( j, p, c ) ) ) continue;
+				if ( j < m && T[ j ].set.has( c ) ) relax( d, j + 1, p, c, st ); // way point passed here
+				if ( j === m && d > 30 && done( p, c ) ) {
+
+					const path = [];
+					let q = st;
+					while ( q ) { if ( path[ path.length - 1 ] !== q[ 2 ] ) path.push( q[ 2 ] ); q = prev.get( key( ...q ) ); }
+					return path.reverse();
+
+				}
+
+				if ( d > 60000 ) break;
+				const O = out[ c ];
 				for ( let k = 0; k < O.length; k += 3 ) {
 
-					const r = O[ k + 2 ], nd = d + O[ k + 1 ] * ( pref.has( r.name ) ? 0.45 : r.kind === 3 ? 4 : 1 );
-					if ( nd < ( dist.get( O[ k ] ) ?? 1e18 ) ) { dist.set( O[ k ], nd ); prev.set( O[ k ], i ); push( nd, O[ k ] ); }
+					const n = O[ k ];
+					if ( p >= 0 && ! turnOk( p, c, n ) ) continue;
+					relax( d + O[ k + 1 ] * ( pref.has( O[ k + 2 ].name ) ? 0.45 : 1 ), j, c, n, st );
 
 				}
 
@@ -851,12 +957,53 @@ try {
 
 		};
 
+		// a lap through the way points in order. First a rough lap from the first way point, then the real one from a
+		// start line about 150 m into the first street, all the way round and over that line again: legal everywhere.
+		const loop = ( W, pref ) => {
+
+			const T = [ ...W.slice( 1 ), W[ 0 ] ];
+			const rough = route( [ ...W[ 0 ].set ].map( i => [ - 1, i ] ), T, () => true, pref );
+			if ( ! rough ) throw new Error( 'no legal route' );
+			let k = 1, run = 0;
+			while ( k < rough.length - 2 && run < 150 ) { run += Math.hypot( PX[ rough[ k ] ] - PX[ rough[ k - 1 ] ], PZ[ rough[ k ] ] - PZ[ rough[ k - 1 ] ] ); k ++; }
+			const s = rough[ k ], s1 = rough[ k + 1 ];
+			const path = route( [ [ rough[ k - 1 ], s ] ], T, ( p, c ) => c === s && turnOk( p, c, s1 ), pref );
+			if ( ! path ) throw new Error( 'no legal lap' );
+			path.pop(); // the last point is the start again
+			const bad = breaksViaWay( path );
+			if ( bad ) throw new Error( 'route breaks a turn restriction: ' + bad );
+			return path;
+
+		};
+
+		const asTrack = path => {
+
+			const pts = [], cum = [ 0 ];
+			for ( let k = 0; k < path.length; k ++ ) { const i = path[ k ]; pts.push( r2( PX[ i ] ), r2( PZ[ i ] ), r2( PH[ i ] ) ); if ( k ) cum.push( cum[ k - 1 ] + Math.hypot( PX[ i ] - PX[ path[ k - 1 ] ], PZ[ i ] - PZ[ path[ k - 1 ] ] ) ); }
+			const len = cum[ cum.length - 1 ] + Math.hypot( PX[ path[ 0 ] ] - PX[ path[ path.length - 1 ] ], PZ[ path[ 0 ] ] - PZ[ path[ path.length - 1 ] ] );
+			// gates about every 350 m (index into the points), the first one is start / finish
+			const nG = Math.max( 4, Math.round( len / 350 ) ), gates = [];
+			for ( let g = 0; g < nG; g ++ ) { const want = len * g / nG; let k = 0; while ( k < cum.length - 2 && cum[ k ] < want ) k ++; gates.push( k ); }
+			return { len: Math.round( len ), pts, gates };
+
+		};
+
 		const game = { tracks: [], sprints: [], cams: [], zones: [], views: [], tokens: [] };
+		const ll = ( lat, lon ) => { const { E, N } = toLest( lat, lon ); return [ E - OE, - ( N - ON ) ]; };
+		// streets: the loop in driving order (a way point where each street meets the next one), or way points given as
+		// coordinates on those streets (via). back: out and back along the same streets. Reverse is routed on its own,
+		// so it uses the other carriageway and its own legal turns instead of driving the forward lap backwards.
 		const TRACKS = [
-			{ id: 'vanalinn', name: 'Vanalinna ring', streets: [ 'Kaarli pst', 'Toompuiestee', 'Rannamäe tee', 'Põhja pst', 'Mere pst', 'Pärnu mnt' ] },
-			{ id: 'pirita', name: 'Pirita rannatee', streets: [ 'Narva mnt', 'Pirita tee', 'Merivälja tee', 'Pirita tee' ], back: true },
-			{ id: 'mustamae', name: 'Mustamäe kolmnurk', streets: [ 'Endla', 'Sõpruse pst', 'A. H. Tammsaare tee', 'Mustamäe tee' ] },
-			{ id: 'lasnamae', name: 'Lasnamäe kanal', streets: [ 'Juhan Smuuli tee', 'Laagna tee', 'Mustakivi tee', 'Peterburi tee' ] },
+			// back to Kaarli pst along Estonia pst: from Pärnu mnt at Vabaduse väljak it is straight on only
+			{ id: 'vanalinn2', name: 'Vanalinna ring', streets: [ 'Kaarli pst', 'Toompuiestee', 'Rannamäe tee', 'Põhja pst', 'Mere pst', 'Estonia pst' ] },
+			{ id: 'pirita2', name: 'Pirita rannatee', streets: [ 'Narva mnt', 'Pirita tee', 'Merivälja tee', 'Pirita tee' ], back: true },
+			// Sõpruse pst out to Mustamäe, Tammsaare tee, back along Mustamäe tee past the Hipodroom, round the bend onto
+			// Endla and right onto Koskla to Sõpruse pst (in real traffic the right turn back is not at the Kristiine junction)
+			{ id: 'mustamae2', name: 'Mustamäe ring', streets: [ 'Sõpruse pst', 'A. H. Tammsaare tee', 'Mustamäe tee', 'Endla', 'Koskla' ] },
+			{ id: 'lasnamae2', name: 'Lasnamäe kanal', streets: [ 'Juhan Smuuli tee', 'Laagna tee', 'Mustakivi tee', 'Peterburi tee' ] },
+			// the historic Pirita-Kose-Kloostrimetsa motorcycle circuit (1933-2006), as the route relation in OpenStreetMap:
+			// Lükati tee, Kose tee, Rummu tee, Pirita tee, Merivälja tee, Kloostrimetsa tee
+			{ id: 'kloostrimetsa', name: 'Kloostrimetsa ring', streets: [ 'Lükati tee', 'Kose tee', 'Rummu tee', 'Pirita tee', 'Merivälja tee', 'Kloostrimetsa tee' ] },
 		];
 		for ( const T of TRACKS ) {
 
@@ -864,35 +1011,20 @@ try {
 
 				const S = T.streets, pref = new Set( S ), W = [];
 				// way points: where each street meets the next one (a loop: the last meets the first)
-				if ( T.back ) { W.push( meet( S[ 0 ], S[ 1 ] ) ); W.push( meet( S[ 1 ], S[ 2 ], W[ 0 ].c ) ); }
+				if ( T.via ) for ( const [ la, lo ] of T.via ) W.push( near( la, lo, S ) );
+				else if ( T.back ) { W.push( meet( S[ 0 ], S[ 1 ] ) ); W.push( meet( S[ 1 ], S[ 2 ], W[ 0 ].c ) ); }
 				else { for ( let k = 1; k < S.length; k ++ ) W.push( meet( S[ k - 1 ], S[ k ], W.length ? W[ W.length - 1 ].c : undefined ) ); W.unshift( meet( S[ S.length - 1 ], S[ 0 ], W[ 0 ].c ) ); }
-				let path = null, cur = W[ 0 ].set;
-				const legs = W.length;
-				for ( let k = 1; k <= legs; k ++ ) {
-
-					const target = k === legs ? ( path ? new Set( [ path[ 0 ] ] ) : W[ 0 ].set ) : W[ k % legs ].set;
-					const leg = route( cur, target, pref );
-					if ( ! leg ) throw new Error( 'no route on leg ' + k );
-					if ( ! path ) path = leg; else path = path.concat( leg.slice( 1 ) );
-					cur = [ path[ path.length - 1 ] ];
-					if ( k === 1 ) cur = [ path[ path.length - 1 ] ];
-
-				}
-
-				// the first leg started from a set of points: close the loop on the point it actually used
-				const pts = [], cum = [ 0 ];
-				for ( let k = 0; k < path.length; k ++ ) { const i = path[ k ]; pts.push( r2( PX[ i ] ), r2( PZ[ i ] ), r2( PH[ i ] ) ); if ( k ) cum.push( cum[ k - 1 ] + Math.hypot( PX[ i ] - PX[ path[ k - 1 ] ], PZ[ i ] - PZ[ path[ k - 1 ] ] ) ); }
-				const len = cum[ cum.length - 1 ];
-				// gates about every 350 m (index into the points), the first one is start / finish
-				const nG = Math.max( 4, Math.round( len / 350 ) ), gates = [];
-				for ( let g = 0; g < nG; g ++ ) { const want = len * g / nG; let k = 0; while ( k < cum.length - 2 && cum[ k ] < want ) k ++; gates.push( k ); }
-				game.tracks.push( { id: T.id, name: T.name, len: Math.round( len ), pts, gates } );
-				console.log( 'track', T.name, ( len / 1000 ).toFixed( 1 ), 'km', path.length, 'points', gates.length, 'gates' );
+				const fwd = asTrack( loop( W, pref ) );
+				// reverse: the same way points the other way round (an out and back starts from the far end)
+				const RW = T.back ? [ ...W ].reverse() : [ W[ 0 ], ...W.slice( 1 ).reverse() ];
+				let rev = null;
+				try { rev = asTrack( loop( RW, pref ) ); } catch ( e ) { console.log( 'track reverse skipped:', T.name, String( e.message || e ) ); }
+				game.tracks.push( { id: T.id, name: T.name, ...fwd, r: rev } );
+				console.log( 'track', T.name, ( fwd.len / 1000 ).toFixed( 1 ), 'km', fwd.pts.length / 3, 'points', fwd.gates.length, 'gates', rev ? 'reverse ' + ( rev.len / 1000 ).toFixed( 1 ) + ' km' : 'no reverse' );
 
 			} catch ( e ) { console.log( 'track skipped:', T.name, String( e.message || e ) ); }
 
 		}
-
 		// nearest drivable street point (not a service road, not a bridge or tunnel)
 		const snapGrid = new Map();
 		for ( const r of car ) { if ( r.kind > 2 || r.type ) continue; for ( const i of r.chain ) { const k = Math.floor( PX[ i ] / 100 ) + ',' + Math.floor( PZ[ i ] / 100 ); if ( ! snapGrid.has( k ) ) snapGrid.set( k, [] ); snapGrid.get( k ).push( i ); } }
@@ -905,7 +1037,6 @@ try {
 
 		};
 
-		const ll = ( lat, lon ) => { const { E, N } = toLest( lat, lon ); return [ E - OE, - ( N - ON ) ]; };
 		const SPR = [ [ 'Kristiine - Pirita', 59.42735, 24.72105, 59.4668, 24.8280 ], [ 'Telliskivi - Ülemiste', 59.44006, 24.72893, 59.4223, 24.7985 ], [ 'Mustamäe - Lennusadam', 59.4048, 24.6885, 59.4516, 24.738 ], [ 'Kadriorg - Vabaduse väljak', 59.43808, 24.78886, 59.43353, 24.7443 ] ];
 		for ( const [ name, la, lo, lb, lob ] of SPR ) {
 
