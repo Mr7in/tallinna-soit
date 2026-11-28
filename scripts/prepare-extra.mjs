@@ -918,8 +918,21 @@ try {
 		const ZONES = [ [ 'Haabersti ring', 'Paldiski mnt', 'Rannamõisa tee' ], [ 'Viru ring', 'Narva mnt', 'Pärnu mnt' ], [ 'Kristiine ristmik', 'Endla', 'Sõpruse pst' ], [ 'Russalka', 'Narva mnt', 'Pirita tee' ], [ 'Ülemiste', 'Tartu mnt', 'Peterburi tee' ], [ 'Balti jaam', 'Toompuiestee', 'Rannamäe tee' ], [ 'Vabaduse väljak', 'Kaarli pst', 'Pärnu mnt' ], [ 'Järve', 'Pärnu mnt', 'Järvevana tee' ], [ 'Mustamäe', 'A. H. Tammsaare tee', 'Sõpruse pst' ], [ 'Lasnamäe', 'Laagna tee', 'Mustakivi tee' ] ];
 		for ( const [ name, A, B ] of ZONES ) { try { const m = meet( A, B ); let x = 0, z = 0; for ( const i of m.set ) { x += PX[ i ]; z += PZ[ i ]; } game.zones.push( [ name, r2( x / m.set.size ), r2( z / m.set.size ), 110 ] ); } catch ( e ) { console.log( 'zone skipped:', name, String( e.message || e ) ); } }
 
-		const VIEWS = [ [ 'Lauluväljak', 59.4446, 24.8075 ], [ 'Linnahall', 59.4460, 24.7530 ], [ 'Lennusadam', 59.4516, 24.7380 ], [ 'Russalka', 59.4436, 24.7876 ], [ 'Maarjamäe memoriaal', 59.4560, 24.8130 ], [ 'Pirita klooster', 59.4668, 24.8360 ], [ 'Teletorn', 59.4712, 24.8875 ], [ 'Kadrioru loss', 59.4385, 24.7910 ], [ 'Balti jaam', 59.4400, 24.7372 ], [ 'Telliskivi', 59.4401, 24.7289 ], [ 'Noblessner', 59.4518, 24.7310 ], [ 'Stroomi rand', 59.4420, 24.6880 ], [ 'Rocca al Mare', 59.4316, 24.6370 ], [ 'Ülemiste järv', 59.4135, 24.7650 ], [ 'Paljassaare', 59.4640, 24.7030 ] ];
-		for ( const [ name, la, lo ] of VIEWS ) { const [ x, z ] = ll( la, lo ), i = snap( x, z, 600 ); if ( i < 0 ) { console.log( 'view skipped', name ); continue; } game.views.push( [ name, r2( PX[ i ] ), r2( PZ[ i ] ), r2( PH[ i ] ), Math.round( x ), Math.round( z ) ] ); }
+		// the fifteen viewpoints, in the order of a tour from west to east. A pair of street names instead of
+		// coordinates means "where these two streets meet".
+		const VIEWS = [ [ 'Kakumäe Haven', 59.4487, 24.5872 ], [ 'Haabersti ringtee', 59.4267, 24.6455 ], [ 'Stroomi rand', 59.4420, 24.6880 ], [ 'Nõmme turu parkla', 59.3885, 24.6848 ], [ 'Kristiine ristmik', 59.4272, 24.7215 ],
+			[ 'Telliskivi', 59.4401, 24.7289 ], [ 'Lennusadam', 59.4516, 24.7380 ], [ 'Linnahall', 59.4460, 24.7530 ], [ 'Lauluväljak', 59.4446, 24.8075 ], [ 'Kadrioru loss', 59.4385, 24.7910 ],
+			[ 'Maarjamäe memoriaal', 59.4560, 24.8130 ], [ 'Pirita klooster', 59.4668, 24.8360 ], [ 'Teletorn', 59.4712, 24.8875 ], [ 'Peterburi tee ja Lagedi tee ring', 'Peterburi tee', 'Lagedi tee' ], [ 'Lennujaama parkla', 59.4160, 24.8010 ] ];
+		for ( const [ name, la, lo ] of VIEWS ) {
+
+			let x, z;
+			if ( typeof la === 'string' ) { try { const m = meet( la, lo ); x = 0; z = 0; for ( const i of m.set ) { x += PX[ i ]; z += PZ[ i ]; } x /= m.set.size; z /= m.set.size; } catch ( e ) { console.log( 'view skipped', name, String( e.message || e ) ); continue; } }
+			else [ x, z ] = ll( la, lo );
+			const i = snap( x, z, 600 );
+			if ( i < 0 ) { console.log( 'view skipped', name ); continue; }
+			game.views.push( [ name, r2( PX[ i ] ), r2( PZ[ i ] ), r2( PH[ i ] ), Math.round( x ), Math.round( z ) ] );
+
+		}
 
 		// speed cameras: the mapped ones plus the fixed list below (added to the props further down)
 		for ( const [ p, t ] of nodeTags ) if ( t.highway === 'speed_camera' && inside( nx[ p ], nz[ p ] ) ) { const i = snap( nx[ p ], nz[ p ], 60 ); if ( i >= 0 ) game.cams.push( [ r2( PX[ i ] ), r2( PZ[ i ] ) ] ); }

@@ -29,7 +29,7 @@ const store = {
 
 // ---------- places ----------
 const PLACES = [
-	{ name: 'Kristiine', lat: 59.42735, lon: 24.72105 },
+	{ name: 'Kristiine', lat: 59.42752, lon: 24.72345 }, // the bus stop on Endla in front of Kristiine keskus
 	{ name: 'Raekoja plats', lat: 59.43717, lon: 24.74535 },
 	{ name: 'Vabaduse väljak', lat: 59.43353, lon: 24.7443 },
 	{ name: 'Telliskivi', lat: 59.44006, lon: 24.72893 },
@@ -67,7 +67,7 @@ const isTouch = matchMedia( '(pointer: coarse)' ).matches;
 const S = {
 	car: store.get( 'car', 'rally' ),
 	auto: store.get( 'auto', true ),
-	place: Math.min( store.get( 'place', 0 ), PLACES.length - 1 ),
+	place: 0, // the game always opens at Kristiine
 	detail: store.get( 'detail', isTouch ? 2 : 3 ),
 	cam: 0,
 	muted: store.get( 'muted', false ),
@@ -577,10 +577,14 @@ function openIntro( o ) {
 	for ( const [ v, l ] of o.stats || [] ) { const d = document.createElement( 'div' ); d.innerHTML = '<b></b><small></small>'; d.children[ 0 ].textContent = v; d.children[ 1 ].textContent = l; $( 'in-stats' ).append( d ); }
 	$( 'in-lb' ).textContent = '';
 	if ( o.board ) account.board( o.board ).then( rows => { if ( intro !== o || ! rows ) return; $( 'in-lb' ).innerHTML = '<b>' + t( 'Edetabel' ) + '</b><br>' + ( rows.length ? rows.map( ( r, i ) => `${i + 1}. ${r.username.replace( /[<>&]/g, '' )} · ${fmtTime( r.ms / 1000 )}` ).join( '<br>' ) : t( 'Edetabelis veel aegu ei ole.' ) ); } );
+		$( 'in-dir' ).style.display = o.dir ? '' : 'none';
+	if ( o.dir ) { $( 'in-dir' ).textContent = t( 'Suund' ) + ': ' + t( o.dir.rev ? 'Tagurpidi' : 'Õigetpidi' ) + '  ⇄'; $( 'in-dir' ).onclick = o.dir.flip; }
+	introMap.zones = o.zones ? big.zones : null;
 	introMap.route = o.route || null; introMap.marks = o.marks || [];
 	const pts = [ ...( o.route || [] ) ]; for ( const m of o.marks || [] ) pts.push( m.E, m.N );
 	introMap.fit( pts, 1.35 );
-	if ( pts.length <= 2 ) introMap.mpp = 2.2;
+		if ( o.focus ) { const [ E, N ] = EN_( o.focus[ 0 ], o.focus[ 1 ] ); pts.length = 0; pts.push( E - o.focus[ 2 ], N - o.focus[ 2 ], E + o.focus[ 2 ], N + o.focus[ 2 ] ); introMap.fit( pts, 1 ); }
+	else if ( pts.length <= 2 ) introMap.mpp = 2.2;
 	focusIdx = 0; moveFocus( 0 );
 
 }
@@ -599,7 +603,7 @@ $( 'in-go' ).onclick = () => { const o = intro; closeIntro(); if ( o ) o.go(); }
 
 }
 
-const mk = ( x, z, color, label, r ) => { const [ E, N ] = EN_( x, z ); return { E, N, color, label, r }; };
+const mk = ( x, z, color, label, r, pulse ) => { const [ E, N ] = EN_( x, z ); return { E, N, color, label, r, pulse }; };
 function buildModeList() {
 
 	const el = $( 'modelist' ), d = game.data;
@@ -613,12 +617,22 @@ function buildModeList() {
 	d.tracks.forEach( ( T, i ) => {
 
 		const b = game.best( T.id ), km = ( T.len / 1000 ).toFixed( 1 ) + ' km';
-		row( T.name, b ? fmtTime( b.t ) : '-:--', `${km} · ${T.gates.length} ${t( 'väravat' )}${b && b.total3 ? ' · ' + t( '3 ringi' ) + ' ' + fmtTime( b.total3 ) : ''}`, () => {
+		const br = game.best( T.id + '.r' );
+		row( T.name, b ? fmtTime( b.t ) : '-:--', `${km} · ${T.gates.length} ${t( 'väravat' )}${br ? ' · ' + t( 'tagurpidi' ) + ' ' + fmtTime( br.t ) : ''}`, () => {
 
-			const route = []; for ( let k = 0; k < T.pts.length; k += 3 ) route.push( ...EN_( T.pts[ k ], T.pts[ k + 1 ] ) );
-			openIntro( { kind: t( 'Ringrada' ), title: T.name, board: T.id, text: t( 'Sõida läbi kollaste väravate nende järjekorras. Punane värav on start ja finiš. Kollane nool ristmiku kohal näitab, kuhu pöörata, ja rada on näha ka minikaardil. Ringe võid sõita nii palju kui tahad: iga ringi aeg läheb kirja ja sinu parima ringi kummitus sõidab sinuga kaasa.' ),
-				stats: [ [ km, t( 'pikkus' ) ], [ String( T.gates.length ), t( 'väravat' ) ], [ b ? fmtTime( b.t ) : '-:--', t( 'parim' ) ] ], route,
-				marks: [ mk( T.pts[ 0 ], T.pts[ 1 ], '#e0442e', t( 'START' ) + ' / ' + t( 'FINIŠ' ), 9 ) ], go: () => { startGame(); game.startCircuit( i ); } } );
+			const show = rev => {
+
+				const U = rev ? game.reverseOf( T ) : T, bb = game.best( U.id );
+				const route = []; for ( let k = 0; k < U.pts.length; k += 3 ) route.push( ...EN_( U.pts[ k ], U.pts[ k + 1 ] ) );
+				route.push( route[ 0 ], route[ 1 ] );
+				openIntro( { kind: t( 'Ringrada' ), title: T.name, board: U.id, text: t( 'Sõida läbi kollaste väravate nende järjekorras. Punane värav on start ja finiš. Kollane nool ristmiku kohal näitab, kuhu pöörata, ja rada on sinise joonena minikaardil. Ringe võid sõita nii palju kui tahad: iga ringi aeg läheb kirja ja sinu parima ringi kummitus sõidab sinuga kaasa.' ),
+					stats: [ [ km, t( 'pikkus' ) ], [ String( T.gates.length ), t( 'väravat' ) ], [ bb ? fmtTime( bb.t ) : '-:--', t( 'parim' ) ] ], route,
+					dir: { rev, flip: () => show( ! rev ) },
+					marks: [ mk( T.pts[ 0 ], T.pts[ 1 ], '#e0442e', t( 'START' ) + ' / ' + t( 'FINIŠ' ), 10, true ) ], go: () => { startGame(); game.startCircuit( i, rev ); } } );
+
+			};
+
+			show( false );
 
 		} );
 
@@ -627,15 +641,15 @@ function buildModeList() {
 	d.sprints.forEach( ( s, i ) => {
 
 		const b = game.best( 'sprint.' + i ), km = ( s.air / 1000 ).toFixed( 1 ) + ' km';
-		row( s.name, b ? fmtTime( b.t ) : '-:--', `${km} ${t( 'linnulennult' )}`, () => openIntro( { kind: t( 'Sprint' ), title: s.name, board: 'sprint.' + i, text: t( 'Sõida stardist finišisse nii kiiresti kui saad. Tee valid täiesti ise: väravaid ei ole. Finiš on punane märk minikaardil ja punane värav tänaval. Kaardi saad lahti M-klahviga.' ),
+		row( s.name, b ? fmtTime( b.t ) : '-:--', `${km} ${t( 'linnulennult' )}`, () => openIntro( { kind: t( 'Sprint' ), title: s.name, board: 'sprint.' + i, text: t( 'Sõida stardist finišisse nii kiiresti kui saad. Tee valid ise, väravaid ei ole, aga sõita tuleb mööda tänavaid: murul, hoovis ja platsil jookseb kell kolm korda kiiremini. Finiš on punane märk minikaardil ja punane värav tänaval. Kaardi saad lahti M-klahviga.' ),
 			stats: [ [ km, t( 'linnulennult' ) ], [ b ? fmtTime( b.t ) : '-:--', t( 'parim' ) ] ],
-			marks: [ mk( s.a[ 0 ], s.a[ 1 ], '#3ecf6a', t( 'START' ), 9 ), mk( s.b[ 0 ], s.b[ 1 ], '#e0442e', t( 'FINIŠ' ), 9 ) ], go: () => { startGame(); game.startSprint( i ); } } ) );
+			marks: [ mk( s.a[ 0 ], s.a[ 1 ], '#3ecf6a', t( 'START' ), 13, true ), mk( s.b[ 0 ], s.b[ 1 ], '#e0442e', t( 'FINIŠ' ), 13, true ) ], go: () => { startGame(); game.startSprint( i ); } } ) );
 
 	} );
 	head( `${t( 'Driftitsoonid' )} ${P.zones}/${P.zonesAll}` );
 	const zoneMarks = sel => d.zones.map( z => mk( z[ 1 ], z[ 2 ], z === sel ? '#f4c27a' : '#8a8f98', z === sel ? z[ 0 ] : '', z === sel ? 10 : 5 ) );
-	d.zones.forEach( z => row( z[ 0 ], String( game.zoneBest[ z[ 0 ] ] || '-' ), t( 'Parim kombo' ), () => openIntro( { kind: t( 'Driftitsoon' ), title: z[ 0 ], text: t( 'Tsooni sees loeb iga külglibisemine punkte: mida kiiremini ja suurema nurga all, seda rohkem. Hoia libisemist katkestamata, siis kasvab kombo. Sein või pikk paus lõpetab kombo. Käsipidur (tühik) aitab auto külg ees liikuma saada.' ),
-		stats: [ [ String( game.zoneBest[ z[ 0 ] ] || '-' ), t( 'rekord' ) ] ], marks: zoneMarks( z ), go: () => { game.stop(); startGame(); game.goTo( z[ 1 ], z[ 2 ] ); } } ) ) );
+	d.zones.forEach( z => row( z[ 0 ], String( game.zoneBest[ z[ 0 ] ] || '-' ), t( 'Parim kombo' ), () => openIntro( { kind: t( 'Driftitsoon' ), title: z[ 0 ], text: t( 'Oranž ring kaardil on tsoon. Selle sees loeb iga külglibisemine punkte: mida kiiremini ja suurema nurga all, seda rohkem. Hoia libisemist katkestamata, siis kasvab kombo. Sein või pikk paus lõpetab kombo. Käsipidur (tühik) aitab auto külg ees liikuma saada.' ),
+		stats: [ [ String( game.zoneBest[ z[ 0 ] ] || '-' ), t( 'rekord' ) ], [ ( z[ 3 ] || 110 ) * 2 + ' m', t( 'tsooni läbimõõt' ) ] ], marks: [ mk( z[ 1 ], z[ 2 ], '#ff9a2e', z[ 0 ], 6, true ) ], zones: true, focus: [ z[ 1 ], z[ 2 ], ( z[ 3 ] || 110 ) * 2.2 ], go: () => { game.stop(); startGame(); game.goTo( z[ 1 ], z[ 2 ] ); } } ) ) );
 	head( t( 'Avastused' ) );
 	const top = Math.max( 0, ...Object.values( game.camBest ) );
 	row( t( 'Kiiruskaamerad' ), `${P.cams}/${P.camsAll}`, top ? `${t( 'Suurim kiirus' )}: ${top} km/h` : '', () => {
@@ -650,7 +664,7 @@ function buildModeList() {
 
 		const i = Math.max( 0, d.views.findIndex( ( _, k ) => ! game.found.views.has( k ) ) ), v = d.views[ i ];
 		openIntro( { kind: t( 'Avastused' ), title: t( 'Vaatekohad' ), text: t( 'Vaatekohad on linna kõige ilusamad paigad. Sinine valgussammas näitab kohta: sõida sammasse ja jää seisma, siis näitab kaamera sulle vaadet. Vaatekohad on kaardil sinised täpid.' ),
-			stats: [ [ `${P.views}/${P.viewsAll}`, t( 'leitud' ) ] ], marks: d.views.map( ( q, k ) => mk( q[ 1 ], q[ 2 ], game.found.views.has( k ) ? '#8a8f98' : '#6fd6ff', q[ 0 ], k === i ? 9 : 6 ) ), go: () => { game.stop(); startGame(); game.goTo( v[ 1 ], v[ 2 ] ); } } );
+			stats: [ [ `${P.views}/${P.viewsAll}`, t( 'leitud' ) ] ], marks: d.views.map( ( q, k ) => mk( q[ 1 ], q[ 2 ], game.found.views.has( k ) ? '#8a8f98' : '#6fd6ff', ( k + 1 ) + '. ' + q[ 0 ], k === i ? 10 : 7, k === i ) ), go: () => { game.stop(); startGame(); game.goTo( v[ 1 ], v[ 2 ] ); } } );
 
 	} );
 	row( t( 'TLN-märgid' ), `${P.tokens}/${P.tokensAll}`, '', () => openIntro( { kind: t( 'Avastused' ), title: t( 'TLN-märgid' ), text: t( 'Üle linna on peidetud 50 kuldset TLN-märki: hoovidesse, parklatesse ja kõrvaltänavatele. Kaardil neid ei ole, need tuleb ise üles leida. Märk hakkab paistma, kui oled sellest paarisaja meetri kaugusel.' ),

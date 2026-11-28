@@ -118,28 +118,39 @@ export class TileMap {
 
 		}
 
-		// the route of the running mode, and its markers (next gate, finish)
+		// drift zones: the area where slides score
+		for ( const z of this.zones || [] ) {
+
+			const x = ( z[ 0 ] - this.E ) * k, y = ( this.N - z[ 1 ] ) * k, r = z[ 2 ] * k;
+			if ( x < - r || y < - r || x > this.w + r || y > this.h + r ) continue;
+			ctx.fillStyle = 'rgba(255,150,40,.22)'; ctx.strokeStyle = 'rgba(255,170,70,.95)'; ctx.lineWidth = 2; ctx.setLineDash( [ 7, 5 ] );
+			ctx.beginPath(); ctx.arc( x, y, Math.max( 4, r ), 0, 7 ); ctx.fill(); ctx.stroke(); ctx.setLineDash( [] );
+			if ( z[ 3 ] && r > 14 ) { ctx.font = '600 12px "Barlow Condensed", sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText( 'DRIFT', x, y + 4 ); ctx.fillStyle = '#ffd9a0'; ctx.fillText( 'DRIFT', x, y + 4 ); }
+
+		}
+
+		// the route of the running mode: blue, so it stands out from the yellow streets of the map,
+		// with white dashes that flow the way you drive
+		const now = performance.now() / 1000;
 		if ( this.route && this.route.length > 3 ) {
 
 			const R = this.route;
 			ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-			for ( const [ wd, col ] of [ [ 7, 'rgba(13,16,22,.7)' ], [ 3.5, '#f4c27a' ] ] ) {
-
-				ctx.lineWidth = wd; ctx.strokeStyle = col;
-				ctx.beginPath();
-				for ( let q = 0; q < R.length; q += 2 ) { const x = ( R[ q ] - this.E ) * k, y = ( this.N - R[ q + 1 ] ) * k; if ( q ) ctx.lineTo( x, y ); else ctx.moveTo( x, y ); }
-				ctx.stroke();
-
-			}
+			const path = () => { ctx.beginPath(); for ( let q = 0; q < R.length; q += 2 ) { const x = ( R[ q ] - this.E ) * k, y = ( this.N - R[ q + 1 ] ) * k; if ( q ) ctx.lineTo( x, y ); else ctx.moveTo( x, y ); } };
+			for ( const [ wd, col ] of [ [ 9, 'rgba(8,12,24,.85)' ], [ 5.5, '#19a3ff' ] ] ) { ctx.lineWidth = wd; ctx.strokeStyle = col; path(); ctx.stroke(); }
+			ctx.lineWidth = 2.6; ctx.strokeStyle = '#fff'; ctx.setLineDash( [ 9, 21 ] ); ctx.lineDashOffset = - now * 46; path(); ctx.stroke();
+			ctx.setLineDash( [] ); ctx.lineDashOffset = 0;
 
 		}
 
+		// markers (start, finish, next gate); the pulsing ones are the ones to find
 		for ( const m of this.marks || [] ) {
 
-			const x = ( m.E - this.E ) * k, y = ( this.N - m.N ) * k;
+			const x = ( m.E - this.E ) * k, y = ( this.N - m.N ) * k, r = m.r || 7;
+			if ( m.pulse ) for ( const ph of [ 0, 0.5 ] ) { const f = ( now * 0.8 + ph ) % 1; ctx.strokeStyle = m.color || '#e0442e'; ctx.globalAlpha = 1 - f; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc( x, y, r + f * 26, 0, 7 ); ctx.stroke(); ctx.globalAlpha = 1; }
 			ctx.fillStyle = m.color || '#e0442e'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5;
-			ctx.beginPath(); ctx.arc( x, y, m.r || 7, 0, 7 ); ctx.fill(); ctx.stroke();
-			if ( m.label ) { ctx.font = '600 14px "Barlow Condensed", sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText( m.label, x, y - 13 ); ctx.fillStyle = '#fff'; ctx.fillText( m.label, x, y - 13 ); }
+			ctx.beginPath(); ctx.arc( x, y, r, 0, 7 ); ctx.fill(); ctx.stroke();
+			if ( m.label ) { ctx.font = '600 15px "Barlow Condensed", sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText( m.label, x, y - r - 6 ); ctx.fillStyle = '#fff'; ctx.fillText( m.label, x, y - r - 6 ); }
 
 		}
 

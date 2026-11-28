@@ -38,7 +38,7 @@ export class Game {
 		this.scene.add( this.group );
 		this.t = 0;
 		this.combo = { on: false, score: 0, t: 0, idle: 0, peak: 0 };
-		this.found = { tokens: new Set( this.store.get( 'tokens', [] ) ), views: new Set( this.store.get( 'views', [] ) ) };
+		this.found = { tokens: new Set( this.store.get( 'tokens', [] ) ), views: new Set( this.store.get( 'views2', [] ) ) };
 		this.camBest = this.store.get( 'cams', {} );
 		this.zoneBest = this.store.get( 'zones', {} );
 		this.camCool = new Map();
@@ -81,7 +81,21 @@ export class Game {
 	async load() {
 
 		try { this.data = await ( await fetch( './city/game.json' ) ).json(); } catch { this.data = { tracks: [], sprints: [], cams: [], zones: [], views: [], tokens: [] }; }
+		const Z = this.data.zones.map( z => [ z[ 1 ] + ORIGIN_E, - z[ 2 ] + ORIGIN_N, z[ 3 ] || 110, z[ 0 ] ] );
+		for ( const m of [ this.mini, this.big ] ) if ( m ) m.zones = Z;
 		return this.data;
+
+	}
+
+	// a circuit the other way round: the same start line, the points and gates in reverse order
+	reverseOf( T ) {
+
+		if ( T.rev ) return T.rev;
+		const P = T.pts, n = P.length / 3, Q = new Array( P.length );
+		for ( let k = 0; k < n; k ++ ) { const s = ( n - k ) % n; Q[ k * 3 ] = P[ s * 3 ]; Q[ k * 3 + 1 ] = P[ s * 3 + 1 ]; Q[ k * 3 + 2 ] = P[ s * 3 + 2 ]; }
+		const gates = T.gates.map( g => ( n - g ) % n ).sort( ( a, b ) => a - b );
+		T.rev = { ...T, id: T.id + '.r', pts: Q, gates, rev: null, turns: null, cum: null, isRev: true };
+		return T.rev;
 
 	}
 
@@ -96,10 +110,11 @@ export class Game {
 	}
 
 	// ---------- start / stop ----------
-	startCircuit( i ) {
+		startCircuit( i, reverse = false ) {
 
-		const T = this.data.tracks[ i ];
+		let T = this.data.tracks[ i ];
 		if ( ! T ) return;
+		if ( reverse ) T = this.reverseOf( T );
 		const P = T.pts, n = P.length / 3;
 		const gates = T.gates.map( k => { const a = Math.max( 0, k - 1 ), b = Math.min( n - 1, k + 1 ); return { x: P[ k * 3 ], z: P[ k * 3 + 1 ], y: P[ k * 3 + 2 ], yaw: Math.atan2( P[ b * 3 ] - P[ a * 3 ], P[ b * 3 + 1 ] - P[ a * 3 + 1 ] ) }; } );
 		const b = this.best( T.id );
@@ -206,7 +221,7 @@ export class Game {
 
 		const en = P ? [] : null;
 		if ( P ) for ( let k = 0; k < P.length; k += 6 ) en.push( P[ k ] + ORIGIN_E, - P[ k + 1 ] + ORIGIN_N );
-		const mk = marks.map( m => ( { E: m[ 0 ] + ORIGIN_E, N: - m[ 1 ] + ORIGIN_N, color: '#e0442e' } ) );
+		const mk = marks.map( m => ( { E: m[ 0 ] + ORIGIN_E, N: - m[ 1 ] + ORIGIN_N, color: '#e0442e', r: 9, pulse: true } ) );
 		for ( const m of [ this.mini, this.big ] ) { m.route = en; m.marks = mk; }
 		this.onMap && this.onMap();
 
@@ -333,7 +348,7 @@ export class Game {
 
 	}
 
-	sprint( r ) {
+	sprint( r, dt = 0 ) {
 
 		const p = this.vehicle.pos, b = r.S.b;
 		const g = { x: b[ 0 ], z: b[ 1 ], y: b[ 2 ], yaw: 0 };
@@ -341,7 +356,17 @@ export class Game {
 		this.gateF.position.set( g.x, this.world.ground( g.x, g.z, g.y + 2 ), g.z );
 		this.gateF.rotation.y = Math.atan2( p.x - g.x, p.z - g.z );
 		for ( const m of this.gateF.children ) { if ( m.userData.side ) m.position.x = m.userData.side * 9; if ( m.userData.bar ) m.scale.x = 18; }
-		r.dist = Math.hypot( p.x - b[ 0 ], p.z - b[ 1 ] );
+				r.dist = Math.hypot( p.x - b[ 0 ], p.z - b[ 1 ] );
+		// no short cuts through courtyards and lawns: off the road (after a moment's grace) the clock runs three times as fast
+		if ( r.state === 'run' && ! this.hold ) {
+
+			const off = this.roads.surface( p.x, p.z ) === 0 && this.roads.at( p.x, p.z ) && this.roads.deckY( p.x, p.z, p.y ) === null && this.vehicle.onGround !== false;
+			r.offT = off ? ( r.offT || 0 ) + dt : 0;
+			if ( r.offT > 0.8 ) { r.t += dt * 2; r.pen = ( r.pen || 0 ) + dt * 2; if ( ! r.offShown ) { r.offShown = true; this.pop( tr( 'TEELT VÄLJAS' ), 'bad', 1.6, tr( 'aeg jookseb 3x' ) ); } }
+			else if ( ! off ) r.offShown = false;
+
+		}
+
 		if ( r.state === 'run' && r.dist < 16 && Math.abs( p.y - b[ 2 ] ) < 8 ) {
 
 			const t = r.t, isBest = ! r.best || t < r.best.t;
@@ -434,7 +459,7 @@ export class Game {
 			const t = d.views[ i ];
 			if ( Math.hypot( p.x - t[ 1 ], p.z - t[ 2 ] ) > 6 || kmh > 4 || ( this.viewCool || 0 ) > this.t ) continue;
 			const first = ! this.found.views.has( i );
-			this.found.views.add( i ); this.store.set( 'views', [ ...this.found.views ] );
+			this.found.views.add( i ); this.store.set( 'views2', [ ...this.found.views ] );
 			this.viewCool = this.t + 30;
 			this.cine = { t: 0, dur: 7, x: p.x, y: p.y, z: p.z, lx: t[ 4 ], lz: t[ 5 ], name: t[ 0 ] };
 			const c = this.el.card;
@@ -498,7 +523,7 @@ export class Game {
 			const n = r.gates.length;
 			e.innerHTML = `<small>${r.T.name} · ${t( 'ring' )} ${r.lap + 1} · ${t( 'värav' )} ${( ( r.next - 1 ) % n ) + 1}/${n}</small><b>${fmtTime( r.t )}</b><i>${t( 'parim' )} ${r.best ? fmtTime( r.best.t ) : '-'}${r.laps.length ? ' · ' + t( 'eelmine' ) + ' ' + fmtTime( r.laps[ r.laps.length - 1 ] ) : ''} · ${dist}</i>`;
 
-		} else e.innerHTML = `<small>SPRINT · ${r.S.name}</small><b>${fmtTime( r.t )}</b><i>${t( 'parim' )} ${r.best ? fmtTime( r.best.t ) : '-'} · ${t( 'finišini' )} ${dist}</i>`;
+		} else e.innerHTML = `<small>SPRINT · ${r.S.name}</small><b>${fmtTime( r.t )}</b><i>${t( 'parim' )} ${r.best ? fmtTime( r.best.t ) : '-'} · ${t( 'finišini' )} ${dist}${r.pen ? ' · +' + r.pen.toFixed( 1 ) + ' s' : ''}</i>`;
 
 	}
 

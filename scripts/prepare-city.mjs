@@ -74,7 +74,46 @@ for ( const s of [ 6373, 6374, 6375, 6383, 6384, 6385, 6393, 6394, 6395 ].flatMa
 }
 
 if ( sheets < 24 ) throw new Error( 'terrain: only ' + sheets + ' of 36 sheets arrived' );
-for ( let i = 0; i < H.length; i ++ ) if ( Number.isNaN( H[ i ] ) ) H[ i ] = - 0.4;
+const noData = new Uint8Array( H.length );
+for ( let i = 0; i < H.length; i ++ ) if ( Number.isNaN( H[ i ] ) || H[ i ] === - 0.4 ) { H[ i ] = - 0.4; noData[ i ] = 1; }
+
+// The sea. The 5 m model does not leave the sea empty: it holds the water surface, about 0 m (-0.2 to 0.1).
+// So the sea is found by flooding: from the cells with no data and from a few points known to be open water,
+// through every neighbour that lies at 0.12 m or lower. What floods is set to -0.6 m, which is what the game
+// reads as sea. Lakes and rivers come from the map data, not from here.
+{
+
+	const sea = new Uint8Array( H.length ), st = [];
+	const seed = i => { if ( ! sea[ i ] && H[ i ] <= 0.12 ) { sea[ i ] = 1; st.push( i ); } };
+	for ( let i = 0; i < H.length; i ++ ) if ( noData[ i ] ) seed( i );
+	for ( const [ E, N ] of [ [ 543300, 6592000 ], [ 544500, 6594000 ], [ 537500, 6592800 ], [ 533500, 6592500 ], [ 548500, 6596500 ], [ 541000, 6593500 ] ] ) {
+
+		const gx = Math.round( ( E - T_E0 ) / T_CELL ), gy = Math.round( ( N - T_N0 ) / T_CELL );
+		if ( gx > 2 && gy > 2 && gx < TW - 3 && gy < TW - 3 ) for ( let dy = - 2; dy <= 2; dy ++ ) for ( let dx = - 2; dx <= 2; dx ++ ) seed( ( gy + dy ) * TW + gx + dx );
+
+	}
+
+	while ( st.length ) {
+
+		const i = st.pop(), x = i % TW, y = ( i - x ) / TW;
+		if ( x > 0 ) seed( i - 1 ); if ( x < TW - 1 ) seed( i + 1 ); if ( y > 0 ) seed( i - TW ); if ( y < TW - 1 ) seed( i + TW );
+
+	}
+
+	// close the specks: a low cell with sea on three sides is sea too
+	for ( let pass = 0; pass < 2; pass ++ ) for ( let y = 1; y < TW - 1; y ++ ) for ( let x = 1; x < TW - 1; x ++ ) {
+
+		const i = y * TW + x;
+		if ( ! sea[ i ] && H[ i ] <= 0.3 && sea[ i - 1 ] + sea[ i + 1 ] + sea[ i - TW ] + sea[ i + TW ] >= 3 ) sea[ i ] = 1;
+
+	}
+
+	let n = 0;
+	for ( let i = 0; i < H.length; i ++ ) if ( sea[ i ] ) { H[ i ] = - 0.6; n ++; }
+	console.log( 'sea:', ( n * T_CELL * T_CELL / 1e6 ).toFixed( 1 ), 'km2' );
+	if ( n * T_CELL * T_CELL < 20e6 ) throw new Error( 'sea: only ' + ( n * T_CELL * T_CELL / 1e6 ).toFixed( 1 ) + ' km2 found, the flood did not reach the bay' );
+
+}
 const terrainAt = ( E, N ) => {
 
 	const gx = ( E - T_E0 ) / T_CELL, gy = ( N - T_N0 ) / T_CELL;

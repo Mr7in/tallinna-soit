@@ -312,7 +312,7 @@ const WATER_GEO = new THREE.PlaneGeometry( 250, 250, 1, 1 ).rotateX( - Math.PI /
 // water: dark green-blue, glossy, with small moving ripples; the mask texture cuts out the shore
 function waterMaterial( mask, time, env ) {
 
-	const m = new THREE.MeshStandardMaterial( { color: 0x23424c, roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.88, alphaMap: mask, alphaTest: 0.5, envMap: env || null, envMapIntensity: 0.9, depthWrite: true } );
+	const m = new THREE.MeshStandardMaterial( { color: 0x23424c, roughness: 0.06, metalness: 0.1, transparent: true, opacity: mask ? 0.88 : 0.94, alphaMap: mask || null, alphaTest: mask ? 0.5 : 0, envMap: env || null, envMapIntensity: 0.9, depthWrite: true } );
 	m.onBeforeCompile = s => {
 
 		s.uniforms.uTime = time;
@@ -370,6 +370,19 @@ export class Roads {
 	}
 
 	update( x, z ) {
+
+		// the open sea: one big sheet of water just under sea level that follows the car. Land lies above it,
+		// the sea bed (terrain marked as sea is at -0.6 m) below it, so the shore draws itself.
+		if ( ! this.sea ) {
+
+			this.sea = new THREE.Mesh( new THREE.PlaneGeometry( 24000, 24000, 1, 1 ).rotateX( - Math.PI / 2 ), waterMaterial( null, this.time, this.env ) );
+			this.sea.renderOrder = 6; this.sea.userData.sh = 1; this.sea.userData.water = true; this.sea.frustumCulled = false;
+			this.group.add( this.sea );
+
+		}
+
+		this.sea.position.set( Math.round( x / 50 ) * 50, SEA_LEVEL - 0.14, Math.round( z / 50 ) * 50 );
+		if ( this.env && this.sea.material.envMap !== this.env ) { this.sea.material.envMap = this.env; this.sea.material.needsUpdate = true; }
 
 		const man = this.world.manifest;
 		if ( ! man || ! man.osmChunks ) return;
@@ -1147,9 +1160,10 @@ export class Roads {
 	waterLevel( x, z ) {
 
 		const r = this.rasterAt( x, z );
-		if ( ! r || ! r[ 0 ].water ) return null;
-		const v = r[ 0 ].water[ r[ 1 ] ];
-		return v ? r[ 0 ].levels[ v - 1 ] : null;
+		const v = r && r[ 0 ].water ? r[ 0 ].water[ r[ 1 ] ] : 0;
+		if ( v ) return r[ 0 ].levels[ v - 1 ];
+		// the open sea has no raster of its own: the terrain marks it (-0.6 m)
+		return this.world.heightRaw( x, z ) < - 0.35 ? SEA_LEVEL - 0.14 : null;
 
 	}
 

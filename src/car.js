@@ -89,27 +89,48 @@ function plateTexture( text ) {
 
 	if ( plateTex.has( text ) ) return plateTex.get( text );
 	const c = document.createElement( 'canvas' );
-	c.width = 1040; c.height = 224;
+	c.width = 1040; c.height = 226; // 520 x 113 mm, 2 px to the millimetre
 	const x = c.getContext( '2d' );
-	x.fillStyle = '#fbfbf6'; x.fillRect( 0, 0, 1040, 224 );
-	x.lineWidth = 10; x.strokeStyle = '#111'; x.strokeRect( 7, 7, 1026, 210 );
-	// EU band: blue, ring of stars, country code
-	x.fillStyle = '#1d3f9e'; x.fillRect( 12, 12, 108, 200 );
-	x.fillStyle = '#ffd200';
-	for ( let i = 0; i < 12; i ++ ) {
-
-		const a = i / 12 * Math.PI * 2, sx = 66 + Math.cos( a ) * 30, sy = 66 + Math.sin( a ) * 30;
-		x.beginPath();
-		for ( let k = 0; k < 10; k ++ ) { const r = k % 2 ? 3 : 7, b = - Math.PI / 2 + k * Math.PI / 5; x.lineTo( sx + Math.cos( b ) * r, sy + Math.sin( b ) * r ); }
-		x.fill();
-
-	}
-
-	x.fillStyle = '#fff'; x.font = '700 50px "Barlow Condensed", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-	x.fillText( 'EST', 66, 166 );
-	x.fillStyle = '#111'; x.font = '700 176px "Barlow Condensed", "Arial Narrow", Arial, sans-serif';
-	x.fillText( text, 580, 120, 860 );
 	const t = new THREE.CanvasTexture( c );
+	const draw = () => {
+
+		// white reflective plate, thin black edge with round corners
+		x.fillStyle = '#111'; x.beginPath(); x.roundRect( 0, 0, 1040, 226, 16 ); x.fill();
+		x.fillStyle = '#f7f7f2'; x.beginPath(); x.roundRect( 5, 5, 1030, 216, 12 ); x.fill();
+		// EU band (40 mm): blue, ring of stars, EST
+		x.fillStyle = '#1b3d9c'; x.beginPath(); x.roundRect( 5, 5, 84, 216, [ 12, 0, 0, 12 ] ); x.fill();
+		x.fillStyle = '#ffd200';
+		for ( let i = 0; i < 12; i ++ ) {
+
+			const a = i / 12 * Math.PI * 2, sx = 47 + Math.cos( a ) * 24, sy = 64 + Math.sin( a ) * 24;
+			x.beginPath();
+			for ( let k = 0; k < 10; k ++ ) { const r = k % 2 ? 2.4 : 6, b = - Math.PI / 2 + k * Math.PI / 5; x.lineTo( sx + Math.cos( b ) * r, sy + Math.sin( b ) * r ); }
+			x.fill();
+
+		}
+
+		x.fillStyle = '#fff'; x.font = '600 40px Barlow, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+		x.fillText( 'EST', 47, 188 );
+		// the number: 75 mm tall characters that fill the plate, three digits, a gap, three letters,
+		// each in its own cell as on a pressed plate
+		x.fillStyle = '#141414'; x.font = '600 212px Barlow, "DIN Alternate", Arial, sans-serif';
+		const groups = text.trim().split( /\s+/ ), chars = groups.join( '' ).length, gaps = groups.length - 1;
+		const left = 104, right = 1022, gapW = 74, cell = Math.min( 150, ( right - left - gaps * gapW ) / Math.max( 1, chars ) );
+		let cx = ( left + right ) / 2 - ( chars * cell + gaps * gapW ) / 2;
+		for ( const [ gi, g ] of groups.entries() ) {
+
+			if ( gi ) cx += gapW;
+			for ( const ch of g ) { x.fillText( ch, cx + cell / 2, 188, cell - 12 ); cx += cell; }
+
+		}
+
+		t.needsUpdate = true;
+
+	};
+
+	draw();
+	// the plate font may still be on its way: draw again when it is here
+	if ( document.fonts && document.fonts.load ) document.fonts.load( '600 212px Barlow' ).then( draw, () => {} );
 	t.colorSpace = THREE.SRGBColorSpace;
 	t.anisotropy = 8;
 	plateTex.set( text, t );
