@@ -3,7 +3,7 @@ import { MeshBVH } from 'three-mesh-bvh';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Builder, textures } from './roads.js';
 import DATA from './airport-data.json';
-import { buildA220, LIVERIES } from './a220.js';
+import { buildA220, loadA220, LIVERIES } from './a220.js';
 
 // Tallinn Airport (Lennart Meri) as a fun park.
 //   - the runway, the taxiways and the aprons from OpenStreetMap become real asphalt and concrete you can drive on;
@@ -117,7 +117,7 @@ function concreteTex() {
 		x.strokeStyle = 'rgba(40,40,38,0.28)'; x.lineWidth = 1.5;
 		for ( let i = 0; i <= 2; i ++ ) { x.beginPath(); x.moveTo( i * s / 2, 0 ); x.lineTo( i * s / 2, s ); x.stroke(); x.beginPath(); x.moveTo( 0, i * s / 2 ); x.lineTo( s, i * s / 2 ); x.stroke(); }
 		// tyre marks
-		x.strokeStyle = 'rgba(20,20,20,0.08)'; x.lineWidth = 5;
+		x.strokeStyle = 'rgba(20,20,20,0.045)'; x.lineWidth = 4;
 		for ( let i = 0; i < 4; i ++ ) { x.beginPath(); x.arc( Math.random() * s, Math.random() * s, 60 + Math.random() * 120, Math.random() * 6, Math.random() * 6 + 2 ); x.stroke(); }
 
 	} );
@@ -294,6 +294,7 @@ export class Airport {
 		this.buildRamp();
 		this.buildCourse();
 		await idle();
+		try { await loadA220(); } catch ( e ) { console.warn( 'a220 model', e ); }
 		this.buildPlanes();
 		this.state = 2;
 

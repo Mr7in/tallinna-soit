@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-// An Airbus A220-300 (airBaltic's whole fleet) built from simple shapes at real size: 38.7 m long, 35.1 m span,
+// An Airbus A220-300 (airBaltic's whole fleet): the Sketchfab model "AirBus A220-300" by KCL1128JKHC when it has loaded,
+// otherwise built from simple shapes at real size: 38.7 m long, 35.1 m span,
 // 11.5 m tall. Local frame: +x nose, +y up, +z right wing. The flag liveries airBaltic flies for the three Baltic
 // states (YL-CSJ Estonia, YL-CSL Latvia, YL-CSK Lithuania) are painted by a shader from the position on the body.
 // Meshes marked userData.solid are what the car hits: the body sits high enough to drive under, the gear and
@@ -76,6 +77,84 @@ function loft( A, B ) {
 
 const V = ( x, y, z ) => new THREE.Vector3( x, y, z );
 const BACK = V( - 1, 0, 0 ), UP = V( 0, 1, 0 ), SIDE = V( 0, 0, 1 );
+
+function liveryCode( liv ) {
+
+	return liv.id === 0 ? `
+				if ( a < 0.55 + 0.33 * w + tail * 1.25 + nose * 0.9 ) col = uA;
+				if ( a < 0.0 + 0.3 * w + tail * 0.55 + nose * 0.75 ) col = uB;
+				if ( a < - 0.78 + 0.22 * w + tail * 0.35 - nose * 0.4 ) col = white;` : liv.id === 1 ? `
+				if ( a < 0.4 + 0.33 * w + tail * 1.3 + nose * 0.6 ) col = uA;
+				float ts = 0.02 + 0.3 * w + tail * 0.5 + nose * 0.3;
+				if ( a < ts && a > ts - 0.2 ) col = white;
+				if ( a < - 0.8 + 0.2 * w + tail * 0.4 - nose * 0.3 ) col = white;` : `
+				if ( a < 0.48 + 0.33 * w + tail * 1.2 + nose * 0.55 ) col = uA;
+				if ( a < 0.12 + 0.3 * w + tail * 0.75 + nose * 0.45 ) col = uB;
+				if ( a < - 0.25 + 0.28 * w + tail * 0.45 + nose * 0.25 ) col = uC;
+				if ( a < - 0.72 + 0.2 * w + tail * 0.3 - nose * 0.3 ) col = white;`;
+
+}
+
+// the scanned model: one body mesh, each vertex tagged as fuselage (0), fin (1), wing (2), nacelle (3), winglet (4)
+function bodyMaterial( liv ) {
+
+	const m = new THREE.MeshStandardMaterial( { color: 0xffffff, roughness: 0.32, metalness: 0.08, side: THREE.DoubleSide } );
+	m.onBeforeCompile = s => {
+
+		s.uniforms.uA = { value: liv.a.clone() }; s.uniforms.uB = { value: liv.b.clone() }; s.uniforms.uC = { value: liv.c.clone() };
+		s.uniforms.uF = { value: liv.fin.map( c => c.clone() ) };
+		s.uniforms.uLime = { value: new THREE.Color( LIME ) };
+		s.vertexShader = s.vertexShader.replace( '#include <common>', '#include <common>\nattribute vec2 aLv;\nattribute float aPart;\nvarying vec2 vLv;\nvarying vec3 vLoc;\nflat varying float vPart;' ).replace( '#include <begin_vertex>', '#include <begin_vertex>\nvLv = aLv; vPart = aPart; vLoc = position;' );
+		s.fragmentShader = s.fragmentShader
+			.replace( '#include <common>', '#include <common>\nvarying vec2 vLv;\nvarying vec3 vLoc;\nflat varying float vPart;\nuniform vec3 uA, uB, uC, uLime;\nuniform vec3 uF[ 3 ];' )
+			.replace( '#include <color_fragment>', `#include <color_fragment>
+			{
+				// position round the fuselage from the interpolated local position (smooth bands, no per-vertex noise)
+				float xn = clamp( ( vLoc.x + 19.35 ) / 38.7, 0.0, 1.0 );
+				float cy = 4.0 + smoothstep( - 9.0, - 19.0, vLoc.x ) * 1.4 - smoothstep( 15.0, 19.3, vLoc.x ) * 0.4;
+				float a = vPart > 0.5 && vPart < 1.5 ? vLv.y : atan( vLoc.y - cy, abs( vLoc.z ) );
+				float w = sin( xn * 6.0 + 0.8 );
+				float tail = smoothstep( 0.30, 0.04, xn ), nose = smoothstep( 0.86, 0.985, xn );
+				vec3 white = vec3( 0.92 );
+				vec3 col = vec3( 0.8, 0.82, 0.84 );
+				if ( vPart < 0.5 ) {
+					col = white;
+					${ liveryCode( liv ) }
+				} else if ( vPart < 1.5 ) col = a > 0.62 ? uF[ 0 ] : a > 0.3 ? uF[ 1 ] : uF[ 2 ];
+				else if ( vPart > 2.5 ) col = uLime;
+				diffuseColor.rgb *= col;
+			}` );
+
+	};
+
+	return m;
+
+}
+
+let scan = null;
+// the Sketchfab model, prepared by scripts/models/build-a220.mjs; until it is there the planes are built from shapes
+export async function loadA220( url = './models/a220.bin' ) {
+
+	if ( scan ) return scan;
+	const buf = await ( await fetch( url ) ).arrayBuffer();
+	const hl = new DataView( buf ).getUint32( 0, true );
+	const H = JSON.parse( new TextDecoder().decode( new Uint8Array( buf, 4, hl ) ) ), base = 4 + hl;
+	const out = {};
+	for ( const [ k, e ] of Object.entries( H.parts ) ) {
+
+		const g = new THREE.BufferGeometry();
+		g.setAttribute( 'position', new THREE.BufferAttribute( new Float32Array( buf, base + e.pos, e.v * 3 ), 3 ) );
+		g.setIndex( new THREE.BufferAttribute( e.wide ? new Uint32Array( buf, base + e.idx, e.i ) : new Uint16Array( buf, base + e.idx, e.i ), 1 ) );
+		if ( e.part !== undefined ) { g.setAttribute( 'aPart', new THREE.BufferAttribute( new Float32Array( buf, base + e.part, e.v ), 1 ) ); g.setAttribute( 'aLv', new THREE.BufferAttribute( new Float32Array( buf, base + e.lv, e.v * 2 ), 2 ) ); }
+		g.computeVertexNormals();
+		out[ k ] = g;
+
+	}
+
+	scan = out;
+	return scan;
+
+}
 
 function liveryMaterial( liv ) {
 
@@ -170,6 +249,8 @@ function sharedParts() {
 		dark: new THREE.MeshStandardMaterial( { color: 0x1c1d20, roughness: 0.5, metalness: 0.4, side: THREE.DoubleSide } ),
 		metal: new THREE.MeshStandardMaterial( { color: 0xb8bcc0, roughness: 0.25, metalness: 0.8 } ),
 		tyre: new THREE.MeshStandardMaterial( { color: 0x151515, roughness: 0.9 } ),
+		glass: new THREE.MeshStandardMaterial( { color: 0x0a0c10, roughness: 0.15, metalness: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 1, polygonOffsetUnits: - 2 } ),
+		trim: new THREE.MeshStandardMaterial( { color: 0x6c7076, roughness: 0.5, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 1, polygonOffsetUnits: - 2 } ),
 	};
 	shared.mats.lime.side = THREE.DoubleSide;
 	return shared;
@@ -177,6 +258,19 @@ function sharedParts() {
 }
 
 export function buildA220( liv ) {
+
+	if ( scan ) {
+
+		const M = sharedParts().mats, g = new THREE.Group();
+		const add = ( geo, mat, solid = true ) => { const m = new THREE.Mesh( geo, mat ); m.userData.solid = solid; g.add( m ); return m; };
+		add( scan.body, bodyMaterial( liv ) );
+		if ( scan.engine ) add( scan.engine, M.dark );
+		if ( scan.gear ) add( scan.gear, M.metal );
+		if ( scan.tyre ) add( scan.tyre, M.tyre );
+		if ( scan.glass ) add( scan.glass, M.glass, false );
+		return g;
+
+	}
 
 	const S = sharedParts(), M = S.mats;
 	const g = new THREE.Group();
