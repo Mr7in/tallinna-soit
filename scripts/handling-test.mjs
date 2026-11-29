@@ -200,7 +200,7 @@ for ( const spec of CAR_SPECS ) {
 
 		const pad = stick => {
 
-			const w = mk( id, P ), q = ctl(); upTo( w, q, 70 ); let mx = 0, mn = 0, turned = 0, last = Math.atan2( w.vel.x, w.vel.z );
+			const w = mk( id, P ), q = { ...ctl(), analog: true }; upTo( w, q, 70 ); let mx = 0, mn = 0, turned = 0, last = Math.atan2( w.vel.x, w.vel.z );
 			for ( let t = 0; t < 4.4; t += DT ) {
 
 				q.handbrake = t < 0.4; kb( q, 1, 0, t < 0.4 ? 1 : 0 ); q.steer = t < 0.4 ? q.steer : stick;
@@ -225,6 +225,23 @@ for ( const spec of CAR_SPECS ) {
 		const w = mk( id, P ), q = ctl(); upTo( w, q, 100 ); let mx = 0;
 		for ( let t = 0; t < 3; t += DT ) { q.throttle = 1; q.steer = t < 0.3 ? 0.2 : 0; w.update( DT, q ); mx = Math.max( mx, sig( w ) ); }
 		check( mx < 5 && sig( w ) < 1, `pro: 100 km/h, full throttle, small correction: peak slide ${mx.toFixed( 1 )} deg, settles to ${sig( w ).toFixed( 1 )}` );
+
+	}
+
+	// the same long corner on the keys: handbrake entry at 70, throttle key and the key into the corner held.
+	// The drift is carried round the corner (the path keeps turning), it does not fly out wide or spin.
+	{
+
+		const w = mk( id, P ), q = ctl(); upTo( w, q, 70 ); let mx = 0, turned = 0, last = Math.atan2( w.vel.x, w.vel.z );
+		for ( let t = 0; t < 3.5; t += DT ) {
+
+			q.handbrake = t < 0.4; kb( q, 1, 0, 1 ); w.update( DT, q );
+			const d = Math.atan2( w.vel.x, w.vel.z ); turned += Math.atan2( Math.sin( d - last ), Math.cos( d - last ) ); last = d;
+			if ( t > 0.5 ) mx = Math.max( mx, sig( w ) );
+
+		}
+
+		check( mx < 50 && turned * 57.3 > 120 && finite( w ), `pro keys: long corner, keys held: peak slide ${mx.toFixed( 0 )} deg, path turns ${( turned * 57.3 ).toFixed( 0 )} deg in 3.5 s (min 120)` );
 
 	}
 

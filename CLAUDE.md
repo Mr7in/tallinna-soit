@@ -32,6 +32,9 @@
   only damps it. Tests `pro pad:` cover a pad held still through a long corner.
 - Tyres are load sensitive (`TYRE.ls`): grip per kilo drops as load rises. Anti-roll bars per car (`arb: [ front, rear ]`
   N/m in CAR_SPECS) set how the cornering load shift splits between the axles, i.e. each car's balance.
+- Keys vs pad: `ctl.analog` (main.js readInput) is true for a pad stick or the touch slider. Only for keys (and touch
+  buttons), in a Pro power drift: the key into the corner also pulls the car into the corner, and the throttle key is
+  feathered to ~75 %. Pad behaviour must not change with keyboard tuning (tests `pro pad:` vs `pro keys:`).
 - The counter-steer cap and caster act only in a real slide (`this.slide`), never in plain cornering.
 - Exhaust flames: one per tailpipe, positions in `CARS[id].exhaust` (src/car.js), measured on each model (+x = left).
 - Automatic clutch: the handbrake presses it on rear/front drive (`clutch`, `slipT` in vehicle.js), so the engine

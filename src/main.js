@@ -1191,6 +1191,7 @@ function readInput( dt ) {
 	ctl.brake = rate( ctl.brake, brk, 5, 10 );
 	ctl.steer = analog ? steer : rate( ctl.steer, steer, Math.sign( steer ) && Math.sign( steer ) !== Math.sign( ctl.steer ) ? 12 : 7, 9 );
 	ctl.handbrake = hand;
+	ctl.analog = analog; // pad stick or touch slider (keys and touch buttons are all-or-nothing)
 	if ( game.hold || game.cine ) { ctl.throttle = 0; ctl.handbrake = true; if ( game.cine ) ctl.brake = 1; }
 	return ctl;
 

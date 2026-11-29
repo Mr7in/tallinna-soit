@@ -234,6 +234,8 @@ export class Vehicle {
 
 		// stability control and the braking aid ease the throttle (worked out at the end of the last step)
 		throttle *= this.escCut * this.uCut;
+		// keys in a power drift: the throttle key is feathered to ~75 % (a pad driver does this with the trigger)
+		if ( ! inp.analog && ! AS.steer && this.drift > 0.5 && throttle > 0.75 && ! ( this.dumpT > 0 ) ) throttle = 0.75 + ( throttle - 0.75 ) * ( 1 - this.drift );
 		this.throttle = throttle;
 		const hand = inp.handbrake;
 		// the handbrake bites progressively: a tap turns the car, holding it locks the rear wheels
@@ -668,6 +670,22 @@ export class Vehicle {
 		// the front wheels follow the travel (caster, see steering()), and the angle is set by the stick and the throttle:
 		// stick into the corner = more angle, centred = a moderate angle, against = the car straightens; more power =
 		// more angle, lifting = less. The car is held there instead of fishtailing or spinning by itself.
+		// keys (all-or-nothing steering and throttle, unlike a pad): in a power drift the key into the corner also pulls
+		// the car into the corner (the grip a pad driver finds by feathering the throttle), and the throttle key is
+		// feathered a little for you, so a held key does not fire the car out of the corner on full power
+		if ( ! AS.steer && ! inp.analog && this.drift > 0 && gnd && vF > 8 && this.handT === 0 ) {
+
+			const into = clamp( inp.steer, - 1, 1 ) * this.driftDir;
+			if ( into > 0.1 ) {
+
+				const vh = t.a.copy( this.vel ).addScaledVector( up, - this.vel.dot( up ) ).normalize();
+				const inward = t.c.crossVectors( up, vh ).multiplyScalar( this.driftDir ); // left of travel for a left drift
+				F.addScaledVector( inward, this.mass * 4.5 * into * this.drift * gnd );
+
+			}
+
+		}
+
 		// (a little slide-rate damping is always there at speed: a car let go mid-slide settles instead of fishtailing)
 		if ( ! AS.steer && gnd && vF > 8 && this.handT === 0 && this.drift === 0 ) T.addScaledVector( up, - Iy * 2.2 * this.slideRate * Math.min( 1, a / 0.05 ) * gnd );
 		if ( ! AS.steer && this.drift > 0 && gnd && vF > 8 && this.handT === 0 ) {
