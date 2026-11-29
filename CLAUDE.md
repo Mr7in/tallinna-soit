@@ -30,6 +30,9 @@
   direction plus 0.06 rad, never far past it (a full stick cannot flick the car). In Pro (no steering aid) a slide is
   steered by stick + throttle: stick into the corner sets the angle (~9..33 deg, more with power), centred or against
   only damps it. Tests `pro pad:` cover a pad held still through a long corner.
+- Tyres are load sensitive (`TYRE.ls`): grip per kilo drops as load rises. Anti-roll bars per car (`arb: [ front, rear ]`
+  N/m in CAR_SPECS) set how the cornering load shift splits between the axles, i.e. each car's balance.
+- The counter-steer cap and caster act only in a real slide (`this.slide`), never in plain cornering.
 - Exhaust flames: one per tailpipe, positions in `CARS[id].exhaust` (src/car.js), measured on each model (+x = left).
 - Automatic clutch: the handbrake presses it on rear/front drive (`clutch`, `slipT` in vehicle.js), so the engine
   revs freely and the turbo stays spooled; letting go dumps it. AWD keeps front drive instead.

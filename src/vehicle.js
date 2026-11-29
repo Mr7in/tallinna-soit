@@ -42,15 +42,15 @@ export const IDLE = 850, REDLINE = 7200, LIMIT = 7500;
 // axle = distance of the front / rear axle from the centre of mass (front-heavy cars sit closer to the front axle)
 export const CAR_SPECS = [
 	{ id: 'rally', name: 'Subaru Impreza 22B', drive: 'awd', split: 0.36, mass: 1270, axle: [ 1.06, - 1.46 ], track: 0.753, r: 0.3, turbo: true, redline: 7900, limit: 8100, final: 4.444, gears: [ 3.083, 2.062, 1.545, 1.151, 0.825 ],
-		curve: [ [ 800, 140 ], [ 2000, 230 ], [ 2800, 330 ], [ 3200, 363 ], [ 4500, 360 ], [ 6000, 328 ], [ 7000, 285 ], [ 8100, 215 ] ], hp: 280, grip: 1.04, lsd: 0.5, cda: 0.4, arc: { aGrip: 17, aDrift: 11.5, b0: 20, b1: 14, power: 1.2, powerDrift: 0 } },
+		curve: [ [ 800, 140 ], [ 2000, 230 ], [ 2800, 330 ], [ 3200, 363 ], [ 4500, 360 ], [ 6000, 328 ], [ 7000, 285 ], [ 8100, 215 ] ], hp: 280, grip: 1.04, lsd: 0.5, cda: 0.4, arb: [ 15000, 17000 ], arc: { aGrip: 17, aDrift: 11.5, b0: 20, b1: 14, power: 1.2, powerDrift: 0 } },
 	{ id: 'touring', name: 'Volvo 850 T-5R', drive: 'fwd', split: 1, mass: 1451, axle: [ 1.02, - 1.64 ], track: 0.735, r: 0.299, turbo: true, redline: 6500, limit: 6700, final: 4.0, gears: [ 3.07, 1.77, 1.19, 0.87, 0.7 ],
-		curve: [ [ 800, 160 ], [ 1500, 250 ], [ 2100, 330 ], [ 4000, 330 ], [ 5000, 320 ], [ 5600, 307 ], [ 6200, 275 ], [ 6700, 235 ] ], hp: 240, grip: 0.98, lsd: 0, cda: 0.43, arc: { aGrip: 16.2, aDrift: 10.5, b0: 19, b1: 13, power: 1.32, powerDrift: 0 } },
+		curve: [ [ 800, 160 ], [ 1500, 250 ], [ 2100, 330 ], [ 4000, 330 ], [ 5000, 320 ], [ 5600, 307 ], [ 6200, 275 ], [ 6700, 235 ] ], hp: 240, grip: 0.98, lsd: 0, cda: 0.43, arb: [ 16000, 20000 ], arc: { aGrip: 16.2, aDrift: 10.5, b0: 19, b1: 13, power: 1.32, powerDrift: 0 } },
 	{ id: 'coupe', name: 'BMW M3 E30', drive: 'rwd', split: 0, mass: 1200, axle: [ 1.26, - 1.31 ], track: 0.718, r: 0.303, turbo: false, redline: 7250, limit: 7400, final: 3.25, gears: [ 3.72, 2.4, 1.77, 1.26, 1.0 ],
-		curve: [ [ 800, 130 ], [ 2500, 185 ], [ 3500, 205 ], [ 4750, 230 ], [ 6000, 218 ], [ 6750, 202 ], [ 7400, 175 ] ], hp: 195, grip: 1.0, lsd: 0.25, cda: 0.38, arc: { aGrip: 16.6, aDrift: 10.5, b0: 25, b1: 20, power: 1.42, powerDrift: 1 } },
+		curve: [ [ 800, 130 ], [ 2500, 185 ], [ 3500, 205 ], [ 4750, 230 ], [ 6000, 218 ], [ 6750, 202 ], [ 7400, 175 ] ], hp: 195, grip: 1.0, lsd: 0.25, cda: 0.38, arb: [ 14000, 17000 ], arc: { aGrip: 16.6, aDrift: 10.5, b0: 25, b1: 20, power: 1.42, powerDrift: 1 } },
 	{ id: 'sierra', name: 'Ford Sierra RS500', drive: 'rwd', split: 0, mass: 1220, axle: [ 1.17, - 1.44 ], track: 0.73, r: 0.302, turbo: true, redline: 6500, limit: 6800, final: 3.64, gears: [ 2.95, 1.94, 1.34, 1.0, 0.8 ],
-		curve: [ [ 800, 120 ], [ 2000, 170 ], [ 3000, 240 ], [ 4500, 278 ], [ 5500, 270 ], [ 6000, 262 ], [ 6800, 220 ] ], hp: 224, grip: 0.99, lsd: 0.4, cda: 0.4, arc: { aGrip: 16.4, aDrift: 10.5, b0: 24, b1: 19, power: 1.4, powerDrift: 1 } },
+		curve: [ [ 800, 120 ], [ 2000, 170 ], [ 3000, 240 ], [ 4500, 278 ], [ 5500, 270 ], [ 6000, 262 ], [ 6800, 220 ] ], hp: 224, grip: 0.99, lsd: 0.4, cda: 0.4, arb: [ 14000, 19000 ], arc: { aGrip: 16.4, aDrift: 10.5, b0: 24, b1: 19, power: 1.4, powerDrift: 1 } },
 	{ id: 'porsche', name: 'Porsche 911 Turbo', drive: 'rwd', split: 0, mass: 1140, axle: [ 1.41, - 0.86 ], track: 0.72, r: 0.317, turbo: true, redline: 6800, limit: 7000, final: 4.222, gears: [ 2.25, 1.304, 0.893, 0.656 ],
-		curve: [ [ 800, 130 ], [ 2500, 200 ], [ 3200, 290 ], [ 4000, 343 ], [ 5000, 335 ], [ 5500, 332 ], [ 6200, 300 ], [ 7000, 255 ] ], hp: 260, grip: 1.03, lsd: 0.3, cda: 0.39, arc: { aGrip: 17, aDrift: 10.5, b0: 25, b1: 20, power: 1.8, powerDrift: 1 } },
+		curve: [ [ 800, 130 ], [ 2500, 200 ], [ 3200, 290 ], [ 4000, 343 ], [ 5000, 335 ], [ 5500, 332 ], [ 6200, 300 ], [ 7000, 255 ] ], hp: 260, grip: 1.03, lsd: 0.3, cda: 0.39, arb: [ 20000, 12000 ], arc: { aGrip: 17, aDrift: 10.5, b0: 25, b1: 20, power: 1.8, powerDrift: 1 } },
 ];
 // Handling in the spirit of DiRT 2 / DiRT 3: half arcade, half sim. Every tyre makes its own force from a combined
 // slip curve (grip builds to a peak and falls off to ~80 % in a slide, so a slide is alive but catchable), the body
@@ -63,7 +63,7 @@ export const CAR_SPECS = [
 //            the front works), 2 full (the stick sets the slide angle in a drift and the car does the rest)
 //   brake  - braking aid: stable braking in a corner, eases the throttle when the front washes wide
 //   box    - gearbox: 'auto', 'semi' (you shift up and down, reverse and stall-saving downshifts are automatic), 'manual'
-const TYRE = { kp: 0.1, ap: 0.14, c: 1.4, b: 2.07, mu: 1.4, lsd: 0.5, lsdF: 0.35 };
+const TYRE = { kp: 0.1, ap: 0.14, c: 1.4, b: 2.07, mu: 1.43, ls: 0.15, lsd: 0.5, lsdF: 0.35 };
 // grip by what the tyre stands on: grass (off the roads, very slippery), asphalt, paving, gravel road, setts,
 // sand or bare earth road, a grass track, hard ground off the roads (yards, bare earth)
 const GRIP = [ 0.44, 1.0, 0.93, 0.68, 0.86, 0.58, 0.44, 0.8 ];
@@ -381,8 +381,10 @@ export class Vehicle {
 
 		}
 
-		// anti-roll bars
-		for ( const [ a, b, k ] of [ [ 0, 1, 13000 ], [ 2, 3, 21000 ] ] ) {
+		// anti-roll bars, per car (N/m): the stiffer end of the car takes more of the load shift in a corner, and with
+		// load-sensitive tyres that end gives up grip first (stiff front = understeer, stiff rear = a lively tail)
+		const arb = this.spec.arb || [ 13000, 21000 ];
+		for ( const [ a, b, k ] of [ [ 0, 1, arb[ 0 ] ], [ 2, 3, arb[ 1 ] ] ] ) {
 
 			const A = this.wheels[ a ], B = this.wheels[ b ];
 			const d = ( A.comp - B.comp ) * k;
@@ -458,7 +460,10 @@ export class Vehicle {
 				const nrm = w.nrm;
 				w.surf = world.surface( w.cp.x, w.cp.z );
 				const Fz = Math.min( w.Fs, 12000 );
-				const mu = TYRE.mu * ( GRIP[ w.surf ] || GRIP[ 0 ] ) * ( this.spec.grip || 1 );
+				// load sensitivity: a tyre pressed harder grips more in total but less per kilo, so weight shifting off a
+				// pair of tyres (braking, cornering) costs that axle grip, like on a real car
+				const Fz0 = this.mass * G / 4;
+				const mu = TYRE.mu * ( GRIP[ w.surf ] || GRIP[ 0 ] ) * ( this.spec.grip || 1 ) * clamp( 1 - TYRE.ls * ( Fz / Fz0 - 1 ), 0.78, 1.15 );
 				w.mu = GRIP[ w.surf ] || GRIP[ 0 ];
 				// wheel heading: the front wheels turn with the steering
 				const h = w.front ? t.b.copy( fwd ).multiplyScalar( cosD ).addScaledVector( left, sinD ) : t.b.copy( fwd );
@@ -557,10 +562,18 @@ export class Vehicle {
 		// by themselves, so with the stick centred the car carries the slide on the throttle; the stick turns the
 		// wheels from there (into the corner: more angle, against it: less). Counter-steer reaches the direction of
 		// travel and a touch past it, never far beyond, so a full stick cannot flick the car the other way.
-		const cast = clamp( ( vF - 3 ) / 6, 0, 1 ) * clamp( ( Math.abs( thF ) - 0.06 ) / 0.12, 0, 1 ); // only once the car really slides
+		// (a real slide is told by the slide angle: in plain cornering the front axle also moves sideways, which
+		// must not count as a slide, or the steering would be capped in every corner)
+		const sl = this.slide, sliding = clamp( ( Math.abs( sl ) - 0.06 ) / 0.1, 0, 1 );
+		const cast = clamp( ( vF - 3 ) / 6, 0, 1 ) * sliding;
 		let delta = thF * cast + s * lock;
-		if ( thF * s > 0 ) delta = thF * cast + s * Math.max( lock, Math.abs( thF ) * ( 1 - cast ) + 0.06 ); // against the slide
-		if ( delta * thF > 0 && Math.abs( delta ) > Math.abs( thF ) + 0.06 ) delta = thF + Math.sign( thF ) * 0.06;
+		if ( sliding > 0 && s * sl < 0 ) {
+
+			// against the slide: reach the direction of travel and a touch past it, never far beyond
+			delta = thF * cast + s * Math.max( lock, Math.abs( thF ) * ( 1 - cast ) + 0.06 );
+			if ( delta * thF > 0 && Math.abs( delta ) > Math.abs( thF ) + 0.06 ) delta = thF + Math.sign( thF ) * 0.06;
+
+		}
 		const lvl = vF > 1 ? AS.steer : 0;
 		if ( lvl ) {
 
