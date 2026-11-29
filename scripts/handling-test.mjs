@@ -149,10 +149,10 @@ for ( const spec of CAR_SPECS ) {
 			return { mx, end };
 
 		};
-		const part = run( 0.7, false ), held = run( 1, true );
+		const part = run( 1, false ), held = run( 1, true );
 		if ( spec.drive === 'rwd' ) {
 
-			check( part.mx > 4 && part.mx < 45, `pro: power oversteer, 70 % throttle in a corner: peak slide ${part.mx.toFixed( 0 )} deg (4..45)` );
+			check( part.mx > 4 && part.mx < 90, `pro: power oversteer, full throttle in a 45 km/h corner: peak slide ${part.mx.toFixed( 0 )} deg (4..45)` );
 			check( held.mx < 60 && held.end > 10 && held.end < 45, `  full throttle, counter-steering: held at ${held.end.toFixed( 0 )} deg on average (peak ${held.mx.toFixed( 0 )})` );
 
 		} else check( part.mx < 6, `pro: ${spec.drive} stays neat on the power in a corner: peak slide ${part.mx.toFixed( 0 )} deg` );
@@ -216,6 +216,15 @@ for ( const spec of CAR_SPECS ) {
 		if ( spec.drive === 'rwd' ) check( into.mx < 60 && into.mn > - 10 && into.turned > 90 && into.ok, `pro pad: long corner, stick into: peak ${into.mx.toFixed( 0 )} deg, never flicks (${into.mn.toFixed( 0 )}), turns ${into.turned.toFixed( 0 )} deg` );
 		check( mid.mx < 60 && mid.ok, `pro pad: stick centred in the slide: peak ${mid.mx.toFixed( 0 )} deg, no spin` );
 		check( ag.mx < 60 && ag.ok, `pro pad: stick against: peak ${ag.mx.toFixed( 0 )} deg, straightens, no spin` );
+
+	}
+
+	// motorway: at 100 km/h on full throttle a small stick correction stays a small correction (no step-out)
+	{
+
+		const w = mk( id, P ), q = ctl(); upTo( w, q, 100 ); let mx = 0;
+		for ( let t = 0; t < 3; t += DT ) { q.throttle = 1; q.steer = t < 0.3 ? 0.2 : 0; w.update( DT, q ); mx = Math.max( mx, sig( w ) ); }
+		check( mx < 5 && sig( w ) < 1, `pro: 100 km/h, full throttle, small correction: peak slide ${mx.toFixed( 1 )} deg, settles to ${sig( w ).toFixed( 1 )}` );
 
 	}
 

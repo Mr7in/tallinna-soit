@@ -24,7 +24,8 @@
 - `npm test` runs scripts/handling-test.mjs for every car under all three presets; keep it green when tuning.
 - Leaderboard rows carry the preset a record was set with (`assist` column, migration 0003), shown as a badge.
 - Rear-drive cars oversteer on the power (`BAL` side-grip balance + `POWER_STEER` throttle steer that only pushes
-  towards an angle the throttle sets).
+  towards an angle the throttle sets). Throttle steer only works as far as power plus cornering can break the driven
+  axle loose (`powerRatio` + path curvature): full power in a low gear near the limit yes, a motorway correction no.
 - Steering has caster: in a real slide the front wheels follow the travel by themselves; counter-steer reaches the travel
   direction plus 0.06 rad, never far past it (a full stick cannot flick the car). In Pro (no steering aid) a slide is
   steered by stick + throttle: stick into the corner sets the angle (~9..33 deg, more with power), centred or against

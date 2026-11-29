@@ -420,6 +420,15 @@ export class Vehicle {
 
 			}
 
+			// how hard the power pushes against the grip of the driven axle (0 = cruising, 1 = enough to break it loose)
+			{
+
+				const di = drive === 'fwd' ? [ 0, 1 ] : [ 2, 3 ];
+				const load = di.reduce( ( a, i ) => a + Math.min( W[ i ].Fs || 0, 12000 ), 0 ) * TYRE.mu;
+				this.powerRatio = load > 100 ? Math.abs( drive === 'fwd' ? Tf : Tr ) / R / load : 0;
+
+			}
+
 			for ( let i = 0; i < 4; i ++ ) {
 
 				const w = this.wheels[ i ];
@@ -607,7 +616,13 @@ export class Vehicle {
 		const ps = POWER_STEER[ this.spec.drive ];
 		if ( ps && gnd && vF > 4 && this.gear > 0 ) {
 
-			const turn = Math.abs( r ) > 0.08 ? Math.sign( r ) : 0, ay = clamp( Math.abs( r ) * sp / 7, 0, 1 );
+			// only as much as power plus cornering can break the driven wheels loose: in a low gear near the limit it can, at 100 km/h in
+			// third it cannot, so a small steering correction on the motorway stays a small correction
+			// grip budget of the driven axle: what the power asks plus what the cornering already uses
+			// (cornering = how fast the path bends, not the yaw: a slide's own rotation must not feed itself)
+			const latUse = Math.min( 1, Math.abs( r - this.slideRate ) * sp / ( TYRE.mu * 9.81 ) );
+			const spin = clamp( ( ( this.powerRatio || 0 ) + 0.5 * latUse - 0.8 ) / 0.2, 0, 1 );
+			const turn = Math.abs( r ) > 0.08 ? Math.sign( r ) : 0, ay = clamp( Math.abs( r ) * sp / 7, 0, 1 ) * spin;
 			// with traction control on it is milder; with the steering aid on it needs the stick held into the corner
 			// (let go and the aid straightens the car as before)
 			const ask = AS.steer ? clamp( ( clamp( inp.steer, - 1, 1 ) * turn - 0.1 ) / 0.4, 0, 1 ) : 1;
