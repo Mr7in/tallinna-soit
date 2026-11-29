@@ -23,7 +23,7 @@ function loadTile( z, x, y ) {
 
 			const img = new Image();
 			img.crossOrigin = 'anonymous';
-			img.onload = () => resolve( img );
+			img.onload = () => { if ( img.decode ) img.decode().then( () => resolve( img ), () => resolve( img ) ); else resolve( img ); };
 			img.onerror = () => resolve( null );
 			img.src = TILE + key + '.jpg';
 
@@ -563,7 +563,7 @@ export class World {
 			const ring = Math.max( Math.abs( dx ), Math.abs( dy ) );
 			let c = this.chunks.get( key );
 			if ( ! c ) this.chunks.set( key, c = this.loadChunk( cx + dx, cy + dy ) );
-			const wantZ = ring <= 1 ? 13 : ring <= 2 ? 12 : 11;
+			const wantZ = 12; // one photo per chunk for good: the sharp patches cover the ground near the car
 			if ( c.texZ !== wantZ && ! c.texBusy ) this.retexture( c, wantZ );
 			if ( c.treesLod < 0 && c.treeData ) this.buildTrees( c, 1 );
 

@@ -138,6 +138,15 @@ const sky = new THREE.Mesh( new THREE.SphereGeometry( 3000, 32, 16 ), new THREE.
 			float sh = max( dot( normalize( vec3( vD.x, 0.0001, vD.z ) ), normalize( vec3( uSun.x, 0.0, uSun.z ) ) ), 0.0 );
 			c = mix( c, vec3( 1.0, 0.80, 0.52 ), pow( sh, 6.0 ) * ( 1.0 - smoothstep( 0.0, 0.18, h ) ) * 0.8 );
 			c = mix( c, uHor * 0.92, smoothstep( 0.0, -0.08, vD.y ) );
+			// the far city: where the loaded streets end the eye still finds roofs and treetops in the haze, and land
+			// (not sky) below the horizon
+			{
+				float az = atan( vD.z, vD.x ), blk = floor( az * 70.0 );
+				float roof = 0.010 + 0.006 * hash( vec2( blk, 9.0 ) ) + step( 0.62, hash( vec2( blk, 3.0 ) ) ) * 0.014 * hash( vec2( blk, 17.0 ) );
+				float trees = 0.007 + 0.007 * noise( vec2( az * 160.0, 5.0 ) );
+				c = mix( c, uHor * vec3( 0.80, 0.83, 0.88 ), ( 1.0 - smoothstep( roof - 0.0012, roof + 0.0012, vD.y ) ) * 0.55 );
+				c = mix( c, uHor * vec3( 0.66, 0.74, 0.70 ), ( 1.0 - smoothstep( trees - 0.002, trees + 0.002, vD.y ) ) * 0.6 );
+			}
 			float s = max( dot( vD, uSun ), 0.0 );
 			// clouds on a flat layer high above: project the view ray onto it
 			if ( vD.y > 0.02 ) {
@@ -2092,6 +2101,7 @@ const game = new Game( { scene, world, roads, vehicle, store, audio, mini, big,
 // arrived; every frame just shifts and rotates that canvas with a CSS transform (compositor only, no repaint).
 const miniCar = $( 'minicar' );
 let miniE = 0, miniN = 0, miniGen = - 1, miniDrawT = 0, miniFW = 0;
+let miniN_el = null;
 function renderMinimap( dt ) {
 
 	const { E, N } = worldToEN( vehicle.pos.x, vehicle.pos.z );
@@ -2112,6 +2122,9 @@ function renderMinimap( dt ) {
 	const h = Math.PI - ( camYaw + orbit.yaw );
 	mini.canvas.style.transform = `rotate(${ ( - h ).toFixed( 4 )}rad) translate(${ ( - ox ).toFixed( 2 )}px,${ ( - oy ).toFixed( 2 )}px)`;
 	miniCar.style.transform = `rotate(${ ( Math.PI - vehicle.yaw - h ).toFixed( 4 )}rad)`;
+	// compass: an N that rides the edge of the frame on the side where north is
+	if ( ! miniN_el ) { miniN_el = document.createElement( 'div' ); miniN_el.textContent = 'N'; miniN_el.style.cssText = 'position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:rgba(13,16,22,.82);border:1px solid rgba(255,255,255,.35);color:#ff5a48;font:700 12px/17px "Barlow Condensed",sans-serif;text-align:center;pointer-events:none;will-change:transform'; $( 'mapframe' ).appendChild( miniN_el ); }
+	{ const nx = - Math.sin( h ), ny = - Math.cos( h ), R = miniFW / 2 - 12, k = R / Math.max( Math.abs( nx ), Math.abs( ny ), 1e-3 ); miniN_el.style.transform = `translate(${ ( nx * k ).toFixed( 1 )}px,${ ( ny * k ).toFixed( 1 )}px)`; }
 
 }
 
@@ -2346,7 +2359,7 @@ function frameStats( dt, playing ) {
 	let np = pr;
 	MAX_PR = maxPR();
 	// aim for 60: drop quickly when under 52, creep back up only after a steady stretch at full rate
-	if ( f < 52 ) { np = Math.max( 0.55, pr - ( f < 35 ? 0.25 : 0.1 ) ); slowN = 3; }
+	if ( f < 52 ) { np = Math.max( isTouch ? 0.55 : MAX_PR * 0.8, pr - ( f < 35 ? 0.25 : 0.1 ) ); slowN = 3; }
 	else if ( f > 58.5 && -- slowN < 0 ) np = Math.min( MAX_PR, pr + 0.08 );
 	np = Math.min( np, MAX_PR );
 	if ( Math.abs( np - pr ) > 0.01 ) { pr = np; renderer.setPixelRatio( pr ); renderer.setSize( innerWidth, innerHeight ); }
@@ -2643,7 +2656,7 @@ function loop( now ) {
 	// what the tyres sound like: wheelspin and lock-up, and the slide angle of a drift
 	const slide = Math.max( Math.min( 1, Math.abs( vehicle.slide ) * 2 ) * ( vehicle.wheels.some( w => w.contact ) ? 1 : 0 ), ...vehicle.wheels.map( w => w.contact ? w.slide : 0 ) );
 	audio.update( vehicle.rpm, vehicle.throttle, slide, Math.abs( vehicle.speed ), vehicle.boost, inMenu, vehicle.wheels[ 2 ].contact ? vehicle.wheels[ 2 ].surf : 1 );
-	car.setBrake( inMenu ? 0 : Math.max( ctl.brake, ctl.handbrake ? 0.7 : 0 ) );
+	{ const rev = vehicle.gear === - 1; car.setBrake( inMenu ? 0 : rev ? ctl.throttle : ctl.brake ); car.setReverse( ! inMenu && rev ? 1 : 0 ); }
 	for ( const [ kind, k ] of vehicle.events ) {
 
 		if ( inMenu ) break;

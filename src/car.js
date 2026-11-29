@@ -600,7 +600,11 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 		return h ? h.point.applyMatrix4( inv ).z : null;
 
 	};
-	for ( const sx of [ - 1, 1 ] ) {
+	// reversing lamps (white): the inner end of each tail lamp cluster, as on the real cars; the Volvo estate
+	// carries them low, under its tall lamps
+	const REV = id === 'touring' ? [ LAMPS[ 0 ] - 0.02, LAMPS[ 1 ] - LAMPS[ 3 ] / 2 - 0.07, 0.16, 0.1 ] : [ LAMPS[ 0 ] - LAMPS[ 2 ] / 2 - 0.05, LAMPS[ 1 ], 0.13, Math.min( 0.12, LAMPS[ 3 ] ) ];
+	const revMat = brakeMat.clone(); revMat.color.set( 0xfff4e0 );
+	const glow = ( LAMPS, mat ) => { for ( const sx of [ - 1, 1 ] ) {
 
 		const NX = 8, NY = 3, g = new THREE.PlaneGeometry( LAMPS[ 2 ], LAMPS[ 3 ], NX, NY ), pos = g.attributes.position;
 		const zc = surfaceZ( sx * LAMPS[ 0 ], LAMPS[ 1 ] ) ?? D.zR;
@@ -617,16 +621,18 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 		for ( let r = 0; r <= NY; r ++ ) { for ( let c = mc + 1; c <= NX; c ++ ) step( c, r, Z[ at( c - 1, r ) ] ); for ( let c = mc - 1; c >= 0; c -- ) step( c, r, Z[ at( c + 1, r ) ] ); }
 		for ( let i = 0; i < pos.count; i ++ ) pos.setXYZ( i, X( i ), Y( i ), Z[ i ] - 0.03 );
 		g.computeBoundingSphere();
-		const b = new THREE.Mesh( g, brakeMat );
+		const b = new THREE.Mesh( g, mat );
 		b.userData.sh = 1; b.renderOrder = 8; body.add( b );
 
-	}
+	} };
+	glow( LAMPS, brakeMat ); glow( REV, revMat );
 
 		let ci = 0;
 	const car = {
 		// garage: the shell drops over the wheels by this much (metres)
 		setDrop( d ) { if ( shell ) { if ( shell.userData.y0 === undefined ) shell.userData.y0 = shell.position.y; shell.position.y = shell.userData.y0 - d; for ( const m of plates ) m.position.y = m.userData.y0 - d; } },
 		setBrake( k ) { brakeMat.opacity += ( Math.min( 1, k * 1.6 ) * 0.95 - brakeMat.opacity ) * 0.4; },
+		setReverse( k ) { revMat.opacity += ( k * 0.9 - revMat.opacity ) * 0.4; },
 		id, root, body, wheels, shadow, colors: D.colors,
 		setColor( i ) {
 

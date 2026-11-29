@@ -43,7 +43,7 @@ export class Skids {
 	add( w, p, side, k, y ) {
 
 		if ( k <= 0 ) { this.last[ w ] = null; return; }
-		const half = 0.11;
+		const half = 0.13;
 		const L = this.last[ w ];
 		const a = { x: p.x, z: p.z, y, sx: side.x * half, sz: side.z * half, k };
 		if ( ! L ) { this.last[ w ] = a; return; }
@@ -58,8 +58,8 @@ export class Skids {
 		P[ o + 6 ] = a.x + a.sx; P[ o + 7 ] = a.y; P[ o + 8 ] = a.z + a.sz;
 		P[ o + 9 ] = a.x - a.sx; P[ o + 10 ] = a.y; P[ o + 11 ] = a.z - a.sz;
 		const A = this.alpha;
-		A[ i * 4 ] = A[ i * 4 + 1 ] = 0.55 * L.k;
-		A[ i * 4 + 2 ] = A[ i * 4 + 3 ] = 0.55 * k;
+		A[ i * 4 ] = A[ i * 4 + 1 ] = 0.9 * L.k;
+		A[ i * 4 + 2 ] = A[ i * 4 + 3 ] = 0.9 * k;
 		const g = this.mesh.geometry;
 		g.attributes.position.addUpdateRange( o, 12 );
 		g.attributes.alpha.addUpdateRange( i * 4, 4 );
