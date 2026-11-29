@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { computeBoundsTree, disposeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { World, toWorld } from './world.js';
-import { Vehicle, CAR_SPECS, IDLE } from './vehicle.js';
+import { Vehicle, CAR_SPECS, IDLE, ASSIST_PRESETS, presetOf } from './vehicle.js';
 import { buildCar, rumble, carModelsReady } from './car.js';
 import { toLest } from './lest.js';
 import { Roads } from './roads.js';
@@ -70,7 +70,9 @@ const placeVec = p => { const { E, N } = toLest( p.lat, p.lon ); return toWorld(
 const isTouch = matchMedia( '(pointer: coarse)' ).matches;
 const S = {
 	car: store.get( 'car', 'rally' ),
-	auto: store.get( 'auto', true ),
+	// driver aids (DiRT 3 style). Defaults: medium on a computer, everything on for touch screens.
+	// An old manual-gearbox choice carries over.
+	aid: store.get( 'aid', { ...ASSIST_PRESETS[ isTouch ? 'easy' : 'medium' ], ...( store.get( 'auto', true ) === false ? { box: 'manual' } : {} ) } ),
 	place: 0, // the game always opens at Kristiine
 	detail: store.get( 'detail', isTouch ? 2 : 3 ),
 	cam: 0,
@@ -87,6 +89,7 @@ const S = {
 // the old on/off sound switch became two levels (game sound, music): "off" there means both at zero
 if ( store.get( 'muted', false ) ) { S.sfx = 0; S.music = 0; store.set( 'sfx', 0 ); store.set( 'music', 0 ); store.set( 'muted', false ); }
 if ( ! CAR_SPECS.find( c => c.id === S.car ) ) S.car = 'rally';
+if ( ! S.aid || typeof S.aid !== 'object' || ! [ 'auto', 'semi', 'manual' ].includes( S.aid.box ) ) S.aid = { ...ASSIST_PRESETS[ isTouch ? 'easy' : 'medium' ] };
 const specOf = id => CAR_SPECS.find( c => c.id === id );
 
 // ---------- renderer / scene ----------
@@ -256,6 +259,7 @@ scene.add( wall );
 // ---------- world, car ----------
 const world = new World( scene );
 const vehicle = new Vehicle( world );
+vehicle.setAssist( S.aid );
 world.onTreeFall = h => audio.play( 'treefall', Math.min( 1, 0.4 + h / 25 ) );
 const roads = new Roads( world );
 roads.env = envTex;
@@ -287,7 +291,7 @@ function selectCar( id ) {
 	store.set( 'car', id );
 	const spec = specOf( id );
 	vehicle.setSpec( spec );
-	vehicle.setAuto( S.auto );
+	vehicle.setAssist( S.aid );
 	audio.setCar( id );
 	makeCar( id );
 	if ( started && ! spawning ) vehicle.place( vehicle.pos.x, vehicle.pos.z, vehicle.yaw );
@@ -404,12 +408,18 @@ const CAMS = [
 
 // ---------- options (shared by the main menu and the pause menu) ----------
 const OPTS = {
-	auto: { label: 'Käigukast', values: [ true, false ], names: [ 'Automaat', 'Manuaal' ], get: () => S.auto, set: v => { S.auto = v; vehicle.setAuto( v ); store.set( 'auto', v ); } },
+	aid: { label: 'Juhiabid', values: [ 'easy', 'medium', 'pro', 'custom' ], cycle: [ 'easy', 'medium', 'pro' ], names: [ 'Algaja', 'Keskmine', 'Pro', 'Kohandatud' ], get: () => presetOf( S.aid ), set: v => setAid( ASSIST_PRESETS[ v ] ) },
+	abs: { label: 'ABS', values: [ true, false ], names: [ 'Sees', 'Väljas' ], get: () => S.aid.abs, set: v => setAid( { abs: v } ) },
+	tc: { label: 'Veojõukontroll', values: [ true, false ], names: [ 'Sees', 'Väljas' ], get: () => S.aid.tc, set: v => setAid( { tc: v } ) },
+	esc: { label: 'Stabiilsuskontroll', values: [ 2, 1, 0 ], names: [ 'Täis', 'Sport', 'Väljas' ], get: () => S.aid.esc, set: v => setAid( { esc: v } ) },
+	steer: { label: 'Roolimisabi', values: [ 2, 1, 0 ], names: [ 'Täis', 'Osaline', 'Väljas' ], get: () => S.aid.steer, set: v => setAid( { steer: v } ) },
+	brake: { label: 'Pidurdusabi', values: [ true, false ], names: [ 'Sees', 'Väljas' ], get: () => S.aid.brake, set: v => setAid( { brake: v } ) },
+	box: { label: 'Käigukast', values: [ 'auto', 'semi', 'manual' ], names: [ 'Automaat', 'Poolautomaat', 'Manuaal' ], get: () => S.aid.box, set: v => setAid( { box: v } ) },
 	car: { label: 'Auto', values: CAR_SPECS.map( c => c.id ), names: CAR_SPECS.map( c => c.name ), get: () => S.car, set: v => selectCar( v ) },
 	color: { label: 'Värv', values: [ 0, 1, 2, 3, 4, 'x' ], names: [ 'Tehase', 'Värv 2', 'Värv 3', 'Värv 4', 'Värv 5', 'Oma' ], get: () => typeof S.colors[ S.car ] === 'string' ? 'x' : S.colors[ S.car ] || 0, set: v => { setPaint( v === 'x' ? $( 'g-color' ).value : v ); } },
 	rim: { label: 'Veljed', values: [ 0, 1, 2, 3, 4, 5 ], names: [ 'Tehase', 'Mustad', 'Kuldsed', 'Valged', 'Punased', 'Sinised' ], get: () => S.rims[ S.car ] || 0, set: v => { S.rims[ S.car ] = v; store.set( 'rims', S.rims ); applyRims(); } },
 	height: { label: 'Kõrgus', values: [ 0, 1, 2 ], names: [ 'Tehase', 'Madal', 'Väga madal' ], get: () => S.height, set: v => { S.height = v; store.set( 'height', v ); applyTune(); } },
-	feel: { label: 'Sõidutunne', values: [ 0, 0.25, 0.5, 0.75, 1 ], names: [ 'Haardub', 'Pigem haardub', 'Keskmine', 'Pigem libiseb', 'Libiseb' ], get: () => S.feel, set: v => { S.feel = v; store.set( 'feel', v ); applyTune(); } },
+	feel: { label: 'Sõidutunne', values: [ 0, 0.25, 0.5, 0.75, 1 ], names: [ 'Haardub', 'Pigem haardub', 'Tasakaalus', 'Pigem libiseb', 'Libiseb' ], get: () => S.feel, set: v => { S.feel = v; store.set( 'feel', v ); applyTune(); } },
 	exhaust: { label: 'Summuti', values: [ 0, 1 ], names: [ 'Tehase', 'Sport' ], get: () => S.exhaust, set: v => { S.exhaust = v; store.set( 'exhaust', v ); applyTune(); } },
 	place: { label: 'Koht', values: PLACES.map( ( _, i ) => i ), names: PLACES.map( p => p.name ), get: () => S.place, set: v => { S.place = v; store.set( 'place', v ); if ( ! started ) return; if ( inMenu ) { game.stop(); goPlace( v ); } else pendingPlace = v; } },
 	cam: { label: 'Kaamera', values: CAMS.map( ( _, i ) => i ), names: CAMS.map( c => c.name ), get: () => S.cam, set: v => { S.cam = v; } },
@@ -419,6 +429,15 @@ const OPTS = {
 	music: { label: 'Muusika', values: [ 0, 0.25, 0.5, 0.75, 1 ], names: [ 'Väljas', '25%', '50%', '75%', '100%' ], get: () => S.music, set: v => { S.music = v; store.set( 'music', v ); audio.unlock(); audio.musicLevel(); } },
 };
 let pendingPlace = null;
+// the aid preset and every single aid: a change applies at once, the preset row shows "Kohandatud" when it no longer matches
+function setAid( a ) {
+
+	S.aid = { ...S.aid, ...a };
+	store.set( 'aid', S.aid );
+	vehicle.setAssist( S.aid );
+	refreshUI();
+
+}
 
 function setPaint( v ) {
 
@@ -444,9 +463,9 @@ function applyTune() {
 
 function cycle( key, d ) {
 
-	const o = OPTS[ key ];
-	const i = o.values.indexOf( o.get() );
-	o.set( o.values[ ( i + d + o.values.length ) % o.values.length ] );
+	const o = OPTS[ key ], vals = o.cycle || o.values;
+	const i = vals.indexOf( o.get() );
+	o.set( vals[ i < 0 ? ( d > 0 ? 0 : vals.length - 1 ) : ( i + d + vals.length ) % vals.length ] );
 	refreshUI();
 
 }
@@ -468,10 +487,13 @@ function buildOpts( el, keys ) {
 
 }
 
-buildOpts( $( 'mopts' ), [ 'auto', 'cam', 'tacho', 'detail', 'sfx', 'music' ] );
+const AIDS = [ 'aid', 'abs', 'tc', 'esc', 'steer', 'brake', 'box' ];
+buildOpts( $( 'mopts' ), [ 'cam', 'tacho', 'detail', 'sfx', 'music' ] );
+buildOpts( $( 'maids' ), AIDS );
+buildOpts( $( 'paids' ), AIDS );
 buildOpts( $( 'hopts' ), [ 'place' ] );
 buildOpts( $( 'gopts' ), [ 'color', 'rim', 'height', 'feel', 'exhaust' ] );
-buildOpts( $( 'popts' ), [ 'car', 'auto', 'feel', 'exhaust', 'color', 'cam', 'tacho' ] );
+buildOpts( $( 'popts' ), [ 'car', 'feel', 'exhaust', 'color', 'cam', 'tacho' ] );
 buildOpts( $( 'psound' ), [ 'sfx', 'music' ] );
 
 for ( const spec of CAR_SPECS ) {
@@ -654,7 +676,7 @@ function openIntro( o ) {
 	$( 'in-stats' ).innerHTML = '';
 	for ( const [ v, l ] of o.stats || [] ) { const d = document.createElement( 'div' ); d.innerHTML = '<b></b><small></small>'; d.children[ 0 ].textContent = v; d.children[ 1 ].textContent = l; $( 'in-stats' ).append( d ); }
 	$( 'in-lb' ).textContent = '';
-	if ( o.board ) account.board( o.board ).then( rows => { if ( intro !== o || ! rows ) return; $( 'in-lb' ).innerHTML = '<b>' + t( 'Edetabel' ) + '</b><br>' + ( rows.length ? rows.map( ( r, i ) => `${i + 1}. ${r.username.replace( /[<>&]/g, '' )} · ${fmtTime( r.ms / 1000 )}` ).join( '<br>' ) : t( 'Edetabelis veel aegu ei ole.' ) ); } );
+	if ( o.board ) account.board( o.board ).then( rows => { if ( intro !== o || ! rows ) return; $( 'in-lb' ).innerHTML = '<b>' + t( 'Edetabel' ) + '</b><br>' + ( rows.length ? rows.map( ( r, i ) => `${i + 1}. ${r.username.replace( /[<>&]/g, '' )} · ${fmtTime( r.ms / 1000 )} ${aidBadge( r.assist )}` ).join( '<br>' ) : t( 'Edetabelis veel aegu ei ole.' ) ); } );
 		$( 'in-dir' ).style.display = o.dir ? '' : 'none';
 	if ( o.dir ) { $( 'in-dir' ).textContent = t( 'Suund' ) + ': ' + t( o.dir.rev ? 'Tagurpidi' : 'Õigetpidi' ) + '  ⇄'; $( 'in-dir' ).onclick = o.dir.flip; }
 	introMap.zones = o.zones ? big.zones : null;
@@ -857,12 +879,23 @@ function lbRow( title, right, sub, fn, mine ) {
 }
 
 // one place on a board: rank, name, value, car
-function lbLine( rank, name, value, sub, mine, fn ) {
+// driver-aid badge next to a time: which preset it was set with (nothing for records from before aids existed)
+const AID_TAG = { easy: [ 'A', 'Algaja' ], medium: [ 'K', 'Keskmine' ], pro: [ 'P', 'Pro' ], custom: [ 'C', 'Kohandatud' ] };
+const AID_TAG_EN = { easy: 'B', medium: 'I', pro: 'P', custom: 'C' };
+function aidBadge( a ) {
+
+	if ( ! AID_TAG[ a ] ) return '';
+	return `<span class="aidb aid-${a}" title="${t( 'Abid: ' + AID_TAG[ a ][ 1 ] )}">${getLang() === 'en' ? AID_TAG_EN[ a ] : AID_TAG[ a ][ 0 ]}</span>`;
+
+}
+
+function lbLine( rank, name, value, sub, mine, fn, assist ) {
 
 	const b = document.createElement( fn ? 'button' : 'div' );
 	b.className = 'lbline' + ( fn ? ' nav' : '' ) + ( mine ? ' mine' : '' ) + ( rank <= 3 ? ' p' + rank : '' );
 	b.innerHTML = '<i></i><b></b><em></em><small></small>';
 	b.children[ 0 ].textContent = rank; b.children[ 1 ].textContent = name; b.children[ 2 ].textContent = value; b.children[ 3 ].textContent = sub;
+	if ( assist ) b.children[ 2 ].insertAdjacentHTML( 'afterbegin', aidBadge( assist ) );
 	if ( fn ) b.onclick = fn;
 	lbEl().append( b ); return b;
 
@@ -923,8 +956,9 @@ async function openBoard( id ) {
 	if ( ! B ) { lbNote( t( 'Edetabelit ei saanud laadida. Proovi hiljem uuesti.' ) ); return lbDone(); }
 	lbHead( `${B.n} ${t( B.n === 1 ? 'mängija' : 'mängijat' )}` );
 	if ( ! B.rows.length ) lbNote( t( 'Siin pole veel kellegi tulemust. Sõida esimesena!' ) );
-	for ( const r of B.rows ) lbLine( r.rank, r.username, info.fmt( r.v ), carName( r.car ), r.mine, () => openPlayer( r.username ) );
-	if ( B.me && B.me.rank > 50 ) { lbHead( t( 'Sina' ) ); lbLine( B.me.rank, account.user, info.fmt( B.me.v ), carName( B.me.car ), true ); }
+	else if ( B.rows.some( r => r.assist ) ) lbNote( t( 'Juhiabid: A = Algaja, K = Keskmine, P = Pro, C = Kohandatud' ) );
+	for ( const r of B.rows ) lbLine( r.rank, r.username, info.fmt( r.v ), carName( r.car ), r.mine, () => openPlayer( r.username ), r.assist );
+	if ( B.me && B.me.rank > 50 ) { lbHead( t( 'Sina' ) ); lbLine( B.me.rank, account.user, info.fmt( B.me.v ), carName( B.me.car ), true, null, B.me.assist ); }
 	else if ( ! B.me && account.user ) lbNote( t( 'Sinu tulemust siin veel ei ole.' ) );
 	lbDone();
 
@@ -963,7 +997,7 @@ async function openPlayer( name ) {
 		const mine = ids.filter( id => rows.has( id ) );
 		if ( ! mine.length ) continue;
 		lbHead( group ); any = true;
-		for ( const id of mine ) { const r = rows.get( id ), info = boardInfo( id ); lbLine( r.rank, info.name, info.fmt( r.v ), `${carName( r.car )} · ${r.rank}/${r.n}`, P.username === account.user, () => openBoard( id ) ); }
+		for ( const id of mine ) { const r = rows.get( id ), info = boardInfo( id ); lbLine( r.rank, info.name, info.fmt( r.v ), `${carName( r.car )} · ${r.rank}/${r.n}`, P.username === account.user, () => openBoard( id ), r.assist ); }
 
 	}
 
@@ -1038,7 +1072,7 @@ addEventListener( 'keydown', e => {
 	if ( e.code === 'Escape' || e.code === 'KeyP' ) setPaused( true );
 	if ( e.code === 'KeyE' ) vehicle.shift( 1 );
 	if ( e.code === 'KeyQ' ) vehicle.shift( - 1 );
-	if ( e.code === 'KeyG' ) { cycle( 'auto', 1 ); toast( t( S.auto ? 'Automaat' : 'Manuaal' ) ); }
+	if ( e.code === 'KeyG' ) { cycle( 'box', 1 ); toast( t( OPTS.box.names[ OPTS.box.values.indexOf( S.aid.box ) ] ) ); }
 	if ( e.code === 'KeyC' ) cycleCam();
 	if ( e.code === 'KeyR' ) rewind();
 	if ( e.code === 'KeyH' ) audio.horn();
@@ -1920,6 +1954,7 @@ function applyTacho() {
 
 }
 
+const BOXTAG = { auto: 'AUTO', semi: 'SEMI', manual: 'MANUAAL' };
 // Digital strip: gear, speed, a segmented rev bar with the red line, boost, gearbox and handbrake in one low band
 // that can sit in the middle of the screen without covering the road.
 function drawTachoBar() {
@@ -1961,7 +1996,7 @@ function drawTachoBar() {
 	// gearbox, boost, handbrake
 	c.textAlign = 'left'; c.font = `600 24px ${FONT}`;
 	c.fillStyle = vehicle.auto ? '#f4c27a' : '#8d939c';
-	c.fillText( vehicle.auto ? 'AUTO' : 'MANUAAL', 988, 40 );
+	c.fillText( BOXTAG[ vehicle.box ], 988, 40 );
 	if ( ctl.handbrake ) { c.textAlign = 'right'; c.fillStyle = '#e0442e'; c.font = `700 26px ${FONT}`; c.fillText( 'P', 1176, 40 ); c.textAlign = 'left'; }
 	c.font = `500 20px ${FONT}`; c.fillStyle = '#8d939c';
 	c.fillText( Math.round( vehicle.rpm / 10 ) * 10 + ' P/MIN', 988, 72 );
@@ -2027,7 +2062,7 @@ function drawTacho() {
 	c.fillText( 'KM/H', cx, cy + 200 );
 	c.font = `600 22px ${FONT}`;
 	c.fillStyle = vehicle.auto ? '#f4c27a' : '#8d939c';
-	c.fillText( vehicle.auto ? 'AUTO' : 'MANUAAL', cx, cy - 62 );
+	c.fillText( BOXTAG[ vehicle.box ], cx, cy - 62 );
 	if ( vehicle.spec.turbo ) {
 
 		const bw = 120, bx = cx - bw / 2, by = cy - 36;
@@ -2052,8 +2087,8 @@ const game = new Game( { scene, world, roads, vehicle, store, audio, mini, big,
 	toast: t => toast( t ),
 	goTo: ( x, z, yaw ) => { keepYaw = yaw === undefined ? null : yaw; spawnAt( new THREE.Vector3( x, 0, z ) ); },
 		onMap: () => { miniFW = 0; },
-	onTime: ( track, secs, car ) => { account.submit( track, secs, car ); },
-	onScore: ( board, v, car ) => { account.score( board, v, car ); },
+	onTime: ( track, secs, car ) => { account.submit( track, secs, car, presetOf( S.aid ) ); },
+	onScore: ( board, v, car ) => { account.score( board, v, car, presetOf( S.aid ) ); },
 	el: { mode: $( 'mode' ), pop: $( 'pop' ), count: $( 'count' ), card: $( 'card' ), flash: $( 'flash' ) } } );
 // The minimap is drawn north-up onto an oversized canvas only when the car has moved far enough or new tiles
 // arrived; every frame just shifts and rotates that canvas with a CSS transform (compositor only, no repaint).
@@ -2475,7 +2510,7 @@ function startGame() {
 	if ( isTouch ) $( 'touch' ).style.display = 'block';
 	placeWidgets();
 	warmOverview( ...Object.values( worldToEN( 0, 0 ) ), BOUNDARY + 1500 );
-	vehicle.setAuto( S.auto );
+	vehicle.setAssist( S.aid );
 	orbit.yaw = 0; orbit.pitch = 0;
 	last = performance.now();
 

@@ -16,3 +16,10 @@
 ## Limits (Cloudflare free plan)
 - At most 20 000 files per deploy (about 17 800 used) and 25 MiB per file. Pack, don't add files.
 - Deploy: push to `main`; Cloudflare Workers Builds deploys tallinn.racing. Never deploy to Vercel.
+
+## Handling (DiRT 2/3 style, Nov 2026)
+- src/vehicle.js: every tyre has a combined-slip force (peak, then ~70 % in a slide), real weight transfer, FWD/RWD/AWD.
+  Driver aids sit on top as separate switches in `vehicle.assist`: abs, tc, esc (0/1/2), steer (0/1/2), brake, box
+  (auto/semi/manual). Presets in `ASSIST_PRESETS` (easy = touch default, medium = desktop default, pro).
+- `npm test` runs scripts/handling-test.mjs for every car under all three presets; keep it green when tuning.
+- Leaderboard rows carry the preset a record was set with (`assist` column, migration 0003), shown as a badge.

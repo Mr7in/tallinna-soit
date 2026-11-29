@@ -164,6 +164,8 @@
   .lbline small { grid-column:2/4; font:500 12px 'Barlow',sans-serif; color:var(--dim); }
   .lbline.p1 i { color:#f4c27a; } .lbline.p2 i { color:#d7dbe0; } .lbline.p3 i { color:#c98a5a; }
   .lbline.mine { border-left:3px solid var(--acc2); background:rgba(244,194,122,.08); }
+  .aidb { display:inline-block; min-width:15px; margin:0 6px 0 0; padding:0 3px; border-radius:3px; font:700 11px/15px 'Barlow',sans-serif; text-align:center; vertical-align:2px; color:#101216; }
+  .aid-easy { background:#7fc98a; } .aid-medium { background:#f4c27a; } .aid-pro { background:#e0442e; color:#fff; } .aid-custom { background:#9aa4b0; }
   .mhead { margin:14px 0 8px; font:600 12px 'Barlow Condensed',sans-serif; letter-spacing:.28em; color:var(--dim); text-transform:uppercase; }
   label.opt input[type=text] { width:126px; background:#0d1017; border:1px solid var(--line); color:#fff; font:600 16px 'Barlow Condensed',sans-serif; letter-spacing:.14em; text-transform:uppercase; padding:5px 8px; text-align:center; user-select:text; -webkit-user-select:text; }
   label.opt input[type=color] { width:126px; height:30px; padding:0; border:1px solid var(--line); background:none; }
@@ -306,6 +308,7 @@
       </div>
     </div>
     <div class="view" id="v-settings">
+      <div class="sec"><h3>Juhiabid</h3><div id="maids"></div></div>
       <div class="sec"><h3>Seaded</h3><div id="mopts"></div></div>
       <div class="sec" id="acct"><h3>Konto</h3>
         <div id="ac-out">
@@ -369,6 +372,7 @@
     </div>
     <div class="pview" id="pv-settings" style="display:none">
       <div class="sec" id="popts"></div>
+      <div class="sec"><h3>Juhiabid</h3><div id="paids"></div></div>
       <button class="back nav" data-pback="p-settings">‹ Tagasi</button>
     </div>
     <div class="pview" id="pv-sound" style="display:none">

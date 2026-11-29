@@ -1,48 +1,88 @@
-// Handling acceptance test: runs the car on a flat asphalt plane with the game's keyboard input model.
-// node scripts/handling-test.mjs   (exits 1 when a target is missed)
-import { Vehicle, CAR_SPECS } from '../src/vehicle.js';
-import * as THREE from 'three';
+// Handling acceptance test (DiRT 2/3 style model with driver aids): runs every car on a flat asphalt plane with the
+// game's keyboard input model, under the three aid presets. node scripts/handling-test.mjs  (exits 1 on a miss)
+import { Vehicle, CAR_SPECS, ASSIST_PRESETS } from '../src/vehicle.js';
 const world = { ground: () => 0, height: () => 0, groundNormal: ( x, z, y, o ) => o.set( 0, 1, 0 ), surface: () => 1, treesNear: ( x, z, r, o ) => { o.length = 0; return o; }, inBush: () => 0, closest: () => null };
 const DT = 1 / 60;
-const mk = id => { const v = new Vehicle( world ); v.setSpec( CAR_SPECS.find( c => c.id === id ) ); v.place( 0, 0, 0 ); for ( let i = 0; i < 60; i ++ ) v.update( DT, { throttle: 0, brake: 0, steer: 0, handbrake: false } ); return v; };
+const mk = ( id, aid ) => { const v = new Vehicle( world ); v.setSpec( CAR_SPECS.find( c => c.id === id ) ); v.setAssist( { ...aid, box: 'auto' } ); v.place( 0, 0, 0 ); for ( let i = 0; i < 60; i ++ ) v.update( DT, { throttle: 0, brake: 0, steer: 0, handbrake: false } ); return v; };
 const kb = ( c, gas, brk, steer ) => { const rate = ( a, t, u, d ) => a + Math.max( - d * DT, Math.min( u * DT, t - a ) ); c.throttle = rate( c.throttle, gas, 4, 8 ); c.brake = rate( c.brake, brk, 5, 10 ); c.steer = rate( c.steer, steer, Math.sign( steer ) && Math.sign( steer ) !== Math.sign( c.steer ) ? 12 : 7, 9 ); };
 const sig = v => Math.abs( v.slide ) * 180 / Math.PI, yaw = v => Math.abs( v.angVel.y ) * 180 / Math.PI, kmh = v => v.vel.length() * 3.6;
 const upTo = ( v, c, k ) => { let t = 0; while ( v.speed * 3.6 < k && t < 40 ) { kb( c, 1, 0, 0 ); v.update( DT, c ); t += DT; } return t; };
+const ctl = () => ( { throttle: 0, brake: 0, steer: 0, handbrake: false } );
 const TARGET = { rally: 4.5, touring: 6.0, coupe: 5.5, sierra: 5.8, porsche: 5.2 };
+// a handbrake drift held on the power: how long (of 4 s) it should stay in the window, by drive layout
+const HOLD = { awd: 1.5, fwd: 1.0, rwd: 2.2 };
 let fail = 0;
 const check = ( ok, msg ) => { console.log( ( ok ? '  ok   ' : '  FAIL ' ) + msg ); if ( ! ok ) fail ++; };
-for ( const id of [ 'rally', 'touring', 'coupe', 'sierra', 'porsche' ] ) {
+const finite = v => [ v.pos.x, v.pos.y, v.pos.z, v.vel.x, v.angVel.y ].every( Number.isFinite );
 
-	console.log( id );
-	const ctl = () => ( { throttle: 0, brake: 0, steer: 0, handbrake: false } );
-	let v = mk( id ), c = ctl();
+// full lock for 1.2 s at a speed, then let go: peak turn rate, slide, and how fast it straightens
+function corner( id, aid, k ) {
+
+	const v = mk( id, aid ), c = ctl(); upTo( v, c, k );
+	let peak = 0, maxS = 0; for ( let t = 0; t < 1.2; t += DT ) { kb( c, 0.3, 0, 1 ); v.update( DT, c ); peak = Math.max( peak, yaw( v ) ); maxS = Math.max( maxS, sig( v ) ); }
+	let ts = 0, over = 0; const y0 = Math.sign( v.angVel.y ); while ( ts < 3 ) { kb( c, 0.3, 0, 0 ); v.update( DT, c ); ts += DT; if ( Math.sign( v.angVel.y ) === - y0 ) over = Math.max( over, yaw( v ) ); if ( sig( v ) < 2 && yaw( v ) < 3 ) break; }
+	return { peak, maxS, ts, over, ok: finite( v ) };
+
+}
+
+// handbrake tap at 80 km/h, then full throttle and full lock held for 4 s, then the stick let go
+function drift( id, aid, lo = 15, hi = 55 ) {
+
+	const v = mk( id, aid ), c = ctl(); upTo( v, c, 80 );
+	let inD = 0, maxS = 0; const v0 = kmh( v );
+	for ( let t = 0; t < 4; t += DT ) { c.handbrake = t < 0.2; kb( c, c.handbrake ? 0 : 1, 0, 1 ); v.update( DT, c ); const a = sig( v ); maxS = Math.max( maxS, a ); if ( a > lo && a < hi ) inD += DT; }
+	const v1 = kmh( v );
+	let ts = 0; while ( ts < 3 ) { kb( c, 1, 0, 0 ); v.update( DT, c ); ts += DT; if ( sig( v ) < 3 && yaw( v ) < 8 ) break; }
+	return { inD, maxS, v0, v1, ts, ok: finite( v ) };
+
+}
+
+for ( const spec of CAR_SPECS ) {
+
+	const id = spec.id;
+	console.log( `${id} (${spec.drive})` );
+
+	// ---- medium (the desktop default) ----
+	const M = ASSIST_PRESETS.medium;
+	let v = mk( id, M ), c = ctl();
 	const t100 = upTo( v, c, 100 );
-	check( t100 < TARGET[ id ] + 0.4 && t100 > TARGET[ id ] - 1, `0-100 km/h ${t100.toFixed( 1 )} s (target ${TARGET[ id ]})` );
+	check( t100 < TARGET[ id ] + 0.4 && t100 > TARGET[ id ] - 1, `medium: 0-100 km/h ${t100.toFixed( 1 )} s (target ${TARGET[ id ]})` );
 	const p0 = v.pos.clone(); let tb = 0; while ( v.speed > 0.3 && tb < 10 ) { kb( c, 0, 1, 0 ); v.update( DT, c ); tb += DT; }
-	check( v.pos.distanceTo( p0 ) < 40, `brake 100-0 in ${v.pos.distanceTo( p0 ).toFixed( 0 )} m` );
-	for ( const [ k, min ] of [ [ 50, 55 ], [ 120, 25 ] ] ) {
+	check( v.pos.distanceTo( p0 ) < 40, `medium: brake 100-0 in ${v.pos.distanceTo( p0 ).toFixed( 0 )} m (ABS)` );
+	for ( const [ k, min ] of [ [ 50, 42 ], [ 120, 25 ] ] ) {
 
-		v = mk( id ); c = ctl(); upTo( v, c, k );
-		let peak = 0, maxS = 0; for ( let t = 0; t < 1.2; t += DT ) { kb( c, 0.3, 0, 1 ); v.update( DT, c ); peak = Math.max( peak, yaw( v ) ); maxS = Math.max( maxS, sig( v ) ); }
-		check( peak >= min, `full lock at ${k} km/h: ${peak.toFixed( 0 )} deg/s (min ${min}), slide ${maxS.toFixed( 0 )} deg` );
-		let ts = 0, over = 0; const y0 = Math.sign( v.angVel.y ); while ( ts < 3 ) { kb( c, 0.3, 0, 0 ); v.update( DT, c ); ts += DT; if ( Math.sign( v.angVel.y ) === - y0 ) over = Math.max( over, yaw( v ) ); if ( sig( v ) < 2 && yaw( v ) < 3 ) break; }
-		check( ts < 0.8 && over < 6, `  straightens in ${ts.toFixed( 2 )} s, swing back ${over.toFixed( 0 )} deg/s` );
+		const r = corner( id, M, k );
+		check( r.peak >= min && r.maxS < 15, `medium: full lock at ${k} km/h: ${r.peak.toFixed( 0 )} deg/s (min ${min}), slide ${r.maxS.toFixed( 0 )} deg` );
+		check( r.ts < 0.8 && r.over < 10, `  straightens in ${r.ts.toFixed( 2 )} s, swing back ${r.over.toFixed( 0 )} deg/s` );
 
 	}
 
-	// handbrake tap at 80, then throttle and lock held: the drift holds, keeps speed, never spins
-	v = mk( id ); c = ctl(); upTo( v, c, 80 );
-	let inD = 0, maxS = 0, t = 0; const v0 = kmh( v );
-	for ( ; t < 4; t += DT ) { c.handbrake = t < 0.15; kb( c, c.handbrake ? 0 : 1, 0, 1 ); v.update( DT, c ); const a = sig( v ); maxS = Math.max( maxS, a ); if ( a > 20 && a < 60 ) inD += DT; }
-	const v3 = kmh( v );
-	check( inD > 3.2, `handbrake drift from 80 km/h: ${inD.toFixed( 1 )} s of 4 in a 20-60 deg slide (peak ${maxS.toFixed( 0 )})` );
-	check( v3 > v0 * 0.85, `  speed ${v0.toFixed( 0 )} -> ${v3.toFixed( 0 )} km/h` );
-	check( maxS < 60, '  no spin' );
-	let ts = 0; while ( ts < 3 ) { kb( c, 1, 0, 0 ); v.update( DT, c ); ts += DT; if ( sig( v ) < 3 && v.drift === 0 ) break; }
-	check( ts < 0.8, `  stick released: straight in ${ts.toFixed( 2 )} s` );
-	// held handbrake does not hold the car in a drift forever at a standstill, and full throttle from rest goes straight
-	v = mk( id ); c = ctl(); for ( let q = 0; q < 180; q ++ ) { kb( c, 1, 0, 0 ); v.update( DT, c ); }
-	check( Math.abs( v.pos.x ) < 0.5 && sig( v ) < 2, `launch stays straight (drift ${Math.abs( v.pos.x ).toFixed( 2 )} m)` );
+	let d = drift( id, M );
+	check( d.inD > HOLD[ spec.drive ], `medium: handbrake drift from 80 km/h: ${d.inD.toFixed( 1 )} s of 4 in a 15-55 deg slide (min ${HOLD[ spec.drive ]}, peak ${d.maxS.toFixed( 0 )})` );
+	check( d.v1 > d.v0 * 0.8, `  speed ${d.v0.toFixed( 0 )} -> ${d.v1.toFixed( 0 )} km/h` );
+	check( d.maxS < 70 && d.ok, '  no spin' );
+	check( d.ts < 1.2, `  stick released: straight in ${d.ts.toFixed( 2 )} s` );
+	v = mk( id, M ); c = ctl(); for ( let q = 0; q < 180; q ++ ) { kb( c, 1, 0, 0 ); v.update( DT, c ); }
+	check( Math.abs( v.pos.x ) < 0.5 && sig( v ) < 2, `medium: launch stays straight (drift ${Math.abs( v.pos.x ).toFixed( 2 )} m)` );
+
+	// ---- easy (all aids, the phone default): never spins, slides stay small ----
+	const E = ASSIST_PRESETS.easy;
+	d = drift( id, E, 8, 40 );
+	check( d.maxS < 40 && d.ok, `easy: handbrake + full lock + full throttle: peak slide ${d.maxS.toFixed( 0 )} deg (max 40)` );
+	check( d.ts < 1.0, `  stick released: straight in ${d.ts.toFixed( 2 )} s` );
+	const re = corner( id, E, 120 );
+	check( re.peak >= 22 && re.maxS < 10 && re.ts < 0.8, `easy: full lock at 120 km/h: ${re.peak.toFixed( 0 )} deg/s, slide ${re.maxS.toFixed( 0 )} deg, straight in ${re.ts.toFixed( 2 )} s` );
+
+	// ---- pro (no aids, gearbox kept automatic for the test) ----
+	const P = ASSIST_PRESETS.pro;
+	v = mk( id, P ); c = ctl(); upTo( v, c, 100 );
+	const q0 = v.pos.clone(); tb = 0; while ( v.speed > 0.3 && tb < 10 ) { kb( c, 0, 1, 0 ); v.update( DT, c ); tb += DT; }
+	check( v.pos.distanceTo( q0 ) < 50, `pro: brake 100-0 in ${v.pos.distanceTo( q0 ).toFixed( 0 )} m (no ABS, locked wheels)` );
+	const rp = corner( id, P, 50 );
+	check( rp.peak >= 35 && rp.ok, `pro: full lock at 50 km/h: ${rp.peak.toFixed( 0 )} deg/s, slide ${rp.maxS.toFixed( 0 )} deg` );
+	check( rp.ts < 1.5, `  straightens in ${rp.ts.toFixed( 2 )} s` );
+	const rp2 = corner( id, P, 120 );
+	check( rp2.maxS < 25 && rp2.ok, `pro: full lock at 120 km/h does not spin by itself: slide ${rp2.maxS.toFixed( 0 )} deg` );
 
 }
 

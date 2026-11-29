@@ -49,17 +49,17 @@ export const account = {
 	// sends a link for choosing a new password
 	async forgot( email ) { await call( 'forgot', { method: 'POST', body: { email } } ); },
 	// a finished lap or sprint: the server keeps the best time per player, track and car
-	async submit( track, seconds, car ) {
+	async submit( track, seconds, car, assist ) {
 
 		if ( ! session ) return false;
-		try { await call( 'times', { method: 'POST', auth: true, body: { track, ms: Math.round( seconds * 1000 ), car } } ); return true; } catch { return false; }
+		try { await call( 'times', { method: 'POST', auth: true, body: { track, ms: Math.round( seconds * 1000 ), car, assist } } ); return true; } catch { return false; }
 
 	},
 	// a jump, drift combo or speed camera record (more is better); the server keeps the best per board and car
-	async score( board, v, car ) {
+	async score( board, v, car, assist ) {
 
 		if ( ! session ) return false;
-		try { await call( 'score', { method: 'POST', auth: true, body: { board, v, car } } ); return true; } catch { return false; }
+		try { await call( 'score', { method: 'POST', auth: true, body: { board, v, car, assist } } ); return true; } catch { return false; }
 
 	},
 	// records set on this device before signing in: { times: [ { track, ms, car } ], scores: [ { board, v, car } ] }

@@ -9,7 +9,7 @@
 //   POST /api/forgot   { email, lang }                      -> { ok: true }   (always, whether the email exists or not)
 //   GET  /api/reset?token=...                               -> a small page with a new password form
 //   POST /api/reset    { token, password }                  -> { ok: true }
-//   POST /api/times    { track, ms, car }                   (Bearer) -> { ok: true }
+//   POST /api/times    { track, ms, car, assist }           (Bearer) -> { ok: true }   assist: easy|medium|pro|custom
 //   GET  /api/board?track=...                               -> [ { username, ms, car } ] top ten (the mode intro)
 //   POST /api/score    { board, v, car }                    (Bearer) -> { ok: true }   more is better: jumps, drift, speed
 //   POST /api/sync     { times: [...], scores: [...] }      (Bearer) -> { ok: true }   records set before signing in
@@ -35,12 +35,13 @@ const isScoreBoard = b => /^(jump\.|drift$|zone\.|speed$)/.test( b );
 // overall standings: points for every top ten place on every board
 const POINTS = 'case r.rk when 1 then 25 when 2 then 18 when 3 then 15 when 4 then 12 when 5 then 10 when 6 then 8 when 7 then 6 when 8 then 4 when 9 then 2 when 10 then 1 else 0 end';
 // every player's best on every board, ranked (ties share a place); time boards hold milliseconds
-const RANKED = `with tb as (select user_id, track as board, min(ms) as v, car from times group by user_id, track),
-sb as (select user_id, board, max(v) as v, car from scores group by user_id, board),
+// (car and assist come from the row that holds the best value: SQLite's bare columns with min / max)
+const RANKED = `with tb as (select user_id, track as board, min(ms) as v, car, assist from times group by user_id, track),
+sb as (select user_id, board, max(v) as v, car, assist from scores group by user_id, board),
 r as (
-  select board, user_id, v, car, rank() over (partition by board order by v asc) as rk, count(*) over (partition by board) as n from tb
+  select board, user_id, v, car, assist, rank() over (partition by board order by v asc) as rk, count(*) over (partition by board) as n from tb
   union all
-  select board, user_id, v, car, rank() over (partition by board order by v desc) as rk, count(*) over (partition by board) as n from sb
+  select board, user_id, v, car, assist, rank() over (partition by board order by v desc) as rk, count(*) over (partition by board) as n from sb
 )`;
 const OVERALL = `${RANKED}, o as (select r.user_id, sum(${POINTS}) as pts, sum(r.rk = 1) as wins, sum(r.rk <= 3) as podiums, count(*) as boards from r group by r.user_id),
 ro as (select user_id, pts, wins, podiums, boards, rank() over (order by pts desc, wins desc, podiums desc) as rank from o)`;
@@ -161,11 +162,15 @@ async function maybeUser( env, request ) {
 // public boards can sit in caches for a moment; personal ones never
 const board = ( data, personal ) => new Response( JSON.stringify( data ), { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': personal ? 'private, no-store' : 'public, max-age=15' } } );
 
+// the driver-aid preset a record was set with; anything else is stored as unknown
+const ASSISTS = [ 'easy', 'medium', 'pro', 'custom' ];
+const cleanAssist = a => ASSISTS.includes( a ) ? a : '';
+
 const cleanScore = ( j ) => {
 
 	const b = scoreBoard( j.board ), car = j.car, v = j.v;
 	if ( ! b || typeof car !== 'string' || ! car || car.length > 20 || typeof v !== 'number' || ! isFinite( v ) || v < b[ 1 ] || v > b[ 2 ] ) throw new ApiError( 'score' );
-	return [ j.board, car, Math.round( v * 100 ) / 100 ];
+	return [ j.board, car, Math.round( v * 100 ) / 100, cleanAssist( j.assist ) ];
 
 };
 
@@ -173,12 +178,12 @@ const cleanTime = ( j ) => {
 
 	const track = j.track, car = j.car, ms = j.ms;
 	if ( typeof track !== 'string' || ! track || track.length > 40 || isScoreBoard( track ) || typeof car !== 'string' || ! car || car.length > 20 || ! Number.isInteger( ms ) || ms < 5000 || ms > 3600000 ) throw new ApiError( 'time' );
-	return [ track, car, ms ];
+	return [ track, car, ms, cleanAssist( j.assist ) ];
 
 };
 
-const UPSERT_TIME = 'insert into times (user_id, track, car, ms, set_at) values (?1, ?2, ?3, ?4, ?5) on conflict (user_id, track, car) do update set ms = excluded.ms, set_at = excluded.set_at where excluded.ms < times.ms';
-const UPSERT_SCORE = 'insert into scores (user_id, board, car, v, set_at) values (?1, ?2, ?3, ?4, ?5) on conflict (user_id, board, car) do update set v = excluded.v, set_at = excluded.set_at where excluded.v > scores.v';
+const UPSERT_TIME = 'insert into times (user_id, track, car, ms, assist, set_at) values (?1, ?2, ?3, ?4, ?5, ?6) on conflict (user_id, track, car) do update set ms = excluded.ms, assist = excluded.assist, set_at = excluded.set_at where excluded.ms < times.ms';
+const UPSERT_SCORE = 'insert into scores (user_id, board, car, v, assist, set_at) values (?1, ?2, ?3, ?4, ?5, ?6) on conflict (user_id, board, car) do update set v = excluded.v, assist = excluded.assist, set_at = excluded.set_at where excluded.v > scores.v';
 
 const session = async ( env, user ) => ( { token: await issue( env, user.id, 'session', SESSION_TTL ), username: user.username, email: user.email } );
 
@@ -316,9 +321,9 @@ const routes = {
 	async 'POST /api/times'( request, env ) {
 
 		const user = await signedIn( env, request );
-		const [ track, car, ms ] = cleanTime( await body( request ) );
+		const [ track, car, ms, assist ] = cleanTime( await body( request ) );
 		await rateLimit( env, 'times:' + user.id, 120, 3600000 );
-		await env.DB.prepare( UPSERT_TIME ).bind( user.id, track, car, ms, Date.now() ).run();
+		await env.DB.prepare( UPSERT_TIME ).bind( user.id, track, car, ms, assist, Date.now() ).run();
 		return json( { ok: true } );
 
 	},
@@ -327,9 +332,9 @@ const routes = {
 	async 'POST /api/score'( request, env ) {
 
 		const user = await signedIn( env, request );
-		const [ b, car, v ] = cleanScore( await body( request ) );
+		const [ b, car, v, assist ] = cleanScore( await body( request ) );
 		await rateLimit( env, 'score:' + user.id, 300, 3600000 );
-		await env.DB.prepare( UPSERT_SCORE ).bind( user.id, b, car, v, Date.now() ).run();
+		await env.DB.prepare( UPSERT_SCORE ).bind( user.id, b, car, v, assist, Date.now() ).run();
 		return json( { ok: true } );
 
 	},
@@ -356,7 +361,7 @@ const routes = {
 		if ( track !== null ) {
 
 			if ( ! track || track.length > 40 ) throw new ApiError( 'bad_request' );
-			const { results } = await env.DB.prepare( 'select u.username, min(t.ms) as ms, t.car from times t join users u on u.id = t.user_id where t.track = ? group by t.user_id order by ms asc limit 10' ).bind( track ).all();
+			const { results } = await env.DB.prepare( 'select u.username, min(t.ms) as ms, t.car, t.assist from times t join users u on u.id = t.user_id where t.track = ? group by t.user_id order by ms asc limit 10' ).bind( track ).all();
 			return board( results, false );
 
 		}
@@ -364,10 +369,10 @@ const routes = {
 		const id = u.searchParams.get( 'id' ) || '';
 		if ( ! id || id.length > 40 ) throw new ApiError( 'bad_request' );
 		const me = await maybeUser( env, request );
-		const { results } = await env.DB.prepare( `${RANKED} select r.rk as rank, u.username, r.v, r.car, r.n, r.user_id = ?2 as mine from r join users u on u.id = r.user_id where r.board = ?1 and (r.rk <= 50 or r.user_id = ?2) order by r.rk, u.username_lower` ).bind( id, me ? me.id : '' ).all();
+		const { results } = await env.DB.prepare( `${RANKED} select r.rk as rank, u.username, r.v, r.car, r.assist, r.n, r.user_id = ?2 as mine from r join users u on u.id = r.user_id where r.board = ?1 and (r.rk <= 50 or r.user_id = ?2) order by r.rk, u.username_lower` ).bind( id, me ? me.id : '' ).all();
 		const mine = results.find( r => r.mine ) || null;
-		const rows = results.filter( r => r.rank <= 50 ).map( ( { rank, username, v, car, mine } ) => ( { rank, username, v, car, mine: !! mine } ) );
-		return board( { id, n: results.length ? results[ 0 ].n : 0, rows, me: mine && { rank: mine.rank, v: mine.v, car: mine.car } }, !! me );
+		const rows = results.filter( r => r.rank <= 50 ).map( ( { rank, username, v, car, assist, mine } ) => ( { rank, username, v, car, assist, mine: !! mine } ) );
+		return board( { id, n: results.length ? results[ 0 ].n : 0, rows, me: mine && { rank: mine.rank, v: mine.v, car: mine.car, assist: mine.assist } }, !! me );
 
 	},
 
@@ -376,14 +381,14 @@ const routes = {
 
 		const me = await maybeUser( env, request ), uid = me ? me.id : '';
 		const [ L, O ] = await env.DB.batch( [
-			env.DB.prepare( `${RANKED} select r.board, r.rk, u.username, r.v, r.car, r.n, r.user_id = ?1 as mine from r join users u on u.id = r.user_id where r.rk = 1 or r.user_id = ?1 order by r.board, r.rk, u.username_lower` ).bind( uid ),
+			env.DB.prepare( `${RANKED} select r.board, r.rk, u.username, r.v, r.car, r.assist, r.n, r.user_id = ?1 as mine from r join users u on u.id = r.user_id where r.rk = 1 or r.user_id = ?1 order by r.board, r.rk, u.username_lower` ).bind( uid ),
 			env.DB.prepare( `${OVERALL} select ro.rank, u.username, ro.pts, ro.wins, ro.podiums, ro.boards, ro.user_id = ?1 as mine from ro join users u on u.id = ro.user_id where ro.rank <= 20 or ro.user_id = ?1 order by ro.rank, u.username_lower` ).bind( uid ),
 		] );
 		const boards = {}, mine = {};
 		for ( const r of L.results ) {
 
-			if ( r.rk === 1 && ! boards[ r.board ] ) boards[ r.board ] = { username: r.username, v: r.v, car: r.car, n: r.n };
-			if ( r.mine ) mine[ r.board ] = { rank: r.rk, v: r.v, car: r.car };
+			if ( r.rk === 1 && ! boards[ r.board ] ) boards[ r.board ] = { username: r.username, v: r.v, car: r.car, assist: r.assist, n: r.n };
+			if ( r.mine ) mine[ r.board ] = { rank: r.rk, v: r.v, car: r.car, assist: r.assist };
 
 		}
 
@@ -400,7 +405,7 @@ const routes = {
 		const user = await env.DB.prepare( 'select id, username from users where username_lower = ? and confirmed = 1' ).bind( name ).first();
 		if ( ! user ) throw new ApiError( 'not_found', 404 );
 		const [ R, O ] = await env.DB.batch( [
-			env.DB.prepare( `${RANKED} select board, v, car, rk as rank, n from r where user_id = ? order by rk, board` ).bind( user.id ),
+			env.DB.prepare( `${RANKED} select board, v, car, assist, rk as rank, n from r where user_id = ? order by rk, board` ).bind( user.id ),
 			env.DB.prepare( `${OVERALL} select rank, pts, wins, podiums, boards from ro where user_id = ?` ).bind( user.id ),
 		] );
 		return board( { username: user.username, rows: R.results, overall: O.results[ 0 ] || null }, false );

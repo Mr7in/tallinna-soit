@@ -52,14 +52,30 @@ export const CAR_SPECS = [
 	{ id: 'porsche', name: 'Porsche 911 Turbo', drive: 'rwd', split: 0, mass: 1140, axle: [ 1.41, - 0.86 ], track: 0.72, r: 0.317, turbo: true, redline: 6800, limit: 7000, final: 4.222, gears: [ 2.25, 1.304, 0.893, 0.656 ],
 		curve: [ [ 800, 130 ], [ 2500, 200 ], [ 3200, 290 ], [ 4000, 343 ], [ 5000, 335 ], [ 5500, 332 ], [ 6200, 300 ], [ 7000, 255 ] ], hp: 260, grip: 1.03, lsd: 0.3, cda: 0.39, arc: { aGrip: 17, aDrift: 10.5, b0: 25, b1: 20, power: 1.48, powerDrift: 1 } },
 ];
-// Arcade handling (Need for Speed Underground 2 in spirit): the suspension, engine and wheels are simulated,
-// but the car is steered by a yaw-rate controller and held on its line by a centripetal force, in two states:
-//   grip  - the stick sets the yaw rate, the car goes where the nose points (up to aGrip m/s2 of cornering)
-//   drift - started with the handbrake, brake + steer, or power in the rear-drive car; the stick then sets the
-//           slide angle, the counter-steer is automatic, speed is kept, and letting the stick go straightens the car
-const TYRE = { kp: 0.12, c: 1.25, b: 3.08, mu: 1.28, spin: 1.6, lsd: 0.5, lsdF: 0.35 };
-const ARC = { wheelbaseK: 4.2, yawK: 12, gripK: 9, betaK: 5, maxYaw: 2.3, roll: 0.16, exit: 0.09, rollK: 30, rollD: 7 };
-const GRIP = [ 0.58, 1.0, 0.92, 0.64, 0.85 ]; // off-road, asphalt, paving, gravel, cobbles
+// Handling in the spirit of DiRT 2 / DiRT 3: half arcade, half sim. Every tyre makes its own force from a combined
+// slip curve (grip builds to a peak and falls off to ~80 % in a slide, so a slide is alive but catchable), the body
+// carries weight forward under braking and back under power, and the drive layout (FWD / RWD / AWD) shows.
+// On top of that physics sit the driver aids, each one separate, like in DiRT 3:
+//   abs    - the brakes never lock
+//   tc     - traction control: the driven wheels never spin up far past peak
+//   esc    - stability: 0 off, 1 sport (lets you slide, stops a spin), 2 full (keeps the car straight-ish)
+//   steer  - steering aid: 0 off (you counter-steer yourself), 1 partial (automatic counter-steer, you set how hard
+//            the front works), 2 full (the stick sets the slide angle in a drift and the car does the rest)
+//   brake  - braking aid: stable braking in a corner, eases the throttle when the front washes wide
+//   box    - gearbox: 'auto', 'semi' (you shift up and down, reverse and stall-saving downshifts are automatic), 'manual'
+const TYRE = { kp: 0.1, ap: 0.14, c: 1.4, b: 2.07, mu: 1.4, lsd: 0.5, lsdF: 0.35 };
+const GRIP = [ 0.62, 1.0, 0.93, 0.68, 0.86 ]; // off-road, asphalt, paving, gravel, cobbles
+const LAT_H = 0.4; // side forces act this high up the real lever (less body roll, no tip-overs)
+export const ASSIST_PRESETS = {
+	easy: { abs: true, tc: true, esc: 2, steer: 2, brake: true, box: 'auto' },
+	medium: { abs: true, tc: true, esc: 1, steer: 1, brake: false, box: 'auto' },
+	pro: { abs: false, tc: false, esc: 0, steer: 0, brake: false, box: 'manual' },
+};
+export const presetOf = a => Object.keys( ASSIST_PRESETS ).find( k => [ 'abs', 'tc', 'esc', 'steer', 'brake', 'box' ].every( f => ASSIST_PRESETS[ k ][ f ] === a[ f ] ) ) || 'custom';
+const clamp = ( v, a, b ) => Math.max( a, Math.min( b, v ) );
+// the tyre curve against normalised slip (1 = peak): a firm build-up, then it falls away to ~70 % in a full slide
+const TPK = Math.sin( TYRE.c * Math.atan( TYRE.b ) );
+const tyreG = rho => rho <= 1 ? Math.sin( TYRE.c * Math.atan( TYRE.b * rho ) ) / TPK : 1 - 0.3 * ( 1 - Math.exp( - 1.5 * ( rho - 1 ) ) );
 
 export class Vehicle {
 
@@ -83,17 +99,18 @@ export class Vehicle {
 		this.steer = 0;
 		this.rpm = IDLE;
 		this.gear = 1;
-		this.auto = true;
+		this.assist = { ...ASSIST_PRESETS.medium };
 		this.shiftT = 0;
 		this.throttle = 0;
 		this.spheres = [ [ 0.6, 0, 1.6 ], [ - 0.6, 0, 1.6 ], [ 0.6, 0, - 1.65 ], [ - 0.6, 0, - 1.65 ], [ 0.62, 0.05, 0 ], [ - 0.62, 0.05, 0 ], [ 0, 0.55, - 0.25 ] ].map( a => new V3( ...a ) );
 		this.impact = 0;
-		this.drift = 0; this.driftDir = 0; this.driftT = 0; this.slide = 0; this.feel = 0.5; this.acc = 0; this.vpos = new V3(); this.sub = 0; this.powerT = 0;
+		this.drift = 0; this.driftDir = 0; this.slide = 0; this.slideRate = 0; this.feel = 0.5; this.acc = 0; this.vpos = new V3(); this.sub = 0;
+		this.handT = 0; this.escCut = 1; this.uCut = 1; this.aids = { abs: 0, tc: 0, esc: 0 }; // aids: how hard each one works right now (for the HUD)
 		this.setSpec( CAR_SPECS[ 0 ] );
 		this.boost = 0;
 		this.events = [];
 		this.popT = 0;
-		this._t = { up: new V3(), fwd: new V3(), left: new V3(), F: new V3(), T: new V3(), a: new V3(), b: new V3(), c: new V3(), q: new THREE.Quaternion() };
+		this._t = { up: new V3(), fwd: new V3(), left: new V3(), F: new V3(), T: new V3(), a: new V3(), b: new V3(), c: new V3(), d: new V3(), e: new V3(), q: new THREE.Quaternion() };
 
 	}
 
@@ -121,8 +138,8 @@ export class Vehicle {
 		this.vel.set( 0, 0, 0 );
 		this.angVel.set( 0, 0, 0 );
 		for ( const w of this.wheels ) { w.omega = 0; w.comp = 0; w.kappa = 0; }
-		this.drift = 0; this.driftT = 0; this.acc = 0; this.vpos.copy( this.pos );
-		this.gear = this.auto ? 1 : this.gear;
+		this.drift = 0; this.slide = 0; this.slideRate = 0; this.handT = 0; this.acc = 0; this.vpos.copy( this.pos );
+		this.gear = this.box === 'manual' ? this.gear : 1;
 
 	}
 
@@ -135,6 +152,16 @@ export class Vehicle {
 
 	get speed() { return this.vel.dot( new V3( 0, 0, 1 ).applyQuaternion( this.quat ) ); }
 
+	get box() { return this.assist.box; }
+	get auto() { return this.assist.box === 'auto'; }
+
+	setAssist( a ) {
+
+		this.assist = { ...this.assist, ...a };
+		if ( this.assist.box !== 'manual' && this.gear === 0 ) this.gear = 1;
+
+	}
+
 	shift( d ) {
 
 		if ( this.auto ) return;
@@ -143,12 +170,7 @@ export class Vehicle {
 
 	}
 
-	setAuto( on ) {
-
-		this.auto = on;
-		if ( on && this.gear === 0 ) this.gear = 1;
-
-	}
+	setAuto( on ) { this.setAssist( { box: on === true ? 'auto' : on === false ? 'manual' : on } ); }
 
 	update( dt, input ) {
 
@@ -174,7 +196,8 @@ export class Vehicle {
 
 		// ---------- controls ----------
 		let throttle = inp.throttle, brake = inp.brake;
-		if ( this.auto ) {
+		const AS = this.assist;
+		if ( AS.box !== 'manual' ) {
 
 			if ( this.gear === - 1 ) { throttle = inp.brake; brake = inp.throttle; }
 			if ( this.gear >= 1 && inp.brake > 0.1 && inp.throttle < 0.1 && vF < 0.6 ) this.gear = - 1;
@@ -200,8 +223,12 @@ export class Vehicle {
 
 		}
 
+		// stability control and the braking aid ease the throttle (worked out at the end of the last step)
+		throttle *= this.escCut * this.uCut;
 		this.throttle = throttle;
 		const hand = inp.handbrake;
+		// the handbrake bites progressively: a tap turns the car, holding it locks the rear wheels
+		this.handT = hand ? Math.min( 1, this.handT + dt / 0.12 ) : 0;
 
 		// ---------- engine + gearbox ----------
 		this.shiftT = Math.max( 0, this.shiftT - dt );
@@ -245,6 +272,17 @@ export class Vehicle {
 			else if ( this.gear > 1 && this.sinceShift > 0.8 && roadRpm < ( throttle > 0.8 ? this.redline * 0.47 : 2100 ) && lowerRpm < this.redline - 1000 ) { this.gear --; this.shiftT = 0.1; this.sinceShift = 0; this.events.push( [ 'shift', 1 ] ); }
 
 		}
+
+		// semi-automatic: you shift, but the box drops a gear itself before the engine bogs down
+		if ( AS.box === 'semi' && this.shiftT <= 0 && this.gear > 1 ) {
+
+			const roadRpm = Math.abs( vF ) / this.radius * GS[ this.gear ] * FIN * 60 / ( 2 * Math.PI );
+			if ( roadRpm < 1300 && roadRpm * GS[ this.gear - 1 ] / GS[ this.gear ] < this.redline - 1200 ) { this.gear --; this.shiftT = 0.1; this.events.push( [ 'shift', 1 ] ); }
+
+		}
+
+		this.steering( dt, inp, up, fwd, left );
+		const sinD = Math.sin( this.steer ), cosD = Math.cos( this.steer );
 
 		// ---------- forces ----------
 		const F = t.F.set( 0, - G * this.mass, 0 );
@@ -341,12 +379,16 @@ export class Vehicle {
 
 				const w = this.wheels[ i ];
 				let Tdrive = Td[ i ];
-				// rally: a driver feathers the throttle, so the driven tyres hover around peak slip and keep pushing
-				// the car along the nose instead of going up in smoke
-				if ( Tdrive * w.kappa > 0 && Math.abs( vF ) > 4 ) Tdrive *= Math.max( 0.15, 1 - Math.max( 0, Math.abs( w.kappa ) / TYRE.kp - TYRE.spin ) * 0.7 );
-				let Tb = brake * ( w.front ? 2700 : 1500 );
-				if ( hand && ! w.front ) Tb += 1400;
-				if ( this.auto && throttle < 0.05 && Math.abs( vF ) < 0.4 && this.gear !== 0 ) Tb += 400; // hold
+				// braking aid: in a corner the brakes lean to the front, so braking never swings the tail round
+				const bias = AS.brake && Math.abs( this.slide ) < 0.3 && Math.abs( inp.steer ) > 0.3 ? 0.75 : 1;
+				let Tb = brake * ( w.front ? 2700 : 1500 * bias );
+				if ( ! w.front ) Tb += 3600 * this.handT;
+				if ( AS.box !== 'manual' && throttle < 0.05 && Math.abs( vF ) < 0.4 && this.gear !== 0 ) Tb += 400; // hold
+				// ABS: release the brake while the wheel is past peak slip (a locked wheel cannot steer)
+				if ( AS.abs && brake > 0.05 && w.kappa < - TYRE.kp * 1.15 && Math.abs( vF ) > 2 && ! ( hand && ! w.front ) ) { Tb *= 0.25; this.aids.abs = 1; }
+				// traction control: hold the driven wheels near peak slip
+				const tcK = TYRE.kp * ( Math.abs( this.slide ) > 0.12 && inp.steer * this.driftDir > 0.1 ? 4 : 1.25 ); // in a slide it lets the wheels spin enough to hold the drift
+				if ( AS.tc && Tdrive * w.kappa > 0 && Math.abs( w.kappa ) > tcK ) { Tdrive *= Math.max( 0.1, 1 - ( Math.abs( w.kappa ) - tcK ) / TYRE.kp * 1.2 ); this.aids.tc = 1; }
 
 				if ( ! w.contact ) {
 
@@ -362,19 +404,23 @@ export class Vehicle {
 				const nrm = w.nrm;
 				w.surf = world.surface( w.cp.x, w.cp.z );
 				const Fz = Math.min( w.Fs, 12000 );
-				const mu = TYRE.mu * GRIP[ w.surf ];
+				const bal = w.front ? 1 : 1.05 - 0.1 * this.feel; // garage slider: 0 grips .. 1 slides (rear grip)
+				const mu = TYRE.mu * GRIP[ w.surf ] * ( this.spec.grip || 1 ) * bal;
 				w.mu = GRIP[ w.surf ];
-				const f = t.b.copy( fwd ).addScaledVector( nrm, - nrm.dot( fwd ) ).normalize();
+				// wheel heading: the front wheels turn with the steering
+				const h = w.front ? t.b.copy( fwd ).multiplyScalar( cosD ).addScaledVector( left, sinD ) : t.b.copy( fwd );
+				const f = h.addScaledVector( nrm, - nrm.dot( h ) ).normalize();
+				const side = t.d.crossVectors( nrm, f );
 				const r = w.cp.clone().sub( this.pos );
 				const vc = t.c.crossVectors( this.angVel, r ).add( this.vel );
-				const vx = vc.dot( f );
+				const vx = vc.dot( f ), vy = vc.dot( side );
 				const Vn = Math.max( Math.abs( vx ), 3 );
 				const KPx = TYRE.kp, TCx = TYRE.c, TBx = TYRE.b;
 
 				// wheel spin: semi-implicit with secant tyre stiffness (lets wheels spin when saturated)
-				const slope = Fz * mu * TCx * TBx / KPx;
+				const slope = Fz * mu * TCx * TBx / KPx / TPK;
 				const kp = w.kappa;
-				const Ceff = Math.abs( kp ) > 0.02 ? Math.min( slope, Math.abs( Fz * mu * Math.sin( TCx * Math.atan( TBx * kp / KPx ) ) / kp ) ) : slope;
+				const Ceff = Math.abs( kp ) > 0.02 ? Math.min( slope, Math.abs( Fz * mu * tyreG( Math.abs( kp ) / KPx ) / kp ) ) : slope;
 				let om = ( w.omega + dt / I * ( Tdrive + R * Ceff * vx / Vn ) ) / ( 1 + dt * R * R * Ceff / ( I * Vn ) );
 				const d = Tb * dt / I;
 				om = Math.abs( om ) <= d ? 0 : om - Math.sign( om ) * d;
@@ -382,13 +428,23 @@ export class Vehicle {
 
 				const kappa = Math.max( - 1.5, Math.min( 1.5, ( om * R - vx ) / Vn ) );
 				w.kappa = kappa;
-				let Fx = Fz * mu * Math.sin( TCx * Math.atan( TBx * kappa / KPx ) );
-				w.slide = Math.min( 1, Math.max( 0, Math.abs( kappa ) - 0.2 ) );
+				// combined slip: one curve for both directions, so a spinning or locked wheel loses side grip too
+				const alpha = Math.atan( vy / Vn );
+				w.alpha = alpha;
+				const sx = kappa / KPx, sy = alpha / TYRE.ap, rho = Math.hypot( sx, sy );
+				const Ft = rho > 1e-6 ? Fz * mu * tyreG( rho ) / rho : 0;
+				let Fx = Ft * sx, Fy = - Ft * sy;
+				// at a crawl the side force would ring: no more than it takes to stop the sideways creep
+				if ( Math.abs( vx ) < 3 ) { const m = this.mass / 4 * Math.abs( vy ) / dt * 0.5; Fy = clamp( Fy, - m, m ); }
+				w.slide = Math.min( 1, Math.max( 0, rho - 1.6 ) * 0.4 );
 
 				if ( w.surf === 0 || w.surf === 3 ) Fx -= Math.sign( vx ) * Math.min( Math.abs( vx ) * 400, Fz * 0.035 ); // grass and gravel drag
-				const total = t.a.copy( up ).multiplyScalar( w.Fs ).addScaledVector( f, Fx );
-				F.add( total );
-				T.add( r.cross( total ) );
+				const Fl = t.a.copy( up ).multiplyScalar( w.Fs ).addScaledVector( f, Fx );
+				F.add( Fl ).addScaledVector( side, Fy );
+				T.add( r.clone().cross( Fl ) );
+				// the side force acts lower on the lever than the contact patch: the body leans but does not tip over
+				r.addScaledVector( up, - r.dot( up ) * ( 1 - LAT_H ) );
+				T.add( r.cross( t.a.copy( side ).multiplyScalar( Fy ) ) );
 
 			}
 
@@ -404,7 +460,7 @@ export class Vehicle {
 
 		}
 
-		this.arcade( dt, inp, throttle, brake, hand, up, fwd, left, contacts, F, T );
+		this.stability( dt, inp, throttle, up, fwd, left, contacts, F, T );
 
 		// aero drag + rolling resistance
 		const sp = this.vel.length();
@@ -423,101 +479,138 @@ export class Vehicle {
 
 	}
 
-	// ---------- arcade steering: yaw-rate control, centripetal grip, drift state ----------
-	arcade( dt, inp, throttle, brake, hand, up, fwd, left, contacts, F, T ) {
+	// ---------- steering: the road-wheel angle, with the steering aid ----------
+	steering( dt, inp, up, fwd, left ) {
 
-		const A = this.spec.arc, t = this._t;
+		const AS = this.assist, t = this._t;
+		const s = clamp( inp.steer, - 1, 1 );
+		const vF = this.vel.dot( fwd );
+		// the front axle's direction of travel, relative to the nose (+ = to the left)
+		const ra = t.a.copy( fwd ).multiplyScalar( this.spec.axle[ 0 ] );
+		const vf = t.c.crossVectors( this.angVel, ra ).add( this.vel );
+		const thF = Math.atan2( vf.dot( left ), Math.max( vf.dot( fwd ), 3 ) );
+		// plain steering: full lock at a crawl, less and less as speed builds (so the pad and keys stay calm)
+		const lock = 0.6 / ( 1 + Math.abs( vF ) / 13 );
+		let delta = s * lock;
+		const lvl = vF > 1 ? AS.steer : 0;
+		if ( lvl ) {
+
+			// the aid points the front wheels down the road (automatic counter-steer), then turns them in by no more
+			// than the tyre can take: the stick asks for a share of the front grip, never for more than there is
+			const pk = TYRE.ap * 1.1;
+			// grip: the stick asks for a turn rate, the aid steers the front tyres to get it (never past their peak)
+			const r = this.angVel.dot( up ), v = Math.max( vF, 3 );
+			const rDes = s * Math.min( v / 3.2, 13.5 / v );
+			const wR = ( 1 - this.drift ) * ( 1 - this.handT ); // the turn-rate hold lets go for the handbrake and in a slide
+			let cmd = clamp( s * pk * ( 1 - 0.45 * wR ) + 0.2 * wR * ( rDes - r ), - pk, pk );
+			if ( lvl === 2 && this.drift > 0 ) {
+
+				// full aid in a slide: the stick sets the slide angle (none .. ~24 deg), the aid holds it
+				const into = s * this.driftDir;
+				const want = into > - 0.3 ? this.driftDir * ( 0.12 + 0.3 * Math.max( 0, into ) ) : 0;
+				const c2 = clamp( 1.6 * ( want - this.slide ) - 0.35 * this.slideRate, - pk * 1.3, pk * 1.3 );
+				cmd += ( c2 - cmd ) * this.drift;
+
+			}
+
+			const k = clamp( ( vF - 2 ) / 6, 0, 1 ) * ( lvl === 2 ? 1 : 0.85 ); // partial: a little of the raw feel stays
+			delta = delta + ( clamp( thF + cmd, - 0.62, 0.62 ) - delta ) * k;
+
+		}
+
+		delta = clamp( delta, - 0.62, 0.62 );
+		this.steer += clamp( delta - this.steer, - 5 * dt, 5 * dt ); // steering rack speed
+
+	}
+
+	// ---------- after the tyres: stability control, the braking aid, drift state, body roll ----------
+	stability( dt, inp, throttle, up, fwd, left, contacts, F, T ) {
+
+		const AS = this.assist, t = this._t;
 		const vF = this.vel.dot( fwd ), vL = this.vel.dot( left ), sp = Math.hypot( vF, vL );
-		const s = Math.max( - 1, Math.min( 1, inp.steer ) );
 		const gnd = contacts.length >= 2 ? 1 : contacts.length === 1 ? 0.5 : 0;
-		let mu = 0;
-		for ( const w of contacts ) mu += w.mu ?? 1;
-		mu = contacts.length ? mu / contacts.length : 1;
-		const loose = mu < 0.8 ? 0.75 : 1; // grass and gravel: less grip, the car slides more
-		const feel = 0.8 + 0.4 * this.feel; // garage slider: 0 grips .. 1 slides
 		// slide angle: + when the nose points to the left of where the car is going
-		const sig = sp > 2 && vF > 0 ? Math.atan2( - vL, vF ) : 0;
+		const sig = sp > 3 && vF > 0 ? Math.atan2( - vL, vF ) : 0;
+		const dsig = ( sig - this.slide ) / dt;
+		this.slideRate += ( dsig - this.slideRate ) * Math.min( 1, dt * 30 );
 		this.slide = sig;
-		const r = this.angVel.dot( up );
+		const r = this.angVel.dot( up ), Iy = this.inertia.y;
 
-		// ---- drift: start, steer, end ----
-		if ( this.drift === 0 && gnd && vF > 9 ) {
+		// drift state (skid marks, combos, the full steering aid): a slide over ~9 deg at speed
+		const a = Math.abs( sig );
+		if ( sp > 7 && ( a > 0.16 || this.handT > 0.5 && a > 0.06 ) ) { if ( this.drift === 0 || Math.sign( sig ) !== this.driftDir && a > 0.25 ) this.driftDir = Math.sign( sig ); this.drift = Math.min( 1, this.drift + dt * 8 ); }
+		else if ( a < 0.09 || sp < 5 ) { this.drift = Math.max( 0, this.drift - dt * 4 ); if ( this.drift === 0 ) this.driftDir = 0; }
 
-			let dir = 0;
-			if ( hand && Math.abs( s ) > 0.2 ) dir = Math.sign( s );
-			else if ( brake > 0.6 && Math.abs( s ) > 0.7 && vF > 14 ) dir = Math.sign( s );
-			else if ( Math.abs( sig ) > 0.3 && throttle > 0.3 ) dir = Math.sign( sig ); // caught a slide (kerb, wall, grass)
-			// the rear-drive car steps out on full throttle and full lock
-			if ( A.powerDrift && throttle > 0.9 && Math.abs( s ) > 0.9 && vF < 32 ) { this.powerT += dt; if ( this.powerT > 0.55 / feel ) dir = Math.sign( s ); } else this.powerT = 0;
-			if ( dir ) { this.drift = 1; this.driftDir = dir; this.driftT = 0; this.powerT = 0; }
+		// drift hold (the arcade half of DiRT): with the steering aid on, holding the stick into a slide on the power
+		// keeps it going at an angle the stick sets, instead of the slide dying away or the car spinning
+		if ( AS.steer && this.drift > 0 && gnd && vF > 6 ) {
 
-		}
+			const into = clamp( inp.steer, - 1, 1 ) * this.driftDir;
+			if ( into > 0.05 && ( throttle > 0.2 || this.handT > 0 ) ) {
 
-		let sigT = 0;
-		if ( this.drift > 0 ) {
+				const want = this.driftDir * ( AS.steer === 2 ? 0.14 + 0.24 * into : 0.25 + 0.2 * into );
+				T.addScaledVector( up, Iy * ( 3.2 * ( want - sig ) - 1.1 * this.slideRate ) * this.drift * gnd );
 
-			this.driftT += dt;
-			const into = s * this.driftDir;
-			const hold = throttle > 0.2 || hand ? 1 : 0.55;
-			if ( into > 0.05 ) sigT = this.driftDir * ( A.b0 + A.b1 * into ) * feel * Math.min( 1, ( into - 0.05 ) / 0.25 ) * hold * Math.PI / 180;
-			// a hard flick the other way links the next drift
-			if ( into < - 0.7 && Math.abs( sig ) < 0.2 && this.driftT > 0.4 && ( throttle > 0.3 || hand ) ) { this.driftDir = - this.driftDir; this.driftT = 0; }
-			const done = ( Math.abs( sig ) < ARC.exit && into < 0.12 && this.driftT > 0.35 ) || sp < 6 || vF < 3 || ! gnd && this.driftT > 1.2;
-			if ( done ) this.drift = Math.max( 0, this.drift - dt * 5 ); else this.drift = 1;
-			if ( this.drift === 0 ) this.driftDir = 0;
+			} else if ( into < 0.1 && this.handT === 0 ) {
+
+				// stick let go (or flicked the other way): the aid helps the car straighten up or into the next slide
+				T.addScaledVector( up, - Iy * ( ( AS.steer === 2 ? 3.5 : 2.2 ) * sig + 0.5 * this.slideRate ) * this.drift * gnd );
+
+			}
 
 		}
 
-		const d = this.drift;
-		// ---- centripetal force: turns the velocity towards the nose ----
-		const aGrip = A.aGrip * mu * loose, aDrift = ( A.aDrift + 2.5 * Math.max( 0, s * this.driftDir ) ) * Math.min( 1, mu + 0.15 );
-		let ac; // m/s2, + to the left of the velocity
-		if ( sp > 2 && vF > 0 ) {
+		// handbrake turn (DiRT style): with the rear wheels locked, the steering swings the tail round
+		if ( this.handT > 0 && gnd && vF > 5 ) T.addScaledVector( up, Iy * 6.5 * clamp( inp.steer, - 1, 1 ) * this.handT * Math.min( 1, vF / 15 ) * gnd );
 
-			const g = Math.max( - aGrip, Math.min( aGrip, ARC.gripK * sp * Math.sin( sig ) ) );
-			const k = aDrift * Math.max( - 1, Math.min( 1, sig / 0.2 ) );
-			ac = g + ( k - g ) * d;
-			// perpendicular to the velocity (in the car's ground plane): a slide costs no speed
-			const vh = t.a.copy( fwd ).multiplyScalar( vF ).addScaledVector( left, vL ).normalize();
-			const n = t.b.crossVectors( up, vh );
-			F.addScaledVector( n, this.mass * ac * gnd );
-			T.add( t.c.copy( up ).multiplyScalar( - ARC.roll ).cross( n ).multiplyScalar( this.mass * ac * gnd ) ); // body roll
-			// a slide scrubs a little speed, more the faster it is: drifts settle around 90-110 km/h on full throttle
-			if ( d > 0 ) F.addScaledVector( vh, - this.mass * 0.2 * sp * Math.abs( Math.sin( sig ) ) * d * gnd );
+		// stability control: lets the car slide up to a limit, then turns it back and eases the power
+		this.escCut = 1; this.aids.esc = 0;
+		if ( AS.esc && gnd && sp > 4 ) {
 
-		} else {
+			const lim = AS.esc === 2 ? 0.34 : 0.85, start = lim * ( AS.esc === 2 ? 0.6 : 0.62 );
+			const ex = a - start, grow = this.slideRate * Math.sign( sig );
+			if ( ex > 0 ) {
 
-			// crawling or reversing: plain side grip
-			ac = Math.max( - 12, Math.min( 12, - 9 * vL ) );
-			F.addScaledVector( left, this.mass * ac * gnd );
+				const k = ex / ( lim - start );
+				T.addScaledVector( up, - Math.sign( sig ) * Iy * ( 9 * k + 5 * Math.max( 0, grow ) * Math.min( 1, k ) ) * gnd );
+				this.escCut = AS.esc === 2 ? clamp( 1 - 0.8 * k, 0.15, 1 ) : clamp( 1 - 0.5 * ( k - 0.6 ), 0.4, 1 );
+				this.aids.esc = Math.min( 1, k );
 
-		}
+			}
 
-		// ---- yaw rate ----
-		const cap = aGrip * 0.97 / Math.max( sp, 3 );
-		// the stick maps onto the whole range the car can turn at this speed: a small input is a small turn at any speed
-		let rT = s * Math.sign( vF || 1 ) * Math.min( Math.abs( vF ) / ARC.wheelbaseK, cap );
-		if ( d > 0 && sp > 2 ) {
-
-			const rD = ac / sp + ARC.betaK * ( sigT - sig );
-			rT += ( Math.max( - ARC.maxYaw, Math.min( ARC.maxYaw, rD ) ) - rT ) * d;
+			// a yaw rate the tyres cannot carry at this speed is damped (a spin starts there)
+			const rMax = 1.3 * 9.81 / Math.max( sp, 5 ) + ( AS.esc === 2 ? 0.1 : 0.6 );
+			if ( Math.abs( r ) > rMax ) T.addScaledVector( up, - Math.sign( r ) * Iy * ( Math.abs( r ) - rMax ) * 6 * gnd );
 
 		}
 
-		this.angVel.addScaledVector( up, ( rT - r ) * Math.min( 1, ARC.yawK * dt ) * ( gnd || 0.12 ) );
+		// braking aid: the front washing wide (front tyres far past peak) eases the throttle
+		this.uCut = 1;
+		if ( AS.brake && gnd ) {
+
+			const wf = this.wheels[ 0 ].alpha || 0, wf2 = this.wheels[ 1 ].alpha || 0;
+			const af = ( Math.abs( wf ) + Math.abs( wf2 ) ) / 2;
+			if ( af > TYRE.ap * 1.7 && this.drift < 0.5 ) this.uCut = clamp( 1 - ( af / TYRE.ap - 1.7 ), 0.3, 1 );
+
+		}
+
+		// DiRT-style drift: on the throttle a slide keeps its speed instead of scrubbing it all away
+		if ( this.drift > 0 && gnd && sp > 6 && throttle > 0.2 ) {
+
+			const vh = t.a.copy( this.vel ).addScaledVector( up, - this.vel.dot( up ) ).normalize();
+			F.addScaledVector( vh, this.mass * 2.6 * throttle * Math.min( 1, a / 0.35 ) * this.drift * gnd );
+
+		}
 
 		// the body leans in a corner but does not go over: a spring and a damper hold the roll while a wheel is on the ground
 		if ( gnd ) {
 
 			const lean = left.y, rate = this.angVel.dot( fwd );
-			this.angVel.addScaledVector( fwd, ( - lean * ARC.rollK * Math.max( 1, Math.abs( lean ) / 0.12 ) - rate * ARC.rollD ) * dt );
+			this.angVel.addScaledVector( fwd, ( - lean * 30 * Math.max( 1, Math.abs( lean ) / 0.12 ) - rate * 7 ) * dt );
 
 		}
 
-		// front wheels as drawn: the stick in grip, counter-steer in a slide
-		const lock = 0.55 / ( 1 + Math.abs( vF ) / 28 );
-		const st = Math.max( - 0.62, Math.min( 0.62, s * lock * ( 1 - 0.5 * d ) - sig * 0.9 * Math.min( 1, Math.abs( sig ) / 0.08 ) ) );
-		this.steer += ( st - this.steer ) * Math.min( 1, dt * 14 );
+		for ( const k in this.aids ) this.aids[ k ] *= 1 - Math.min( 1, dt * 3 );
 
 	}
 

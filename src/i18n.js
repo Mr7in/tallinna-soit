@@ -10,10 +10,13 @@ const EN = {
 	'Maa-ameti 3D-majad ja ortofoto': '3D buildings and terrain from the Estonian Land Board',
 	'Oih! Linna andmeid ei saanud laadida.': 'Oops! The city data could not be loaded.',
 	// options
-	'Käigukast': 'Gearbox', 'Automaat': 'Automatic', 'Manuaal': 'Manual', 'Värv': 'Colour', 'Tehase': 'Stock', 'Värv 2': 'Colour 2', 'Värv 3': 'Colour 3', 'Värv 4': 'Colour 4', 'Värv 5': 'Colour 5', 'Oma': 'Custom',
+	'Käigukast': 'Gearbox', 'Automaat': 'Automatic', 'Manuaal': 'Manual', 'Poolautomaat': 'Semi-automatic',
+	'Juhiabid': 'Driving aids', 'Algaja': 'Beginner', 'Keskmine': 'Intermediate', 'Pro': 'Pro', 'Kohandatud': 'Custom', 'ABS': 'ABS', 'Veojõukontroll': 'Traction control',
+	'Stabiilsuskontroll': 'Stability control', 'Roolimisabi': 'Steering assist', 'Osaline': 'Partial', 'Pidurdusabi': 'Braking assist', 'Tasakaalus': 'Balanced',
+	'Juhiabid: A = Algaja, K = Keskmine, P = Pro, C = Kohandatud': 'Driving aids: B = Beginner, I = Intermediate, P = Pro, C = Custom', 'Abid: Algaja': 'Aids: Beginner', 'Abid: Keskmine': 'Aids: Intermediate', 'Abid: Pro': 'Aids: Pro', 'Abid: Kohandatud': 'Aids: Custom', 'Värv': 'Colour', 'Tehase': 'Stock', 'Värv 2': 'Colour 2', 'Värv 3': 'Colour 3', 'Värv 4': 'Colour 4', 'Värv 5': 'Colour 5', 'Oma': 'Custom',
 	'Veljed': 'Rims', 'Mustad': 'Black', 'Kuldsed': 'Gold', 'Valged': 'White', 'Punased': 'Red', 'Sinised': 'Blue',
 	'Kõrgus': 'Ride height', 'Madal': 'Low', 'Väga madal': 'Very low',
-	'Sõidutunne': 'Handling', 'Haardub': 'Grippy', 'Pigem haardub': 'Mostly grip', 'Keskmine': 'Balanced', 'Pigem libiseb': 'Mostly slide', 'Libiseb': 'Slidey',
+	'Sõidutunne': 'Handling', 'Haardub': 'Grippy', 'Pigem haardub': 'Mostly grip', 'Pigem libiseb': 'Mostly slide', 'Libiseb': 'Slidey',
 	'Summuti': 'Exhaust', 'Sport': 'Sport', 'Koht': 'Place', 'Kaamera': 'Camera', 'Taga': 'Chase', 'Kaugel': 'Far', 'Kapott': 'Bonnet', 'Stange': 'Bumper', 'Droon': 'Drone',
 	'Graafika': 'Graphics', 'Kerge': 'Light', 'Täis': 'Full', 'Heli': 'Sound', 'Sees': 'On', 'Väljas': 'Off', 'Muusika': 'Music', 'Keel': 'Language',
 	// pause
