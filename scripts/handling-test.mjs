@@ -8,10 +8,10 @@ const mk = id => { const v = new Vehicle( world ); v.setSpec( CAR_SPECS.find( c 
 const kb = ( c, gas, brk, steer ) => { const rate = ( a, t, u, d ) => a + Math.max( - d * DT, Math.min( u * DT, t - a ) ); c.throttle = rate( c.throttle, gas, 4, 8 ); c.brake = rate( c.brake, brk, 5, 10 ); c.steer = rate( c.steer, steer, Math.sign( steer ) && Math.sign( steer ) !== Math.sign( c.steer ) ? 12 : 7, 9 ); };
 const sig = v => Math.abs( v.slide ) * 180 / Math.PI, yaw = v => Math.abs( v.angVel.y ) * 180 / Math.PI, kmh = v => v.vel.length() * 3.6;
 const upTo = ( v, c, k ) => { let t = 0; while ( v.speed * 3.6 < k && t < 40 ) { kb( c, 1, 0, 0 ); v.update( DT, c ); t += DT; } return t; };
-const TARGET = { rally: 4.5, touring: 6.0, coupe: 5.5 };
+const TARGET = { rally: 4.5, touring: 6.0, coupe: 5.5, sierra: 5.8, porsche: 5.2 };
 let fail = 0;
 const check = ( ok, msg ) => { console.log( ( ok ? '  ok   ' : '  FAIL ' ) + msg ); if ( ! ok ) fail ++; };
-for ( const id of [ 'rally', 'touring', 'coupe' ] ) {
+for ( const id of [ 'rally', 'touring', 'coupe', 'sierra', 'porsche' ] ) {
 
 	console.log( id );
 	const ctl = () => ( { throttle: 0, brake: 0, steer: 0, handbrake: false } );

@@ -60,6 +60,28 @@ const DEFS = {
 		lights: { front: 'quad', rear: 'wide' },
 	},
 
+	// fallbacks until the Sketchfab models load (coupe proportions stretched to each car's size)
+	sierra: {
+		name: 'Sierra RS500', colors: [ 0x0b0b0d, 0xf1f1ee, 0x2c4f7c, 0xa8101a, 0x6f7377 ], accent: 0x111111,
+		zR: - 2.45, zF: 2.1, axle: [ 1.17, - 1.44 ], track: 0.73, tyreR: 0.3, archR: 0.4, sill: 0.17,
+		belt: [ [ - 2.45, 0.82 ], [ - 2.3, 0.95 ], [ - 1.6, 0.97 ], [ 0.8, 0.92 ], [ 1.6, 0.82 ], [ 2.0, 0.74 ], [ 2.1, 0.6 ] ],
+		hw: [ [ - 2.45, 0.76 ], [ - 2.3, 0.84 ], [ - 1.4, 0.89 ], [ 0.7, 0.87 ], [ 1.4, 0.89 ], [ 2.0, 0.84 ], [ 2.1, 0.74 ] ],
+		gh: [ - 1.6, 0.74 ], roof: [ [ - 1.6, 1.02 ], [ - 1.0, 1.38 ], [ 0.1, 1.4 ], [ 0.85, 0.97 ] ], hwR: [ [ - 1.6, 0.68 ], [ - 1.0, 0.64 ], [ 0.1, 0.64 ], [ 0.85, 0.7 ] ],
+		topGlass: [ [ - 1.6, - 1.0 ], [ 0.1, 0.85 ] ], sideGlass: [ [ - 1.2, - 0.6 ], [ - 0.55, 0.75 ] ],
+		stripe: null, rim: 0xd8d8d8, spokes: 7, extras: [ 'wing', 'lip' ], exhaust: [ [ - 0.5, 0.24 ] ],
+		lights: { front: 'rect', rear: 'wide' },
+	},
+	porsche: {
+		name: '911 Turbo', colors: [ 0xb3121a, 0xf1f1ee, 0x0b0b0d, 0x1c3f8c, 0xb5b9be ], accent: 0x111111,
+		zR: - 1.9, zF: 2.33, axle: [ 1.41, - 0.86 ], track: 0.72, tyreR: 0.32, archR: 0.41, sill: 0.17,
+		belt: [ [ - 1.9, 0.78 ], [ - 1.7, 0.92 ], [ - 1.0, 0.93 ], [ 0.6, 0.86 ], [ 1.6, 0.74 ], [ 2.33, 0.5 ] ],
+		hw: [ [ - 1.9, 0.78 ], [ - 1.7, 0.88 ], [ - 0.86, 0.89 ], [ 0.6, 0.84 ], [ 1.41, 0.86 ], [ 2.2, 0.78 ], [ 2.33, 0.7 ] ],
+		gh: [ - 1.6, 0.8 ], roof: [ [ - 1.6, 0.95 ], [ - 0.9, 1.22 ], [ - 0.1, 1.28 ], [ 0.75, 0.92 ] ], hwR: [ [ - 1.6, 0.66 ], [ - 0.9, 0.6 ], [ - 0.1, 0.6 ], [ 0.75, 0.7 ] ],
+		topGlass: [ [ - 1.6, - 0.9 ], [ - 0.1, 0.75 ] ], sideGlass: [ [ - 1.0, - 0.5 ], [ - 0.45, 0.6 ] ],
+		stripe: null, rim: 0x1a1a1a, spokes: 5, extras: [ 'lip' ], exhaust: [ [ 0.45, 0.28 ] ],
+		lights: { front: 'round', rear: 'wide' },
+	},
+
 };
 
 export const CAR_IDS = Object.keys( DEFS );
@@ -69,10 +91,12 @@ export const CAR_IDS = Object.keys( DEFS );
 //   rally   - "1998 Subaru Impreza 22B STi" by ddiaz-design
 //   touring - "Volvo 850 T5 R Estate 1995" by szymonpasterczyk
 //   coupe   - "BMW M3 Coupe (E30) 1986" by Lexyc16
+//   sierra  - "Ford Sierra Cosworth RS500" by TheTallOne
+//   porsche - "Porsche 911 (930) Turbo 1975" by Lexyc16
 const MODELS = {};
 
 // Estonian number plates: front and rear plate centre (height, z) in the body frame of each model
-const PLATES = { rally: { f: [ 0.47, 1.975 ], r: [ 0.66, - 2.345 ] }, touring: { f: [ 0.42, 2.005 ], r: [ 0.74, - 2.598 ] }, coupe: { f: [ 0.4, 2.021 ], r: [ 0.605, - 2.19 ] } };
+const PLATES = { rally: { f: [ 0.47, 1.975 ], r: [ 0.66, - 2.345 ] }, touring: { f: [ 0.42, 2.005 ], r: [ 0.74, - 2.598 ] }, coupe: { f: [ 0.4, 2.021 ], r: [ 0.605, - 2.19 ] }, sierra: { f: [ 0.42, 2.11 ], r: [ 0.7, - 2.43 ] }, porsche: { f: [ 0.42, 2.345 ], r: [ 0.45, - 1.905 ] } };
 const plateText = id => {
 
 	// one random plate per car, kept in this browser: three digits and three letters ("123 ABC")
@@ -463,9 +487,11 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 			if ( ! o.isMesh ) return;
 			o.castShadow = true; o.receiveShadow = true;
 			o.material = o.material.clone(); // per car: the game and the showroom set different reflections
-			if ( o.material.name === 'paint' ) {
+			if ( o.material.name === 'paint' || o.material.name === 'paint_tint' ) {
 
-				paints.push( { m: o.material, color: o.material.color.clone(), map: o.material.map } );
+				// paint_tint: the paint lives in a texture atlas (made white where the body colour was), so a colour
+				// tints it and the map stays on
+				paints.push( { m: o.material, color: o.material.color.clone(), map: o.material.map, tint: o.material.name === 'paint_tint' } );
 
 			}
 
@@ -553,7 +579,7 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 	// brake glows sit on the tail lamps themselves. Lamp boxes are measured from the models (the red lens of each
 	// car, body frame): centre x, centre y, width, height. The Subaru's lamps are low, level with the number
 	// plate (y 0.62 to 0.78); its glow used to be drawn 23 cm higher, on the boot lid, where the body hid it.
-	const LAMPS = { rally: [ 0.57, 0.7, 0.42, 0.18 ], touring: [ 0.65, 0.92, 0.22, 0.46 ], coupe: [ 0.52, 0.65, 0.42, 0.17 ] }[ id ] || [ 0.56, 0.9, 0.46, 0.26 ];
+	const LAMPS = { rally: [ 0.57, 0.7, 0.42, 0.18 ], touring: [ 0.65, 0.92, 0.22, 0.46 ], coupe: [ 0.52, 0.65, 0.42, 0.17 ], sierra: [ 0.6, 0.7, 0.4, 0.17 ], porsche: [ 0.56, 0.5, 0.36, 0.14 ] }[ id ] || [ 0.56, 0.9, 0.46, 0.26 ];
 	// Each glow is a small grid that follows the lamp: a ray from behind finds the body under every point of the
 	// grid, so the glow wraps round the corner with the lens and floats 3 cm clear of it, never inside the body.
 	body.updateMatrixWorld( true );
@@ -602,7 +628,7 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 			// model paint: colour 0 is the car's own livery, the others repaint it
 			for ( const p of paints ) {
 
-				if ( ci === 0 ) { p.m.color.copy( p.color ); p.m.map = p.map; } else { p.m.color.setHex( D.colors[ ci ] ); p.m.map = null; }
+				if ( ci === 0 ) { p.m.color.copy( p.color ); p.m.map = p.map; } else { p.m.color.setHex( D.colors[ ci ] ); p.m.map = p.tint ? p.map : null; }
 				p.m.needsUpdate = true;
 
 			}
@@ -620,7 +646,7 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 		setHex( hex ) {
 
 			M.paint.color.set( hex );
-			for ( const p of paints ) { p.m.color.set( hex ); p.m.map = null; p.m.needsUpdate = true; }
+			for ( const p of paints ) { p.m.color.set( hex ); p.m.map = p.tint ? p.map : null; p.m.needsUpdate = true; }
 
 		},
 		nextColor() { return car.setColor( ci + 1 ); },

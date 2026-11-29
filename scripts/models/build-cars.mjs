@@ -23,13 +23,23 @@ const CARS = [
 		drop: /rufrack|rollcage|decal|EnvironmentAmbientLight|licenseplate|seats_R|shifter|gauges/i, volvo: true, paint: [ 'Volvo850R', 'Volvo850R_nodamage' ] },
 	{ id: 'coupe', src: 'raw/ts_bmw_m3_e30.glb', wheelbase: 2.565, axle: [ 1.26, - 1.31 ], tris: 70000,
 		bmw: true, paint: [ 'Material.001' ] },
+	// textured low-poly model: the black paint is part of the Exterior1 atlas. It is lifted to white in the texture
+	// (paintMask) so the game tints it to any colour and the lamps, badges and trim keep their own colours.
+	{ id: 'sierra', src: 'raw/sierra.glb', wheelbase: 2.609, axle: [ 1.17, - 1.44 ], tris: 40000,
+		drop: /Interior1|InstrumentPanel|Seats|Backseat|Shifter|SteeringWheel|Seatbelts|HatHolder|RearViewMirror/i,
+		wheel: n => /Wheel(Front|Rear)(Left|Right)_low_Exterior2/i.test( n ), paint: [ 'Exterior1' ], paintMask: 'Exterior1', paintColor: [ 0.03, 0.03, 0.035 ] },
+	// untextured model, its body paint (Material.001) came almost black and rough: Guards Red
+	{ id: 'porsche', src: 'raw/porsche930.glb', wheelbase: 2.272, axle: [ 1.41, - 0.86 ], tris: 60000,
+		wheel: n => /Object_(28|29|30|32|33|34|36|37|38|42|43|44)\b/.test( n ), paint: [ 'Material.001' ], paintColor: [ 0.45, 0.01, 0.02 ], paintPBR: [ 0.25, 0.32 ] },
 ];
+const ONLY = process.env.CARS ? process.env.CARS.split( ',' ) : null;
 
 const meta = {};
 mkdirSync( 'out', { recursive: true } );
 
 for ( const C of CARS ) {
 
+	if ( ONLY && ! ONLY.includes( C.id ) ) continue;
 	const doc = await io.read( C.src );
 	const root = doc.getRoot();
 	const scene = root.listScenes()[ 0 ];
@@ -146,8 +156,8 @@ for ( const C of CARS ) {
 		// group the wheel parts by corner
 		const parts = wheelParts.map( n => ( { n, c: centre( bounds( n ) ) } ) );
 		const xs = parts.map( p => p.c[ 0 ] ), zs = parts.map( p => p.c[ 2 ] );
-		const zMid = ( Math.min( ...zs ) + Math.max( ...zs ) ) / 2;
-		const corner = p => ( ! C.bmw && p.c[ 2 ] > zMid ? 0 : 2 ) + ( p.c[ 0 ] > 0 ? 0 : 1 );
+		const zMid = ( Math.min( ...zs ) + Math.max( ...zs ) ) / 2, xMid = ( Math.min( ...xs ) + Math.max( ...xs ) ) / 2;
+		const corner = p => ( ! C.bmw && p.c[ 2 ] > zMid ? 0 : 2 ) + ( p.c[ 0 ] > xMid ? 0 : 1 );
 		const groups = [ [], [], [], [] ];
 		for ( const p of parts ) groups[ corner( p ) ].push( p );
 		if ( C.bmw ) {
@@ -247,7 +257,15 @@ for ( const C of CARS ) {
 		const tr = m.getExtension( 'KHR_materials_transmission' );
 		if ( tr ) { m.setExtension( 'KHR_materials_transmission', null ); m.setAlphaMode( 'BLEND' ); const c = m.getBaseColorFactor(); m.setBaseColorFactor( [ c[ 0 ] * 0.15, c[ 0 ] * 0.17, c[ 0 ] * 0.2, 0.45 ] ); m.setRoughnessFactor( 0.05 ); m.setMetallicFactor( 0.3 ); }
 		if ( C.volvo ) volvoMaterial( m, C.paint.includes( n ) ? 'paint' : n );
-		if ( C.paint.includes( n ) ) m.setName( 'paint' );
+		if ( C.paint.includes( n ) ) {
+
+			if ( C.paintMask === n ) await paintMask( m );
+			if ( C.paintColor ) m.setBaseColorFactor( [ ...C.paintColor, 1 ] );
+			if ( C.paintPBR ) { m.setMetallicFactor( C.paintPBR[ 0 ] ); m.setRoughnessFactor( C.paintPBR[ 1 ] ); }
+			else if ( C.paintMask ) { m.setMetallicFactor( 0.2 ); m.setRoughnessFactor( 0.35 ); m.setMetallicRoughnessTexture( null ); }
+			m.setName( C.paintMask ? 'paint_tint' : 'paint' );
+
+		}
 
 	}
 
@@ -275,6 +293,23 @@ for ( const C of CARS ) {
 writeFileSync( 'out/cars.json', JSON.stringify( meta, null, 1 ) );
 
 // ---------- helpers ----------
+// the near-black body colour of a texture atlas becomes white, so the material colour paints it; everything
+// lighter (lamps, chrome, badges, rubber highlights) keeps its own colour
+async function paintMask( m ) {
+
+	const t = m.getBaseColorTexture();
+	const { data, info } = await sharp( Buffer.from( t.getImage() ) ).ensureAlpha().raw().toBuffer( { resolveWithObject: true } );
+	for ( let i = 0; i < data.length; i += 4 ) {
+
+		const l = 0.3 * data[ i ] + 0.5 * data[ i + 1 ] + 0.2 * data[ i + 2 ];
+		if ( l < 26 ) { const v = 255 - l * 2.2; data[ i ] = data[ i + 1 ] = data[ i + 2 ] = v; }
+
+	}
+
+	t.setImage( new Uint8Array( await sharp( data, { raw: info } ).png().toBuffer() ) ).setMimeType( 'image/png' );
+
+}
+
 function mat( a ) { return a; }
 function getBoundsMesh( m ) {
 

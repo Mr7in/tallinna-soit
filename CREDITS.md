@@ -26,13 +26,16 @@ The models in public/models were prepared with scripts/models/build-cars.mjs, bu
 (baked transforms, real-wheelbase scale, simplified meshes, webp textures, meshopt compression).
 <!-- sounds:start (written by scripts/audio/pack.py) -->
 - Sound effects and engines found through Openverse (https://openverse.org):
+  - "porsche 911 carrera s autobahn.mp3" by mrpeet (Attribution NonCommercial), https://freesound.org/people/mrpeet/sounds/148780/
   - "Clank Car Crash Collision" by qubodup (Creative Commons 0), https://freesound.org/people/qubodup/sounds/151624/
   - "Car Crash" by squareal (Creative Commons 0), https://freesound.org/people/squareal/sounds/237375/
   - "Tires on Gravel Road 1" by OBXJohn (Creative Commons 0), https://freesound.org/people/OBXJohn/sounds/251661/
   - "Fast Collision" by qubodup (Creative Commons 0), https://freesound.org/people/qubodup/sounds/332056/
   - "Big Water Splash" by qubodup (Creative Commons 0), https://freesound.org/people/qubodup/sounds/442773/
   - "Big Tree Fall in Forest" by Kinoton (Creative Commons 0), https://freesound.org/people/Kinoton/sounds/494071/
+  - "Porsche 911 GT3 Cup Car Engine Ticking Over" by FritzSounds (Attribution NonCommercial), https://freesound.org/people/FritzSounds/sounds/570258/
   - "Car Crash (with Glass)" by magnuswaker (Creative Commons 0), https://freesound.org/people/magnuswaker/sounds/592388/
   - "gear select.wav" by greatsoundstube (Creative Commons 0), https://freesound.org/people/greatsoundstube/sounds/629324/
   - "AE0090 Volvo 740 GLE handbrake turn 01.flac" by audible-edge (Creative Commons 0), https://freesound.org/people/audible-edge/sounds/76804/
+  - "vehicle car porsche 911 revving engine motor boxer" by jerry.berumen (Attribution), https://freesound.org/people/jerry.berumen/sounds/772802/
 <!-- sounds:end -->
