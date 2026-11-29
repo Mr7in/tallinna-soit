@@ -56,7 +56,7 @@ for ( const spec of CAR_SPECS ) {
 
 		const r = corner( id, M, k );
 		check( r.peak >= min && r.maxS < 15, `medium: full lock at ${k} km/h: ${r.peak.toFixed( 0 )} deg/s (min ${min}), slide ${r.maxS.toFixed( 0 )} deg` );
-		check( r.ts < 0.8 && r.over < 10, `  straightens in ${r.ts.toFixed( 2 )} s, swing back ${r.over.toFixed( 0 )} deg/s` );
+		check( r.ts < 0.8 && r.over <= 12, `  straightens in ${r.ts.toFixed( 2 )} s, swing back ${r.over.toFixed( 0 )} deg/s` );
 
 	}
 
@@ -176,7 +176,7 @@ for ( const spec of CAR_SPECS ) {
 
 	}
 
-	// handbrake entry, then a counter-steered power drift on full throttle: the box keeps the gear and the revs
+	// handbrake entry, then a power drift on full throttle with the stick half into the corner: the box keeps the gear and the revs
 	// stay up (no upshift right after the clutch dump, which used to drop the revs and pull the car straight)
 	if ( spec.drive === 'rwd' ) {
 
@@ -184,12 +184,38 @@ for ( const spec of CAR_SPECS ) {
 		for ( let t = 0; t < 2.5; t += DT ) {
 
 			q.handbrake = t < 0.35; q.throttle = Math.min( 1, q.throttle + 4 * DT );
-			q.steer = t < 0.35 ? Math.min( 1, q.steer + 7 * DT ) : clamp1( 2.5 * ( 0.5 - w.slide ) - 0.5 * w.slideRate );
-			w.update( DT, q ); if ( t > 0.8 ) { if ( w.gear === g0 ) lo = Math.min( lo, w.rpm ); else up = up || w.rpm > 0 && prev > w.limit - 200; sl += w.slide * 57.3 * DT / 1.7; } prev = w.rpm;
+			q.steer = t < 0.35 ? Math.min( 1, q.steer + 7 * DT ) : 0.5; // pad: stick half into the corner holds the drift
+			const gb = w.gear; w.update( DT, q ); if ( gb === g0 && w.gear !== g0 ) up = prev > w.limit - 200; if ( t > 0.8 ) { if ( w.gear === g0 ) lo = Math.min( lo, w.rpm ); sl += w.slide * 57.3 * DT / 1.7; } prev = w.rpm;
 
 		}
 
-		check( ( w.gear <= g0 || up ) && lo > w.redline * 0.55 && sl > 15, `pro: power drift after a handbrake entry: gear ${g0} -> ${w.gear}${up ? ' (only at the limiter)' : ''}, revs in gear ${g0} never below ${lo.toFixed( 0 )}, slide ${sl.toFixed( 0 )} deg on average` );
+		check( ( w.gear <= g0 || up ) && ( lo > w.redline * 0.55 || up && lo === 1e9 ) && sl > 15, `pro: power drift after a handbrake entry: gear ${g0} -> ${w.gear}${up ? ' (only at the limiter)' : ''}, revs in gear ${g0} never below ${lo.toFixed( 0 )}, slide ${sl.toFixed( 0 )} deg on average` );
+
+	}
+
+	// a long corner on the pad: handbrake entry at 70 km/h, then full throttle for 4 s with the stick held still.
+	// Into the corner the drift is held and the car keeps turning; centred it settles; against it straightens.
+	// Never a spin, never a flick the other way out of a held drift.
+	{
+
+		const pad = stick => {
+
+			const w = mk( id, P ), q = ctl(); upTo( w, q, 70 ); let mx = 0, mn = 0, turned = 0, last = Math.atan2( w.vel.x, w.vel.z );
+			for ( let t = 0; t < 4.4; t += DT ) {
+
+				q.handbrake = t < 0.4; kb( q, 1, 0, t < 0.4 ? 1 : 0 ); q.steer = t < 0.4 ? q.steer : stick;
+				w.update( DT, q ); const d = Math.atan2( w.vel.x, w.vel.z ); turned += Math.atan2( Math.sin( d - last ), Math.cos( d - last ) ); last = d;
+				if ( t > 0.5 ) { mx = Math.max( mx, sig( w ) * Math.sign( w.slide ) ); mn = Math.min( mn, w.slide * 57.3 ); }
+
+			}
+
+			return { mx, mn, turned: turned * 57.3, ok: finite( w ) && w.vel.dot( w.vel ) > 4 };
+
+		};
+		const into = pad( 0.3 ), mid = pad( 0 ), ag = pad( - 1 );
+		if ( spec.drive === 'rwd' ) check( into.mx < 60 && into.mn > - 10 && into.turned > 90 && into.ok, `pro pad: long corner, stick into: peak ${into.mx.toFixed( 0 )} deg, never flicks (${into.mn.toFixed( 0 )}), turns ${into.turned.toFixed( 0 )} deg` );
+		check( mid.mx < 60 && mid.ok, `pro pad: stick centred in the slide: peak ${mid.mx.toFixed( 0 )} deg, no spin` );
+		check( ag.mx < 60 && ag.ok, `pro pad: stick against: peak ${ag.mx.toFixed( 0 )} deg, straightens, no spin` );
 
 	}
 

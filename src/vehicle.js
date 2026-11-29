@@ -544,9 +544,14 @@ export class Vehicle {
 		const thF = Math.atan2( vf.dot( left ), Math.max( vf.dot( fwd ), 3 ) );
 		// plain steering: full lock at a crawl, less and less as speed builds (so the pad and keys stay calm)
 		const lock = 0.6 / ( 1 + Math.abs( vF ) / 13 );
-		let delta = s * lock;
-		// counter-steer is never cut by speed: steering against a slide can always reach past the direction of travel
-		if ( vF > 1 && s * thF > 0 ) delta = s * Math.max( lock, Math.min( 0.62, Math.abs( thF ) + 0.12 ) );
+		// self-aligning front wheels (caster), like a real car: in a slide they swing towards the direction of travel
+		// by themselves, so with the stick centred the car carries the slide on the throttle; the stick turns the
+		// wheels from there (into the corner: more angle, against it: less). Counter-steer reaches the direction of
+		// travel and a touch past it, never far beyond, so a full stick cannot flick the car the other way.
+		const cast = clamp( ( vF - 3 ) / 6, 0, 1 ) * clamp( ( Math.abs( thF ) - 0.06 ) / 0.12, 0, 1 ); // only once the car really slides
+		let delta = thF * cast + s * lock;
+		if ( thF * s > 0 ) delta = thF * cast + s * Math.max( lock, Math.abs( thF ) * ( 1 - cast ) + 0.06 ); // against the slide
+		if ( delta * thF > 0 && Math.abs( delta ) > Math.abs( thF ) + 0.06 ) delta = thF + Math.sign( thF ) * 0.06;
 		const lvl = vF > 1 ? AS.steer : 0;
 		if ( lvl ) {
 
@@ -631,8 +636,30 @@ export class Vehicle {
 
 		}
 
-		// handbrake turn (DiRT style): with the rear wheels locked, the steering swings the tail round
-		// (a small nudge that dies away as the slide builds: the locked rear wheels do the rest, so it never spins the car)
+		// Pro (no steering aid): throttle-and-stick drift control, the arcade core every DiRT-style game has. In a slide
+		// the front wheels follow the travel (caster, see steering()), and the angle is set by the stick and the throttle:
+		// stick into the corner = more angle, centred = a moderate angle, against = the car straightens; more power =
+		// more angle, lifting = less. The car is held there instead of fishtailing or spinning by itself.
+		// (a little slide-rate damping is always there at speed: a car let go mid-slide settles instead of fishtailing)
+		if ( ! AS.steer && gnd && vF > 8 && this.handT === 0 && this.drift === 0 ) T.addScaledVector( up, - Iy * 2.2 * this.slideRate * Math.min( 1, a / 0.05 ) * gnd );
+		if ( ! AS.steer && this.drift > 0 && gnd && vF > 8 && this.handT === 0 ) {
+
+			const into = clamp( inp.steer, - 1, 1 ) * this.driftDir;
+			if ( into > 0.1 ) {
+
+				const want = this.driftDir * ( 0.15 + 0.43 * into ) * ( 0.45 + 0.55 * throttle );
+				T.addScaledVector( up, Iy * ( 7 * ( want - sig ) - 2.2 * this.slideRate ) * this.drift * gnd );
+
+			} else {
+
+				// centred or against: no angle is held, the slide is only kept from swinging (no fishtail); against
+				// the slide the car is helped straight
+				T.addScaledVector( up, Iy * ( ( into < - 0.25 ? - 4 * sig : 0 ) - 2.2 * this.slideRate ) * this.drift * gnd );
+
+			}
+
+		}
+
 
 		// stability control: lets the car slide up to a limit, then turns it back and eases the power
 		this.escCut = 1; this.aids.esc = 0;
