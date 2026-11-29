@@ -75,7 +75,7 @@ export const presetOf = a => Object.keys( ASSIST_PRESETS ).find( k => [ 'abs', '
 const clamp = ( v, a, b ) => Math.max( a, Math.min( b, v ) );
 // the tyre curve against normalised slip (1 = peak): a firm build-up, then it falls away to ~70 % in a full slide
 const TPK = Math.sin( TYRE.c * Math.atan( TYRE.b ) );
-const tyreG = rho => rho <= 1 ? Math.sin( TYRE.c * Math.atan( TYRE.b * rho ) ) / TPK : 1 - 0.3 * ( 1 - Math.exp( - 1.5 * ( rho - 1 ) ) );
+const tyreG = rho => rho <= 1 ? Math.sin( TYRE.c * Math.atan( TYRE.b * rho ) ) / TPK : 1 - 0.17 * ( 1 - Math.exp( - 1.5 * ( rho - 1 ) ) );
 
 export class Vehicle {
 
@@ -139,7 +139,7 @@ export class Vehicle {
 		this.angVel.set( 0, 0, 0 );
 		for ( const w of this.wheels ) { w.omega = 0; w.comp = 0; w.kappa = 0; }
 		this.drift = 0; this.slide = 0; this.slideRate = 0; this.handT = 0; this.acc = 0; this.vpos.copy( this.pos );
-		this.gear = this.box === 'manual' ? this.gear : 1;
+		this.gear = 1;
 
 	}
 
@@ -157,8 +157,10 @@ export class Vehicle {
 
 	setAssist( a ) {
 
+		const was = this.assist.box;
 		this.assist = { ...this.assist, ...a };
-		if ( this.assist.box !== 'manual' && this.gear === 0 ) this.gear = 1;
+		// a gearbox change at a standstill starts in first (the automatic may have left it in reverse)
+		if ( this.gear <= 0 && ( this.assist.box !== was || this.assist.box !== 'manual' ) && Math.abs( this.vel.length() ) < 2 ) this.gear = 1;
 
 	}
 
@@ -228,7 +230,7 @@ export class Vehicle {
 		this.throttle = throttle;
 		const hand = inp.handbrake;
 		// the handbrake bites progressively: a tap turns the car, holding it locks the rear wheels
-		this.handT = hand ? Math.min( 1, this.handT + dt / 0.12 ) : 0;
+		this.handT = hand ? Math.min( 1, this.handT + dt / 0.22 ) : Math.max( 0, this.handT - dt / 0.08 );
 
 		// ---------- engine + gearbox ----------
 		this.shiftT = Math.max( 0, this.shiftT - dt );
@@ -382,7 +384,7 @@ export class Vehicle {
 				// braking aid: in a corner the brakes lean to the front, so braking never swings the tail round
 				const bias = AS.brake && Math.abs( this.slide ) < 0.3 && Math.abs( inp.steer ) > 0.3 ? 0.75 : 1;
 				let Tb = brake * ( w.front ? 2700 : 1500 * bias );
-				if ( ! w.front ) Tb += 3600 * this.handT;
+				if ( ! w.front ) Tb += 700 * this.handT; // the handbrake drags the rear wheels (their side grip is cut further down)
 				if ( AS.box !== 'manual' && throttle < 0.05 && Math.abs( vF ) < 0.4 && this.gear !== 0 ) Tb += 400; // hold
 				// ABS: release the brake while the wheel is past peak slip (a locked wheel cannot steer)
 				if ( AS.abs && brake > 0.05 && w.kappa < - TYRE.kp * 1.15 && Math.abs( vF ) > 2 && ! ( hand && ! w.front ) ) { Tb *= 0.25; this.aids.abs = 1; }
@@ -430,9 +432,16 @@ export class Vehicle {
 				// combined slip: one curve for both directions, so a spinning or locked wheel loses side grip too
 				const alpha = Math.atan( vy / Vn );
 				w.alpha = alpha;
-				const sx = kappa / KPx, sy = alpha / TYRE.ap, rho = Math.hypot( sx, sy );
-				const Ft = rho > 1e-6 ? Fz * mu * tyreG( rho ) / rho : 0;
-				let Fx = Ft * sx, Fy = - Ft * sy;
+				// combined slip, side grip first (arcade friction ellipse): a spinning or dragging wheel keeps most of its
+				// side grip, and a sliding wheel still drives, so the power pulls the car where the wheel points
+				const sx = kappa / KPx, sy = alpha / TYRE.ap;
+				const gx = Math.sign( sx ) * tyreG( Math.abs( sx ) ), gy0 = Math.sign( sy ) * tyreG( Math.abs( sy ) );
+				const gy = gy0 * Math.sqrt( 1 - 0.6 * gx * gx );
+				const fx = gx * Math.sqrt( 1 - 0.5 * gy * gy );
+				let Fx = Fz * mu * fx, Fy = - Fz * mu * gy;
+				// handbrake: the rear tyres lose side grip progressively (tap = a nudge, hold = the tail comes round)
+				if ( ! w.front && this.handT > 0 ) Fy *= 1 - 0.75 * this.handT;
+				const rho = Math.hypot( sx, sy );
 				// at a crawl the side force would ring: no more than it takes to stop the sideways creep
 				if ( Math.abs( vx ) < 3 ) { const m = this.mass / 4 * Math.abs( vy ) / dt * 0.5; Fy = clamp( Fy, - m, m ); }
 				w.slide = Math.min( 1, Math.max( 0, rho - 1.6 ) * 0.4 );
@@ -548,7 +557,7 @@ export class Vehicle {
 			if ( into > 0.05 && throttle > 0.2 && this.handT === 0 ) {
 
 				const want = this.driftDir * ( AS.steer === 2 ? 0.14 + 0.24 * into : 0.25 + 0.2 * into );
-				T.addScaledVector( up, Iy * ( 3.2 * ( want - sig ) - 1.1 * this.slideRate ) * this.drift * gnd );
+				T.addScaledVector( up, Iy * ( 10 * ( want - sig ) - 2 * this.slideRate ) * this.drift * gnd );
 
 			} else if ( into < 0.1 && this.handT === 0 ) {
 
@@ -561,7 +570,6 @@ export class Vehicle {
 
 		// handbrake turn (DiRT style): with the rear wheels locked, the steering swings the tail round
 		// (a small nudge that dies away as the slide builds: the locked rear wheels do the rest, so it never spins the car)
-		if ( this.handT > 0 && gnd && vF > 5 ) T.addScaledVector( up, Iy * 2.2 * clamp( inp.steer, - 1, 1 ) * this.handT * Math.min( 1, vF / 15 ) * Math.max( 0, 1 - a / 0.45 ) * gnd );
 
 		// stability control: lets the car slide up to a limit, then turns it back and eases the power
 		this.escCut = 1; this.aids.esc = 0;

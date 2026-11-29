@@ -27,12 +27,12 @@ function corner( id, aid, k ) {
 
 }
 
-// handbrake tap at 80 km/h, then full throttle and full lock held for 4 s, then the stick let go
+// handbrake held half a second at 80 km/h (a tap is only a nudge now), then full throttle and full lock for 4 s, then the stick let go
 function drift( id, aid, lo = 15, hi = 55 ) {
 
 	const v = mk( id, aid ), c = ctl(); upTo( v, c, 80 );
 	let inD = 0, maxS = 0; const v0 = kmh( v );
-	for ( let t = 0; t < 4; t += DT ) { c.handbrake = t < 0.2; kb( c, c.handbrake ? 0 : 1, 0, 1 ); v.update( DT, c ); const a = sig( v ); maxS = Math.max( maxS, a ); if ( a > lo && a < hi ) inD += DT; }
+	for ( let t = 0; t < 4; t += DT ) { c.handbrake = t < 0.5; kb( c, c.handbrake ? 0 : 1, 0, 1 ); v.update( DT, c ); const a = sig( v ); maxS = Math.max( maxS, a ); if ( a > lo && a < hi ) inD += DT; }
 	const v1 = kmh( v );
 	let ts = 0; while ( ts < 3 ) { kb( c, 1, 0, 0 ); v.update( DT, c ); ts += DT; if ( sig( v ) < 3 && yaw( v ) < 8 ) break; }
 	return { inD, maxS, v0, v1, ts, ok: finite( v ) };
@@ -77,7 +77,7 @@ for ( const spec of CAR_SPECS ) {
 	{
 
 		v = mk( id, M ); c = ctl(); upTo( v, c, 60 );
-		for ( let t = 0; t < 0.5; t += DT ) { c.handbrake = t < 0.25; kb( c, c.handbrake ? 0 : 1, 0, 1 ); v.update( DT, c ); }
+		for ( let t = 0; t < 0.7; t += DT ) { c.handbrake = t < 0.5; kb( c, c.handbrake ? 0 : 1, 0, 1 ); v.update( DT, c ); }
 		c.handbrake = false;
 		const dirOf = () => Math.atan2( v.vel.x, v.vel.z ), wrap = x => Math.atan2( Math.sin( x ), Math.cos( x ) );
 		const h0 = v.yaw, a0 = dirOf();
@@ -98,7 +98,29 @@ for ( const spec of CAR_SPECS ) {
 	const re = corner( id, E, 120 );
 	check( re.peak >= 22 && re.maxS < 10 && re.ts < 0.8, `easy: full lock at 120 km/h: ${re.peak.toFixed( 0 )} deg/s, slide ${re.maxS.toFixed( 0 )} deg, straight in ${re.ts.toFixed( 2 )} s` );
 
+	// handbrake must work with every aid on, but stay tame
+	{
+
+		let mx = 0; v = mk( id, E ); c = ctl(); upTo( v, c, 60 );
+		for ( let t = 0; t < 2; t += DT ) { c.handbrake = t < 0.6; kb( c, c.handbrake ? 0 : 1, 0, 1 ); v.update( DT, c ); mx = Math.max( mx, sig( v ) ); }
+		check( mx >= 10 && mx < 40, `easy: handbrake held 0.6 s at 60 km/h turns the tail: peak slide ${mx.toFixed( 0 )} deg (10..40)` );
+
+	}
+
 	// ---- pro (no aids, gearbox kept automatic for the test) ----
+	{
+
+		// the handbrake is progressive: a tap nudges the tail, holding it brings the tail round
+		const hb = hold => { const w = mk( id, ASSIST_PRESETS.pro ), q = ctl(); upTo( w, q, 60 ); let mx = 0; for ( let t = 0; t < 1.5; t += DT ) { q.handbrake = t < hold; kb( q, q.handbrake ? 0 : 0.3, 0, 1 ); w.update( DT, q ); mx = Math.max( mx, sig( w ) ); } return mx; };
+		const tap = hb( 0.2 ), held = hb( 0.6 );
+		check( tap < 12 && held > tap + 10, `pro: handbrake tap ${tap.toFixed( 0 )} deg, held 0.6 s ${held.toFixed( 0 )} deg (progressive)` );
+		// full throttle from a standstill, keys only, a little steering: drives off, no spin
+		const w = mk( id, ASSIST_PRESETS.pro ), q = ctl(); let mx = 0;
+		for ( let t = 0; t < 3; t += DT ) { kb( q, 1, 0, 0.15 ); w.update( DT, q ); mx = Math.max( mx, sig( w ) ); }
+		check( mx < 15 && w.speed * 3.6 > 40, `pro: full throttle launch, slight steer: ${( w.speed * 3.6 ).toFixed( 0 )} km/h after 3 s, peak slide ${mx.toFixed( 0 )} deg` );
+
+	}
+
 	const P = ASSIST_PRESETS.pro;
 	v = mk( id, P ); c = ctl(); upTo( v, c, 100 );
 	const q0 = v.pos.clone(); tb = 0; while ( v.speed > 0.3 && tb < 10 ) { kb( c, 0, 1, 0 ); v.update( DT, c ); tb += DT; }
