@@ -96,7 +96,9 @@ export const CAR_IDS = Object.keys( DEFS );
 const MODELS = {};
 
 // Estonian number plates: front and rear plate centre (height, z) in the body frame of each model
-const PLATES = { rally: { f: [ 0.47, 1.975 ], r: [ 0.66, - 2.345 ] }, touring: { f: [ 0.42, 2.005 ], r: [ 0.74, - 2.598 ] }, coupe: { f: [ 0.4, 2.021 ], r: [ 0.605, - 2.19 ] }, sierra: { f: [ 0.42, 2.11 ], r: [ 0.7, - 2.43 ] }, porsche: { f: [ 0.42, 2.345 ], r: [ 0.45, - 1.905 ] } };
+const PLATES = { rally: { f: [ 0.47, 1.975 ], r: [ 0.66, - 2.345 ] }, touring: { f: [ 0.396, 2.003 ], r: [ 0.73, - 2.598 ] }, coupe: { f: [ 0.4, 2.021 ], r: [ 0.605, - 2.19 ] }, sierra: { f: [ 0.42, 2.11 ], r: [ 0.7, - 2.43 ] }, porsche: { f: [ 0.42, 2.345 ], r: [ 0.45, - 1.905 ] } };
+// the player's Volvo is Martin's own car (white 1996 850 T-5 estate): it wears its real plate
+const OWN_PLATE = { touring: '676 BHX' };
 const plateText = id => {
 
 	// one random plate per car, kept in this browser: three digits and three letters ("123 ABC")
@@ -290,6 +292,8 @@ function geo( arr ) {
 export function buildCar( id = 'rally', colorIndex = 0 ) {
 
 	const D = DEFS[ id ] || DEFS.rally;
+	// a colour index is the player's own car (game, garage); a colour string is one of the car-meet cars
+	const own = typeof colorIndex !== 'string';
 	const root = new THREE.Group();
 	const body = new THREE.Group();
 	body.position.y = GROUND;
@@ -553,7 +557,7 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 		const P = PLATES[ id ];
 		if ( P ) {
 
-			const mat = new THREE.MeshStandardMaterial( { map: plateTexture( plateText( id ) ), roughness: 0.45, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 4 } );
+			const mat = new THREE.MeshStandardMaterial( { map: plateTexture( own && OWN_PLATE[ id ] || plateText( id ) ), roughness: 0.45, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 4 } );
 			const geo = new THREE.PlaneGeometry( 0.52, 0.112 );
 			for ( const [ y, z, back ] of [ [ ...P.f, false ], [ ...P.r, true ] ] ) {
 
@@ -626,6 +630,94 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 
 	} };
 	glow( LAMPS, brakeMat ); glow( REV, revMat );
+
+	// ---- Martin's 850 (from his photos): what the model file cannot carry ----
+	if ( id === 'touring' && model ) {
+
+		// brake discs and blue calipers behind the thin spokes; on the pivots, so they steer but do not spin
+		const discMat = new THREE.MeshStandardMaterial( { color: 0x8d9094, metalness: 0.9, roughness: 0.42 } );
+		const calMat = new THREE.MeshStandardMaterial( { color: own ? 0x1a4fd0 : 0x55585c, metalness: 0.25, roughness: 0.4 } );
+		wheels.forEach( ( w, i ) => {
+
+			const sx = Math.sign( w.pivot.position.x ), front = i < 2;
+			const disc = new THREE.Mesh( new THREE.CylinderGeometry( front ? 0.152 : 0.142, front ? 0.152 : 0.142, 0.014, 28 ).rotateZ( Math.PI / 2 ), discMat );
+			disc.position.x = sx * 0.02;
+			// the caliper wraps an arc of the disc: ahead of the axle in front, behind it at the back
+			const a0 = front ? - 0.55 : Math.PI - 0.42, a1 = front ? 0.55 : Math.PI + 0.42, ro = front ? 0.166 : 0.154, ri = 0.092;
+			const sh = new THREE.Shape(); sh.absarc( 0, 0, ro, a0, a1, false ); sh.absarc( 0, 0, ri, a1, a0, true ); sh.closePath();
+			// the shape is drawn in ( z, y ) and pushed out along the axle
+			const cal = new THREE.Mesh( new THREE.ExtrudeGeometry( sh, { depth: 0.05, bevelEnabled: false, curveSegments: 10 } ).rotateY( - Math.PI / 2 ), calMat );
+			cal.position.x = sx * 0.026 + 0.025;
+			for ( const m of [ disc, cal ] ) { m.userData.sh = 1; w.pivot.add( m ); }
+
+		} );
+
+		// decals lie on the shell; like the plates they are kept in the body frame and drop with the shell in the garage
+		const decal = ( tex, w, h, x, y, z, ry ) => {
+
+			const m = new THREE.Mesh( new THREE.PlaneGeometry( w, h ), new THREE.MeshStandardMaterial( { map: tex, transparent: true, roughness: 0.5, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: - 3, polygonOffsetUnits: - 6 } ) );
+			m.position.set( x, y, z ); m.rotation.y = ry; m.userData.sh = 1; m.userData.y0 = y;
+			body.add( m ); plates.push( m );
+			return m;
+
+		};
+		const canvas = ( w, h, draw ) => { const c = document.createElement( 'canvas' ); c.width = w; c.height = h; draw( c.getContext( '2d' ) ); const t = new THREE.CanvasTexture( c ); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+		// VOLVO, spaced out on the tailgate above the plate
+		const zt = surfaceZ( 0, 0.812 );
+		if ( zt !== null ) decal( canvas( 512, 48, x => {
+
+			x.fillStyle = '#4a4e53'; x.font = '700 44px Barlow, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+			[ ...'VOLVO' ].forEach( ( ch, i ) => x.fillText( ch, 56 + i * 100, 26 ) );
+
+		} ), 0.3, 0.028, 0, 0.812, zt - 0.004, Math.PI );
+
+		if ( own ) {
+
+			// the moose shield on both front wings, behind the wheel under the moulding
+			const moose = canvas( 200, 248, x => {
+
+				const shield = () => { x.beginPath(); x.moveTo( 14, 10 ); x.lineTo( 186, 10 ); x.lineTo( 186, 120 ); x.quadraticCurveTo( 186, 200, 100, 240 ); x.quadraticCurveTo( 14, 200, 14, 120 ); x.closePath(); };
+				x.lineJoin = 'round';
+				shield(); x.fillStyle = '#f4f4f0'; x.fill(); x.lineWidth = 10; x.strokeStyle = '#111'; x.stroke();
+				x.fillStyle = '#111'; x.font = '800 34px Barlow, Arial, sans-serif'; x.textAlign = 'center'; x.fillText( 'VOLVO', 100, 50 );
+				// a rearing moose, in silhouette
+				x.beginPath();
+				x.moveTo( 62, 196 ); x.lineTo( 74, 160 ); x.lineTo( 66, 132 ); x.lineTo( 84, 104 ); x.lineTo( 108, 90 ); // hind leg, rump, back
+				x.lineTo( 118, 72 ); x.lineTo( 108, 60 ); x.lineTo( 124, 64 ); x.lineTo( 128, 54 ); x.lineTo( 138, 66 ); x.lineTo( 154, 60 ); x.lineTo( 144, 74 ); // antlers
+				x.lineTo( 158, 82 ); x.lineTo( 164, 98 ); x.lineTo( 152, 100 ); x.lineTo( 140, 92 ); // head, muzzle
+				x.lineTo( 132, 106 ); x.lineTo( 152, 118 ); x.lineTo( 168, 110 ); x.lineTo( 170, 118 ); x.lineTo( 150, 130 ); x.lineTo( 128, 122 ); // raised foreleg
+				x.lineTo( 122, 134 ); x.lineTo( 140, 150 ); x.lineTo( 150, 144 ); x.lineTo( 154, 152 ); x.lineTo( 138, 162 ); x.lineTo( 112, 146 ); // second foreleg
+				x.lineTo( 100, 160 ); x.lineTo( 104, 196 ); x.lineTo( 94, 196 ); x.lineTo( 88, 166 ); x.lineTo( 80, 174 ); x.lineTo( 72, 196 );
+				x.closePath(); x.fill();
+
+			} );
+			const side = new THREE.Vector3();
+			for ( const sx of [ 1, - 1 ] ) {
+
+				// the wing's surface at the sticker: rays in from the side at its top and bottom, so it leans with the panel
+				const at = y => { rc.set( new THREE.Vector3( sx * 3, y, 0.555 ).applyMatrix4( body.matrixWorld ), side.set( - sx, 0, 0 ).transformDirection( body.matrixWorld ) ); rc.far = 4; const h = rc.intersectObject( body, true ).find( q => q.object.isMesh && ! q.object.userData.sh ); return h ? h.point.applyMatrix4( inv ).x : null; };
+				const xb = at( 0.335 ), xt = at( 0.435 );
+				if ( xb === null || xt === null ) continue;
+				const m = decal( moose, 0.095, 0.118, ( xb + xt ) / 2 + sx * 0.004, 0.385, 0.555, sx * Math.PI / 2 );
+				m.rotateOnWorldAxis( new THREE.Vector3( 0, 0, 1 ), Math.atan2( xb - xt, 0.1 ) );
+
+			}
+
+			// the LED bar under the front plate
+			const fp = plates[ 0 ];
+			if ( fp ) {
+
+				const bar = new THREE.Mesh( new THREE.BoxGeometry( 0.5, 0.026, 0.03 ), new THREE.MeshStandardMaterial( { color: 0x0b0b0c, roughness: 0.5 } ) );
+				bar.position.set( 0, - 0.056 - 0.015, 0.012 ); bar.userData.sh = 1;
+				const led = new THREE.Mesh( new THREE.PlaneGeometry( 0.47, 0.014 ), new THREE.MeshStandardMaterial( { emissiveMap: canvas( 256, 8, x => { x.fillStyle = '#000'; x.fillRect( 0, 0, 256, 8 ); x.fillStyle = '#fff'; for ( let i = 0; i < 9; i ++ ) x.fillRect( 4 + i * 28, 1, 22, 6 ); } ), emissive: 0xfff6e0, emissiveIntensity: 1.6, color: 0x111111 } ) );
+				led.position.z = 0.0155; led.userData.sh = 1;
+				bar.add( led ); fp.add( bar );
+
+			}
+
+		}
+
+	}
 
 		let ci = 0;
 	const car = {
