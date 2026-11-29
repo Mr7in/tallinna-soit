@@ -35,7 +35,12 @@ function facadeMaterial( tex, sharp ) {
 					sampledDiffuseColor.rgb = clamp( sampledDiffuseColor.rgb + ( sampledDiffuseColor.rgb - blur ) * 0.65 * mag, 0.0, 1.0 );
 				}
 				#endif
-				diffuseColor *= sampledDiffuseColor;` );
+				// The photos were taken in daylight and already carry their own shading; lit again by the scene
+				// (walls away from the sun get only the sky) they came out much darker than the rest of the city.
+				// Lift the mid-tones a little and let part of the photo shine on its own, independent of the light.
+				sampledDiffuseColor.rgb = pow( sampledDiffuseColor.rgb, vec3( 0.88 ) ) * 1.08;
+				diffuseColor *= sampledDiffuseColor;
+				totalEmissiveRadiance += diffuseColor.rgb * 0.3;` );
 
 	};
 

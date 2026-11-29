@@ -1225,28 +1225,79 @@ try {
 	let props = 0, crossings = 0;
 	const SPEED_CAMS = [ [ 59.44458723857479, 24.79708873943973 ], [ 59.44265859068342, 24.79388862019304 ], [ 59.44283560291381, 24.792817521716643 ], [ 59.427181984104614, 24.720624787474502 ], [ 59.42719375540255, 24.72011410938542 ] ];
 	const lastStop = [];
-	const addEdgeProps = ( p, type ) => {
+	// one pole at the right edge of the road, 3 m before the node, facing traffic travelling along s * (way direction)
+	const edgeProp = ( p, type, r, k, s ) => {
+
+		const [ dx, dz ] = dirAt( r, k );
+		const off = r.width / 2 + 0.9;
+		// travelling along s*(dx,dz): right side is (-dz, dx)*s in our frame (x east, z south)
+		const rx = - dz * s, rz = dx * s;
+		const x = nx[ p ] + rx * off - dx * s * 3, z = nz[ p ] + rz * off - dz * s * 3;
+		C( x, z ).p.push( type, r2( x ), r2( z ), yawOf( - dx * s, - dz * s ) );
+		props ++;
+
+	};
+	const ROAD_RANK = { motorway: 6, trunk: 5, primary: 4, secondary: 3, tertiary: 2, unclassified: 1, residential: 1 };
+	const rankOf = r => ROAD_RANK[ r.hw ] || 0;
+	// can a car travel along road r in direction s (+1 = way direction)?
+	const canGo = ( r, s ) => ! r.oneway || s === ( r.back ? - 1 : 1 );
+	// metres from position k of road r to the next junction (3+ car roads), walking in direction s; Infinity if none
+	const toJunction = ( r, k, s ) => {
+
+		let d = 0;
+		for ( let i = k + s; i >= 0 && i < r.pts.length; i += s ) {
+
+			const a = r.pts[ i - s ], b = r.pts[ i ];
+			d += Math.hypot( nx[ b ] - nx[ a ], nz[ b ] - nz[ a ] );
+			if ( useCount[ b ] >= 3 ) return d;
+			if ( d > 120 ) break;
+
+		}
+
+		return Infinity;
+
+	};
+	const addEdgeProps = ( p, type, t = {} ) => {
 
 		// a node on the road centre line (signal, give way): poles at the right edge, facing the traffic
-		for ( const [ ri, k ] of nodeWays.get( p ) || [] ) {
+		const L = nodeWays.get( p ) || [];
+		if ( ! L.length ) return;
+		if ( type === 7 || type === 8 ) {
 
-			const r = roads[ ri ];
-			const [ dx, dz ] = dirAt( r, k );
-			const off = r.width / 2 + 0.9;
-			const dirs = r.oneway ? [ 1 ] : [ 1, - 1 ];
-			for ( const s of dirs ) {
+			// give way / stop applies to one direction only (OSM direction=forward|backward, else towards the
+			// nearest junction); a sign mapped on the junction itself goes on the minor roads coming into it
+			if ( useCount[ p ] >= 3 && L.length > 1 ) {
 
-				// travelling along s*(dx,dz): right side is (-dz, dx)*s in our frame (x east, z south)
-				const rx = - dz * s, rz = dx * s;
-				const x = nx[ p ] + rx * off - dx * s * 3, z = nz[ p ] + rz * off - dz * s * 3;
-				C( x, z ).p.push( type, r2( x ), r2( z ), yawOf( - dx * s, - dz * s ) );
-				props ++;
+				const top = Math.max( ...L.map( ( [ ri ] ) => rankOf( roads[ ri ] ) ) );
+				const minor = L.filter( ( [ ri ] ) => rankOf( roads[ ri ] ) < top );
+				for ( const [ ri, k ] of minor.length ? minor : L.slice( 0, 1 ) ) {
+
+					const r = roads[ ri ];
+					if ( k > 0 && canGo( r, 1 ) ) edgeProp( p, type, r, k, 1 ); // arriving along the way
+					if ( k < r.pts.length - 1 && canGo( r, - 1 ) ) edgeProp( p, type, r, k, - 1 ); // arriving against it
+
+				}
+
+				return;
 
 			}
 
-			break;
+			const [ ri, k ] = L[ 0 ], r = roads[ ri ];
+			let s = t.direction === 'forward' ? 1 : t.direction === 'backward' ? - 1 : 0;
+			if ( ! s ) {
+
+				const f = toJunction( r, k, 1 ), b = toJunction( r, k, - 1 );
+				s = f === b ? ( r.oneway && r.back ? - 1 : 1 ) : f < b ? 1 : - 1;
+
+			}
+
+			if ( canGo( r, s ) ) edgeProp( p, type, r, k, s );
+			return;
 
 		}
+
+		const [ ri, k ] = L[ 0 ], r = roads[ ri ];
+		for ( const s of r.oneway ? [ r.back ? - 1 : 1 ] : [ 1, - 1 ] ) edgeProp( p, type, r, k, s );
 
 	};
 
@@ -1262,7 +1313,7 @@ try {
 			props ++;
 
 		} else if ( hw === 'traffic_signals' ) addEdgeProps( p, 2 );
-		else if ( hw === 'give_way' || hw === 'stop' ) addEdgeProps( p, hw === 'stop' ? 8 : 7 );
+		else if ( hw === 'give_way' || hw === 'stop' ) addEdgeProps( p, hw === 'stop' ? 8 : 7, t );
 		else if ( hw === 'bus_stop' || t.public_transport === 'platform' && ( t.bus === 'yes' || t.trolleybus === 'yes' || t.tram === 'yes' ) ) {
 
 			if ( lastStop.some( ( [ a, b ] ) => Math.hypot( a - x, b - z ) < 12 ) ) continue;

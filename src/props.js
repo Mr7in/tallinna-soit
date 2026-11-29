@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // ---------- street furniture models (merged, vertex coloured, +Z faces the road / traffic) ----------
-function part( geo, hex, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0 ) {
+function part( geo, hex, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, glow = 0 ) {
 
 	geo = geo.toNonIndexed();
 	geo.rotateX( rx ); geo.rotateY( ry ); geo.rotateZ( rz );
@@ -10,12 +10,37 @@ function part( geo, hex, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0 ) {
 	const c = new THREE.Color( hex ), n = geo.attributes.position.count, a = new Float32Array( n * 3 );
 	for ( let i = 0; i < n; i ++ ) { a[ i * 3 ] = c.r; a[ i * 3 + 1 ] = c.g; a[ i * 3 + 2 ] = c.b; }
 	geo.setAttribute( 'color', new THREE.BufferAttribute( a, 3 ) );
+	geo.setAttribute( 'glow', new THREE.BufferAttribute( new Float32Array( n ).fill( glow ), 1 ) );
 	if ( geo.attributes.uv ) geo.deleteAttribute( 'uv' );
 	return geo;
 
 }
 
+// a retroreflective sign face: stays bright in the shade, as real road signs do in the morning light
+const face = ( geo, hex, x, y, z, rx = 0, ry = 0, rz = 0 ) => part( geo, hex, x, y, z, rx, ry, rz, 1 );
 const Box = ( w, h, d ) => new THREE.BoxGeometry( w, h, d );
+// "STOP" in block letters (white on the red octagon), centred at (0, y), on the plane z
+function stopText( y, z ) {
+
+	const h = 0.17, w = 0.105, t = 0.03, out = [];
+	const bar = ( cx, cy, bw, bh ) => out.push( face( Box( bw, bh, 0.004 ), 0xffffff, cx, y + cy, z ) );
+	const xs = [ - 0.2, - 0.067, 0.067, 0.2 ];
+	// S
+	let c = xs[ 0 ];
+	bar( c, h / 2 - t / 2, w, t ); bar( c, 0, w, t ); bar( c, - h / 2 + t / 2, w, t );
+	bar( c - w / 2 + t / 2, h / 4, t, h / 2 ); bar( c + w / 2 - t / 2, - h / 4, t, h / 2 );
+	// T
+	c = xs[ 1 ];
+	bar( c, h / 2 - t / 2, w, t ); bar( c, 0, t, h );
+	// O
+	c = xs[ 2 ];
+	bar( c, h / 2 - t / 2, w, t ); bar( c, - h / 2 + t / 2, w, t ); bar( c - w / 2 + t / 2, 0, t, h ); bar( c + w / 2 - t / 2, 0, t, h );
+	// P
+	c = xs[ 3 ];
+	bar( c - w / 2 + t / 2, 0, t, h ); bar( c, h / 2 - t / 2, w, t ); bar( c, h * 0.05, w, t ); bar( c + w / 2 - t / 2, h * 0.27, t, h * 0.45 );
+	return out;
+
+}
 const Cyl = ( r0, r1, h, s = 8 ) => new THREE.CylinderGeometry( r0, r1, h, s );
 const POLE = 0x6f7478, DARK = 0x2b2e31;
 const GALV = 0x8c9195, GALV_DARK = 0x6a6f73, BLACK = 0x17191a, FRAME = 0x35383b, GLASS = 0x7d9199;
@@ -50,8 +75,13 @@ export function models() {
 			part( new THREE.CircleGeometry( 0.085, 10 ), 0x0b3d1c, 0.275, 2.1, 0, 0, Math.PI / 2 ),
 			part( Box( 0.12, 0.2, 0.09 ), 0x2c2f31, 0, 1.1, 0.09 ), // push button
 			part( Box( 0.08, 0.06, 0.01 ), 0xe8e8e4, 0, 1.15, 0.136 ),
-			part( Box( 0.6, 0.6, 0.03 ), 0x1f5fbf, 0, 3.95, 0.09 ), // crossing sign
-			part( new THREE.CircleGeometry( 0.26, 3 ), 0xffffff, 0, 3.92, 0.11, 0, 0, Math.PI / 2 ),
+			face( Box( 0.6, 0.6, 0.03 ), 0x1f5fbf, 0, 3.95, 0.09 ), // crossing sign
+			face( new THREE.CircleGeometry( 0.26, 3 ), 0xffffff, 0, 3.92, 0.11, 0, 0, Math.PI / 2 ),
+			// walking figure in the triangle (Estonian sign 611)
+			face( new THREE.CircleGeometry( 0.025, 8 ), 0x141414, 0.005, 4.0, 0.113 ),
+			face( Box( 0.03, 0.1, 0.004 ), 0x141414, 0, 3.92, 0.113, 0, 0, - 0.12 ),
+			face( Box( 0.022, 0.09, 0.004 ), 0x141414, - 0.025, 3.84, 0.113, 0, 0, - 0.45 ),
+			face( Box( 0.022, 0.09, 0.004 ), 0x141414, 0.025, 3.84, 0.113, 0, 0, 0.4 ),
 			part( Box( 0.62, 0.62, 0.02 ), 0x9a9ea2, 0, 3.95, 0.065 ),
 		] ), 4.25, 0.13 ],
 		// bus shelter after Tallinn's new pavilions: anthracite frame, thin light roof, glass back and one glass side,
@@ -86,17 +116,22 @@ export function models() {
 			part( Box( 0.06, 0.45, 0.45 ), DARK, 0.75, 0.22, 0 ),
 		] ), 0.95, 0.6 ],
 		6: [ part( Cyl( 0.24, 0.2, 0.85, 10 ), 0x2f5d3a, 0, 0.42, 0 ), 0.85, 0.28 ],
-		7: [ mergeGeometries( [ // give way
+		// give way (Estonian sign 211): point-down triangle, 0.9 m side, white face, red border, thin white rim;
+		// grey metal back. The back is the same triangle seen from behind, so it must also point down.
+		7: [ mergeGeometries( [
 			part( Cyl( 0.04, 0.04, 2.4 ), POLE, 0, 1.2, 0 ),
-			part( new THREE.CircleGeometry( 0.52, 3 ), 0xd4151b, 0, 2.15, 0.05, 0, 0, - Math.PI / 2 ),
-			part( new THREE.CircleGeometry( 0.36, 3 ), 0xffffff, 0, 2.15, 0.055, 0, 0, - Math.PI / 2 ),
-			part( new THREE.CircleGeometry( 0.52, 3 ), 0xb0b0b0, 0, 2.15, 0.045, 0, Math.PI, - Math.PI / 2 ),
+			face( new THREE.CircleGeometry( 0.54, 3 ), 0xffffff, 0, 2.15, 0.048, 0, 0, - Math.PI / 2 ),
+			face( new THREE.CircleGeometry( 0.51, 3 ), 0xd4151b, 0, 2.15, 0.052, 0, 0, - Math.PI / 2 ),
+			face( new THREE.CircleGeometry( 0.33, 3 ), 0xffffff, 0, 2.15, 0.056, 0, 0, - Math.PI / 2 ),
+			part( new THREE.CircleGeometry( 0.54, 3 ), 0x9a9ea2, 0, 2.15, 0.044, 0, Math.PI, Math.PI / 2 ),
 		] ), 2.6, 0.08 ],
-		8: [ mergeGeometries( [ // stop
+		// stop (Estonian sign 221): red octagon with a thin white rim and white STOP; grey metal back
+		8: [ mergeGeometries( [
 			part( Cyl( 0.04, 0.04, 2.4 ), POLE, 0, 1.2, 0 ),
-			part( new THREE.CircleGeometry( 0.42, 8 ), 0xffffff, 0, 2.15, 0.05, 0, 0, Math.PI / 8 ),
-			part( new THREE.CircleGeometry( 0.38, 8 ), 0xd4151b, 0, 2.15, 0.055, 0, 0, Math.PI / 8 ),
-			part( new THREE.CircleGeometry( 0.42, 8 ), 0xb0b0b0, 0, 2.15, 0.045, 0, Math.PI, Math.PI / 8 ),
+			face( new THREE.CircleGeometry( 0.42, 8 ), 0xffffff, 0, 2.15, 0.048, 0, 0, Math.PI / 8 ),
+			face( new THREE.CircleGeometry( 0.395, 8 ), 0xd4151b, 0, 2.15, 0.052, 0, 0, Math.PI / 8 ),
+			...stopText( 2.15, 0.056 ),
+			part( new THREE.CircleGeometry( 0.42, 8 ), 0x9a9ea2, 0, 2.15, 0.044, 0, Math.PI, Math.PI / 8 ),
 		] ), 2.6, 0.08 ],
 		// fence / hedge / wall panels: 1 m long along +X, scaled to the panel length
 		9: [ mergeGeometries( [
@@ -133,6 +168,17 @@ export function models() {
 	] );
 	MODELS.lens = new THREE.CircleGeometry( 0.1, 14 );
 	MODELS.mat = new THREE.MeshLambertMaterial( { vertexColors: true, side: THREE.DoubleSide } ); // double-sided for the open lamp hoods
+	// sign faces (glow = 1) are retroreflective: part of their colour is added on top of the lighting
+	MODELS.mat.onBeforeCompile = sh => {
+
+		sh.vertexShader = sh.vertexShader
+			.replace( '#include <common>', '#include <common>\nattribute float glow;\nvarying float vGlow;' )
+			.replace( '#include <begin_vertex>', '#include <begin_vertex>\nvGlow = glow;' );
+		sh.fragmentShader = sh.fragmentShader
+			.replace( '#include <common>', '#include <common>\nvarying float vGlow;' )
+			.replace( '#include <color_fragment>', '#include <color_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vGlow * 0.5;' );
+
+	};
 	MODELS.lensMat = new THREE.MeshBasicMaterial( { color: 0xffffff } );
 	return MODELS;
 
