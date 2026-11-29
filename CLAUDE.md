@@ -28,3 +28,16 @@
 - Exhaust flames: one per tailpipe, positions in `CARS[id].exhaust` (src/car.js), measured on each model (+x = left).
 - Automatic clutch: the handbrake presses it on rear/front drive (`clutch`, `slipT` in vehicle.js), so the engine
   revs freely and the turbo stays spooled; letting go dumps it. AWD keeps front drive instead.
+
+## Streets: lanes, paint, surfaces (Nov 2026)
+- Everything comes from the OpenStreetMap tags of each way (scripts/prepare-extra.mjs): `lanes`, `lanes:forward/backward`,
+  `turn:lanes`, `lane_markings`, `surface`, traffic signal and crossing nodes. Do not invent paint: a street is painted
+  only when `mark` says so (big streets yes; residential, living and service streets only when mapped so). The small
+  streets of Lilleküla, Pääsküla, Nõmme are bare asphalt.
+- A way narrows to its neighbour over a taper instead of ending in a square block (`r.tp`, piece index 11 in o_X_Y.json:
+  mark, start along the way, way length, two tapers, solid-line flags). src/roads.js draws width and lane lines from it
+  (`widthFn`, `roadPoints`, `laneLines`, `joinLines`). Stop lines are `d.sl`, lane arrows `d.ar`, joint caps `d.jc`.
+- Surface codes under the tyres (roads.js `codeOf`, vehicle.js `GRIP` / `DRAG`): 0 grass off the roads, 1 asphalt,
+  2 paving, 3 gravel, 4 setts, 5 sand or earth road, 6 grass track, 7 hard ground off the roads. 0 and 7 are read from
+  the aerial photo with the same rule the ground shader draws by (world.js `classify`), so what looks like lawn is slippery.
+  Code that asks "is this a street" must use `surface() % 7`.

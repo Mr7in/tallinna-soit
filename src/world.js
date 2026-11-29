@@ -297,6 +297,7 @@ const BUSH = 3.5;
 const TREE_SCALE = 0.8;
 // the ground photo sits a little below the true surface so the vector streets always draw on top of it
 const GROUND_SINK = 0.12;
+const CLS = 128; // cells of the grass / hard ground raster across a ground chunk's photo (500 m: about 4 m each)
 
 // ---------- the world ----------
 export class World {
@@ -415,8 +416,42 @@ export class World {
 
 	}
 
-	// surface type under (x,z): 0 off-road (grass/gravel), 1 asphalt, 2 paving, 3 gravel road, 4 cobbles
-	surface( x, z ) { return this.roads ? this.roads.surface( x, z ) : 0; }
+	// surface type under (x,z): 1 asphalt, 2 paving, 3 gravel road, 4 setts, 5 sand or earth road, 6 grass track;
+	// off the roads 0 grass or 7 hard ground, read from the same aerial photo the ground is drawn from
+	surface( x, z ) { return ( this.roads ? this.roads.surface( x, z ) : 0 ) || this.groundClass( x, z ); }
+
+	groundClass( x, z ) {
+
+		const [ cx, cy ] = this.chunkOf( x, z ), c = this.chunks.get( cx + '_' + cy );
+		if ( ! c || ! c.cls ) return 0;
+		const r = c.rect, i = Math.floor( ( x + ORIGIN_E - r.e0 ) / r.size * CLS ), j = Math.floor( ( r.n0 + r.size + z - ORIGIN_N ) / r.size * CLS );
+		return i < 0 || j < 0 || i >= CLS || j >= CLS ? 0 : c.cls[ j * CLS + i ];
+
+	}
+
+	// grass or hard ground, cell by cell, with the rule the ground shader draws by (so what looks like lawn is slippery)
+	classify( c, canvas ) {
+
+		try {
+
+			const cv = this._cv || ( this._cv = document.createElement( 'canvas' ) );
+			cv.width = cv.height = CLS;
+			const ctx = cv.getContext( '2d', { willReadFrequently: true } );
+			ctx.drawImage( canvas, 0, 0, CLS, CLS );
+			const px = ctx.getImageData( 0, 0, CLS, CLS ).data, cls = new Uint8Array( CLS * CLS ), lin = v => Math.pow( v / 255, 2.2 );
+			for ( let k = 0; k < CLS * CLS; k ++ ) {
+
+				const r = lin( px[ k * 4 ] ), g = lin( px[ k * 4 + 1 ] ), b = lin( px[ k * 4 + 2 ] ), lum = r * 0.3 + g * 0.55 + b * 0.15;
+				const gi = ( g - Math.max( r, b ) ) / ( lum + 0.02 ), olive = g >= r * 0.9 ? ( Math.min( r, g ) - b ) / ( lum + 0.02 ) : 0;
+				cls[ k ] = Math.max( gi, olive * 0.45 - 0.03 ) > 0.05 ? 0 : 7;
+
+			}
+
+			c.cls = cls;
+
+		} catch ( e ) { /* photo not readable: everything off the roads counts as grass */ }
+
+	}
 
 	// height of the ground photo: a little below the terrain, and well below any street drawn on top
 	visGround( x, z ) {
@@ -906,6 +941,7 @@ export class World {
 		const canvas = await composeOrtho( z, c.rect.e0, c.rect.n0, c.rect.size, px, () => c.alive );
 		c.texBusy = false;
 		if ( ! c.alive ) return;
+		this.classify( c, canvas );
 		const tex = new THREE.CanvasTexture( canvas );
 		tex.colorSpace = THREE.SRGBColorSpace;
 		tex.anisotropy = 8;

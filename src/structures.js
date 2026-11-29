@@ -152,7 +152,7 @@ export class Structures {
 				for ( const v of [ - 1.6, 1.6 ] ) {
 
 					const x = it.cx + ax * u - az * v, z = it.cz + az * u + ax * v;
-					if ( W.surface( x, z ) || W.roads?.driveY( x, z, top( x, z ) - 3 ) != null ) continue;
+					if ( W.surface( x, z ) % 7 || W.roads?.driveY( x, z, top( x, z ) - 3 ) != null ) continue;
 					const y0 = h( x, z ) - 0.5, y1 = top( x, z ) - TH;
 					if ( y1 - y0 < 1 ) continue;
 					piers.push( new THREE.CylinderGeometry( 0.6, 0.6, y1 - y0, 10 ).translate( x, ( y0 + y1 ) / 2, z ) );

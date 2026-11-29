@@ -290,7 +290,7 @@ export class Airport {
 		W.surface = ( x, z ) => {
 
 			const s = surface( x, z );
-			if ( s || me.state !== 2 || ! me.inBox( x, z ) ) return s;
+			if ( s % 7 || me.state !== 2 || ! me.inBox( x, z ) ) return s; // 0 and 7 are off the roads: grass, hard ground
 			return me.paved( x, z ) || me.rampH( x, z ) !== null ? 1 : 0;
 
 		};

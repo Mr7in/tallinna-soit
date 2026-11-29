@@ -64,7 +64,11 @@ export const CAR_SPECS = [
 //   brake  - braking aid: stable braking in a corner, eases the throttle when the front washes wide
 //   box    - gearbox: 'auto', 'semi' (you shift up and down, reverse and stall-saving downshifts are automatic), 'manual'
 const TYRE = { kp: 0.1, ap: 0.14, c: 1.4, b: 2.07, mu: 1.4, lsd: 0.5, lsdF: 0.35 };
-const GRIP = [ 0.62, 1.0, 0.93, 0.68, 0.86 ]; // off-road, asphalt, paving, gravel, cobbles
+// grip by what the tyre stands on: grass (off the roads, very slippery), asphalt, paving, gravel road, setts,
+// sand or bare earth road, a grass track, hard ground off the roads (yards, bare earth)
+const GRIP = [ 0.44, 1.0, 0.93, 0.68, 0.86, 0.58, 0.44, 0.8 ];
+// loose ground also drags on the wheels (share of the wheel load): sand most, then grass and gravel
+const DRAG = [ 0.04, 0, 0, 0.035, 0, 0.09, 0.04, 0.012 ];
 // front / rear grip balance by drive layout: rear-drive cars are set up a touch loose, front-drive ones stable
 const BAL = { rwd: [ 1.04, 0.95 ], awd: [ 1.02, 0.98 ], fwd: [ 1, 1 ] };
 const POWER_STEER = { rwd: 0.55, awd: 0.2, fwd: 0 }; // largest throttle-steer slide angle, rad (~32 / ~11 deg)
@@ -445,8 +449,8 @@ export class Vehicle {
 				const nrm = w.nrm;
 				w.surf = world.surface( w.cp.x, w.cp.z );
 				const Fz = Math.min( w.Fs, 12000 );
-				const mu = TYRE.mu * GRIP[ w.surf ] * ( this.spec.grip || 1 );
-				w.mu = GRIP[ w.surf ];
+				const mu = TYRE.mu * ( GRIP[ w.surf ] || GRIP[ 0 ] ) * ( this.spec.grip || 1 );
+				w.mu = GRIP[ w.surf ] || GRIP[ 0 ];
 				// wheel heading: the front wheels turn with the steering
 				const h = w.front ? t.b.copy( fwd ).multiplyScalar( cosD ).addScaledVector( left, sinD ) : t.b.copy( fwd );
 				const f = h.addScaledVector( nrm, - nrm.dot( h ) ).normalize();
@@ -487,7 +491,7 @@ export class Vehicle {
 				if ( Math.abs( vx ) < 3 ) { const m = this.mass / 4 * Math.abs( vy ) / dt * 0.5; Fy = clamp( Fy, - m, m ); }
 				w.slide = Math.min( 1, Math.max( 0, rho - 1.6 ) * 0.4 );
 
-				if ( w.surf === 0 || w.surf === 3 ) Fx -= Math.sign( vx ) * Math.min( Math.abs( vx ) * 400, Fz * 0.035 ); // grass and gravel drag
+				if ( DRAG[ w.surf ] ) Fx -= Math.sign( vx ) * Math.min( Math.abs( vx ) * 400, Fz * DRAG[ w.surf ] ); // grass, gravel and sand drag
 				const Fl = t.a.copy( up ).multiplyScalar( w.Fs ).addScaledVector( f, Fx );
 				F.add( Fl ).addScaledVector( side, Fy );
 				T.add( r.clone().cross( Fl ) );

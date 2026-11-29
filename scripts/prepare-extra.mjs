@@ -14,7 +14,7 @@ const OE = 542000, ON = 6589000;
 const E0 = 530000, E1 = 560000, N0 = 6570000, N1 = 6600000;
 if ( existsSync( OUT + '/extra.json' ) && ! process.env.FORCE_CITY ) { console.log( 'extra data already prepared' ); process.exit( 0 ); }
 const CACHE = process.env.CITY_CACHE;
-const extra = { facadeChunks: [], osmChunks: [], roadVersion: 2 };
+const extra = { facadeChunks: [], osmChunks: [], roadVersion: 3 };
 
 const chunkOfEN = ( E, N ) => [ Math.floor( ( E - GRID_E ) / CHUNK ), Math.floor( ( N - GRID_N ) / CHUNK ) ];
 
@@ -273,7 +273,9 @@ try {
 		if ( w > 1 && w < 40 ) width = w;
 		const sw = t.sidewalk || t[ 'sidewalk:both' ] && 'both' || '';
 		const side = sw === 'both' || sw === 'yes' ? 3 : sw === 'left' ? 1 : sw === 'right' ? 2 : 0;
-		const surf = /paving|sett|cobble|stone|brick/.test( t.surface || '' ) ? 1 : /gravel|dirt|ground|compacted|sand|grass|fine/.test( t.surface || '' ) ? 2 : 0;
+		// surface as mapped: 0 asphalt (and concrete), 1 setts and paving stones, 2 gravel, 3 sand and bare earth, 4 grass
+		const sf = t.surface || '';
+		const surf = /^(grass|grass_paver)$/.test( sf ) ? 4 : /sand|dirt|ground|earth|mud|soil/.test( sf ) ? 3 : /gravel|compacted|unpaved|pebble|puru|rock|shells|woodchips/.test( sf ) ? 2 : /paving|sett|cobble|stone|brick/.test( sf ) ? 1 : 0;
 		const ri = roads.length;
 		// forward lanes (to the right of the way direction) when tagged: the centre line is not always in the middle
 		const lf = parseInt( t[ 'lanes:forward' ] ) || 0, lb = parseInt( t[ 'lanes:backward' ] ) || 0;
@@ -283,7 +285,25 @@ try {
 		const noCar = hw === 'busway' || /^(no|private)$/.test( t.motor_vehicle || t.motorcar || t.access || '' ) && ! /^(yes|designated|destination)$/.test( t.motorcar || t.motor_vehicle || '' ) ? 1 : 0;
 		// a street under a building (Gonsiori under the Kaubamaja - Viru keskus bridge, arches): cut out of the 3D buildings
 		const passage = ( t.covered === 'yes' || t.tunnel === 'building_passage' ) && ! tunnel && ! ( + t.layer < 0 ) && ! ( + t.level < 0 ) && t.location !== 'underground' && t.service !== 'parking_aisle' ? 1 : 0;
-		roads.push( { pts, kind, width, lanes, oneway: oneway ? 1 : 0, back: t.oneway === '-1' ? 1 : 0, bridge: ! tunnel && t.bridge && t.bridge !== 'no' ? 1 : 0, tunnel, side, surf, hw, lanesF, name: t.name || '', id: wid, noCar, passage } );
+		// Painted lines as they are on the street. The big streets have them; the small streets of Lilleküla, Pääsküla or
+		// Nõmme have none at all (in OpenStreetMap lane_markings=no, or simply a residential street with no lanes mapped).
+		// 0 no paint, 1 lane and centre lines, 2 with edge lines too (the highways out of town)
+		let mark = 0;
+		if ( CAR[ hw ] && surf === 0 ) {
+
+			const lm = t.lane_markings || '', nTag = parseInt( t.lanes ) || 0, turnTag = t[ 'turn:lanes' ] || t[ 'turn:lanes:forward' ] || t[ 'turn:lanes:backward' ];
+			if ( lm === 'no' ) mark = 0;
+			else if ( hw === 'motorway' || hw === 'trunk' ) mark = link ? 1 : 2;
+			else if ( hw === 'primary' || hw === 'secondary' || hw === 'tertiary' || hw === 'busway' ) mark = link && lanes < 2 ? 0 : 1;
+			else if ( hw === 'service' || hw === 'living_street' ) mark = lm === 'yes' ? 1 : 0;
+			else mark = lm === 'yes' || turnTag || nTag >= ( oneway ? 2 : 3 ) || hw === 'unclassified' && nTag >= 2 && ! oneway ? 1 : 0;
+
+		}
+
+		const turns = v => ( v || '' ).split( '|' ).map( l => { let m = 0; for ( const q of l.split( ';' ) ) m |= /left|reverse/.test( q ) && ! /merge/.test( q ) ? 1 : q === 'through' ? 2 : /right/.test( q ) && ! /merge/.test( q ) ? 4 : 0; return m; } );
+		const turnF = oneway ? ( t[ 'turn:lanes' ] ? turns( t[ 'turn:lanes' ] ) : null ) : t[ 'turn:lanes:forward' ] ? turns( t[ 'turn:lanes:forward' ] ) : null;
+		const turnB = ! oneway && t[ 'turn:lanes:backward' ] ? turns( t[ 'turn:lanes:backward' ] ) : null;
+		roads.push( { pts, kind, width, lanes, oneway: oneway ? 1 : 0, back: t.oneway === '-1' ? 1 : 0, bridge: ! tunnel && t.bridge && t.bridge !== 'no' ? 1 : 0, tunnel, side, surf, hw, lanesF, name: t.name || '', id: wid, noCar, passage, mark, turnF, turnB } );
 		if ( kind <= 3 ) pts.forEach( ( p, k ) => {
 
 			useCount[ p ] = Math.min( 255, useCount[ p ] + ( k === 0 || k === pts.length - 1 ? 1 : 2 ) );
@@ -1136,12 +1156,146 @@ try {
 
 	}
 
+	// ---- how one stretch of a street runs into the next ----
+	// A street is mapped as a row of ways, cut wherever the number of lanes changes. Drawn one way at a time, a
+	// two-lane stretch ended in a square edge and a three-lane block began. Now the wider way narrows to its
+	// neighbour over the last metres (a taper, as built), and its lane lines run on from the neighbour's.
+	const cumOf = r => { const ch = r.chain, cs = [ 0 ]; for ( let k = 1; k < ch.length; k ++ ) cs.push( cs[ k - 1 ] + Math.hypot( PX[ ch[ k ] ] - PX[ ch[ k - 1 ] ], PZ[ ch[ k ] ] - PZ[ ch[ k - 1 ] ] ) ); return cs; };
+	const street = r => r.kind <= 2 && ! r.tram && r.chain && r.chain.length > 1;
+	const endsAt = new Map(), usesAt = new Map(); // road point -> street ends there [ road, 0 start | 1 end ]; -> how many street arms meet there
+	for ( const r of car ) {
+
+		if ( ! street( r ) ) continue;
+		r.cs = cumOf( r ); r.len = r.cs[ r.cs.length - 1 ];
+		r.tp = [ 0, r.width, - 1, 0, 0, r.width, - 1, 0 ]; // taper at the start, at the end: length, width there, the neighbour's lanes and forward lanes
+		const ch = r.chain;
+		ch.forEach( ( p, k ) => usesAt.set( p, ( usesAt.get( p ) || 0 ) + ( k === 0 || k === ch.length - 1 ? 1 : 2 ) ) );
+		for ( const e of [ 0, 1 ] ) { const p = e ? ch[ ch.length - 1 ] : ch[ 0 ]; if ( ! endsAt.has( p ) ) endsAt.set( p, [] ); endsAt.get( p ).push( [ r, e ] ); }
+
+	}
+
+	let tapers = 0;
+	for ( const [ p, E ] of endsAt ) {
+
+		if ( E.length !== 2 || usesAt.get( p ) !== 2 || E[ 0 ][ 0 ] === E[ 1 ][ 0 ] ) continue;
+		// where the street bends at the joint, the square ends of the two ways leave a wedge open on the outside: a round cap closes it
+		if ( inside( PX[ p ], PZ[ p ] ) && E[ 0 ][ 0 ].type !== 2 && E[ 1 ][ 0 ].type !== 2 ) { const c = C( PX[ p ], PZ[ p ] ); ( c.jc || ( c.jc = [] ) ).push( r2( PX[ p ] ), r2( PZ[ p ] ), r2( Math.min( E[ 0 ][ 0 ].width, E[ 1 ][ 0 ].width ) / 2 ), r2( PH[ p ] ), Math.max( E[ 0 ][ 0 ].surf, E[ 1 ][ 0 ].surf ) ); }
+		for ( const [ a, b ] of [ E, [ E[ 1 ], E[ 0 ] ] ] ) {
+
+			const [ R, e ] = a, [ P, pe ] = b;
+			if ( R.type !== P.type && ( R.type === 2 || P.type === 2 ) ) continue;
+			const same = e !== pe; // both ways run the same direction through the joint
+			let n = - 1, f = 0;
+			if ( R.oneway === P.oneway && R.mark && P.mark ) { n = P.lanes; f = P.oneway ? 0 : P.lanesF ? ( same ? P.lanesF : P.lanes - P.lanesF ) : 0; }
+			const o = e * 4;
+			R.tp[ o + 2 ] = n; R.tp[ o + 3 ] = f;
+			if ( R.width > P.width + 0.2 ) { R.tp[ o ] = Math.min( R.len * 0.45, Math.max( 12, Math.min( 40, ( R.width - P.width ) * 8 ) ) ); R.tp[ o + 1 ] = P.width; tapers ++; }
+
+		}
+
+	}
+
+	console.log( 'lane changes with a taper', tapers );
+	const ease = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * ( 3 - 2 * t );
+	const widthAt = ( r, s ) => { if ( ! r.tp ) return r.width; const T = r.tp; let w = r.width; if ( T[ 0 ] ) w += ( T[ 1 ] - r.width ) * ( 1 - ease( s / T[ 0 ] ) ); if ( T[ 4 ] ) w += ( T[ 5 ] - r.width ) * ( 1 - ease( ( r.len - s ) / T[ 4 ] ) ); return w; };
+	// point of a street at distance s from its start: x, z, height, direction
+	const along = ( r, s ) => {
+
+		const ch = r.chain, cs = r.cs;
+		let k = 0; while ( k + 2 < ch.length && cs[ k + 1 ] < s ) k ++;
+		const a = ch[ k ], b = ch[ k + 1 ], l = cs[ k + 1 ] - cs[ k ] || 1, t = Math.max( 0, Math.min( 1, ( s - cs[ k ] ) / l ) );
+		return [ PX[ a ] + ( PX[ b ] - PX[ a ] ) * t, PZ[ a ] + ( PZ[ b ] - PZ[ a ] ) * t, PH[ a ] + ( PH[ b ] - PH[ a ] ) * t, ( PX[ b ] - PX[ a ] ) / l, ( PZ[ b ] - PZ[ a ] ) / l ];
+
+	};
+
+	// ---- paint at the junctions: stop lines at the traffic lights and stop signs, arrows in the mapped turn lanes ----
+	{
+
+		const yawA = ( dx, dz ) => r2( Math.atan2( dx, dz ) );
+		const tagOf = new Map(); for ( const [ p, t ] of nodeTags ) tagOf.set( p, t );
+		let arrows = 0, stops = 0;
+		for ( const r of car ) {
+
+			if ( ! street( r ) || ! r.mark || r.type === 2 || r.len < 10 ) continue;
+			const ch = r.chain, n = Math.max( 1, r.lanes );
+			// the mapped nodes of the way and where they lie along it
+			const sOf = []; { let q = 0; for ( const nd of r.pts ) { const pid = nodePid.get( nd ); while ( q < ch.length - 1 && ch[ q ] !== pid ) q ++; sOf.push( r.cs[ q ] ); } }
+			const lf = r.oneway ? n : r.lanesF || Math.ceil( n / 2 ), lb = r.oneway ? 0 : n - lf;
+			for ( const dir of r.oneway ? [ r.back ? - 1 : 1 ] : [ 1, - 1 ] ) {
+
+				const fwd = dir === 1, endP = fwd ? ch[ ch.length - 1 ] : ch[ 0 ], endN = fwd ? r.pts[ r.pts.length - 1 ] : r.pts[ 0 ];
+				const junction = ( usesAt.get( endP ) || 0 ) >= 3;
+				const nl = r.oneway ? n : fwd ? lf : lb; // lanes in this direction
+				if ( nl < 1 ) continue;
+				const D = s => fwd ? r.len - s : s; // distance before the end of travel -> position along the way
+				const place = ( d, lat ) => { const s = D( d ), [ x, z, y, dx, dz ] = along( r, s ); return [ x + dz * lat, z - dx * lat, y, dx * dir, dz * dir, ( along( r, Math.min( r.len, s + 1.5 ) )[ 2 ] - along( r, Math.max( 0, s - 1.5 ) )[ 2 ] ) / 3 * dir ]; };
+				// lanes of this direction, counted from the driver's left: lateral offsets (left of the way direction positive)
+				const laneAt = ( j, d ) => { const w = widthAt( r, D( d ) ), lw = w / n; if ( r.oneway ) return ( r.back ? - 1 : 1 ) * ( w / 2 - lw * ( j + 0.5 ) ); const mid = - w / 2 + lw * lf; return fwd ? mid - lw * ( j + 0.5 ) : mid + lw * ( j + 0.5 ); };
+				// stop lines: at the lights (a signal on the approach, a signalled crossing, or the junction itself) and at stop signs
+				let stopsD = [];
+				const endT = tagOf.get( endN );
+				if ( junction && endT && endT.highway === 'traffic_signals' ) { let w = 0; for ( const [ o ] of endsAt.get( endP ) || [] ) w = Math.max( w, o.width ); stopsD.push( Math.max( 4, w / 2 + 1.2 ) ); }
+				const marked = [];
+				r.pts.forEach( ( nd, k ) => {
+
+					const t = tagOf.get( nd ); if ( ! t ) return;
+					const d = fwd ? r.len - sOf[ k ] : sOf[ k ];
+					if ( d < 0.5 ) return;
+					const sigDir = t[ 'traffic_signals:direction' ] || t.direction || '';
+					if ( ( sigDir === 'forward' && ! fwd ) || ( sigDir === 'backward' && fwd ) ) return;
+					if ( t.highway === 'crossing' && t.crossing !== 'unmarked' && t.crossing !== 'no' ) marked.push( d );
+					if ( t.highway === 'crossing' && ( t.crossing === 'traffic_signals' || t[ 'crossing:signals' ] === 'yes' ) ) stopsD.push( d + 3.4 ); // before the zebra
+					else if ( ( t.highway === 'traffic_signals' || t.highway === 'stop' ) && ( sigDir || junction && d < 40 ) ) stopsD.push( d + 0.3 );
+
+				} );
+				// a marked crossing between the line and the junction: the line goes before it; lines close together are one
+				stopsD = stopsD.map( d => { for ( const m of marked ) if ( m + 3.4 > d && m < d + 9 ) d = m + 3.4; return d; } ).sort( ( a, b ) => b - a ).filter( ( d, i, A ) => d < r.len - 1 && ( i === 0 || A[ i - 1 ] - d > 12 ) );
+				for ( const stopD of stopsD ) {
+
+					const a = laneAt( 0, stopD ), b = laneAt( nl - 1, stopD ), lw = widthAt( r, D( stopD ) ) / n;
+					const [ x, z, y, dx, dz ] = place( stopD, ( a + b ) / 2 );
+					if ( inside( x, z ) ) { ( C( x, z ).sl || ( C( x, z ).sl = [] ) ).push( r2( x ), r2( z ), r2( y ), yawA( dx, dz ), r2( ( Math.abs( a - b ) + lw ) / 2 - 0.12 ) ); stops ++; }
+
+				}
+
+				const stopD = stopsD.length ? stopsD[ stopsD.length - 1 ] : - 1;
+				// arrows: where turn lanes are mapped, one in every lane before the junction and again further back
+				const turn = fwd ? r.turnF : r.turnB;
+				if ( turn && junction && turn.length === nl && nl >= 2 && turn.some( m => m ) ) {
+
+					const d0 = ( stopD > 0 ? stopD : Math.max( 6, r.width / 2 + 2 ) ) + 5;
+					for ( const d of [ d0, d0 + 28 ] ) {
+
+						if ( d > r.len - 3 ) continue;
+						turn.forEach( ( m, j ) => {
+
+							if ( ! m ) return;
+							const [ x, z, y, dx, dz, slope ] = place( d, laneAt( j, d ) );
+							if ( inside( x, z ) ) { ( C( x, z ).ar || ( C( x, z ).ar = [] ) ).push( r2( x ), r2( z ), r2( y ), yawA( dx, dz ), m, Math.round( slope * 1000 ) / 1000 ); arrows ++; }
+
+						} );
+
+					}
+
+				}
+
+				// in front of a junction the lanes are parted by a solid line
+				if ( junction && nl >= 2 ) r.solid = ( r.solid || 0 ) | ( fwd ? 1 : 2 );
+
+			}
+
+		}
+
+		console.log( 'stop lines', stops, 'lane arrows', arrows );
+
+	}
+
 	// car roads: pieces per chunk with a height for every point; pieces that reach into a neighbouring chunk are
 	// also listed there as "ghost" segments, so the driving surface and the shaped ground have no gaps at chunk borders
 	for ( const r of car ) {
 
 		let piece = null, pkey = null;
-		const ch = r.chain, hw = r.width / 2;
+		const ch = r.chain;
 		for ( let k = 0; k + 1 < ch.length; k ++ ) {
 
 			const a = ch[ k ], b = ch[ k + 1 ];
@@ -1151,6 +1305,8 @@ try {
 			if ( c !== pkey || ! piece ) {
 
 				piece = [ r.kind, r2( r.width ), r.lanes, r.oneway, r.type, r.side, r.surf, [ r2( PX[ a ] ), r2( PZ[ a ] ) ], r.lanesF, [ r2( PH[ a ] ) ], r.tram ? 1 : 0 ];
+				// paint and tapers: mark, where the piece starts along the way, the way's length, the two tapers, solid lane lines before a junction
+				if ( r.tp ) piece.push( [ r.mark, r2( r.cs[ k ] ), r2( r.len ), ...r.tp.map( r2 ), r.solid || 0 ] );
 				c.w.push( piece );
 				pkey = c;
 
@@ -1159,6 +1315,7 @@ try {
 			piece[ 7 ].push( r2( PX[ b ] ), r2( PZ[ b ] ) );
 			piece[ 9 ].push( r2( PH[ b ] ) );
 			// ghosts
+			const hw = ( r.tp ? Math.max( widthAt( r, r.cs[ k ] ), widthAt( r, r.cs[ k + 1 ] ) ) : r.width ) / 2;
 			const pad = hw + 14;
 			const [ c0x, c0y ] = chunkOfEN( Math.min( PX[ a ], PX[ b ] ) - pad + OE, - ( Math.max( PZ[ a ], PZ[ b ] ) + pad ) + ON ), [ c1x, c1y ] = chunkOfEN( Math.max( PX[ a ], PX[ b ] ) + pad + OE, - ( Math.min( PZ[ a ], PZ[ b ] ) - pad ) + ON );
 			const [ ox, oy ] = chunkOfEN( mx + OE, - mz + ON );

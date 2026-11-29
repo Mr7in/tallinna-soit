@@ -111,6 +111,20 @@ export function textures() {
 
 	} );
 	TEX.gravel = canvasTex( 256, 3, ( x, s ) => noise( x, s, '#8b8170', 90, 9000, 2.5 ) );
+	// sand and bare earth roads: warm, pale, soft grain with darker damp patches
+	TEX.sand = canvasTex( 256, 3.4, ( x, s ) => {
+
+		noise( x, s, '#a8956f', 46, 12000, 1.6 );
+		for ( let i = 0; i < 9; i ++ ) { x.fillStyle = `rgba(70,52,30,${ 0.03 + Math.random() * 0.05 })`; x.beginPath(); x.ellipse( Math.random() * s, Math.random() * s, 20 + Math.random() * 50, 12 + Math.random() * 30, Math.random() * 3, 0, 7 ); x.fill(); }
+
+	} );
+	// a track over grass: worn turf, the earth showing through
+	TEX.turf = canvasTex( 256, 3, ( x, s ) => {
+
+		noise( x, s, '#55602c', 60, 14000, 1.8 );
+		for ( let i = 0; i < 14; i ++ ) { x.fillStyle = `rgba(120,98,60,${ 0.08 + Math.random() * 0.14 })`; x.beginPath(); x.ellipse( Math.random() * s, Math.random() * s, 10 + Math.random() * 34, 8 + Math.random() * 20, Math.random() * 3, 0, 7 ); x.fill(); }
+
+	} );
 	TEX.white = new THREE.Color( 0xf0f0ea );
 	return TEX;
 
@@ -162,8 +176,10 @@ export class Builder {
 			const nl = Math.hypot( nx, nz ) || 1;
 			nx /= nl; nz /= nl;
 			const miter = Math.min( 2, 1 / Math.max( 0.3, nx * d1z - nz * d1x ) );
-			L.push( [ b[ 0 ] + nx * o1 * miter, b[ 1 ] + nz * o1 * miter ] );
-			R.push( [ b[ 0 ] + nx * o0 * miter, b[ 1 ] + nz * o0 * miter ] );
+			// an offset may be a function of the point (a road that widens, a lane line that moves over)
+			const q1 = typeof o1 === 'function' ? o1( b ) : o1, q0 = typeof o0 === 'function' ? o0( b ) : o0;
+			L.push( [ b[ 0 ] + nx * q1 * miter, b[ 1 ] + nz * q1 * miter ] );
+			R.push( [ b[ 0 ] + nx * q0 * miter, b[ 1 ] + nz * q0 * miter ] );
 
 		}
 
@@ -290,10 +306,13 @@ function runs( pts, keep, step = 1 ) {
 
 			const t = i / m, x = ax + ( bx - ax ) * t, z = az + ( bz - az ) * t;
 			const ss = s + len * t;
-			if ( keep( x, z, ss ) ) {
+			const sw = pts[ k ].s === undefined ? ss : pts[ k ].s + ( pts[ k + 1 ].s - pts[ k ].s ) * t; // distance along the whole way
+			if ( keep( x, z, sw ) ) {
 
 				if ( ! cur ) { cur = []; out.push( cur ); }
-				cur.push( pts[ k ].length > 2 ? [ x, z, pts[ k ][ 2 ] + ( pts[ k + 1 ][ 2 ] - pts[ k ][ 2 ] ) * t ] : [ x, z ] );
+				const q = pts[ k ].length > 2 ? [ x, z, pts[ k ][ 2 ] + ( pts[ k + 1 ][ 2 ] - pts[ k ][ 2 ] ) * t ] : [ x, z ];
+				q.s = sw;
+				cur.push( q );
 
 			} else cur = null;
 
@@ -304,6 +323,108 @@ function runs( pts, keep, step = 1 ) {
 	}
 
 	return out.filter( r => r.length > 1 );
+
+}
+
+// ---------- lanes, tapers and paint ----------
+// A street piece carries (index 11): whether it is painted, where the piece starts along its way, the way's length,
+// and for each end of the way a taper: its length, the width of the neighbouring way, that way's lanes.
+const ease = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * ( 3 - 2 * t );
+// width of the way at distance s from its start, or null when it is the same all along
+function widthFn( w ) {
+
+	const X = w[ 11 ];
+	if ( ! X || ! ( X[ 3 ] || X[ 7 ] ) ) return null;
+	const W = w[ 1 ], L = X[ 2 ], T0 = X[ 3 ], d0 = X[ 4 ] - W, T1 = X[ 7 ], d1 = X[ 8 ] - W;
+	return s => W + ( T0 ? d0 * ( 1 - ease( s / T0 ) ) : 0 ) + ( T1 ? d1 * ( 1 - ease( ( L - s ) / T1 ) ) : 0 );
+
+}
+
+// the points of a piece with their height and distance along the way (p.s); finer inside a taper so it curves
+function roadPoints( w ) {
+
+	const flat = w[ 7 ], ys = w[ 9 ], X = w[ 11 ], pts = [];
+	let s = X ? X[ 1 ] : 0;
+	const L = X ? X[ 2 ] : 0, T0 = X ? X[ 3 ] : 0, T1 = X ? X[ 7 ] : 0;
+	for ( let k = 0, q = 0; k < flat.length; k += 2, q ++ ) {
+
+		const p = ys ? [ flat[ k ], flat[ k + 1 ], ys[ q ] ] : [ flat[ k ], flat[ k + 1 ] ];
+		if ( k > 0 ) {
+
+			const a = pts[ pts.length - 1 ], len = Math.hypot( p[ 0 ] - a[ 0 ], p[ 1 ] - a[ 1 ] );
+			if ( ( T0 && a.s < T0 || T1 && s + len > L - T1 ) && len > 3 ) {
+
+				const m = Math.ceil( len / 2.7 );
+				for ( let i = 1; i < m; i ++ ) { const t = i / m, c = a.map( ( v, j ) => v + ( p[ j ] - v ) * t ); c.s = a.s + len * t; pts.push( c ); }
+
+			}
+
+			s += len;
+
+		}
+
+		p.s = s;
+		pts.push( p );
+
+	}
+
+	return pts;
+
+}
+
+// painted lines of a carriageway: offsets from the centre line (left of the way direction positive).
+// t: 0 lane line, 1 dashed centre line, 2 solid centre line, 3 double solid; d: which direction of travel a lane line belongs to
+function laneLines( n, oneway, f, W ) {
+
+	const out = [], lw = W / n, hw = W / 2;
+	if ( oneway ) { for ( let k = 1; k < n; k ++ ) out.push( { o: - hw + lw * k, t: 0, d: 1 } ); return out; }
+	let mid = 0;
+	if ( f > 0 && f < n ) {
+
+		// forward lanes are on the right (right-hand traffic)
+		mid = - hw + lw * f;
+		for ( let k = 1; k < f; k ++ ) out.push( { o: - hw + lw * k, t: 0, d: 1 } );
+		for ( let k = 1; k < n - f; k ++ ) out.push( { o: mid + lw * k, t: 0, d: - 1 } );
+
+	} else {
+
+		const per = Math.max( 1, Math.floor( n / 2 ) );
+		for ( let k = 1; k < per; k ++ ) out.push( { o: - hw * k / per, t: 0, d: 1 }, { o: hw * k / per, t: 0, d: - 1 } );
+
+	}
+
+	out.push( { o: mid, t: n >= 4 ? 3 : n === 3 ? 2 : 1, d: 0 } );
+	return out;
+
+}
+
+// which line of this way continues which line of its neighbour (e: 0 at the start, 1 at the end of the way)
+function joinLines( own, nb, e ) {
+
+	const key = e ? 'm1' : 'm0';
+	const cd = own.find( l => l.t ), nd = nb.find( l => l.t );
+	if ( cd && nd ) cd[ key ] = nd.o;
+	for ( const l of nb ) {
+
+		if ( l.t ) continue;
+		let best = null;
+		for ( const o of own ) if ( ! o.t && o.d === l.d && o[ key ] === undefined && ( ! best || Math.abs( o.o - l.o ) < Math.abs( best.o - l.o ) ) ) best = o;
+		if ( best && Math.abs( best.o - l.o ) < 3.5 ) best[ key ] = l.o;
+
+	}
+
+}
+
+// lane arrows: flat shapes in metres, u along the lane and v to the left. m: 1 left, 2 straight on, 4 right
+function arrowShape( m ) {
+
+	const P = [], through = m & 2, top = through ? 0.8 : 1.05;
+	P.push( [ [ - 2.2, - 0.075 ], [ top, - 0.075 ], [ top, 0.075 ], [ - 2.2, 0.075 ] ] );
+	if ( through ) P.push( [ [ 0.8, - 0.36 ], [ 2.4, 0 ], [ 0.8, 0.36 ] ] );
+	const branch = sg => { const u = through ? - 0.6 : 0.9; P.push( [ [ u - 0.15, 0 ], [ u + 0.15, 0 ], [ u + 0.15, 0.45 * sg ], [ u - 0.15, 0.45 * sg ] ], [ [ u - 0.55, 0.45 * sg ], [ u + 0.55, 0.45 * sg ], [ u, 1.15 * sg ] ] ); };
+	if ( m & 1 ) branch( 1 );
+	if ( m & 4 ) branch( - 1 );
+	return P;
 
 }
 
@@ -357,6 +478,8 @@ export class Roads {
 			paving: surfaceMat( T.paving, - 0.5, - 3 ),
 			cobble: surfaceMat( T.cobble, - 0.5, - 4 ),
 			gravel: surfaceMat( T.gravel, - 0.25, - 2 ),
+			sand: surfaceMat( T.sand, - 0.25, - 2 ),
+			turf: surfaceMat( T.turf, - 0.25, - 2 ),
 			kerb: new THREE.MeshLambertMaterial( { color: 0xb9b7b0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 0.5, polygonOffsetUnits: - 4 } ),
 			mark: new THREE.MeshLambertMaterial( { color: 0xf3f3ee, side: THREE.DoubleSide, emissive: 0x303030, polygonOffset: true, polygonOffsetFactor: - 1, polygonOffsetUnits: - 8 } ),
 		};
@@ -442,7 +565,7 @@ export class Roads {
 		const g = new THREE.Group();
 		const B = {
 			asphalt: new Builder( W, 4 ), parking: new Builder( W, 4 ), paving: new Builder( W, 2.4 ), cobble: new Builder( W, 2 ),
-			gravel: new Builder( W, 3 ), kerb: new Builder( W, 1 ), mark: new Builder( W, 1 ),
+			gravel: new Builder( W, 3 ), sand: new Builder( W, 3.4 ), turf: new Builder( W, 3 ), kerb: new Builder( W, 1 ), mark: new Builder( W, 1 ),
 			rail: new Builder( W, 1 ), sleeper: new Builder( W, 1 ), tunnel: new Builder( W, 3 ),
 		};
 		// junction lookup (this chunk); markings and kerbs stop short of junctions
@@ -509,21 +632,27 @@ export class Roads {
 
 		};
 
-		const codeOf = ( kind, surf ) => kind >= 4 ? ( kind === 5 || surf === 2 ? 3 : surf === 1 ? 4 : kind === 6 ? 1 : 2 ) : ( surf === 1 ? 4 : surf === 2 ? 3 : 1 );
+		// what the tyres stand on: 1 asphalt, 2 paving, 3 gravel, 4 setts, 5 sand and bare earth, 6 a grass track (0 is off the roads)
+		const codeOf = ( kind, surf ) => surf === 4 ? 6 : surf === 3 ? 5 : surf === 2 ? 3 : surf === 1 ? 4 : kind === 5 ? 3 : kind === 4 ? 2 : 1;
 		const LEVEL = [ 0, 1, 2 ]; // road type -> level: ground, deck, tunnel
 		const walls = []; // bridge and tunnel edges the car cannot cross: ax, az, ay, bx, bz, by, half width, type
 
 		// ---- pass 1: heights and surface types (own roads, and the neighbours' roads that reach into this chunk) ----
 		for ( const w of d.w || [] ) {
 
-			const [ kind, width, , , type, , surf, flat ] = w, ys = w[ 9 ];
-			const hw = width / 2 + ( kind >= 4 ? 0 : 0.25 ), code = codeOf( kind, surf );
+			const [ kind, width, , , type, , surf, flat ] = w, ys = w[ 9 ], wAt = widthFn( w );
+			const code = codeOf( kind, surf );
+			let sAt = w[ 11 ] ? w[ 11 ][ 1 ] : 0;
 			for ( let k = 0, q = 0; k + 3 < flat.length; k += 2, q ++ ) {
 
+				// the way is as wide here as it is drawn (it may be narrowing to the next way)
+				const sB = sAt + Math.hypot( flat[ k + 2 ] - flat[ k ], flat[ k + 3 ] - flat[ k + 1 ] );
+				const half = ( wAt ? Math.max( wAt( sAt ), wAt( sB ) ) : width ) / 2, hw = half + ( kind >= 4 ? 0 : 0.25 );
+				sAt = sB;
 				if ( ys ) {
 
 					fillSeg( flat[ k ], flat[ k + 1 ], flat[ k + 2 ], flat[ k + 3 ], hw + ( type ? 0.05 : 0 ), code, LEVEL[ type ], ys[ q ], ys[ q + 1 ] );
-					if ( type ) walls.push( flat[ k ], flat[ k + 1 ], ys[ q ], flat[ k + 2 ], flat[ k + 3 ], ys[ q + 1 ], width / 2, type );
+					if ( type ) walls.push( flat[ k ], flat[ k + 1 ], ys[ q ], flat[ k + 2 ], flat[ k + 3 ], ys[ q + 1 ], half, type );
 
 				} else fillSeg( flat[ k ], flat[ k + 1 ], flat[ k + 2 ], flat[ k + 3 ], hw, code );
 
@@ -707,20 +836,24 @@ export class Roads {
 
 			if ( ++ sliceN % 10 === 0 ) { yield; if ( ! c.alive ) return; }
 
-			const [ kind, width, lanes, oneway, type, side, surf, flat ] = w, lanesF = w[ 8 ] || 0, ys = w[ 9 ];
-			const pts = [];
-			for ( let k = 0, q = 0; k < flat.length; k += 2, q ++ ) pts.push( ys ? [ flat[ k ], flat[ k + 1 ], ys[ q ] ] : [ flat[ k ], flat[ k + 1 ] ] );
+			const [ kind, width, lanes, oneway, type, side, surf, flat ] = w, lanesF = w[ 8 ] || 0, X = w[ 11 ];
 			const hw = width / 2;
 			if ( kind >= 4 ) {
 
 				// footways, cycleways, paths, tracks
-				const b = kind === 5 || surf === 2 ? B.gravel : surf === 1 ? B.cobble : kind === 6 ? B.asphalt : B.paving;
+				const pts = [];
+				for ( let k = 0; k < flat.length; k += 2 ) pts.push( [ flat[ k ], flat[ k + 1 ] ] );
+				const b = surf === 4 ? B.turf : surf === 3 ? B.sand : kind === 5 || surf === 2 ? B.gravel : surf === 1 ? B.cobble : kind === 6 ? B.asphalt : B.paving;
 				b.strip( pts, - hw, hw, 0.06, 4 );
 				continue;
 
 			}
 
-			( surf === 1 ? B.cobble : surf === 2 ? B.gravel : B.asphalt ).strip( pts, - hw, hw, 0.07, 4 );
+			// the carriageway, as wide at every point as the way is there
+			const pts = roadPoints( w ), ys = w[ 9 ] ? pts.map( p => p[ 2 ] ) : null, wAt = widthFn( w );
+			const HW = wAt ? p => wAt( p.s ) / 2 : hw;
+			const add = ( f, a, sg = 1 ) => typeof f === 'function' ? p => sg * ( f( p ) + a ) : sg * ( f + a );
+			( [ B.asphalt, B.cobble, B.gravel, B.sand, B.turf ][ surf ] || B.asphalt ).strip( pts, add( HW, 0, - 1 ), HW, 0.07, 4 );
 			if ( type === 1 ) deckBody( pts, ys, hw, width );
 			if ( type === 2 ) {
 
@@ -731,59 +864,45 @@ export class Roads {
 
 			}
 
-						if ( kind === 3 || w[ 10 ] ) continue;
-			// kerbs and tagged pavements, cut back at junctions
-			const free = type ? [] : runs( pts, ( x, z ) => ! nearJ( x, z, 1.5 ) );
+			if ( kind === 3 || w[ 10 ] ) continue;
+			// kerbs and tagged pavements, cut back at junctions; a gravel or sand road has neither
+			const free = type || surf >= 2 ? [] : runs( pts, ( x, z ) => ! nearJ( x, z, 1.5 ) );
 			for ( const r of free ) {
 
-				B.kerb.strip( r, hw, hw + 0.25, 0.064, 2 );
-				B.kerb.strip( r, - hw - 0.25, - hw, 0.064, 2 );
-				if ( side & 1 ) B.paving.strip( r, hw + 0.25, hw + 2.6, 0.062, 3 );
-				if ( side & 2 ) B.paving.strip( r, - hw - 2.6, - hw - 0.25, 0.062, 3 );
+				B.kerb.strip( r, HW, add( HW, 0.25 ), 0.064, 2 );
+				B.kerb.strip( r, add( HW, 0.25, - 1 ), add( HW, 0, - 1 ), 0.064, 2 );
+				if ( side & 1 ) B.paving.strip( r, add( HW, 0.25 ), add( HW, 2.6 ), 0.062, 3 );
+				if ( side & 2 ) B.paving.strip( r, add( HW, 2.6, - 1 ), add( HW, 0.25, - 1 ), 0.062, 3 );
 
 			}
 
-			// lane markings. Lane widths follow the lane count; with lanes:forward / lanes:backward tagged the
-			// centre line sits between the two directions (right-hand traffic: forward lanes on the right).
-			if ( surf || width < 4.6 ) continue;
-			const L = Math.max( 1, lanes );
-			const lw = 0.13;
-			const dashed = ( period, on ) => ( x, z, s ) => ( s % period ) < on && ! nearJ( x, z, 3 );
-			const solid = ( x, z ) => ! nearJ( x, z, 3 );
-			const line = ( off, keep, wd = lw ) => { for ( const r of runs( pts, keep ) ) B.mark.strip( r, off - wd / 2, off + wd / 2, 0.078, 2 ); };
-			if ( width < 5.5 ) {
+			// ---- paint, as on the street: only where the street is painted (the small streets are bare asphalt) ----
+			const mark = X ? X[ 0 ] : 0;
+			if ( ! mark || surf || width < 4.6 ) continue;
+			const n = Math.max( 1, lanes ), Lw = X[ 2 ], T0 = X[ 3 ], T1 = X[ 7 ], flags = X[ 11 ] || 0;
+			const lines = laneLines( n, oneway, lanesF, width );
+			// where the way narrows to its neighbour, its lines run on from the neighbour's lines; a line the neighbour
+			// does not have begins where the road has reached its full width
+			if ( T0 && X[ 5 ] > 0 ) joinLines( lines, laneLines( X[ 5 ], oneway, X[ 6 ], X[ 4 ] ), 0 );
+			if ( T1 && X[ 9 ] > 0 ) joinLines( lines, laneLines( X[ 9 ], oneway, X[ 10 ], X[ 8 ] ), 1 );
+			const lw = mark === 2 ? 0.15 : 0.12, per = mark === 2 ? 12 : 6, on = mark === 2 ? 3 : 1.5;
+			const nearEnd = s => ( flags & 1 ) && Lw - s < 24, nearStart = s => ( flags & 2 ) && s < 24;
+			const draw = ( off, keep, wd = lw ) => { for ( const r of runs( pts, keep ) ) B.mark.strip( r, add( off, - wd / 2 ), add( off, wd / 2 ), 0.078, 2 ); };
+			for ( const l of lines ) {
 
-				// small two-way street: a light dashed centre line
-				if ( ! oneway ) line( 0, dashed( 6, 1.5 ), 0.1 );
-				continue;
-
-			}
-
-			const laneW = width / L;
-			if ( oneway ) {
-
-				for ( let k = 1; k < L; k ++ ) line( - hw + laneW * k, dashed( 9, 3 ) );
-
-			} else {
-
-				if ( lanesF > 0 && lanesF < L ) {
-
-					const mid = - hw + laneW * lanesF;
-					if ( L >= 4 ) { line( mid - 0.12, solid ); line( mid + 0.12, solid ); } else line( mid, dashed( 9, 3 ) );
-					for ( let k = 1; k < lanesF; k ++ ) line( - hw + laneW * k, dashed( 9, 3 ) );
-					for ( let k = 1; k < L - lanesF; k ++ ) line( mid + laneW * k, dashed( 9, 3 ) );
-
-				} else {
-
-					const per = Math.max( 1, Math.floor( L / 2 ) );
-					if ( L >= 4 ) { line( - 0.12, solid ); line( 0.12, solid ); } else line( 0, dashed( 9, 3 ) );
-					for ( let k = 1; k < per; k ++ ) { line( hw * k / per, dashed( 9, 3 ) ); line( - hw * k / per, dashed( 9, 3 ) ); }
-
-				}
+				const o = l.o, a0 = l.m0 === undefined ? 0 : l.m0 - o, a1 = l.m1 === undefined ? 0 : l.m1 - o;
+				const off = a0 || a1 ? p => o + ( a0 ? a0 * ( 1 - ease( p.s / T0 ) ) : 0 ) + ( a1 ? a1 * ( 1 - ease( ( Lw - p.s ) / T1 ) ) : 0 ) : o;
+				const there = s => ( ! T0 || l.m0 !== undefined || s >= T0 ) && ( ! T1 || l.m1 !== undefined || s <= Lw - T1 );
+				// before a junction the lines are solid: lane lines of the lanes that drive towards it, and the centre line
+				const solid = l.t >= 2 ? () => true : l.t === 1 || oneway ? s => nearEnd( s ) || nearStart( s ) : l.d === 1 ? nearEnd : nearStart;
+				const keep = ( x, z, s ) => there( s ) && ( solid( s ) || ( s % per ) < on ) && ! nearJ( x, z, 3 );
+				if ( l.t === 3 ) { draw( add( off, - 0.11 ), keep, 0.1 ); draw( add( off, 0.11 ), keep, 0.1 ); }
+				else draw( off, keep, l.t === 1 && width < 5.5 ? 0.1 : lw );
 
 			}
 
-			if ( kind === 1 ) { line( hw - 0.35, solid ); line( - hw + 0.35, solid ); }
+			// edge lines on the highways
+			if ( mark === 2 ) { const edge = ( x, z ) => ! nearJ( x, z, 3 ); draw( add( HW, - 0.3 ), edge ); draw( add( HW, - 0.3, - 1 ), edge ); }
 
 		}
 
@@ -799,6 +918,9 @@ export class Roads {
 
 		// junction caps (fill the corners of crossings)
 		for ( let k = 0; k < J.length; k += JS ) B.asphalt.disc( J[ k ], J[ k + 1 ], J[ k + 2 ] + 0.4, 0.071, 14, J[ k + 3 ] );
+		// where one way of a street runs into the next: a cap of the same surface, so a bend at the joint leaves no wedge open
+		const JC = d.jc || [];
+		for ( let k = 0; k < JC.length; k += 5 ) ( [ B.asphalt, B.cobble, B.gravel, B.sand, B.turf ][ JC[ k + 4 ] ] || B.asphalt ).disc( JC[ k ], JC[ k + 1 ], JC[ k + 2 ], 0.07, 12, JC[ k + 3 ] );
 		// zebra crossings: stripes parallel to the road, across its full width
 		const X = d.x || [];
 		for ( let k = 0; k < X.length; k += 4 ) {
@@ -810,6 +932,30 @@ export class Roads {
 
 				const o = ( s - ( n - 1 ) / 2 ) * 1.0;
 				B.mark.rect( x + az * o, z - ax * o, ax, az, 2.0, 0.25, 0.076 );
+
+			}
+
+		}
+
+		// stop lines at the traffic lights and stop signs: across the lanes that drive up to them
+		const SL = d.sl || [];
+		for ( let k = 0; k < SL.length; k += 5 ) {
+
+			const x = SL[ k ], z = SL[ k + 1 ], y = SL[ k + 2 ], ax = Math.sin( SL[ k + 3 ] ), az = Math.cos( SL[ k + 3 ] ), hl = SL[ k + 4 ];
+			const q = ( u, v ) => B.mark.v( x + ax * u + az * v, z + az * u - ax * v, 0.1, y );
+			B.mark.quad( q( - 0.2, - hl ), q( 0.2, - hl ), q( 0.2, hl ), q( - 0.2, hl ) );
+
+		}
+
+		// arrows in the turn lanes
+		const AR = d.ar || [];
+		for ( let k = 0; k < AR.length; k += 6 ) {
+
+			const x = AR[ k ], z = AR[ k + 1 ], y = AR[ k + 2 ], ax = Math.sin( AR[ k + 3 ] ), az = Math.cos( AR[ k + 3 ] ), slope = AR[ k + 5 ];
+			for ( const poly of arrowShape( AR[ k + 4 ] ) ) {
+
+				const id = poly.map( ( [ u, v ] ) => B.mark.v( x + ax * u + az * v, z + az * u - ax * v, 0.1, y + slope * u ) );
+				for ( let i = 1; i + 1 < id.length; i ++ ) B.mark.i.push( id[ 0 ], id[ i ], id[ i + 1 ] );
 
 			}
 
@@ -866,7 +1012,7 @@ export class Roads {
 		}
 
 		yield; if ( ! c.alive ) return;
-		const order = { parking: 1, gravel: 1, paving: 2, cobble: 2, asphalt: 3, kerb: 4, mark: 5, rail: 5, sleeper: 2, tunnel: 4 };
+		const order = { parking: 1, gravel: 1, sand: 1, turf: 1, paving: 2, cobble: 2, asphalt: 3, kerb: 4, mark: 5, rail: 5, sleeper: 2, tunnel: 4 };
 		for ( const k in B ) {
 
 			const m = B[ k ].mesh( this.mats[ k ], order[ k ] );

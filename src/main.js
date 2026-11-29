@@ -1497,7 +1497,7 @@ const audio = {
 			const k = Math.min( 1, speed / 55 );
 			this.roar.g.gain.setTargetAtTime( k * k * 0.5 * mute, t, 0.15 ); this.roar.fl.frequency.setTargetAtTime( 160 + k * 420, t, 0.2 );
 			
-			const loose = surf === 3 || surf === 0;
+			const loose = surf === 3 || surf === 0 || surf >= 5;
 			if ( this.gravel ) { this.gravel.gain.setTargetAtTime( ( loose ? 0.5 : 0 ) * Math.min( 1, speed / 10 ) * mute, t, 0.1 ); this.gravelSrc.playbackRate.setTargetAtTime( 0.8 + Math.min( 1, speed / 30 ) * 0.4, t, 0.2 ); }
 			const rg = surf === 4 ? 0.55 : loose && ! this.gravel ? 0.4 : 0;
 			this.rough.g.gain.setTargetAtTime( rg * Math.min( 1, speed / 14 ) * mute, t, 0.08 ); this.rough.fl.frequency.setTargetAtTime( 70 + Math.min( 1, speed / 30 ) * ( surf === 4 ? 240 : 120 ), t, 0.1 );
@@ -1752,7 +1752,7 @@ function trail( dt ) {
 	histT -= dt;
 	if ( histT > 0 ) return;
 	histT = 0.25;
-	if ( vehicle.wheels.every( w => w.contact ) && world.surface( vehicle.pos.x, vehicle.pos.z ) && Math.abs( vehicle.speed ) > 2 ) { hist.push( { p: vehicle.pos.clone(), q: vehicle.quat.clone(), sp: vehicle.speed } ); if ( hist.length > 40 ) hist.shift(); }
+	if ( vehicle.wheels.every( w => w.contact ) && world.surface( vehicle.pos.x, vehicle.pos.z ) % 7 && Math.abs( vehicle.speed ) > 2 ) { hist.push( { p: vehicle.pos.clone(), q: vehicle.quat.clone(), sp: vehicle.speed } ); if ( hist.length > 40 ) hist.shift(); }
 
 }
 
