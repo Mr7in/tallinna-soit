@@ -254,9 +254,10 @@ export class Game {
 
 	}
 
-	placeGate( obj, g, width ) {
+	placeGate( obj, g, width, height = 6 ) {
 
 		obj.visible = true;
+		obj.scale.y = height / 6;
 		obj.position.set( g.x, this.world.ground( g.x, g.z, g.y + 2 ), g.z );
 		obj.rotation.y = g.yaw;
 		const hw = width / 2;
@@ -314,10 +315,10 @@ export class Game {
 
 		const v = this.vehicle, p = v.pos, G = r.gates, n = G.length;
 		const g = G[ r.next % n ];
-		this.placeGate( r.next % n === 0 ? this.gateF : this.gateA, g, r.T.gw || 16 );
+		this.placeGate( r.next % n === 0 ? this.gateF : this.gateA, g, r.T.gw || 16, r.T.gh );
 		( r.next % n === 0 ? this.gateA : this.gateF ).visible = false;
 		const g2 = G[ ( r.next + 1 ) % n ];
-		this.placeGate( this.gateB, g2, r.T.gw || 16 );
+		this.placeGate( this.gateB, g2, r.T.gw || 16, r.T.gh );
 		this.showArrows( r );
 		r.dist = Math.hypot( p.x - g.x, p.z - g.z );
 		for ( const m of [ this.mini, this.big ] ) m.marks = [ { E: g.x + ORIGIN_E, N: - g.z + ORIGIN_N, color: r.next % n === 0 ? '#e0442e' : '#f4c27a' } ];

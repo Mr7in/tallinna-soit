@@ -19,10 +19,10 @@ const CENTRE = new THREE.Vector2( 5400, 2450 );
 const BUILD_R = 2600, SHOW_R = 3600;
 
 // the kicker: on the runway centre line, lip 420 m before the end of the runway
-export const RAMP = { x: 6880, len: 22, back: 3.5, h: 3.2, w: 16 };
+export const RAMP = { x: 6880, len: 33, back: 5, h: 4.8, w: 24 };
+const RAMP_PLANE = 45; // nose of the airBaltic plane this far past the back of the kicker
 // the three planes on the west part of apron K, noses north
-const PLANES = [ [ 6555, 2832, 'ee' ], [ 6605, 2832, 'lv' ], [ 6655, 2832, 'lt' ] ];
-export const ZONE = [ 'Lennujaama plats', 6820, 2826, 250 ];
+export const ZONES = [ [ 'Lennujaama plats', 6820, 2826, 250 ], [ 'Terminali plats', 3840, 2215, 230 ] ];
 
 // ---------- the cone course (world x east, z south) ----------
 function arc( out, cx, cz, r, a0, a1, step = 3 ) {
@@ -32,20 +32,77 @@ function arc( out, cx, cz, r, a0, a1, step = 3 ) {
 
 }
 
-const SLALOM = [ 6790, 6815, 6840, 6865, 6890 ].map( x => [ x, 2790 ] );
-const DONUT = [ 6925, 2841, 11 ];
-function coursePath() {
+// ---------- the planes ----------
+// [ x, z, livery, yaw ]: yaw 0 = nose (+x of the model) to the north (-z)
+// three Baltic flag liveries on the terminal apron, noses north, part of the terminal course; one plain
+// airBaltic plane on the runway just past the kicker, nose towards it
+const PLANES = [ [ 3780, 2235, 'ee', 0 ], [ 3850, 2235, 'lv', 0 ], [ 3920, 2235, 'lt', 0 ], [ 0, 0, 'ab', 'ramp' ] ];
+// what a car hits round a plane on the ground (local frame, metres): nose gear, main gears, engine nacelles
+const PLANE_FEET = [ [ 15.7, 0, 1.2 ], [ 1.4, 3.4, 1.6 ], [ 1.4, - 3.4, 1.6 ], ...[ 0.5, 4.3, 8 ].flatMap( x => [ [ x, 5.5, 1.8 ], [ x, - 5.5, 1.8 ] ] ) ];
+const planeFeet = () => PLANES.filter( p => p[ 3 ] === 0 ).flatMap( ( [ px, pz ] ) => PLANE_FEET.map( ( [ lx, lz, r ] ) => [ px + lz, pz - lx, r ] ) );
 
-	const P = [ [ 6765, 2799 ], [ 6778, 2799 ] ];
-	SLALOM.forEach( ( [ x ], i ) => P.push( [ x, i % 2 ? 2783 : 2797 ] ) );
-	P.push( [ 6915, 2789 ], [ 6950, 2783 ], [ 7012, 2783 ] );
-	arc( P, 7012, 2806, 23, - 90, 90 );
-	P.push( [ 6980, 2829 ], [ 6950, 2829 ], [ DONUT[ 0 ], 2829 ] );
-	arc( P, DONUT[ 0 ], DONUT[ 1 ], DONUT[ 2 ] + 1, - 90, - 450 ); // a full circle round the pylon
-	P.push( [ 6890, 2829 ], [ 6845, 2829 ], [ 6820, 2838 ], [ 6795, 2829 ], [ 6745, 2829 ] );
-	arc( P, 6745, 2814, 15, 90, 270 );
-	// smooth (Chaikin) and resample at 3 m
-	let Q = P;
+// ---------- the cone courses ----------
+// The old one on the empty concrete of the south apron (K), and a longer one in front of the terminal (apron M)
+// that runs behind the tails of the three Baltic planes, under the west wing of the Estonian one and then under
+// the noses of all three, between their nose gear and engines.
+const COURSES = {
+	kymkaana: {
+		name: 'Lennujaama kümkaana', start: [ 6765, 2799 ], label: [ 'TLL GYMKHANA', 6880, 2812 ], gw: 12,
+		slalom: [ 6790, 6815, 6840, 6865, 6890 ].map( x => [ x, 2790 ] ),
+		donuts: [ [ 6925, 2841, 11 ] ],
+		skip: ( x, z ) => x > 6772 && x < 6908 && z < 2806,
+		points() {
+
+			const P = [ [ 6765, 2799 ], [ 6778, 2799 ] ];
+			this.slalom.forEach( ( [ x ], i ) => P.push( [ x, i % 2 ? 2783 : 2797 ] ) );
+			P.push( [ 6915, 2789 ], [ 6950, 2783 ], [ 7012, 2783 ] );
+			arc( P, 7012, 2806, 23, - 90, 90 );
+			P.push( [ 6980, 2829 ], [ 6950, 2829 ], [ 6925, 2829 ] );
+			arc( P, 6925, 2841, 12, - 90, - 450 ); // a full circle round the pylon
+			P.push( [ 6890, 2829 ], [ 6845, 2829 ], [ 6820, 2838 ], [ 6795, 2829 ], [ 6745, 2829 ] );
+			arc( P, 6745, 2814, 15, 90, 270 );
+			return P;
+
+		},
+	},
+	terminal: {
+		name: 'Terminali kümkaana', start: [ 3685, 2320 ], label: [ 'TLL TERMINAL GYMKHANA', 3860, 2291 ], gw: 11, gh: 1.6,
+		slalom: [ ...[ 3715, 3740, 3765, 3790, 3815, 3840 ].map( x => [ x, 2320 ] ), ...[ 3660, 3660, 3660, 3660, 3660 ].map( ( x, i ) => [ x, 2265 - i * 25 ] ) ],
+		donuts: [ [ 3850, 2131, 11 ] ],
+		skip: ( x, z ) => ( x > 3700 && x < 3855 && z > 2305 ) || ( x < 3675 && z > 2150 && z < 2280 ),
+		points() {
+
+			const P = [ [ 3685, 2320 ], [ 3697, 2320 ] ];
+			// slalom east along the south side
+			this.slalom.slice( 0, 6 ).forEach( ( [ x ], i ) => P.push( [ x, i % 2 ? 2314 : 2326 ] ) );
+			P.push( [ 3870, 2320 ], [ 3920, 2320 ], [ 3965, 2320 ] );
+			arc( P, 3990, 2290, 30, 90, - 90 ); // hairpin at the east end
+			// back west right behind the tails, then north under the west wing of the first plane
+			P.push( [ 3950, 2262 ], [ 3900, 2262 ], [ 3850, 2262 ], [ 3800, 2262 ], [ 3780, 2262 ], [ 3770, 2257 ], [ 3767, 2248 ], [ 3767, 2238 ], [ 3768, 2229 ], [ 3774, 2223 ] );
+			// east under the noses of all three
+			P.push( [ 3790, 2223 ], [ 3820, 2223 ], [ 3850, 2223 ], [ 3880, 2223 ], [ 3920, 2223 ], [ 3950, 2223 ], [ 3972, 2215 ], [ 3985, 2195 ], [ 3985, 2150 ] );
+			arc( P, 3955, 2150, 30, 0, - 90 );
+			// west along the north side with a full circle round the pylon
+			P.push( [ 3920, 2120 ], [ 3885, 2120 ], [ 3850, 2120 ] );
+			arc( P, 3850, 2131, 11, - 90, - 450 );
+			P.push( [ 3810, 2120 ], [ 3760, 2120 ], [ 3700, 2120 ] );
+			arc( P, 3680, 2140, 20, - 90, - 180 );
+			// slalom south along the west side, back round to the start
+			this.slalom.slice( 6 ).reverse().forEach( ( [ , z ], i ) => P.push( [ i % 2 ? 3654 : 3666, z ] ) );
+			P.push( [ 3660, 2285 ], [ 3660, 2300 ] );
+			arc( P, 3680, 2300, 20, 180, 90 );
+			return P;
+
+		},
+	},
+};
+// smooth (Chaikin) and resample at 3 m, starting at the start line
+const pathCache = {};
+function coursePath( id ) {
+
+	if ( pathCache[ id ] ) return pathCache[ id ];
+	const D = COURSES[ id ];
+	let Q = D.points();
 	for ( let it = 0; it < 2; it ++ ) {
 
 		const R = [];
@@ -60,9 +117,8 @@ function coursePath() {
 
 	}
 
-	// start the loop at the start line
 	let k0 = 0, bd = Infinity;
-	Q.forEach( ( q, i ) => { const d = ( q[ 0 ] - 6765 ) ** 2 + ( q[ 1 ] - 2799 ) ** 2; if ( d < bd ) { bd = d; k0 = i; } } );
+	Q.forEach( ( q, i ) => { const d = ( q[ 0 ] - D.start[ 0 ] ) ** 2 + ( q[ 1 ] - D.start[ 1 ] ) ** 2; if ( d < bd ) { bd = d; k0 = i; } } );
 	Q = Q.slice( k0 ).concat( Q.slice( 0, k0 ) );
 	const out = [];
 	let carry = 0;
@@ -75,20 +131,24 @@ function coursePath() {
 
 	}
 
-	return out;
+	return ( pathCache[ id ] = out );
 
 }
 
-// the circuit record for the game's circuit machinery (gates, laps, ghost, leaderboards)
-export function gymkhanaTrack( hY ) {
+// the circuit records for the game's circuit machinery (gates, laps, ghost, leaderboards)
+export function gymkhanaTracks( hY ) {
 
-	const C = coursePath(), pts = [];
-	for ( const [ x, z ] of C ) pts.push( + x.toFixed( 2 ), + z.toFixed( 2 ), + ( hY ? hY( x, z ) : 39 ).toFixed( 2 ) );
-	let len = 0;
-	for ( let i = 0; i < C.length; i ++ ) { const a = C[ i ], b = C[ ( i + 1 ) % C.length ]; len += Math.hypot( b[ 0 ] - a[ 0 ], b[ 1 ] - a[ 1 ] ); }
-	const gates = [];
-	for ( let k = 0; k < C.length; k += 12 ) if ( C.length - k > 6 ) gates.push( k );
-	return { id: 'kymkaana', name: 'Lennujaama kümkaana', len: Math.round( len ), pts, gates, gw: 12, noArrows: true, gym: true };
+	return Object.entries( COURSES ).map( ( [ id, D ] ) => {
+
+		const C = coursePath( id ), pts = [];
+		for ( const [ x, z ] of C ) pts.push( + x.toFixed( 2 ), + z.toFixed( 2 ), + ( hY ? hY( x, z ) : 39 ).toFixed( 2 ) );
+		let len = 0;
+		for ( let i = 0; i < C.length; i ++ ) { const a = C[ i ], b = C[ ( i + 1 ) % C.length ]; len += Math.hypot( b[ 0 ] - a[ 0 ], b[ 1 ] - a[ 1 ] ); }
+		const gates = [];
+		for ( let k = 0; k < C.length; k += 12 ) if ( C.length - k > 6 ) gates.push( k );
+		return { id, name: D.name, len: Math.round( len ), pts, gates, gw: D.gw, gh: D.gh, noArrows: true, gym: true };
+
+	} );
 
 }
 
@@ -247,7 +307,7 @@ export class Airport {
 		W.closest = ( p, maxD, target ) => {
 
 			let best = closest( p, maxD, target );
-			if ( me.planeBVH && me.inBox( p.x, p.z ) && Math.abs( p.x - 6605 ) < 50 && Math.abs( p.z - 2832 ) < 30 ) {
+			if ( me.planeBVH && me.inBox( p.x, p.z ) && me.planeBoxes.some( b => b.distanceToPoint( p ) < maxD ) ) {
 
 				const h = me.planeBVH.closestPointToPoint( p, tmp, 0, best ? best.distance : maxD );
 				if ( h && h.distance < ( best ? best.distance : maxD ) ) {
@@ -292,7 +352,7 @@ export class Airport {
 		this.buildMarkings();
 		await idle();
 		this.buildRamp();
-		this.buildCourse();
+		this.buildCourses();
 		await idle();
 		try { await loadA220(); } catch ( e ) { console.warn( 'a220 model', e ); }
 		this.buildPlanes();
@@ -451,7 +511,7 @@ export class Airport {
 
 		} );
 		const hazard = canvasTex( 128, 128, ( x, s ) => { x.fillStyle = '#f2c230'; x.fillRect( 0, 0, s, s ); x.fillStyle = '#151515'; for ( let k = - 2; k < 4; k ++ ) { x.beginPath(); x.moveTo( k * s / 2, s ); x.lineTo( k * s / 2 + s / 4, s ); x.lineTo( k * s / 2 + s / 4 + s, 0 ); x.lineTo( k * s / 2 + s, 0 ); x.fill(); } } );
-		const mf = new THREE.Mesh( face, new THREE.MeshStandardMaterial( { map: chevron, roughness: 0.85 } ) );
+		const mf = new THREE.Mesh( face, new THREE.MeshStandardMaterial( { map: chevron, roughness: 0.85, side: THREE.DoubleSide } ) );
 		const ms = new THREE.Mesh( side, new THREE.MeshStandardMaterial( { map: hazard, roughness: 0.7, side: THREE.DoubleSide } ) );
 		this.group.add( mf, ms );
 		// two tall flags at the lip so the kicker shows from far away down the runway
@@ -469,13 +529,34 @@ export class Airport {
 
 	}
 
-	buildCourse() {
+	buildCourses() {
 
-		const W = this.world, hY = this.hY, C = coursePath();
-		const n = C.length;
+		const spots = [];
+		for ( const id of Object.keys( COURSES ) ) this.buildCourse( id, spots );
+		const geo = coneGeometry();
+		const mesh = new THREE.InstancedMesh( geo, new THREE.MeshLambertMaterial( { vertexColors: true } ), spots.length );
+		mesh.frustumCulled = false;
+		this.coneMesh = mesh;
+		this.cones = spots.map( ( [ x, z ], i ) => {
+
+			const c = { x, z, y: this.hY( x, z ), h: 0.75, r: 0.22, i, x0: x, z0: z, down: false, pos: new THREE.Vector3(), vel: new THREE.Vector3(), q: new THREE.Quaternion(), w: new THREE.Vector3(), t: 0 };
+			c.fell = ( dx, dz ) => this.knock( c, dx, dz );
+			this.placeCone( c );
+			return c;
+
+		} );
+		this.group.add( mesh );
+
+	}
+
+	buildCourse( id, spots ) {
+
+		const D = COURSES[ id ], W = this.world, hY = this.hY, C = coursePath( id );
+		const n = C.length, feet = planeFeet();
 		const nearPath = ( x, z, d ) => { for ( const p of C ) if ( ( p[ 0 ] - x ) ** 2 + ( p[ 1 ] - z ) ** 2 < d * d ) return true; return false; };
-		const inSlalom = ( x, z ) => x > 6772 && x < 6908 && z < 2806;
-		const inDonut = ( x, z ) => Math.hypot( x - DONUT[ 0 ], z - DONUT[ 1 ] ) < DONUT[ 2 ] + 7;
+		const inDonut = ( x, z ) => D.donuts.some( d => Math.hypot( x - d[ 0 ], z - d[ 1 ] ) < d[ 2 ] + 7 );
+		const underPlane = ( x, z ) => feet.some( f => Math.hypot( x - f[ 0 ], z - f[ 1 ] ) < f[ 2 ] + 0.8 );
+		const skip = ( x, z ) => D.skip( x, z ) || inDonut( x, z );
 		// painted edge lines (white) and the start line (chequered)
 		const Wb = new Builder( W, 4 );
 		for ( const sg of [ - 1, 1 ] ) {
@@ -484,56 +565,49 @@ export class Airport {
 			edge.push( edge[ 0 ] );
 			let run = [];
 			const flush = () => { if ( run.length > 1 ) Wb.strip( run, - 0.12, 0.12, 0.12, 3, hY ); run = []; };
-			for ( const e of edge ) { if ( inSlalom( e[ 0 ], e[ 1 ] ) || inDonut( e[ 0 ], e[ 1 ] ) || nearPath( e[ 0 ], e[ 1 ], 5.5 ) ) flush(); else run.push( e ); }
+			for ( const e of edge ) { if ( skip( e[ 0 ], e[ 1 ] ) || nearPath( e[ 0 ], e[ 1 ], 5.5 ) ) flush(); else run.push( e ); }
 			flush();
 
 		}
 
 		const m = up( Wb.mesh( this.mats.white, 5 ) );
 		if ( m ) this.group.add( m );
-		// chequered start line across the course
-		const a = C[ 0 ], b = C[ 1 ], l = Math.hypot( b[ 0 ] - a[ 0 ], b[ 1 ] - a[ 1 ] );
+		const a = C[ 0 ], b = C[ 1 ];
 		const yaw = Math.atan2( - ( b[ 1 ] - a[ 1 ] ), b[ 0 ] - a[ 0 ] );
-		const chk = canvasTex( 256, 32, ( x, w, h ) => { for ( let i = 0; i < 16; i ++ ) for ( let j = 0; j < 2; j ++ ) { x.fillStyle = ( i + j ) % 2 ? '#111' : '#f4f4f0'; x.fillRect( i * 16, j * 16, 16, 16 ); } }, false );
+		const chk = canvasTex( 256, 32, ( x ) => { for ( let i = 0; i < 16; i ++ ) for ( let j = 0; j < 2; j ++ ) { x.fillStyle = ( i + j ) % 2 ? '#111' : '#f4f4f0'; x.fillRect( i * 16, j * 16, 16, 16 ); } }, false );
 		const sl = new THREE.Mesh( new THREE.PlaneGeometry( 1.5, 12.4 ).rotateX( - Math.PI / 2 ).rotateY( yaw ), new THREE.MeshLambertMaterial( { map: chk, polygonOffset: true, polygonOffsetFactor: - 1.5, polygonOffsetUnits: - 10 } ) );
 		chk.rotation = Math.PI / 2; chk.center.set( 0.5, 0.5 );
 		sl.position.set( a[ 0 ], hY( a[ 0 ], a[ 1 ] ) + 0.13, a[ 1 ] );
 		this.group.add( sl );
-		void l;
 		// big painted course name on the concrete
-		const name = new THREE.Mesh( new THREE.PlaneGeometry( 60, 11 ).rotateX( - Math.PI / 2 ), new THREE.MeshLambertMaterial( { map: textTex( 'TLL GYMKHANA', '#f2f2ec', 1024, 192, 'bold 150px Arial' ), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: - 1.5, polygonOffsetUnits: - 10 } ) );
-		name.position.set( 6880, hY( 6880, 2812 ) + 0.12, 2812 );
+		const [ text, lx, lz ] = D.label, lw = text.length * 4.6;
+		const name = new THREE.Mesh( new THREE.PlaneGeometry( lw, 11 ).rotateX( - Math.PI / 2 ), new THREE.MeshLambertMaterial( { map: textTex( text, '#f2f2ec', Math.round( lw * 17 ), 192, 'bold 150px Arial' ), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: - 1.5, polygonOffsetUnits: - 10 } ) );
+		name.position.set( lx, hY( lx, lz ) + 0.12, lz );
 		name.renderOrder = 6; name.userData.sh = 1;
 		this.group.add( name );
 
-		// cones: along both edges every 8 m, the slalom pylons, a ring of them round the donut pylon
-		const spots = [];
+		// cones: along both edges every 9 m (none inside the planes' gear and engines), the slalom pylons, a ring
+		// of them round each donut pylon
+		const mine = [];
 		for ( const sg of [ - 1, 1 ] ) for ( let i = 0; i < n; i += 3 ) {
 
 			const p = C[ i ], q = C[ ( i - 1 + n ) % n ], r = C[ ( i + 1 ) % n ], L = Math.hypot( r[ 0 ] - q[ 0 ], r[ 1 ] - q[ 1 ] ) || 1;
 			const x = p[ 0 ] + ( r[ 1 ] - q[ 1 ] ) / L * 6.8 * sg, z = p[ 1 ] - ( r[ 0 ] - q[ 0 ] ) / L * 6.8 * sg;
-			if ( inSlalom( x, z ) || inDonut( x, z ) || nearPath( x, z, 6.2 ) ) continue;
-			if ( spots.some( s => ( s[ 0 ] - x ) ** 2 + ( s[ 1 ] - z ) ** 2 < 16 ) ) continue;
-			spots.push( [ x, z ] );
+			if ( skip( x, z ) || underPlane( x, z ) || nearPath( x, z, 6.2 ) ) continue;
+			if ( mine.some( s => ( s[ 0 ] - x ) ** 2 + ( s[ 1 ] - z ) ** 2 < 16 ) ) continue;
+			mine.push( [ x, z ] );
 
 		}
 
-		for ( const s of SLALOM ) spots.push( s );
-		for ( let k = 0; k < 6; k ++ ) spots.push( [ DONUT[ 0 ] + Math.cos( k / 6 * 6.283 ) * 1.4, DONUT[ 1 ] + Math.sin( k / 6 * 6.283 ) * 1.4 ] );
-		spots.push( [ DONUT[ 0 ], DONUT[ 1 ] ] );
-		const geo = coneGeometry();
-		const mesh = new THREE.InstancedMesh( geo, new THREE.MeshLambertMaterial( { vertexColors: true } ), spots.length );
-		mesh.frustumCulled = false;
-		this.coneMesh = mesh;
-		this.cones = spots.map( ( [ x, z ], i ) => {
+		for ( const s of D.slalom ) mine.push( s );
+		for ( const d of D.donuts ) {
 
-			const c = { x, z, y: hY( x, z ), h: 0.75, r: 0.22, i, x0: x, z0: z, down: false, pos: new THREE.Vector3(), vel: new THREE.Vector3(), q: new THREE.Quaternion(), w: new THREE.Vector3(), t: 0 };
-			c.fell = ( dx, dz ) => this.knock( c, dx, dz );
-			this.placeCone( c );
-			return c;
+			for ( let k = 0; k < 6; k ++ ) mine.push( [ d[ 0 ] + Math.cos( k / 6 * 6.283 ) * 1.4, d[ 1 ] + Math.sin( k / 6 * 6.283 ) * 1.4 ] );
+			mine.push( [ d[ 0 ], d[ 1 ] ] );
 
-		} );
-		this.group.add( mesh );
+		}
+
+		spots.push( ...mine );
 
 	}
 
@@ -594,14 +668,26 @@ export class Airport {
 	buildPlanes() {
 
 		const parts = [];
-		for ( const [ x, z, liv ] of PLANES ) {
+		this.planeBoxes = [];
+		for ( const [ x0, z0, liv, yaw ] of PLANES ) {
 
 			const p = buildA220( LIVERIES[ liv ] );
+			let x = x0, z = z0, ry = Math.PI / 2; // nose (+x) to the north (-z)
+			if ( yaw === 'ramp' ) {
+
+				// nose towards the kicker, on the runway centre line
+				const r = this.rd, d = RAMP.back + RAMP_PLANE + 19.35;
+				x = r.lx + r.dx * d; z = r.lz + r.dz * d;
+				ry = Math.atan2( r.dz, - r.dx );
+
+			}
+
 			p.position.set( x, this.hY( x, z ) + 0.065, z );
-			p.rotation.y = Math.PI / 2; // nose (+x) to the north (-z)
+			p.rotation.y = ry;
 			this.group.add( p );
 			p.updateMatrixWorld( true );
 			p.traverse( o => { if ( o.isMesh && o.userData.solid ) { const g = o.geometry.clone().toNonIndexed(); for ( const k of Object.keys( g.attributes ) ) if ( k !== 'position' ) g.deleteAttribute( k ); g.applyMatrix4( o.matrixWorld ); parts.push( g ); } } );
+			this.planeBoxes.push( new THREE.Box3().setFromObject( p ) );
 
 		}
 

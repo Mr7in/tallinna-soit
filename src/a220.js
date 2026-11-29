@@ -13,6 +13,8 @@ export const LIVERIES = {
 	ee: { id: 0, fin: [ C( 0x2b8fe0 ), C( 0x111214 ), C( 0xf6f6f4 ) ], a: C( 0x2b8fe0 ), b: C( 0x111214 ), c: C( 0xf6f6f4 ) },
 	lv: { id: 1, fin: [ C( 0xb4232f ), C( 0xf6f6f4 ), C( 0xb4232f ) ], a: C( 0xb4232f ), b: C( 0xf6f6f4 ), c: C( 0xb4232f ) },
 	lt: { id: 2, fin: [ C( 0xfdb913 ), C( 0x0b7a4b ), C( 0xc1272d ) ], a: C( 0xfdb913 ), b: C( 0x0b7a4b ), c: C( 0xc1272d ) },
+	// the airline's own livery: white with lime green tail, engines and winglets
+	ab: { id: 3, fin: [ C( 0xb9cf14 ), C( 0xb9cf14 ), C( 0xb9cf14 ) ], a: C( 0xf6f6f4 ), b: C( 0xf6f6f4 ), c: C( 0xf6f6f4 ) },
 };
 
 const LIME = 0xb9cf14;
@@ -80,6 +82,8 @@ const BACK = V( - 1, 0, 0 ), UP = V( 0, 1, 0 ), SIDE = V( 0, 0, 1 );
 
 function liveryCode( liv ) {
 
+	if ( liv.id === 3 ) return `
+				if ( a < - 0.95 ) col = vec3( 0.78, 0.8, 0.82 );`;
 	return liv.id === 0 ? `
 				if ( a < 0.55 + 0.33 * w + tail * 1.25 + nose * 0.9 ) col = uA;
 				if ( a < 0.0 + 0.3 * w + tail * 0.55 + nose * 0.75 ) col = uB;

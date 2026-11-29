@@ -39,3 +39,7 @@ The models in public/models were prepared with scripts/models/build-cars.mjs, bu
   - "AE0090 Volvo 740 GLE handbrake turn 01.flac" by audible-edge (Creative Commons 0), https://freesound.org/people/audible-edge/sounds/76804/
   - "vehicle car porsche 911 revving engine motor boxer" by jerry.berumen (Attribution), https://freesound.org/people/jerry.berumen/sounds/772802/
 <!-- sounds:end -->
+- Drivable cars: "Ford Sierra Cosworth RS500" by TheTallOne, https://sketchfab.com/3d-models/ford-sierra-cosworth-rs500-4ce93fca01c2461fa27a6dcab7b01aaf
+  and "Porsche 911 (930) Turbo 1975" by Lexyc16, https://sketchfab.com/3d-models/porsche-911-930-turbo-1975-de1ffd344c41481892511f7fd332c136
+  (prepared with scripts/models/build-cars.mjs)
+- Railway viaducts and bridge outlines (src/structures-data.json, scripts/prepare-structures.mjs): © OpenStreetMap contributors

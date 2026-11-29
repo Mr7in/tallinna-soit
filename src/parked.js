@@ -186,6 +186,7 @@ export class ParkedCars {
 
 			area = Math.abs( area ) / 2;
 			if ( area < MIN_LOT ) continue;
+			if ( this.skip && this.skip( P ) ) continue; // a lot with its own cars (the Ülemiste car meet)
 			const vx = - uz, vz = ux;
 			let u0 = 1e9, u1 = - 1e9, v0 = 1e9, v1 = - 1e9;
 			for ( let i = 0; i < P.length; i += 2 ) {
@@ -195,13 +196,22 @@ export class ParkedCars {
 
 			}
 
-			// a third to under half of the stalls taken
+			// a third to under half of the stalls taken. The stalls are visited in a random order, so when the cap
+			// is reached the cars are still spread over the whole lot (they used to fill it row by row from one corner)
 			const fill = 0.3 + hash( P[ 0 ], P[ 1 ], 1 ) * 0.15;
 			const period = STALL_D * 2 + AISLE;
+			const stalls = [];
 			for ( let v = v0 + 1; v < v1 - STALL_D; v += period ) for ( let row = 0; row < 2; row ++ ) {
 
 				const vc = v + STALL_D * ( row + 0.5 );
-				for ( let u = u0 + STALL_W; u < u1 - STALL_W / 2; u += STALL_W ) {
+				for ( let u = u0 + STALL_W; u < u1 - STALL_W / 2; u += STALL_W ) stalls.push( [ u, vc, row ] );
+
+			}
+
+			stalls.sort( ( a, b ) => hash( a[ 0 ], a[ 1 ], 9 ) - hash( b[ 0 ], b[ 1 ], 9 ) );
+			{
+
+				for ( const [ u, vc, row ] of stalls ) {
 
 					if ( c.cars.length >= cap || mesh.instanceCount >= mesh.maxInstanceCount ) break;
 					const x = u * ux + vc * vx, z = u * uz + vc * vz;
