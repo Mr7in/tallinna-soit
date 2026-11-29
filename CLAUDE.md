@@ -26,3 +26,5 @@
 - Rear-drive cars oversteer on the power (`BAL` side-grip balance + `POWER_STEER` throttle steer that only pushes
   towards an angle the throttle sets); counter-steer is never limited by the speed-sensitive lock.
 - Exhaust flames: one per tailpipe, positions in `CARS[id].exhaust` (src/car.js), measured on each model (+x = left).
+- Automatic clutch: the handbrake presses it on rear/front drive (`clutch`, `slipT` in vehicle.js), so the engine
+  revs freely and the turbo stays spooled; letting go dumps it. AWD keeps front drive instead.

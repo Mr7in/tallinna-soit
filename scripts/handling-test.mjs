@@ -159,6 +159,23 @@ for ( const spec of CAR_SPECS ) {
 
 	}
 
+	// automatic clutch: on the handbrake with the throttle held, the revs stay up (and the turbo spooled); letting go
+	// dumps the clutch and the driven wheels spin up (a power slide); four-wheel drive keeps pulling on the front
+	{
+
+		const w = mk( id, P ), q = ctl(); upTo( w, q, 60 );
+		let lo = 1e9;
+		for ( let t = 0; t < 0.6; t += DT ) { q.handbrake = true; kb( q, 1, 0, 1 ); w.update( DT, q ); if ( t > 0.25 ) lo = Math.min( lo, w.rpm ); }
+		const boost = w.boost;
+		q.handbrake = false; let kick = - 1e9;
+		const di = spec.drive === 'fwd' ? [ 0, 1 ] : [ 2, 3 ];
+		for ( let t = 0; t < 0.3; t += DT ) { kb( q, 1, 0, 1 ); w.update( DT, q ); const road = w.vel.length(), wh = Math.max( ...di.map( i => w.wheels[ i ].omega * w.radius ) ); kick = Math.max( kick, ( wh - road ) * 3.6 ); }
+		const minRpm = spec.drive === 'awd' ? 2500 : w.redline * 0.8;
+		check( lo > minRpm && ( ! spec.turbo || boost > 0.6 ), `pro: handbrake + full throttle: revs stay at ${lo.toFixed( 0 )} (min ${minRpm.toFixed( 0 )})${spec.turbo ? `, boost ${boost.toFixed( 2 )}` : ''}` );
+		if ( spec.drive !== 'awd' ) check( kick > 8, `  handbrake let go: clutch dump, driven wheels ${kick.toFixed( 0 )} km/h faster than the car` );
+
+	}
+
 	const rp2 = corner( id, P, 120 );
 	check( rp2.maxS < 25 && rp2.ok, `pro: full lock at 120 km/h does not spin by itself: slide ${rp2.maxS.toFixed( 0 )} deg` );
 

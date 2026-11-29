@@ -108,7 +108,7 @@ export class Vehicle {
 		this.spheres = [ [ 0.6, 0, 1.6 ], [ - 0.6, 0, 1.6 ], [ 0.6, 0, - 1.65 ], [ - 0.6, 0, - 1.65 ], [ 0.62, 0.05, 0 ], [ - 0.62, 0.05, 0 ], [ 0, 0.55, - 0.25 ] ].map( a => new V3( ...a ) );
 		this.impact = 0;
 		this.drift = 0; this.driftDir = 0; this.slide = 0; this.slideRate = 0; this.acc = 0; this.vpos = new V3(); this.sub = 0;
-		this.handT = 0; this.escCut = 1; this.uCut = 1; this.aids = { abs: 0, tc: 0, esc: 0 }; // aids: how hard each one works right now (for the HUD)
+		this.handT = 0; this.clutch = 1; this.slipT = 0; this.escCut = 1; this.uCut = 1; this.aids = { abs: 0, tc: 0, esc: 0 }; // aids: how hard each one works right now (for the HUD)
 		this.setSpec( CAR_SPECS[ 0 ] );
 		this.boost = 0;
 		this.events = [];
@@ -244,9 +244,40 @@ export class Vehicle {
 		const GS = this.gearSet, S = this.spec, FIN = S.final, arcade = true, A = S.arc;
 		const ratio = GS[ this.gear ] * FIN;
 		let Te = 0;
+		// automatic clutch: the handbrake presses it (rear and front drive; on four-wheel drive the handbrake opens the
+		// centre coupling instead and the front keeps pulling). The engine revs freely while it is in, and when the
+		// handbrake is let go the clutch bites from those revs: a clutch dump that kicks the car into a power slide.
+		const clutchIn = hand && S.drive !== 'awd' && this.gear !== 0;
+		this.clutch = clutchIn ? Math.max( 0, ( this.clutch ?? 1 ) - dt / 0.06 ) : Math.min( 1, ( this.clutch ?? 1 ) + dt / 0.12 );
+		const torqueAt = rpm => engineTorque( S.curve, rpm ) * ( S.turbo ? 0.7 + 0.3 * this.boost : 1 ) * ( 1 + ( A.power - 1 ) * 0.45 ); // (most of the old arcade power boost is gone)
+		const spool = () => {
+
+			// turbo: boost builds with revs and throttle, with a bit of lag
+			const want = S.turbo && throttle > 0.25 && this.rpm > 2000 ? Math.min( 1, ( this.rpm - 2000 ) / 1800 ) * throttle : 0;
+			this.boost += ( want - this.boost ) * Math.min( 1, dt * ( want > this.boost ? 3.2 * this.rpm / 4000 : 5 ) );
+
+		};
+
 		if ( this.gear === 0 ) {
 
 			this.rpm += ( IDLE + throttle * 6400 - this.rpm ) * Math.min( 1, dt * 5 );
+
+		} else if ( this.clutch < 1 || this.slipT > 0 ) {
+
+			// clutch slipping (in, biting, or catching up after a dump): engine and wheels meet through the clutch
+			const wheelRpm = Math.max( 0, wAvg * ratio * 60 / ( 2 * Math.PI ) );
+			spool();
+			const free = IDLE + throttle * ( this.limit - IDLE ); // where the engine heads with nothing on it
+			const Teng = throttle > 0.05 && this.rpm < this.limit ? torqueAt( this.rpm ) * throttle : - 25;
+			const cap = 1.7 * Math.max( ...S.curve.map( c => c[ 1 ] ) ) * this.clutch; // a clutch holds well above peak torque
+			const Tc = clamp( 2.2 * ( this.rpm - wheelRpm ), - cap, cap ); // Nm, through the clutch
+			// engine speed: its own torque minus what the clutch takes; free revving is quick (a light flywheel)
+			this.rpm += ( Teng - Tc ) * 2.4 * dt * 60 / ( 2 * Math.PI ) / 0.16;
+			if ( this.clutch === 0 ) this.rpm += ( free - this.rpm ) * Math.min( 1, dt * 7 );
+			Te = Tc;
+			// done slipping once the engine and the wheels turn together again
+			this.slipT = this.clutch < 1 ? 0.5 : Math.abs( this.rpm - wheelRpm ) > 250 ? Math.max( 0, this.slipT - dt ) : 0;
+			if ( this.rpm > this.limit ) this.rpm = this.limit;
 
 		} else {
 
@@ -254,10 +285,8 @@ export class Vehicle {
 			const slipping = wheelRpm < 1300;
 			const target = slipping ? Math.max( wheelRpm, IDLE + throttle * 2600 ) : wheelRpm;
 			this.rpm += ( target - this.rpm ) * Math.min( 1, dt * ( slipping ? 8 : 40 ) );
-			// turbo: boost builds with revs and throttle, with a bit of lag
-			const want = S.turbo && throttle > 0.25 && this.rpm > 2000 ? Math.min( 1, ( this.rpm - 2000 ) / 1800 ) * throttle : 0;
-			this.boost += ( want - this.boost ) * Math.min( 1, dt * ( want > this.boost ? 3.2 * this.rpm / 4000 : 5 ) );
-			Te = engineTorque( S.curve, this.rpm ) * throttle * ( S.turbo ? 0.7 + 0.3 * this.boost : 1 ) * ( 1 + ( A.power - 1 ) * 0.45 ); // (most of the old arcade power boost is gone: real torque spins the rear wheels enough)
+			spool();
+			Te = torqueAt( this.rpm ) * throttle;
 			if ( ! slipping && throttle < 0.05 ) Te -= 35 + this.rpm * 0.008; // engine braking
 			if ( this.rpm > this.limit ) Te = Math.min( Te, 0 );
 			if ( this.shiftT > 0 ) Te = 0;
@@ -267,14 +296,16 @@ export class Vehicle {
 		this.rpm = Math.max( IDLE * 0.9, Math.min( this.limit + 150, this.rpm ) );
 		const wheelT = Te * ratio * 0.85; // split per axle below (AWD 40/60, front only with handbrake)
 
-		if ( this.auto && this.shiftT <= 0 && this.gear >= 1 ) {
+		if ( this.auto && this.shiftT <= 0 && this.gear >= 1 && this.clutch === 1 && this.slipT === 0 ) {
 
 			this.sinceShift = ( this.sinceShift || 0 ) + dt;
 			// use road speed (not spinning wheels) to pick gears, with hysteresis
 			const roadRpm = Math.abs( vF ) / this.radius * GS[ this.gear ] * FIN * 60 / ( 2 * Math.PI );
 			const lowerRpm = this.gear > 1 ? roadRpm * GS[ this.gear - 1 ] / GS[ this.gear ] : Infinity;
-			if ( this.rpm > this.redline - 400 && roadRpm > this.redline - 1200 && this.gear < S.gears.length ) { this.gear ++; this.shiftT = 0.14; this.sinceShift = 0; this.events.push( [ 'shift', 1 ] ); if ( this.boost > 0.5 ) this.events.push( [ 'bov', this.boost * 0.7 ], [ 'pop', 0.9 ] ); }
-			else if ( this.gear > 1 && this.sinceShift > 0.8 && roadRpm < ( throttle > 0.8 ? this.redline * 0.38 : 2100 ) && lowerRpm < this.redline - 1000 ) { this.gear --; this.shiftT = 0.1; this.sinceShift = 0; this.events.push( [ 'shift', 1 ] ); }
+			// in a slide the road speed along the nose says little: the box goes by the engine there, so it neither
+			// bounces off the limiter nor shifts up early (the revs stay in the power band)
+			if ( this.rpm > this.redline - 400 && ( roadRpm > this.redline - 1200 || this.drift > 0.3 ) && this.gear < S.gears.length ) { this.gear ++; this.shiftT = 0.14; this.sinceShift = 0; this.events.push( [ 'shift', 1 ] ); if ( this.boost > 0.5 ) this.events.push( [ 'bov', this.boost * 0.7 ], [ 'pop', 0.9 ] ); }
+			else if ( this.gear > 1 && this.sinceShift > 0.8 && ( this.drift > 0.3 ? this.rpm < this.redline * 0.45 && throttle > 0.5 : roadRpm < ( throttle > 0.8 ? this.redline * 0.38 : 2100 ) ) && lowerRpm < this.redline - 1000 ) { this.gear --; this.shiftT = 0.1; this.sinceShift = 0; this.events.push( [ 'shift', 1 ] ); }
 
 		}
 
