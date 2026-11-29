@@ -1181,7 +1181,7 @@ function readInput( dt ) {
 		const b = i => gp.buttons[ i ] || { value: 0, pressed: false };
 		if ( b( 10 ).pressed || b( 11 ).pressed ) { orbit.yaw = 0; orbit.pitch = 0; }
 		if ( b( 7 ).value > 0.03 ) gas = b( 7 ).value;
-		if ( b( 6 ).value > 0.03 ) brk = b( 6 ).value;
+		if ( b( 6 ).value > 0.03 ) brk = b( 6 ).value ** 1.8; // the wheels lock near half the brake force: without the curve half a trigger was already a full stop
 		if ( b( 0 ).pressed ) hand = true;
 
 	}
@@ -2007,6 +2007,7 @@ function drawTachoBar() {
 	if ( ctl.handbrake ) { c.textAlign = 'right'; c.fillStyle = '#e0442e'; c.font = `700 26px ${FONT}`; c.fillText( 'P', 1176, 40 ); c.textAlign = 'left'; }
 	c.font = `500 20px ${FONT}`; c.fillStyle = '#8d939c';
 	c.fillText( Math.round( vehicle.rpm / 10 ) * 10 + ' P/MIN', 988, 72 );
+	for ( const [ y, v, col ] of [ [ 56, ctl.brake, '#e0442e' ], [ 67, ctl.throttle, '#5fd08a' ] ] ) { c.fillStyle = 'rgba(255,255,255,0.12)'; c.fillRect( 1104, y, 72, 6 ); c.fillStyle = col; c.fillRect( 1104, y, 72 * Math.max( 0, Math.min( 1, v ) ), 6 ); c.fillStyle = '#8d939c'; }
 	if ( vehicle.spec.turbo ) {
 
 		c.fillText( 'TURBO', 988, 102 );
@@ -2080,6 +2081,14 @@ function drawTacho() {
 	}
 
 	if ( ctl.handbrake ) { c.fillStyle = '#e0442e'; c.font = `700 24px ${FONT}`; c.fillText( 'P', cx, cy - 94 ); }
+	// pedals: how far the brake (left, red) and the throttle (right, green) are pressed
+	for ( const [ x, v, col ] of [ [ cx - 92, ctl.brake, '#e0442e' ], [ cx + 82, ctl.throttle, '#5fd08a' ] ] ) {
+
+		const y0 = cy + 112, hh = 92, k = Math.max( 0, Math.min( 1, v ) );
+		c.fillStyle = 'rgba(255,255,255,0.12)'; c.fillRect( x, y0, 10, hh );
+		c.fillStyle = col; c.fillRect( x, y0 + hh * ( 1 - k ), 10, hh * k );
+
+	}
 
 }
 
