@@ -70,9 +70,9 @@ const placeVec = p => { const { E, N } = toLest( p.lat, p.lon ); return toWorld(
 const isTouch = matchMedia( '(pointer: coarse)' ).matches;
 const S = {
 	car: store.get( 'car', 'rally' ),
-	// driver aids (DiRT 3 style). Defaults: medium on a computer, everything on for touch screens.
-	// An old manual-gearbox choice carries over.
-	aid: store.get( 'aid', { ...ASSIST_PRESETS[ isTouch ? 'easy' : 'medium' ], ...( store.get( 'auto', true ) === false ? { box: 'manual' } : {} ) } ),
+	// driver aids (DiRT 3 style). Default everywhere: Pro (no aids) with the automatic gearbox. Version 2 of the
+	// setting moved everyone onto that default once.
+	aid: store.get( 'aidv', 0 ) >= 2 ? store.get( 'aid', { ...ASSIST_PRESETS.pro } ) : { ...ASSIST_PRESETS.pro },
 	place: 0, // the game always opens at Kristiine
 	detail: store.get( 'detail', isTouch ? 2 : 3 ),
 	cam: 0,
@@ -88,7 +88,8 @@ const S = {
 // the old on/off sound switch became two levels (game sound, music): "off" there means both at zero
 if ( store.get( 'muted', false ) ) { S.sfx = 0; S.music = 0; store.set( 'sfx', 0 ); store.set( 'music', 0 ); store.set( 'muted', false ); }
 if ( ! CAR_SPECS.find( c => c.id === S.car ) ) S.car = 'rally';
-if ( ! S.aid || typeof S.aid !== 'object' || ! [ 'auto', 'semi', 'manual' ].includes( S.aid.box ) ) S.aid = { ...ASSIST_PRESETS[ isTouch ? 'easy' : 'medium' ] };
+if ( ! S.aid || typeof S.aid !== 'object' || ! [ 'auto', 'semi', 'manual' ].includes( S.aid.box ) ) S.aid = { ...ASSIST_PRESETS.pro };
+store.set( 'aidv', 2 ); store.set( 'aid', S.aid );
 const specOf = id => CAR_SPECS.find( c => c.id === id );
 
 // ---------- renderer / scene ----------

@@ -34,7 +34,7 @@ const DEFS = {
 		hw: [ [ - 2.18, 0.7 ], [ - 2.1, 0.8 ], [ - 1.95, 0.85 ], [ - 1.27, 0.885 ], [ - 0.7, 0.85 ], [ 0.7, 0.85 ], [ 1.28, 0.885 ], [ 1.95, 0.84 ], [ 2.12, 0.77 ], [ 2.2, 0.67 ] ],
 		gh: [ - 1.42, 0.85 ], roof: [ [ - 1.42, 1.04 ], [ - 0.85, 1.37 ], [ 0.05, 1.4 ], [ 0.85, 1.01 ] ], hwR: [ [ - 1.42, 0.7 ], [ - 0.85, 0.63 ], [ 0.05, 0.63 ], [ 0.85, 0.71 ] ],
 		topGlass: [ [ - 1.42, - 0.85 ], [ 0.05, 0.85 ] ], sideGlass: [ [ - 1.08, - 0.34 ], [ - 0.22, 0.78 ] ],
-		stripe: 'upper', rim: 0xc9a13b, spokes: 5, extras: [ 'scoop', 'wing', 'fogs', 'flaps', 'vent' ], exhaust: [ [ - 0.5, 0.3 ] ],
+		stripe: 'upper', rim: 0xc9a13b, spokes: 5, extras: [ 'scoop', 'wing', 'fogs', 'flaps', 'vent' ], exhaust: [ [ 0.35, 0.26 ] ],
 		lights: { front: 'round', rear: 'wide' },
 	},
 
@@ -45,7 +45,7 @@ const DEFS = {
 		hw: [ [ - 2.35, 0.84 ], [ - 2.28, 0.88 ], [ - 1.3, 0.895 ], [ 0, 0.87 ], [ 1.36, 0.895 ], [ 2.22, 0.87 ], [ 2.36, 0.8 ] ],
 		gh: [ - 2.28, 0.95 ], roof: [ [ - 2.28, 1.36 ], [ - 2.2, 1.42 ], [ 0.25, 1.44 ], [ 0.95, 1.0 ] ], hwR: [ [ - 2.28, 0.75 ], [ - 2.2, 0.75 ], [ 0.25, 0.73 ], [ 0.95, 0.79 ] ],
 		topGlass: [ [ - 2.35, - 2.28 ], [ 0.25, 0.95 ] ], sideGlass: [ [ - 2.14, - 1.42 ], [ - 1.3, - 0.32 ], [ - 0.2, 0.86 ] ],
-		stripe: 'lower', rim: 0xe8e8e8, spokes: 6, extras: [ 'splitter', 'tailspoiler' ], exhaust: [ [ 0.55, 0.22 ] ],
+		stripe: 'lower', rim: 0xe8e8e8, spokes: 6, extras: [ 'splitter', 'tailspoiler' ], exhaust: [ [ 0.55, 0.33 ] ],
 		lights: { front: 'rect', rear: 'tall' },
 	},
 
@@ -56,7 +56,7 @@ const DEFS = {
 		hw: [ [ - 2.2, 0.72 ], [ - 2.12, 0.82 ], [ - 1.95, 0.86 ], [ - 1.35, 0.895 ], [ - 0.7, 0.86 ], [ 0.7, 0.86 ], [ 1.4, 0.895 ], [ 2.0, 0.86 ], [ 2.16, 0.78 ], [ 2.24, 0.69 ] ],
 		gh: [ - 1.5, 0.72 ], roof: [ [ - 1.5, 1.02 ], [ - 0.95, 1.31 ], [ - 0.05, 1.34 ], [ 0.72, 0.97 ] ], hwR: [ [ - 1.5, 0.67 ], [ - 0.95, 0.63 ], [ - 0.05, 0.63 ], [ 0.72, 0.7 ] ],
 		topGlass: [ [ - 1.5, - 0.95 ], [ - 0.05, 0.72 ] ], sideGlass: [ [ - 1.18, - 0.6 ], [ - 0.55, 0.62 ] ],
-		stripe: null, rim: 0xc3c7cc, spokes: 10, extras: [ 'lip', 'kidney' ], exhaust: [ [ - 0.55, 0.2 ], [ - 0.42, 0.2 ], [ 0.42, 0.2 ], [ 0.55, 0.2 ] ],
+		stripe: null, rim: 0xc3c7cc, spokes: 10, extras: [ 'lip', 'kidney' ], exhaust: [ [ 0.38, 0.23 ], [ 0.49, 0.23 ] ],
 		lights: { front: 'quad', rear: 'wide' },
 	},
 
@@ -68,7 +68,7 @@ const DEFS = {
 		hw: [ [ - 2.45, 0.76 ], [ - 2.3, 0.84 ], [ - 1.4, 0.89 ], [ 0.7, 0.87 ], [ 1.4, 0.89 ], [ 2.0, 0.84 ], [ 2.1, 0.74 ] ],
 		gh: [ - 1.6, 0.74 ], roof: [ [ - 1.6, 1.02 ], [ - 1.0, 1.38 ], [ 0.1, 1.4 ], [ 0.85, 0.97 ] ], hwR: [ [ - 1.6, 0.68 ], [ - 1.0, 0.64 ], [ 0.1, 0.64 ], [ 0.85, 0.7 ] ],
 		topGlass: [ [ - 1.6, - 1.0 ], [ 0.1, 0.85 ] ], sideGlass: [ [ - 1.2, - 0.6 ], [ - 0.55, 0.75 ] ],
-		stripe: null, rim: 0xd8d8d8, spokes: 7, extras: [ 'wing', 'lip' ], exhaust: [ [ - 0.5, 0.24 ] ],
+		stripe: null, rim: 0xd8d8d8, spokes: 7, extras: [ 'wing', 'lip' ], exhaust: [ [ 0.55, 0.29 ] ],
 		lights: { front: 'rect', rear: 'wide' },
 	},
 	porsche: {
@@ -78,7 +78,7 @@ const DEFS = {
 		hw: [ [ - 1.9, 0.78 ], [ - 1.7, 0.88 ], [ - 0.86, 0.89 ], [ 0.6, 0.84 ], [ 1.41, 0.86 ], [ 2.2, 0.78 ], [ 2.33, 0.7 ] ],
 		gh: [ - 1.6, 0.8 ], roof: [ [ - 1.6, 0.95 ], [ - 0.9, 1.22 ], [ - 0.1, 1.28 ], [ 0.75, 0.92 ] ], hwR: [ [ - 1.6, 0.66 ], [ - 0.9, 0.6 ], [ - 0.1, 0.6 ], [ 0.75, 0.7 ] ],
 		topGlass: [ [ - 1.6, - 0.9 ], [ - 0.1, 0.75 ] ], sideGlass: [ [ - 1.0, - 0.5 ], [ - 0.45, 0.6 ] ],
-		stripe: null, rim: 0x1a1a1a, spokes: 5, extras: [ 'lip' ], exhaust: [ [ 0.45, 0.28 ] ],
+		stripe: null, rim: 0x1a1a1a, spokes: 5, extras: [ 'lip' ], exhaust: [ [ 0.55, 0.28 ], [ - 0.55, 0.22 ] ],
 		lights: { front: 'round', rear: 'wide' },
 	},
 
@@ -465,11 +465,18 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 	// ---- exhaust flame for pops ----
 	const flameMat = new THREE.MeshBasicMaterial( { color: 0xff9a2e, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false } );
 	const flameGeo = new THREE.ConeGeometry( 0.1, 0.6, 10, 1, true ).rotateX( - Math.PI / 2 ).translate( 0, 0, - 0.3 );
-	const flame = new THREE.Mesh( flameGeo, flameMat );
-	flame.position.set( D.exhaust[ 0 ][ 0 ], D.exhaust[ 0 ][ 1 ], zR - 0.1 );
-	const core = new THREE.Mesh( flameGeo, new THREE.MeshBasicMaterial( { color: 0xbfd8ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false } ) );
-	core.scale.set( 0.5, 0.5, 0.55 ); flame.add( core );
-	body.add( flame );
+	// one flame per tailpipe (exhaust: [ x, y ] in the body frame, +x = the car's left; measured on each model)
+	const coreMat = new THREE.MeshBasicMaterial( { color: 0xbfd8ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false } );
+	const flames = D.exhaust.map( ( [ ex, ey ] ) => {
+
+		const f = new THREE.Mesh( flameGeo, flameMat );
+		f.position.set( ex, ey, zR - 0.1 );
+		const core = new THREE.Mesh( flameGeo, coreMat );
+		core.scale.set( 0.5, 0.5, 0.55 ); f.add( core );
+		body.add( f );
+		return f;
+
+	} );
 	let flameT = 0;
 
 	// ---- the real car model replaces the procedural body and wheels when it has loaded ----
@@ -480,7 +487,7 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 	const rims = [];
 	if ( model ) {
 
-		for ( const o of body.children.slice() ) if ( o !== flame ) body.remove( o );
+		for ( const o of body.children.slice() ) if ( ! flames.includes( o ) ) body.remove( o );
 		const src = model.children.find( c => c.name === 'body' ).clone();
 		src.traverse( o => {
 
@@ -542,7 +549,7 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 		}
 
 		const box = new THREE.Box3().setFromObject( src );
-		flame.position.set( D.exhaust[ 0 ][ 0 ], 0.28, box.min.z - 0.02 );
+		flames.forEach( ( f, i ) => f.position.set( D.exhaust[ i ][ 0 ], D.exhaust[ i ][ 1 ], box.min.z - 0.02 ) );
 		const P = PLATES[ id ];
 		if ( P ) {
 
@@ -650,12 +657,12 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 
 		},
 		nextColor() { return car.setColor( ci + 1 ); },
-		pop( k = 1 ) { buzz( k ); flameT = 0.07 + 0.05 * k; flame.scale.set( 0.8 + Math.random() * 0.6, 0.8 + Math.random() * 0.6, 0.6 + k * ( 0.6 + Math.random() ) ); },
+		pop( k = 1 ) { buzz( k ); flameT = 0.07 + 0.05 * k; for ( const f of flames ) f.scale.set( 0.8 + Math.random() * 0.6, 0.8 + Math.random() * 0.6, 0.6 + k * ( 0.6 + Math.random() ) ); },
 		animate( dt ) {
 
 			flameT = Math.max( 0, flameT - dt );
 			const o = Math.min( 1, flameT * 12 );
-			flameMat.opacity = o * 0.9; core.material.opacity = o * 0.8; flame.visible = o > 0;
+			flameMat.opacity = o * 0.9; coreMat.opacity = o * 0.8; for ( const f of flames ) f.visible = o > 0;
 
 		},
 		dispose() { root.traverse( o => { if ( o.isMesh && ! o.userData.shared ) o.geometry.dispose(); } ); },

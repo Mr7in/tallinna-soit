@@ -20,6 +20,9 @@
 ## Handling (DiRT 2/3 style, Nov 2026)
 - src/vehicle.js: every tyre has a combined-slip force (peak, then ~70 % in a slide), real weight transfer, FWD/RWD/AWD.
   Driver aids sit on top as separate switches in `vehicle.assist`: abs, tc, esc (0/1/2), steer (0/1/2), brake, box
-  (auto/semi/manual). Presets in `ASSIST_PRESETS` (easy = touch default, medium = desktop default, pro).
+  (auto/semi/manual). Presets in `ASSIST_PRESETS` (easy, medium, pro = no aids + automatic box, the default for everyone).
 - `npm test` runs scripts/handling-test.mjs for every car under all three presets; keep it green when tuning.
 - Leaderboard rows carry the preset a record was set with (`assist` column, migration 0003), shown as a badge.
+- Rear-drive cars oversteer on the power (`BAL` side-grip balance + `POWER_STEER` throttle steer that only pushes
+  towards an angle the throttle sets); counter-steer is never limited by the speed-sensitive lock.
+- Exhaust flames: one per tailpipe, positions in `CARS[id].exhaust` (src/car.js), measured on each model (+x = left).

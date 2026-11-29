@@ -8,13 +8,14 @@ const kb = ( c, gas, brk, steer ) => { const rate = ( a, t, u, d ) => a + Math.m
 const sig = v => Math.abs( v.slide ) * 180 / Math.PI, yaw = v => Math.abs( v.angVel.y ) * 180 / Math.PI, kmh = v => v.vel.length() * 3.6;
 const upTo = ( v, c, k ) => { let t = 0; while ( v.speed * 3.6 < k && t < 40 ) { kb( c, 1, 0, 0 ); v.update( DT, c ); t += DT; } return t; };
 const ctl = () => ( { throttle: 0, brake: 0, steer: 0, handbrake: false } );
-const TARGET = { rally: 4.5, touring: 6.0, coupe: 5.5, sierra: 5.8, porsche: 5.2 };
+const TARGET = { rally: 4.7, touring: 6.2, coupe: 6.0, sierra: 6.2, porsche: 5.6 }; // close to the real cars (factory 0-100: 4.7, 6.9, 6.7, 6.2, 5.5)
 // a handbrake drift held on the power: how long (of 4 s) it should stay in the window, by drive layout
 const HOLD = { awd: 1.5, fwd: 1.0, rwd: 1.6 };
 // stick let go in a held drift on full power: rear drive takes a moment longer to catch
 const CATCH = { awd: 1.2, fwd: 1.2, rwd: 1.5 };
 let fail = 0;
 const check = ( ok, msg ) => { console.log( ( ok ? '  ok   ' : '  FAIL ' ) + msg ); if ( ! ok ) fail ++; };
+const clamp1 = x => Math.max( - 1, Math.min( 1, x ) );
 const finite = v => [ v.pos.x, v.pos.y, v.pos.z, v.vel.x, v.angVel.y ].every( Number.isFinite );
 
 // full lock for 1.2 s at a speed, then let go: peak turn rate, slide, and how fast it straightens
@@ -107,7 +108,7 @@ for ( const spec of CAR_SPECS ) {
 
 	}
 
-	// ---- pro (no aids, gearbox kept automatic for the test) ----
+	// ---- pro (no aids, automatic gearbox: the default for everyone) ----
 	{
 
 		// the handbrake is progressive: a tap nudges the tail, holding it brings the tail round
@@ -128,6 +129,36 @@ for ( const spec of CAR_SPECS ) {
 	const rp = corner( id, P, 50 );
 	check( rp.peak >= 35 && rp.ok, `pro: full lock at 50 km/h: ${rp.peak.toFixed( 0 )} deg/s, slide ${rp.maxS.toFixed( 0 )} deg` );
 	check( rp.ts < 1.5, `  straightens in ${rp.ts.toFixed( 2 )} s` );
+	// throttle steer: in a steady corner, power makes a rear-drive car oversteer, more power more angle, and a driver
+	// who counter-steers can hold it; a front-drive car does not
+	{
+
+		const run = ( gas, bot ) => {
+
+			const w = mk( id, P ), q = ctl(); upTo( w, q, 45 );
+			for ( let t = 0; t < 1.5; t += DT ) { q.throttle = 0.25; q.steer = Math.min( 0.5, q.steer + 7 * DT ); w.update( DT, q ); }
+			let mx = 0, end = 0;
+			for ( let t = 0; t < 3; t += DT ) {
+
+				q.throttle = Math.min( gas, q.throttle + 4 * DT );
+				if ( bot ) { q.steer = clamp1( 3 * ( 0.44 - w.slide ) - 0.6 * w.slideRate ); if ( w.slide > 0.6 ) q.throttle = 0.3; }
+				w.update( DT, q ); mx = Math.max( mx, w.slide * 57.3 ); end = w.slide * 57.3;
+
+			}
+
+			return { mx, end };
+
+		};
+		const part = run( 0.7, false ), held = run( 1, true );
+		if ( spec.drive === 'rwd' ) {
+
+			check( part.mx > 4 && part.mx < 45, `pro: power oversteer, 70 % throttle in a corner: peak slide ${part.mx.toFixed( 0 )} deg (4..45)` );
+			check( held.mx < 60 && held.end > 5 && held.end < 45, `  full throttle, counter-steering: held at ${held.end.toFixed( 0 )} deg (peak ${held.mx.toFixed( 0 )})` );
+
+		} else check( part.mx < 6, `pro: ${spec.drive} stays neat on the power in a corner: peak slide ${part.mx.toFixed( 0 )} deg` );
+
+	}
+
 	const rp2 = corner( id, P, 120 );
 	check( rp2.maxS < 25 && rp2.ok, `pro: full lock at 120 km/h does not spin by itself: slide ${rp2.maxS.toFixed( 0 )} deg` );
 

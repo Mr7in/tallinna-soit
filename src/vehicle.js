@@ -50,7 +50,7 @@ export const CAR_SPECS = [
 	{ id: 'sierra', name: 'Ford Sierra RS500', drive: 'rwd', split: 0, mass: 1220, axle: [ 1.17, - 1.44 ], track: 0.73, r: 0.302, turbo: true, redline: 6500, limit: 6800, final: 3.64, gears: [ 2.95, 1.94, 1.34, 1.0, 0.8 ],
 		curve: [ [ 800, 120 ], [ 2000, 170 ], [ 3000, 240 ], [ 4500, 278 ], [ 5500, 270 ], [ 6000, 262 ], [ 6800, 220 ] ], hp: 224, grip: 0.99, lsd: 0.4, cda: 0.4, arc: { aGrip: 16.4, aDrift: 10.5, b0: 24, b1: 19, power: 1.4, powerDrift: 1 } },
 	{ id: 'porsche', name: 'Porsche 911 Turbo', drive: 'rwd', split: 0, mass: 1140, axle: [ 1.41, - 0.86 ], track: 0.72, r: 0.317, turbo: true, redline: 6800, limit: 7000, final: 4.222, gears: [ 2.25, 1.304, 0.893, 0.656 ],
-		curve: [ [ 800, 130 ], [ 2500, 200 ], [ 3200, 290 ], [ 4000, 343 ], [ 5000, 335 ], [ 5500, 332 ], [ 6200, 300 ], [ 7000, 255 ] ], hp: 260, grip: 1.03, lsd: 0.3, cda: 0.39, arc: { aGrip: 17, aDrift: 10.5, b0: 25, b1: 20, power: 1.48, powerDrift: 1 } },
+		curve: [ [ 800, 130 ], [ 2500, 200 ], [ 3200, 290 ], [ 4000, 343 ], [ 5000, 335 ], [ 5500, 332 ], [ 6200, 300 ], [ 7000, 255 ] ], hp: 260, grip: 1.03, lsd: 0.3, cda: 0.39, arc: { aGrip: 17, aDrift: 10.5, b0: 25, b1: 20, power: 1.8, powerDrift: 1 } },
 ];
 // Handling in the spirit of DiRT 2 / DiRT 3: half arcade, half sim. Every tyre makes its own force from a combined
 // slip curve (grip builds to a peak and falls off to ~80 % in a slide, so a slide is alive but catchable), the body
@@ -65,11 +65,14 @@ export const CAR_SPECS = [
 //   box    - gearbox: 'auto', 'semi' (you shift up and down, reverse and stall-saving downshifts are automatic), 'manual'
 const TYRE = { kp: 0.1, ap: 0.14, c: 1.4, b: 2.07, mu: 1.4, lsd: 0.5, lsdF: 0.35 };
 const GRIP = [ 0.62, 1.0, 0.93, 0.68, 0.86 ]; // off-road, asphalt, paving, gravel, cobbles
+// front / rear grip balance by drive layout: rear-drive cars are set up a touch loose, front-drive ones stable
+const BAL = { rwd: [ 1.04, 0.95 ], awd: [ 1.02, 0.98 ], fwd: [ 1, 1 ] };
+const POWER_STEER = { rwd: 0.55, awd: 0.2, fwd: 0 }; // largest throttle-steer slide angle, rad (~32 / ~11 deg)
 const LAT_H = 0.4; // side forces act this high up the real lever (less body roll, no tip-overs)
 export const ASSIST_PRESETS = {
 	easy: { abs: true, tc: true, esc: 2, steer: 2, brake: true, box: 'auto' },
 	medium: { abs: true, tc: true, esc: 1, steer: 1, brake: false, box: 'auto' },
-	pro: { abs: false, tc: false, esc: 0, steer: 0, brake: false, box: 'manual' },
+	pro: { abs: false, tc: false, esc: 0, steer: 0, brake: false, box: 'auto' },
 };
 export const presetOf = a => Object.keys( ASSIST_PRESETS ).find( k => [ 'abs', 'tc', 'esc', 'steer', 'brake', 'box' ].every( f => ASSIST_PRESETS[ k ][ f ] === a[ f ] ) ) || 'custom';
 const clamp = ( v, a, b ) => Math.max( a, Math.min( b, v ) );
@@ -254,7 +257,7 @@ export class Vehicle {
 			// turbo: boost builds with revs and throttle, with a bit of lag
 			const want = S.turbo && throttle > 0.25 && this.rpm > 2000 ? Math.min( 1, ( this.rpm - 2000 ) / 1800 ) * throttle : 0;
 			this.boost += ( want - this.boost ) * Math.min( 1, dt * ( want > this.boost ? 3.2 * this.rpm / 4000 : 5 ) );
-			Te = engineTorque( S.curve, this.rpm ) * throttle * ( S.turbo ? 0.7 + 0.3 * this.boost : 1 ) * A.power;
+			Te = engineTorque( S.curve, this.rpm ) * throttle * ( S.turbo ? 0.7 + 0.3 * this.boost : 1 ) * ( 1 + ( A.power - 1 ) * 0.45 ); // (most of the old arcade power boost is gone: real torque spins the rear wheels enough)
 			if ( ! slipping && throttle < 0.05 ) Te -= 35 + this.rpm * 0.008; // engine braking
 			if ( this.rpm > this.limit ) Te = Math.min( Te, 0 );
 			if ( this.shiftT > 0 ) Te = 0;
@@ -271,7 +274,7 @@ export class Vehicle {
 			const roadRpm = Math.abs( vF ) / this.radius * GS[ this.gear ] * FIN * 60 / ( 2 * Math.PI );
 			const lowerRpm = this.gear > 1 ? roadRpm * GS[ this.gear - 1 ] / GS[ this.gear ] : Infinity;
 			if ( this.rpm > this.redline - 400 && roadRpm > this.redline - 1200 && this.gear < S.gears.length ) { this.gear ++; this.shiftT = 0.14; this.sinceShift = 0; this.events.push( [ 'shift', 1 ] ); if ( this.boost > 0.5 ) this.events.push( [ 'bov', this.boost * 0.7 ], [ 'pop', 0.9 ] ); }
-			else if ( this.gear > 1 && this.sinceShift > 0.8 && roadRpm < ( throttle > 0.8 ? this.redline * 0.47 : 2100 ) && lowerRpm < this.redline - 1000 ) { this.gear --; this.shiftT = 0.1; this.sinceShift = 0; this.events.push( [ 'shift', 1 ] ); }
+			else if ( this.gear > 1 && this.sinceShift > 0.8 && roadRpm < ( throttle > 0.8 ? this.redline * 0.38 : 2100 ) && lowerRpm < this.redline - 1000 ) { this.gear --; this.shiftT = 0.1; this.sinceShift = 0; this.events.push( [ 'shift', 1 ] ); }
 
 		}
 
@@ -436,9 +439,11 @@ export class Vehicle {
 				// side grip, and a sliding wheel still drives, so the power pulls the car where the wheel points
 				const sx = kappa / KPx, sy = alpha / TYRE.ap;
 				const gx = Math.sign( sx ) * tyreG( Math.abs( sx ) ), gy0 = Math.sign( sy ) * tyreG( Math.abs( sy ) );
-				const gy = gy0 * Math.sqrt( 1 - 0.6 * gx * gx );
+				// a driven wheel putting power down gives up more side grip than a braking one: power oversteer in a
+				// rear-drive car, a nose that runs wide on the throttle in a front-drive one
+				const gy = gy0 * Math.sqrt( 1 - ( Tdrive * kappa > 0 ? 0.75 : 0.6 ) * gx * gx );
 				const fx = gx * Math.sqrt( 1 - 0.5 * gy * gy );
-				let Fx = Fz * mu * fx, Fy = - Fz * mu * gy;
+				let Fx = Fz * mu * fx, Fy = - Fz * mu * gy * BAL[ this.spec.drive ][ w.front ? 0 : 1 ]; // balance: side grip only, traction untouched
 				// handbrake: the rear tyres lose side grip progressively (tap = a nudge, hold = the tail comes round)
 				if ( ! w.front && this.handT > 0 ) Fy *= 1 - 0.75 * this.handT;
 				const rho = Math.hypot( sx, sy );
@@ -500,6 +505,8 @@ export class Vehicle {
 		// plain steering: full lock at a crawl, less and less as speed builds (so the pad and keys stay calm)
 		const lock = 0.6 / ( 1 + Math.abs( vF ) / 13 );
 		let delta = s * lock;
+		// counter-steer is never cut by speed: steering against a slide can always reach past the direction of travel
+		if ( vF > 1 && s * thF > 0 ) delta = s * Math.max( lock, Math.min( 0.62, Math.abs( thF ) + 0.12 ) );
 		const lvl = vF > 1 ? AS.steer : 0;
 		if ( lvl ) {
 
@@ -510,7 +517,7 @@ export class Vehicle {
 			const r = this.angVel.dot( up ), v = Math.max( vF, 3 );
 			const rDes = s * Math.min( v / 3.2, 13.5 / v );
 			const wR = ( 1 - this.drift ) * ( 1 - this.handT ); // the turn-rate hold lets go for the handbrake and in a slide
-			let cmd = clamp( s * pk * ( 1 - 0.45 * wR ) + 0.2 * wR * ( rDes - r ), - pk, pk );
+			let cmd = clamp( s * pk * ( 1 - 0.45 * wR ) + 0.3 * wR * ( rDes - r ), - pk, pk );
 			if ( lvl === 2 && this.drift > 0 ) {
 
 				// full aid in a slide: the stick sets the slide angle (none .. ~24 deg), the aid holds it
@@ -548,6 +555,22 @@ export class Vehicle {
 		const a = Math.abs( sig );
 		if ( sp > 7 && ( a > 0.16 || this.handT > 0.5 && a > 0.06 ) ) { if ( this.drift === 0 || Math.sign( sig ) !== this.driftDir && a > 0.25 ) this.driftDir = Math.sign( sig ); this.drift = Math.min( 1, this.drift + dt * 8 ); }
 		else if ( a < 0.09 || sp < 5 ) { this.drift = Math.max( 0, this.drift - dt * 4 ); if ( this.drift === 0 ) this.driftDir = 0; }
+
+		// throttle steer (arcade): in a corner, power in a rear-drive car lets the tail step out to an angle the throttle
+		// sets (more power, more angle; lifting tucks it back in). It only ever pushes towards that angle, so it never
+		// runs away into a spin by itself, and on a straight it does nothing.
+		const ps = POWER_STEER[ this.spec.drive ];
+		if ( ps && gnd && vF > 4 && this.gear > 0 ) {
+
+			const turn = Math.abs( r ) > 0.08 ? Math.sign( r ) : 0, ay = clamp( Math.abs( r ) * sp / 7, 0, 1 );
+			// with traction control on it is milder; with the steering aid on it needs the stick held into the corner
+			// (let go and the aid straightens the car as before)
+			const ask = AS.steer ? clamp( ( clamp( inp.steer, - 1, 1 ) * turn - 0.1 ) / 0.4, 0, 1 ) : 1;
+			const want = turn * ps * ( AS.tc ? 0.5 : 1 ) * ask * clamp( ( throttle - 0.35 ) / 0.65, 0, 1 ) * ay; // rad
+			const e = want - sig;
+			if ( turn && e * turn > 0 ) T.addScaledVector( up, Iy * ( 6 * e - 0.8 * this.slideRate ) * Math.min( 1, vF / 10 ) * gnd );
+
+		}
 
 		// drift hold (the arcade half of DiRT): with the steering aid on, holding the stick into a slide on the power
 		// keeps it going at an angle the stick sets, instead of the slide dying away or the car spinning
