@@ -254,7 +254,7 @@ scene.add( wall );
 // ---------- world, car ----------
 const world = new World( scene );
 const vehicle = new Vehicle( world );
-world.onTreeFall = h => audio.play( 'treefall.ogg', Math.min( 1, 0.4 + h / 25 ) );
+world.onTreeFall = h => audio.play( 'treefall', Math.min( 1, 0.4 + h / 25 ) );
 const roads = new Roads( world );
 roads.env = envTex;
 const facades = new Facades( world );
@@ -1229,8 +1229,7 @@ addEventListener( 'pointermove', e => {
 
 } );
 
-// ---------- audio: recorded engines per car (public/audio), CC0 samples (tree fall), synth fallback ----------
-const ENGINE_RPM = [ 900, 2200, 3400, 4600, 5800, 7000 ];
+// ---------- audio: MP3 sprites in public/audio (engines per car, CC0 effects from Openverse), synth fallback ----------
 const MUSIC = [ 'tln447-1.mp3', 'tln447-2.mp3', 'tln447-3.mp3', 'tln447-4.mp3', 'tln447-5.mp3', 'tln-racing-1.mp3', 'tln-racing-2.mp3', 'tln-racing-3.mp3', 'tln-racing-4.mp3', 'tln-racing-5.mp3', 'tln-racing-6.mp3' ];
 const ARTIST = 'Ace Riker';
 const TRACK_NAMES = { 'tln447-1.mp3': 'Ülemiste Overdrive', 'tln447-2.mp3': 'Kristiine Sunset', 'tln447-3.mp3': 'Mustamäe Static', 'tln447-4.mp3': 'Kesklinna Cruise', 'tln447-5.mp3': 'Kalamaja Neon', 'tln-racing-1.mp3': 'Lasnamäe Midnight', 'tln-racing-2.mp3': 'Pirita Afterglow', 'tln-racing-3.mp3': 'Viru Rush', 'tln-racing-4.mp3': 'Kadriorg Chrome', 'tln-racing-5.mp3': 'Old Town Redline', 'tln-racing-6.mp3': 'Noblessner Wave' };
@@ -1291,7 +1290,7 @@ const audio = {
 			// tyre roar and wind: they grow with speed and give the sense of going fast; a rumble on cobbles and gravel
 			const mk = ( type, f, q ) => { const src = ctx.createBufferSource(); src.buffer = nb; src.loop = true; const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = ctx.createGain(); g.gain.value = 0; src.connect( fl ).connect( g ).connect( this.master ); src.start( 0, Math.random() ); return { fl, g }; };
 			this.roar = mk( 'lowpass', 220, 0.6 ); this.rough = mk( 'lowpass', 120, 1.2 );
-			if ( world.manifest ) this.load();
+			this.load();
 			this.musicInit();
 
 		} catch { this.ctx = null; }
@@ -1386,80 +1385,58 @@ const audio = {
 		if ( v > 0 && ! this.userPaused ) { if ( this.ctx.state === 'suspended' ) this.ctx.resume(); this.mel.play().catch( () => {} ); } else this.mel.pause();
 
 	},
+	// cut one sound out of a decoded sprite; loops carry a tail that is crossfaded into the head (seamless after MP3)
+	slice( buf, m, sr ) {
+
+		const r = buf.sampleRate / sr, s = Math.round( m.s * r ), n = Math.round( m.n * r ), x = m.x ? Math.round( m.x * r ) : 0, L = n - x;
+		const d = buf.getChannelData( 0 ), out = this.ctx.createBuffer( 1, L, buf.sampleRate ), o = out.getChannelData( 0 );
+		o.set( d.subarray( s, s + L ) );
+		for ( let k = 0; k < x; k ++ ) { const w = Math.sin( k / x * Math.PI / 2 ) ** 2; o[ k ] = d[ s + k ] * w + d[ s + L + k ] * ( 1 - w ); }
+		return out;
+
+	},
+	async sprite( file ) { return this.ctx.decodeAudioData( await ( await fetch( './audio/' + file ) ).arrayBuffer() ); },
 	async load() {
 
 		if ( this.loading ) return;
 		this.loading = true;
-		const list = ( world.manifest && world.manifest.sounds ) || [];
-		await Promise.all( list.map( async n => {
-
-			try { this.bufs[ n ] = await this.ctx.decodeAudioData( await ( await fetch( './sfx/' + n ) ).arrayBuffer() ); } catch { /* skip */ }
-
-		} ) );
-		// real recordings: per-car engine loops (cut from exhaust/intake clips), pops, tyre squeal, crashes
+		// everything sits in a few MP3 sprites (public/audio, built by scripts/audio/pack.py): fx.mp3 and one per car
 		try {
 
 			this.am = await ( await fetch( './audio/audio.json' ) ).json();
-			const dec = async n => this.ctx.decodeAudioData( await ( await fetch( './audio/' + n ) ).arrayBuffer() );
-			const names = [ 'skid.wav', 'crash0.wav', 'crash1.wav', 'bump0.wav', 'bump1.wav', ...this.am.pops, ...Object.keys( this.am.engines ).map( id => 'engine-' + id + '.wav' ) ];
-			await Promise.all( names.map( async n => { try { this.bufs[ n ] = await dec( n ); } catch { /* skip */ } } ) );
+			const fx = this.am.fx, buf = await this.sprite( fx.file );
+			for ( const [ n, m ] of Object.entries( fx.seg ) ) this.bufs[ n ] = this.slice( buf, m, fx.sr );
 
 		} catch { this.am = null; }
 
 		this.setCar( S.car );
-		const loops = ENGINE_RPM.map( ( _, i ) => this.bufs[ 'engine' + i + '.wav' ] );
-		if ( ! this.car && loops.every( Boolean ) ) {
-
-			this.engine = loops.map( ( b, i ) => {
-
-				const src = this.ctx.createBufferSource(); src.buffer = b; src.loop = true;
-				const g = this.ctx.createGain(); g.gain.value = 0;
-				src.connect( g ).connect( this.lp ); src.start();
-				return { src, g, rpm: ENGINE_RPM[ i ] };
-
-			} );
-			this.syn.gain.value = 0;
-
-		}
-
-		if ( this.bufs[ 'skid.wav' ] ) {
-
-			const src = this.skidSrc = this.ctx.createBufferSource(); src.buffer = this.bufs[ 'skid.wav' ]; src.loop = true;
-			this.skid = this.ctx.createGain(); this.skid.gain.value = 0;
-			src.connect( this.skid ).connect( this.master ); src.start( 0, Math.random() * src.buffer.duration );
-
-		} else if ( this.bufs[ 'skid.mp3' ] ) {
-
-			const src = this.ctx.createBufferSource(); src.buffer = this.bufs[ 'skid.mp3' ]; src.loop = true;
-			src.loopStart = 0.3; src.loopEnd = Math.min( src.buffer.duration, 3.3 );
-			this.skid = this.ctx.createGain(); this.skid.gain.value = 0;
-			src.connect( this.skid ).connect( this.master ); src.start( 0, 0.3 );
-
-		}
+		const loop = ( n, g ) => { const src = this.ctx.createBufferSource(); src.buffer = this.bufs[ n ]; src.loop = true; src.connect( g ).connect( this.master ); src.start( 0, Math.random() * src.buffer.duration ); return src; };
+		if ( this.bufs.skid ) { this.skid = this.ctx.createGain(); this.skid.gain.value = 0; this.skidSrc = loop( 'skid', this.skid ); }
+		if ( this.bufs.gravel ) { this.gravel = this.ctx.createGain(); this.gravel.gain.value = 0; this.gravelSrc = loop( 'gravel', this.gravel ); }
 
 	},
 	// one engine per car: pitch-flattened loops at several engine speeds, on-throttle and off-throttle sets
-	setCar( id ) {
+	async setCar( id ) {
 
 		if ( ! this.ctx || ! this.am || ( this.car && this.car.id === id ) ) return;
+		this.want = id;
+		const e = this.am.engines[ id ];
+		if ( ! e ) return;
+		if ( ! e.bufs ) { try { const buf = await this.sprite( e.file ); e.bufs = e.loops.map( m => this.slice( buf, m, e.sr ) ); } catch { return; } }
+		if ( this.want !== id ) return; // the player picked another car while this one loaded
 		const t = this.ctx.currentTime;
 		if ( this.car ) for ( const l of this.car.loops ) { l.g.gain.setTargetAtTime( 0, t, 0.05 ); l.src.stop( t + 0.4 ); }
-		this.car = null;
-		const e = this.am.engines[ id ], buf = this.bufs[ 'engine-' + id + '.wav' ];
-		if ( ! e || ! buf ) return;
-		const loops = e.loops.map( m => {
+		const loops = e.loops.map( ( m, i ) => {
 
-			const src = this.ctx.createBufferSource(); src.buffer = buf; src.loop = true;
-			src.loopStart = m.s / e.sr; src.loopEnd = ( m.s + m.n ) / e.sr;
+			const src = this.ctx.createBufferSource(); src.buffer = e.bufs[ i ]; src.loop = true;
 			const g = this.ctx.createGain(); g.gain.value = 0;
-			src.connect( g ).connect( this.lp ); src.start( t, src.loopStart + Math.random() * ( m.n / e.sr ) );
+			src.connect( g ).connect( this.lp ); src.start( t, Math.random() * src.buffer.duration );
 			return { ...m, src, g, w: 0 };
 
 		} );
 		const set = k => loops.filter( l => l.kind === k || l.kind === 'idle' ).sort( ( a, b ) => a.f - b.f );
 		const on = set( 'on' ), off = set( 'off' );
 		this.car = { id, e, loops, on, off, offTop: off[ off.length - 1 ].f };
-		if ( this.engine ) for ( const l of this.engine ) l.g.gain.value = 0;
 		this.syn.gain.value = 0;
 
 	},
@@ -1481,7 +1458,9 @@ const audio = {
 			const k = Math.min( 1, speed / 55 );
 			this.roar.g.gain.setTargetAtTime( k * k * 0.5 * mute, t, 0.15 ); this.roar.fl.frequency.setTargetAtTime( 160 + k * 420, t, 0.2 );
 			
-			const rg = surf === 4 ? 0.55 : surf === 3 || surf === 0 ? 0.4 : 0;
+			const loose = surf === 3 || surf === 0;
+			if ( this.gravel ) { this.gravel.gain.setTargetAtTime( ( loose ? 0.5 : 0 ) * Math.min( 1, speed / 10 ) * mute, t, 0.1 ); this.gravelSrc.playbackRate.setTargetAtTime( 0.8 + Math.min( 1, speed / 30 ) * 0.4, t, 0.2 ); }
+			const rg = surf === 4 ? 0.55 : loose && ! this.gravel ? 0.4 : 0;
 			this.rough.g.gain.setTargetAtTime( rg * Math.min( 1, speed / 14 ) * mute, t, 0.08 ); this.rough.fl.frequency.setTargetAtTime( 70 + Math.min( 1, speed / 30 ) * ( surf === 4 ? 240 : 120 ), t, 0.1 );
 
 		}
@@ -1495,7 +1474,6 @@ const audio = {
 		}
 
 		// the same loops serve every car: higher-revving engines play them a little faster
-		const r = rpm * ( 7200 / vehicle.redline ) ** 0.5;
 		if ( this.car ) {
 
 			// recorded engines cover idle to mid revs; above that the pitch keeps climbing on a gentler curve
@@ -1517,21 +1495,6 @@ const audio = {
 			}
 
 			this.lp.frequency.setTargetAtTime( 1400 + m * 7000, t, 0.08 );
-
-		} else if ( this.engine ) {
-
-			let k = 0;
-			while ( k < ENGINE_RPM.length - 2 && r > ENGINE_RPM[ k + 1 ] ) k ++;
-			const a = Math.max( 0, Math.min( 1, ( r - ENGINE_RPM[ k ] ) / ( ENGINE_RPM[ k + 1 ] - ENGINE_RPM[ k ] ) ) );
-			const vol = ( 0.22 + throttle * 0.28 ) * mute;
-			this.engine.forEach( ( e, i ) => {
-
-				const w = i === k ? 1 - a : i === k + 1 ? a : 0;
-				e.g.gain.setTargetAtTime( w * vol, t, 0.04 );
-				e.src.playbackRate.setTargetAtTime( Math.max( 0.5, Math.min( 2.2, rpm / e.rpm ) ), t, 0.03 );
-
-			} );
-			this.lp.frequency.setTargetAtTime( 900 + throttle * 5000, t, 0.08 );
 
 		} else {
 
@@ -1566,7 +1529,8 @@ const audio = {
 		src.start( t, Math.random() * 0.5 ); src.stop( t + dur + 0.05 );
 
 	},
-	splash() { this.noise( 0.9, 'lowpass', 1800, 300, 0.7, 0.5 ); this.noise( 0.5, 'bandpass', 900, 250, 1.0, 0.35, 0.12 ); },
+	splash() { if ( this.bufs.splash ) return this.play( 'splash', 0.8 ); this.noise( 0.9, 'lowpass', 1800, 300, 0.7, 0.5 ); this.noise( 0.5, 'bandpass', 900, 250, 1.0, 0.35, 0.12 ); },
+	shift( k ) { if ( this.bufs.shift ) return this.play( 'shift', 0.35 * k, 0.9 + Math.random() * 0.2 ); this.clack( k ); },
 	clack( k ) { this.noise( 0.07, 'bandpass', 900, 400, 1.6, 0.22 * k ); },
 	bov( k ) { this.noise( 0.35 + k * 0.25, 'bandpass', 4200, 1400, 1.2, 0.22 * k ); this.noise( 0.12, 'highpass', 6000, 3000, 0.7, 0.08 * k ); },
 	pop( k ) {
@@ -1594,10 +1558,9 @@ const audio = {
 	bang( s ) {
 
 		if ( ! this.ctx || this.muted ) return;
-		const have = [ 0, 1 ].map( i => ( s < 0.45 ? 'bump' : 'crash' ) + i + '.wav' ).filter( n => this.bufs[ n ] );
+		const have = [ 0, 1 ].map( i => ( s < 0.45 ? 'bump' : 'crash' ) + i ).filter( n => this.bufs[ n ] );
 		const real = have[ Math.floor( Math.random() * have.length ) ];
 		if ( real ) return this.play( real, Math.min( 1, 0.35 + s * 0.8 ), 0.92 + Math.random() * 0.16 );
-		if ( this.bufs[ 'crash.ogg' ] ) return this.play( 'crash.ogg', Math.min( 1, s * 1.2 ) );
 		const n = this.ctx.createBufferSource(); n.buffer = this.noiseBuf;
 		const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 300;
 		const g = this.ctx.createGain(); const t = this.ctx.currentTime;
@@ -2639,7 +2602,7 @@ function loop( now ) {
 
 		if ( inMenu ) break;
 		if ( kind === 'bov' ) audio.bov( k );
-		else if ( kind === 'shift' ) audio.clack( 0.7 );
+		else if ( kind === 'shift' ) audio.shift( 1 );
 		else { audio.pop( k ); car.pop( k ); }
 
 	}

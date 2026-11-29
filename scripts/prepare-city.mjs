@@ -3,7 +3,7 @@
 //   - DTM 5 m terrain (36 GeoTIFF map sheets)    -> public/city/h_TX_TY.bin, s_TX_TY.bin (2 km tiles) + coarse.bin
 //   - single trees from lidar (GeoPackage)       -> public/city/t_X_Y.bin
 //   - bridges (LOD1 traffic structures, OBJ)     -> public/city/bridges.bin
-//   - CC0 sound effects                           -> public/sfx/
+//   - (sounds: public/audio, see scripts/audio/pack.py)
 // Credits: "Hoonete 3D ruumiandmed, kõrgusmudel, puud ja rajatised: Maa- ja Ruumiamet"
 import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -388,31 +388,12 @@ try {
 
 } catch ( e ) { console.log( 'trees skipped:', String( e ) ); }
 
-// =============== sounds (CC0) ===============
-console.log( 'sounds…' );
-mkdirSync( 'public/sfx', { recursive: true } );
-const SFX = {
-	'engine0.wav': 'https://opengameart.org/sites/default/files/loop_0.wav',
-	'engine1.wav': 'https://opengameart.org/sites/default/files/loop_1_0.wav',
-	'engine2.wav': 'https://opengameart.org/sites/default/files/loop_2_0.wav',
-	'engine3.wav': 'https://opengameart.org/sites/default/files/loop_3_0.wav',
-	'engine4.wav': 'https://opengameart.org/sites/default/files/loop_4_0.wav',
-	'engine5.wav': 'https://opengameart.org/sites/default/files/loop_5_0.wav',
-	'crash.ogg': 'https://opengameart.org/sites/default/files/qubodup-crash.ogg',
-	'treefall.ogg': 'https://opengameart.org/sites/default/files/chop-tree-fall.ogg',
-	'skid.mp3': 'https://cdn.freesound.org/previews/614/614627_5790048-hq.mp3',
-};
-const got = [];
-for ( const [ name, url ] of Object.entries( SFX ) ) {
-
-	try { writeFileSync( 'public/sfx/' + name, await get( url, loc( 'snd/' + url.split( '/' ).pop() ) ) ); got.push( name ); } catch ( e ) { console.log( 'sound skipped', name ); }
-
-}
+// sounds live in public/audio as a few MP3 sprites (scripts/audio/pack.py), nothing is downloaded here
 
 writeFileSync( `${OUT}/manifest.json`, JSON.stringify( {
 	attribution: 'Hoonete 3D ruumiandmed, kõrgusmudel, puud ja rajatised: Maa- ja Ruumiamet',
 	gridE: GRID_E, gridN: GRID_N, chunk: CHUNK,
 	terrain: { e0: T_E0, n0: T_N0, cell: T_CELL, tile: T_TILE, tiles: T_TILES, coarse: COARSE, coarseW: CW, smooth: 1 },
-	chunks, treeChunks, sounds: got,
+	chunks, treeChunks,
 } ) );
 console.log( 'done' );

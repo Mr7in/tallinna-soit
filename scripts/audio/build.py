@@ -7,7 +7,7 @@ from scipy.interpolate import CubicSpline
 
 SR_IN = 44100
 SR = 32000
-OUT = '/home/claude/tallinna-soit/public/audio'
+OUT = '/home/claude/tallinna-soit/scripts/audio/masters'  # masters; pack.py turns them into public/audio
 FILES = {
     'sub': '68d42c91', 'vbang': 'b5b486f9', 'vpipe': '54181d53', 'vcold': '316f164e', 'vstr': '4cbb112e',
     'bint': '2cc38e7a', 'bcmp': '80dd4a3d', 'crashA': 'ad74d053', 'crashB': 'd458d9e8', 'sub2': 'e3be203e', 'e30': '970e8c7d',

@@ -1,0 +1,18 @@
+# Tallinn Racing: notes for Claude
+
+## Sounds (always)
+- **Every time a car is added to `CAR_SPECS` (src/vehicle.js), find its engine sound in the same change:**
+  `npm run sounds` (scripts/audio/find_sounds.py). It searches Openverse (falls back to Freesound, Openverse's
+  audio source, when Openverse rate-limits), picks the best recordings, cuts pitch-flattened loops and repacks
+  public/audio. Put good search terms and the cylinder count in scripts/audio/cars.json first
+  (most specific first, e.g. "volvo 850 t5r", "volvo 850", "inline 5 engine"). Check the QA picture in
+  .cache/audio/<id>-qa.png. If nothing fits, the car borrows a similar engine (`like`), say so to Martin.
+- `npm test` fails when a car has no engine sound; the build only warns.
+- New effects: add the source to scripts/audio/sources.json and a cut to scripts/audio/fx.json, then `npm run sounds:pack`.
+  CREDITS.md is updated by the packer. Prefer CC0, then CC BY.
+- Keep files few and small: all effects live in one sprite (public/audio/fx.mp3), one MP3 per car, plus audio.json.
+  Never add loose sound files to public/. Masters (WAV) live in scripts/audio/masters, not in public.
+
+## Limits (Cloudflare free plan)
+- At most 20 000 files per deploy (about 17 800 used) and 25 MiB per file. Pack, don't add files.
+- Deploy: push to `main`; Cloudflare Workers Builds deploys tallinn.racing. Never deploy to Vercel.

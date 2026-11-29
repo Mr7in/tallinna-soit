@@ -4,9 +4,11 @@
   "scripts": {
     "prepare-city": "node scripts/prepare-city.mjs",
     "dev": "vite",
-    "build": "node scripts/handling-test.mjs && node --max-old-space-size=6000 scripts/prepare-city.mjs && node --max-old-space-size=6000 scripts/prepare-extra.mjs && node scripts/validate-map.mjs && node --max-old-space-size=6000 scripts/prepare-names.mjs && vite build",
+    "build": "node scripts/check-sounds.mjs && node scripts/handling-test.mjs && node --max-old-space-size=6000 scripts/prepare-city.mjs && node --max-old-space-size=6000 scripts/prepare-extra.mjs && node scripts/validate-map.mjs && node --max-old-space-size=6000 scripts/prepare-names.mjs && vite build",
     "preview": "vite preview",
-    "test": "node scripts/handling-test.mjs && node scripts/validate-map.mjs"
+    "test": "node scripts/handling-test.mjs && node scripts/validate-map.mjs && node scripts/check-sounds.mjs --strict",
+    "sounds": "python3 scripts/audio/find_sounds.py",
+    "sounds:pack": "python3 scripts/audio/pack.py"
   },
   "dependencies": {
     "fflate": "0.8.3",

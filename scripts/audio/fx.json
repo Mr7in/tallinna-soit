@@ -1,0 +1,18 @@
+{
+ "_note": "Game sound effects, packed by pack.py into public/audio/fx.mp3. Sources found through Openverse (Freesound), all CC0. t0/t1 = cut in seconds, loop = seamless loop, gain = level after normalising.",
+ "skid": { "src": "freesound:76804", "t0": 7.8, "t1": 9.3, "loop": true, "gain": 0.8 },
+ "gravel": { "src": "freesound:251661", "t0": 2.0, "t1": 9.0, "loop": true, "gain": 0.7 },
+ "crash0": { "src": "freesound:592388", "t0": 0.0, "t1": 2.15, "fade": 0.4 },
+ "crash1": { "src": "freesound:237375", "t0": 0.38, "t1": 2.9, "fade": 0.5 },
+ "bump0": { "src": "freesound:151624", "t0": 0.0, "t1": 0.5, "fade": 0.12, "gain": 0.8 },
+ "bump1": { "src": "freesound:332056", "t0": 0.0, "t1": 0.3, "fade": 0.1, "gain": 0.8 },
+ "shift": { "src": "freesound:629324", "t0": 0.28, "t1": 0.62, "fade": 0.08, "gain": 0.7 },
+ "treefall": { "src": "freesound:494071", "t0": 3.0, "t1": 6.8, "fade": 0.6 },
+ "splash": { "src": "freesound:442773", "t0": 0.0, "t1": 2.2, "fade": 0.5 },
+ "pop0": { "src": "master:pop0.wav" },
+ "pop1": { "src": "master:pop1.wav" },
+ "pop2": { "src": "master:pop2.wav" },
+ "pop3": { "src": "master:pop3.wav" },
+ "pop4": { "src": "master:pop4.wav" },
+ "pop5": { "src": "master:pop5.wav" }
+}

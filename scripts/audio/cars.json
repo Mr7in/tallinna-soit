@@ -1,0 +1,6 @@
+{
+ "_note": "Engine sound search per car (id as in CAR_SPECS). q = search terms, most specific first; cyl = cylinders (sets the expected firing frequency); like = car whose engine to reuse when nothing usable is found. find_sounds.py adds an entry for every new car it sees.",
+ "rally": { "q": [ "subaru impreza 22b", "subaru impreza sti", "subaru impreza", "subaru wrx", "boxer engine" ], "cyl": 4, "source": "owner clips (YouTube), scripts/audio/build.py" },
+ "touring": { "q": [ "volvo 850 t5r", "volvo 850", "volvo t5", "volvo 5 cylinder", "inline 5 engine" ], "cyl": 5, "source": "owner clips (YouTube), scripts/audio/build.py" },
+ "coupe": { "q": [ "bmw m3 e30", "bmw e30", "bmw m3", "bmw 4 cylinder" ], "cyl": 4, "source": "owner clips (YouTube), scripts/audio/build.py" }
+}

@@ -4,12 +4,10 @@
 - Streets, and the runway, taxiways and aprons of Tallinn Airport: © OpenStreetMap contributors
 - Airport planes: "AirBus A220-300" by KCL1128JKHC, https://sketchfab.com/3d-models/airbus-a220-300-7ff9af120d524ec18fb1d15957af960f
   (simplified with scripts/models/build-a220.mjs), painted in airBaltic's Estonia, Latvia and Lithuania flag liveries by a shader
-- Engine, exhaust pop, tyre squeal and crash sounds: cut from YouTube clips supplied by the project owner
+- Engine and exhaust pop sounds: cut from YouTube clips supplied by the project owner
   ("Volvo 850 T-5R straight pipe exhaust", "Volvo 850 T5R Straight exhaust sound / Lots of bangs", "Volvo 850 T5 cold start Maximizer",
-  "1987 BMW M3 E30 0-100km/h engine sound", "Subaru Impreza STi - Prodrive vs. Blitz Nur Spec R Exhaust",
-  "Car brake and crash Sound Effect - Audio Vampire", "Car Crash SFX"), prepared with scripts/audio/build.py
+  "1987 BMW M3 E30 0-100km/h engine sound", "Subaru Impreza STi - Prodrive vs. Blitz Nur Spec R Exhaust"), prepared with scripts/audio/build.py and packed with scripts/audio/pack.py
 - Music: tracks by Ace Riker (Martin; made and licensed with Suno): Ülemiste Overdrive, Kristiine Sunset, Mustamäe Static, Kesklinna Cruise, Kalamaja Neon, Lasnamäe Midnight, Pirita Afterglow, Viru Rush, Kadriorg Chrome, Old Town Redline, Noblessner Wave
-- Other sounds (tree fall, fallback engine): CC0
 - Cars (Sketchfab):
   - "1998 Subaru Impreza 22B STi" by ddiaz-design, https://sketchfab.com/3d-models/1998-subaru-impreza-22b-sti-69fcc7e96cc74acc90daa03b0c133ea4
   - "Volvo 850 T5 R Estate 1995" by szymonpasterczyk, https://sketchfab.com/3d-models/volvo-850-t5-r-estate-1995-d9f04691f9a94d9daa3d35fdf65ca8b4
@@ -26,3 +24,15 @@
 
 The models in public/models were prepared with scripts/models/build-cars.mjs, build-trees.mjs and build-parked.mjs
 (baked transforms, real-wheelbase scale, simplified meshes, webp textures, meshopt compression).
+<!-- sounds:start (written by scripts/audio/pack.py) -->
+- Sound effects and engines found through Openverse (https://openverse.org):
+  - "Clank Car Crash Collision" by qubodup (Creative Commons 0), https://freesound.org/people/qubodup/sounds/151624/
+  - "Car Crash" by squareal (Creative Commons 0), https://freesound.org/people/squareal/sounds/237375/
+  - "Tires on Gravel Road 1" by OBXJohn (Creative Commons 0), https://freesound.org/people/OBXJohn/sounds/251661/
+  - "Fast Collision" by qubodup (Creative Commons 0), https://freesound.org/people/qubodup/sounds/332056/
+  - "Big Water Splash" by qubodup (Creative Commons 0), https://freesound.org/people/qubodup/sounds/442773/
+  - "Big Tree Fall in Forest" by Kinoton (Creative Commons 0), https://freesound.org/people/Kinoton/sounds/494071/
+  - "Car Crash (with Glass)" by magnuswaker (Creative Commons 0), https://freesound.org/people/magnuswaker/sounds/592388/
+  - "gear select.wav" by greatsoundstube (Creative Commons 0), https://freesound.org/people/greatsoundstube/sounds/629324/
+  - "AE0090 Volvo 740 GLE handbrake turn 01.flac" by audible-edge (Creative Commons 0), https://freesound.org/people/audible-edge/sounds/76804/
+<!-- sounds:end -->
