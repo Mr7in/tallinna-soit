@@ -108,7 +108,7 @@ export class Vehicle {
 		this.spheres = [ [ 0.6, 0, 1.6 ], [ - 0.6, 0, 1.6 ], [ 0.6, 0, - 1.65 ], [ - 0.6, 0, - 1.65 ], [ 0.62, 0.05, 0 ], [ - 0.62, 0.05, 0 ], [ 0, 0.55, - 0.25 ] ].map( a => new V3( ...a ) );
 		this.impact = 0;
 		this.drift = 0; this.driftDir = 0; this.slide = 0; this.slideRate = 0; this.acc = 0; this.vpos = new V3(); this.sub = 0;
-		this.handT = 0; this.clutch = 1; this.slipT = 0; this.escCut = 1; this.uCut = 1; this.aids = { abs: 0, tc: 0, esc: 0 }; // aids: how hard each one works right now (for the HUD)
+		this.handT = 0; this.clutch = 1; this.slipT = 0; this.dumpT = 0; this.escCut = 1; this.uCut = 1; this.aids = { abs: 0, tc: 0, esc: 0 }; // aids: how hard each one works right now (for the HUD)
 		this.setSpec( CAR_SPECS[ 0 ] );
 		this.boost = 0;
 		this.events = [];
@@ -248,6 +248,8 @@ export class Vehicle {
 		// centre coupling instead and the front keeps pulling). The engine revs freely while it is in, and when the
 		// handbrake is let go the clutch bites from those revs: a clutch dump that kicks the car into a power slide.
 		const clutchIn = hand && S.drive !== 'awd' && this.gear !== 0;
+		if ( ! clutchIn && this.clutch < 1 ) this.dumpT = 1.0; // the clutch is biting again: hold the gear for a second
+		this.dumpT = Math.max( 0, ( this.dumpT || 0 ) - dt );
 		this.clutch = clutchIn ? Math.max( 0, ( this.clutch ?? 1 ) - dt / 0.06 ) : Math.min( 1, ( this.clutch ?? 1 ) + dt / 0.12 );
 		const torqueAt = rpm => engineTorque( S.curve, rpm ) * ( S.turbo ? 0.7 + 0.3 * this.boost : 1 ) * ( 1 + ( A.power - 1 ) * 0.45 ); // (most of the old arcade power boost is gone)
 		const spool = () => {
@@ -304,7 +306,10 @@ export class Vehicle {
 			const lowerRpm = this.gear > 1 ? roadRpm * GS[ this.gear - 1 ] / GS[ this.gear ] : Infinity;
 			// in a slide the road speed along the nose says little: the box goes by the engine there, so it neither
 			// bounces off the limiter nor shifts up early (the revs stay in the power band)
-			if ( this.rpm > this.redline - 400 && ( roadRpm > this.redline - 1200 || this.drift > 0.3 ) && this.gear < S.gears.length ) { this.gear ++; this.shiftT = 0.14; this.sinceShift = 0; this.events.push( [ 'shift', 1 ] ); if ( this.boost > 0.5 ) this.events.push( [ 'bov', this.boost * 0.7 ], [ 'pop', 0.9 ] ); }
+			// right after a clutch dump, and in a slide below the limiter, the box keeps its gear: an upshift there
+			// would drop the revs and the spinning wheels would grip again, pulling the car straight
+			const sliding = this.drift > 0.3 || this.dumpT > 0;
+			if ( this.rpm > ( sliding ? this.limit - 40 : this.redline - 400 ) && ( roadRpm > this.redline - 1200 || sliding ) && this.gear < S.gears.length ) { this.gear ++; this.shiftT = 0.14; this.sinceShift = 0; this.events.push( [ 'shift', 1 ] ); if ( this.boost > 0.5 ) this.events.push( [ 'bov', this.boost * 0.7 ], [ 'pop', 0.9 ] ); }
 			else if ( this.gear > 1 && this.sinceShift > 0.8 && ( this.drift > 0.3 ? this.rpm < this.redline * 0.45 && throttle > 0.5 : roadRpm < ( throttle > 0.8 ? this.redline * 0.38 : 2100 ) ) && lowerRpm < this.redline - 1000 ) { this.gear --; this.shiftT = 0.1; this.sinceShift = 0; this.events.push( [ 'shift', 1 ] ); }
 
 		}

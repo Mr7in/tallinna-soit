@@ -142,7 +142,7 @@ for ( const spec of CAR_SPECS ) {
 
 				q.throttle = Math.min( gas, q.throttle + 4 * DT );
 				if ( bot ) { q.steer = clamp1( 3 * ( 0.44 - w.slide ) - 0.6 * w.slideRate ); if ( w.slide > 0.6 ) q.throttle = 0.3; }
-				w.update( DT, q ); mx = Math.max( mx, w.slide * 57.3 ); end = w.slide * 57.3;
+				w.update( DT, q ); mx = Math.max( mx, w.slide * 57.3 ); if ( t > 1.5 ) end += w.slide * 57.3 * DT / 1.5; // mean over the last 1.5 s
 
 			}
 
@@ -153,7 +153,7 @@ for ( const spec of CAR_SPECS ) {
 		if ( spec.drive === 'rwd' ) {
 
 			check( part.mx > 4 && part.mx < 45, `pro: power oversteer, 70 % throttle in a corner: peak slide ${part.mx.toFixed( 0 )} deg (4..45)` );
-			check( held.mx < 60 && held.end > 5 && held.end < 45, `  full throttle, counter-steering: held at ${held.end.toFixed( 0 )} deg (peak ${held.mx.toFixed( 0 )})` );
+			check( held.mx < 60 && held.end > 10 && held.end < 45, `  full throttle, counter-steering: held at ${held.end.toFixed( 0 )} deg on average (peak ${held.mx.toFixed( 0 )})` );
 
 		} else check( part.mx < 6, `pro: ${spec.drive} stays neat on the power in a corner: peak slide ${part.mx.toFixed( 0 )} deg` );
 
@@ -173,6 +173,23 @@ for ( const spec of CAR_SPECS ) {
 		const minRpm = spec.drive === 'awd' ? 2500 : w.redline * 0.8;
 		check( lo > minRpm && ( ! spec.turbo || boost > 0.6 ), `pro: handbrake + full throttle: revs stay at ${lo.toFixed( 0 )} (min ${minRpm.toFixed( 0 )})${spec.turbo ? `, boost ${boost.toFixed( 2 )}` : ''}` );
 		if ( spec.drive !== 'awd' ) check( kick > 8, `  handbrake let go: clutch dump, driven wheels ${kick.toFixed( 0 )} km/h faster than the car` );
+
+	}
+
+	// handbrake entry, then a counter-steered power drift on full throttle: the box keeps the gear and the revs
+	// stay up (no upshift right after the clutch dump, which used to drop the revs and pull the car straight)
+	if ( spec.drive === 'rwd' ) {
+
+		const w = mk( id, P ), q = ctl(); upTo( w, q, 60 ); const g0 = w.gear; let lo = 1e9, sl = 0, up = false, prev = 0;
+		for ( let t = 0; t < 2.5; t += DT ) {
+
+			q.handbrake = t < 0.35; q.throttle = Math.min( 1, q.throttle + 4 * DT );
+			q.steer = t < 0.35 ? Math.min( 1, q.steer + 7 * DT ) : clamp1( 2.5 * ( 0.5 - w.slide ) - 0.5 * w.slideRate );
+			w.update( DT, q ); if ( t > 0.8 ) { if ( w.gear === g0 ) lo = Math.min( lo, w.rpm ); else up = up || w.rpm > 0 && prev > w.limit - 200; sl += w.slide * 57.3 * DT / 1.7; } prev = w.rpm;
+
+		}
+
+		check( ( w.gear <= g0 || up ) && lo > w.redline * 0.55 && sl > 15, `pro: power drift after a handbrake entry: gear ${g0} -> ${w.gear}${up ? ' (only at the limiter)' : ''}, revs in gear ${g0} never below ${lo.toFixed( 0 )}, slide ${sl.toFixed( 0 )} deg on average` );
 
 	}
 
