@@ -82,7 +82,6 @@ const S = {
 	colors: store.get( 'colors', {} ),
 	height: store.get( 'height', 0 ),
 	rims: store.get( 'rims', {} ),
-	feel: store.get( 'feel', 0.5 ),
 	exhaust: store.get( 'exhaust', 0 ),
 	tacho: store.get( 'tacho', 0 ),
 };
@@ -419,7 +418,6 @@ const OPTS = {
 	color: { label: 'Värv', values: [ 0, 1, 2, 3, 4, 'x' ], names: [ 'Tehase', 'Värv 2', 'Värv 3', 'Värv 4', 'Värv 5', 'Oma' ], get: () => typeof S.colors[ S.car ] === 'string' ? 'x' : S.colors[ S.car ] || 0, set: v => { setPaint( v === 'x' ? $( 'g-color' ).value : v ); } },
 	rim: { label: 'Veljed', values: [ 0, 1, 2, 3, 4, 5 ], names: [ 'Tehase', 'Mustad', 'Kuldsed', 'Valged', 'Punased', 'Sinised' ], get: () => S.rims[ S.car ] || 0, set: v => { S.rims[ S.car ] = v; store.set( 'rims', S.rims ); applyRims(); } },
 	height: { label: 'Kõrgus', values: [ 0, 1, 2 ], names: [ 'Tehase', 'Madal', 'Väga madal' ], get: () => S.height, set: v => { S.height = v; store.set( 'height', v ); applyTune(); } },
-	feel: { label: 'Sõidutunne', values: [ 0, 0.25, 0.5, 0.75, 1 ], names: [ 'Haardub', 'Pigem haardub', 'Tasakaalus', 'Pigem libiseb', 'Libiseb' ], get: () => S.feel, set: v => { S.feel = v; store.set( 'feel', v ); applyTune(); } },
 	exhaust: { label: 'Summuti', values: [ 0, 1 ], names: [ 'Tehase', 'Sport' ], get: () => S.exhaust, set: v => { S.exhaust = v; store.set( 'exhaust', v ); applyTune(); } },
 	place: { label: 'Koht', values: PLACES.map( ( _, i ) => i ), names: PLACES.map( p => p.name ), get: () => S.place, set: v => { S.place = v; store.set( 'place', v ); if ( ! started ) return; if ( inMenu ) { game.stop(); goPlace( v ); } else pendingPlace = v; } },
 	cam: { label: 'Kaamera', values: CAMS.map( ( _, i ) => i ), names: CAMS.map( c => c.name ), get: () => S.cam, set: v => { S.cam = v; } },
@@ -455,7 +453,6 @@ function applyTune() {
 
 	vehicle.rest = 0.3 - DROP[ S.height ];
 	showDrop = DROP[ S.height ];
-	vehicle.feel = S.feel;
 	vehicle.popK = S.exhaust ? 2.2 : 1;
 	audio.exhaust = S.exhaust;
 
@@ -492,8 +489,8 @@ buildOpts( $( 'mopts' ), [ 'cam', 'tacho', 'detail', 'sfx', 'music' ] );
 buildOpts( $( 'maids' ), AIDS );
 buildOpts( $( 'paids' ), AIDS );
 buildOpts( $( 'hopts' ), [ 'place' ] );
-buildOpts( $( 'gopts' ), [ 'color', 'rim', 'height', 'feel', 'exhaust' ] );
-buildOpts( $( 'popts' ), [ 'car', 'feel', 'exhaust', 'color', 'cam', 'tacho' ] );
+buildOpts( $( 'gopts' ), [ 'color', 'rim', 'height', 'exhaust' ] );
+buildOpts( $( 'popts' ), [ 'car', 'exhaust', 'color', 'cam', 'tacho' ] );
 buildOpts( $( 'psound' ), [ 'sfx', 'music' ] );
 
 for ( const spec of CAR_SPECS ) {

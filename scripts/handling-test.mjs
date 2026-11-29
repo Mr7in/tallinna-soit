@@ -10,7 +10,9 @@ const upTo = ( v, c, k ) => { let t = 0; while ( v.speed * 3.6 < k && t < 40 ) {
 const ctl = () => ( { throttle: 0, brake: 0, steer: 0, handbrake: false } );
 const TARGET = { rally: 4.5, touring: 6.0, coupe: 5.5, sierra: 5.8, porsche: 5.2 };
 // a handbrake drift held on the power: how long (of 4 s) it should stay in the window, by drive layout
-const HOLD = { awd: 1.5, fwd: 1.0, rwd: 2.2 };
+const HOLD = { awd: 1.5, fwd: 1.0, rwd: 1.6 };
+// stick let go in a held drift on full power: rear drive takes a moment longer to catch
+const CATCH = { awd: 1.2, fwd: 1.2, rwd: 1.5 };
 let fail = 0;
 const check = ( ok, msg ) => { console.log( ( ok ? '  ok   ' : '  FAIL ' ) + msg ); if ( ! ok ) fail ++; };
 const finite = v => [ v.pos.x, v.pos.y, v.pos.z, v.vel.x, v.angVel.y ].every( Number.isFinite );
@@ -61,7 +63,30 @@ for ( const spec of CAR_SPECS ) {
 	check( d.inD > HOLD[ spec.drive ], `medium: handbrake drift from 80 km/h: ${d.inD.toFixed( 1 )} s of 4 in a 15-55 deg slide (min ${HOLD[ spec.drive ]}, peak ${d.maxS.toFixed( 0 )})` );
 	check( d.v1 > d.v0 * 0.8, `  speed ${d.v0.toFixed( 0 )} -> ${d.v1.toFixed( 0 )} km/h` );
 	check( d.maxS < 70 && d.ok, '  no spin' );
-	check( d.ts < 1.2, `  stick released: straight in ${d.ts.toFixed( 2 )} s` );
+	check( d.ts < CATCH[ spec.drive ], `  stick released: straight in ${d.ts.toFixed( 2 )} s (max ${CATCH[ spec.drive ]})` );
+	// handbrake held for a full second at 50 km/h on full lock: a handbrake turn, never a spin
+	for ( const hold of [ 0.3, 1.0 ] ) {
+
+		v = mk( id, M ); c = ctl(); upTo( v, c, 50 ); let mx = 0;
+		for ( let t = 0; t < 3; t += DT ) { c.handbrake = t < hold; kb( c, c.handbrake ? 0 : 1, 0, 1 ); v.update( DT, c ); mx = Math.max( mx, sig( v ) ); }
+		check( mx < 60, `medium: handbrake held ${hold} s at 50 km/h, full lock: peak slide ${mx.toFixed( 0 )} deg (max 60)` );
+
+	}
+
+	// power in a slide: the car goes where the nose points (the travel direction turns at least as much as the nose)
+	{
+
+		v = mk( id, M ); c = ctl(); upTo( v, c, 60 );
+		for ( let t = 0; t < 0.5; t += DT ) { c.handbrake = t < 0.25; kb( c, c.handbrake ? 0 : 1, 0, 1 ); v.update( DT, c ); }
+		c.handbrake = false;
+		const dirOf = () => Math.atan2( v.vel.x, v.vel.z ), wrap = x => Math.atan2( Math.sin( x ), Math.cos( x ) );
+		const h0 = v.yaw, a0 = dirOf();
+		for ( let t = 0; t < 1.2; t += DT ) { kb( c, 1, 0, 0 ); v.update( DT, c ); }
+		const nose = wrap( v.yaw - h0 ) * 57.3, travel = wrap( dirOf() - a0 ) * 57.3;
+		check( travel > 10 && travel >= nose - 2, `medium: full throttle out of a slide: travel turns ${travel.toFixed( 0 )} deg, nose ${nose.toFixed( 0 )} deg (travel follows the nose)` );
+
+	}
+
 	v = mk( id, M ); c = ctl(); for ( let q = 0; q < 180; q ++ ) { kb( c, 1, 0, 0 ); v.update( DT, c ); }
 	check( Math.abs( v.pos.x ) < 0.5 && sig( v ) < 2, `medium: launch stays straight (drift ${Math.abs( v.pos.x ).toFixed( 2 )} m)` );
 
