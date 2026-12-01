@@ -160,11 +160,13 @@ body.touch .mplayer input[type=range]::-webkit-slider-thumb { width:1.3rem; heig
 .mplayer .pl { grid-area:pl; display:none; border:1px solid var(--line); }
 .mplayer.list .pl { display:block; }
 .mplayer .pl h4 { margin:0; padding:.6rem .8rem .5rem; font:600 .75rem/1 'Barlow Condensed',sans-serif; letter-spacing:.24em; text-transform:uppercase; color:var(--dim); border-bottom:1px solid var(--line); }
-.mplayer .pl .rows { max-height:15.5rem; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; scrollbar-width:thin; scrollbar-color:rgba(255,255,255,.2) transparent; }
+.mplayer .pl .rows { max-height:19rem; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; scrollbar-width:thin; scrollbar-color:rgba(255,255,255,.2) transparent; }
 .mplayer .pl button { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:.7rem; width:100%; padding:.35rem .8rem; border-bottom:1px solid var(--line); font:600 1.02rem/1.1 'Barlow Condensed',sans-serif; letter-spacing:.1em; text-transform:uppercase; }
 .mplayer .pl button:hover { background:rgba(224,68,46,.25); }
 .mplayer .pl button img { flex:none; width:2.2rem; height:2.2rem; object-fit:cover; background:#222; }
 .mplayer .pl button span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.mplayer .pl button span { text-align:left; }
+.mplayer .pl button i { display:block; font:600 .66rem/1.3 'Barlow Condensed',sans-serif; font-style:normal; letter-spacing:.22em; color:var(--dim); }
 .mplayer .pl button em { font-style:normal; font-size:.8rem; color:var(--dim); }
 .mplayer .pl button.on { color:var(--acc2); box-shadow:inset .2rem 0 0 var(--acc); background:rgba(244,194,122,.08); }
 
