@@ -562,8 +562,8 @@ export class Roads {
 	*buildSteps( c, d ) {
 
 		// inside the long loops the builder hands the frame back by the clock, so no slice runs much over 2 ms
-		let T0 = performance.now();
-		const tick = () => performance.now() - T0 > 2;
+		let sliceT = performance.now();
+		const tick = () => performance.now() - sliceT > 2;
 
 		const W = this.world, key = c.key;
 		const g = new THREE.Group();
@@ -644,7 +644,7 @@ export class Roads {
 		// ---- pass 1: heights and surface types (own roads, and the neighbours' roads that reach into this chunk) ----
 		for ( const w of d.w || [] ) {
 
-			if ( tick() ) { yield; if ( ! c.alive ) return; T0 = performance.now(); }
+			if ( tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 
 			const [ kind, width, , , type, , surf, flat ] = w, ys = w[ 9 ], wAt = widthFn( w );
 			const code = codeOf( kind, surf );
@@ -721,7 +721,7 @@ export class Roads {
 			let any = false;
 			for ( let j = 0; j < N; j ++ ) for ( let i = 0; i < N; i ++ ) {
 
-				if ( i === 0 && ( j & 15 ) === 0 && tick() ) { yield; if ( ! c.alive ) return; T0 = performance.now(); }
+				if ( i === 0 && ( j & 15 ) === 0 && tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 				const k = j * N + i, v = V[ k ];
 				if ( v !== v ) continue;
 				const dl = v - W.smoothAt( ox + i + 0.5, oz - j - 0.5 );
@@ -784,7 +784,7 @@ export class Roads {
 		// areas (parking, squares, traffic islands)
 		for ( const [ type, flat ] of d.a || [] ) {
 
-			if ( tick() ) { yield; if ( ! c.alive ) return; T0 = performance.now(); }
+			if ( tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 
 			if ( type === 0 || type === 3 ) { B.parking.polygon( flat, type === 3 ? 0.074 : 0.05 ); fillPoly( flat, 1 ); }
 			else if ( type === 1 ) { B.paving.polygon( flat, 0.06 ); fillPoly( flat, 2 ); }
@@ -846,7 +846,7 @@ export class Roads {
 
 		for ( const w of d.w || [] ) {
 
-			if ( tick() ) { yield; if ( ! c.alive ) return; T0 = performance.now(); }
+			if ( tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 
 			if ( ++ sliceN % 10 === 0 ) { yield; if ( ! c.alive ) return; }
 
