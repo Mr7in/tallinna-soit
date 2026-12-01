@@ -25,10 +25,13 @@ class Atlas {
 		this.tex.colorSpace = THREE.SRGBColorSpace;
 		this.tex.anisotropy = 4;
 		this.slots = new Map(); // key -> { u0, v0, u1, v1, w (px), refs }
+		this.piece = {}; // scratch canvases, one per plate width
 		this.freeNames = Array.from( { length: ( SIZE / NAME_W ) * NAME_ROWS }, ( _, i ) => i ).reverse();
 		const numRows = Math.floor( ( SIZE - NAME_ROWS * ROW ) / ROW );
 		this.freeNums = Array.from( { length: Math.floor( SIZE / NUM_W ) * numRows }, ( _, i ) => i ).reverse();
 		this.dirty = false;
+		this.rects = []; // plates drawn since the last flush: x, y, width
+		this.renderer = null; // set by the game: lets flush send only the new plates to the card
 
 	}
 
@@ -47,7 +50,7 @@ class Atlas {
 
 		}
 
-		const idx = free.pop(), cw = number ? NUM_W : NAME_W, cols = SIZE / cw;
+		const idx = free.pop(), cw = number ? NUM_W : NAME_W, cols = Math.floor( SIZE / cw ); // whole columns: 2048 / 96 is not a whole number
 		const x0 = ( idx % cols ) * cw, y0 = ( number ? NAME_ROWS * ROW : 0 ) + Math.floor( idx / cols ) * ROW;
 		const [ bg, fg, nbg, nfg ] = STYLE[ style ];
 		const back = number ? nbg : bg, ink = number ? nfg : fg;
@@ -64,13 +67,47 @@ class Atlas {
 		s = { idx, number, w, refs: 1, u0: x0 / SIZE, u1: ( x0 + w ) / SIZE, v0: 1 - ( y0 + ROW ) / SIZE, v1: 1 - y0 / SIZE };
 		this.slots.set( key, s );
 		this.dirty = true;
+		this.rects.push( x0, y0, cw );
 		return s;
 
 	}
 
 	release( s ) { s.refs = Math.max( 0, s.refs - 1 ); }
 
-	flush() { if ( this.dirty ) { this.tex.needsUpdate = true; this.dirty = false; } }
+	// New plates go to the card one small rectangle at a time. Sending the whole 2048 px atlas for every new road
+	// chunk was a pause of several milliseconds each time.
+	flush() {
+
+		if ( ! this.dirty ) return;
+		this.dirty = false;
+		const rects = this.rects; this.rects = [];
+		const R = this.renderer, P = R && R.properties.get( this.tex );
+		if ( ! P || ! P.__webglTexture || P.__version !== this.tex.version || rects.length > 240 ) { this.tex.needsUpdate = true; return; }
+		try {
+
+			const gl = R.getContext(), st = R.state;
+			st.bindTexture( gl.TEXTURE_2D, P.__webglTexture );
+			st.pixelStorei( gl.UNPACK_FLIP_Y_WEBGL, true );
+			st.pixelStorei( gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false );
+			st.pixelStorei( gl.UNPACK_ALIGNMENT, 4 );
+			st.pixelStorei( gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE );
+			for ( let k = 0; k < rects.length; k += 3 ) {
+
+				const x0 = rects[ k ], y0 = rects[ k + 1 ], cw = rects[ k + 2 ];
+				const piece = this.piece[ cw ] || ( this.piece[ cw ] = Object.assign( document.createElement( 'canvas' ), { width: cw, height: ROW } ) );
+				const pc = piece.getContext( '2d' );
+				pc.clearRect( 0, 0, cw, ROW );
+				pc.drawImage( this.canvas, x0, y0, cw, ROW, 0, 0, cw, ROW );
+				gl.texSubImage2D( gl.TEXTURE_2D, 0, x0, SIZE - y0 - ROW, gl.RGBA, gl.UNSIGNED_BYTE, piece );
+
+			}
+
+			gl.generateMipmap( gl.TEXTURE_2D );
+			st.unbindTexture();
+
+		} catch ( e ) { this.tex.needsUpdate = true; }
+
+	}
 
 }
 
@@ -107,6 +144,7 @@ export class StreetNames {
 		if ( ! this.atlas ) {
 
 			this.atlas = new Atlas();
+			this.atlas.renderer = this.renderer || null;
 			this.mat = new THREE.MeshLambertMaterial( { map: this.atlas.tex, emissiveMap: this.atlas.tex, emissive: 0x555555, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 2 } );
 
 		}

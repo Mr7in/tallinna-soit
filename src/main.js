@@ -274,6 +274,8 @@ world.onTreeFall = h => audio.play( 'treefall', Math.min( 1, 0.4 + h / 25 ) );
 const roads = new Roads( world );
 roads.env = envTex;
 const facades = new Facades( world );
+roads.names.renderer = renderer; // new street name plates are sent to the card piece by piece
+const STREAMED = [ world.group, roads.group, facades.group ]; // groups whose children come and go with the map
 roads.names.facades = facades;
 roads.onPropFall = p => { audio.bang( p.type === 3 ? 0.8 : 0.35 ); rumble( 0.6, 0.4, 120 ); };
 const skids = new Skids( scene );
@@ -2379,9 +2381,19 @@ function frameStats( dt, playing ) {
 }
 
 // ---------- shadows: buildings, trees and props cast, everything lit receives ----------
-function tagShadows() {
+// Shadow flags for what was just added to the streamed groups, before its first frame. Left to the once-a-second
+// sweep, a new chunk was drawn first without shadows and then switched: a second shader set-up for every mesh, all in one frame.
+function tagNew() {
 
-	scene.traverse( o => {
+	for ( const grp of STREAMED ) for ( const o of grp.children ) if ( ! o.userData.tg ) { o.userData.tg = 1; o.traverse( tagOne ); }
+
+}
+
+function tagShadows() { scene.traverse( tagOne ); }
+
+function tagOne( o ) {
+
+	{
 
 		if ( ! o.isMesh || o.userData.sh || o === sky || o === wall ) return;
 		o.userData.sh = 1;
@@ -2390,7 +2402,7 @@ function tagShadows() {
 		o.receiveShadow = true;
 		if ( m.isMeshStandardMaterial || o.isInstancedMesh ) o.castShadow = true;
 
-	} );
+	}
 
 }
 
@@ -2632,6 +2644,7 @@ function loop( now ) {
 	if ( ! inMenu ) game.update( dt, !! spawning );
 	shadowT -= dt;
 	if ( shadowT <= 0 ) { tagShadows(); shadowT = 1; }
+	else tagNew();
 	// Loading work gets about a third of a frame: 1.4 ms at 240 frames a second, 3 ms at 60. While nothing is being driven
 	// (menu, spawning) it gets much more.
 	fastMs = Math.min( fastMs * 1.002, Math.max( 2, dt * 1000 ) );

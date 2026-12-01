@@ -997,7 +997,9 @@ export class World {
 			const tex = g.tex.clone();
 			tex.repeat.setScalar( c.rect.size / G_M );
 			tex.offset.set( ( c.rect.e0 - g.e0 ) / G_M, ( c.rect.n0 - g.n0 ) / G_M );
-			tex.needsUpdate = true;
+			// The clone shares the tile's pixels. needsUpdate would mark the pixels themselves as changed and send the
+			// whole tile to the card again for every chunk; raising the version alone only binds the texture already there.
+			tex.version = 1;
 			c.material.map = tex; c.material.needsUpdate = true;
 			c.bmat.map = tex; c.bmat.needsUpdate = true;
 
