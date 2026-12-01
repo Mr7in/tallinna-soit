@@ -766,12 +766,12 @@ const MPI = {
 for ( const el of document.querySelectorAll( '[data-mp]' ) ) {
 
 	const hud = el.id === 'mp', n = hud ? ' tabindex="-1"' : ' class="nav"', btn = ( a, press ) => `<button${n} data-a="${a}"${press ? ' aria-pressed="false"' : ''}>${MPI[ a ]}</button>`;
-	el.innerHTML = '<img alt="" width="64" height="64"><div class="meta"><small></small><b></b></div>'
+	el.innerHTML = ( hud ? '<div class="in">' : '' ) + '<img alt="" width="64" height="64"><div class="meta"><small></small><b></b></div>'
 		+ '<div class="seek"><span class="t0">0:00</span><input type="range" class="sk" min="0" max="1000" value="0" tabindex="-1"><span class="t1">0:00</span></div>'
 		+ '<div class="ctl">' + btn( 'shuf', true ) + btn( 'prev' ) + btn( 'play' ) + btn( 'next' ) + btn( 'list', true ) + '</div>'
 		+ '<div class="vol">' + MPI.vol + '<input type="range" class="vl" min="0" max="100" step="5" tabindex="-1"></div>'
 		+ '<div class="pl" data-free><h4></h4><div class="rows"></div></div>'
-		+ ( hud ? '<button class="tog" data-a="size" tabindex="-1"></button><i class="line"></i><i class="grip"></i>' : '' );
+		+ ( hud ? '<button class="tog" data-a="size" tabindex="-1"></button></div><i class="line"></i><i class="grip"></i>' : '' );
 	const sk = el.querySelector( '.sk' ), vl = el.querySelector( '.vl' );
 	// the time line: the song jumps when the thumb is let go, the clock follows the thumb meanwhile
 	sk.oninput = () => { sk.dataset.hold = 1; setProgress( el, sk.value / 1000, audio.mel ? audio.mel.duration : 0 ); };
@@ -1830,7 +1830,7 @@ function updateMiniPlayer() {
 		if ( tog ) { const max = el.classList.contains( 'max' ); tog.innerHTML = max ? MPI.close : MPI.open; tog.setAttribute( 'aria-label', t( max ? 'Pisenda' : 'Suurenda' ) ); }
 		// the playlist: every song in album order, the one playing marked
 		const rows = el.querySelector( '.rows' );
-		if ( ! rows.childElementCount ) rows.innerHTML = MUSIC.map( ( m, i ) => `<button${el.id === 'mp' ? ' tabindex="-1"' : ' class="nav"'} data-f="${m}"><img alt="" loading="lazy" src="${trackArt( m )}"><span>${TRACK_NAMES[ m ] || m}<small>${artistOf( m )}</small></span><em>${String( i + 1 ).padStart( 2, '0' )}</em></button>` ).join( '' );
+		if ( ! rows.childElementCount ) rows.innerHTML = MUSIC.map( ( m, i ) => `<button${el.id === 'mp' ? ' tabindex="-1"' : ' class="nav"'} data-f="${m}"><img alt="" loading="lazy" src="${trackArt( m )}"><span>${TRACK_NAMES[ m ] || m}<i>${artistOf( m )}</i></span><em>${String( i + 1 ).padStart( 2, '0' )}</em></button>` ).join( '' );
 		for ( const r of rows.children ) r.classList.toggle( 'on', r.dataset.f === f );
 
 	}
@@ -1952,7 +1952,29 @@ const audio = {
 		this.loadTrack();
 
 	},
-	seek( f ) { if ( this.mel && isFinite( this.mel.duration ) ) { this.mel.currentTime = f * this.mel.duration; updateProgress(); } },
+	// Jump inside the song. The songs are served without byte ranges, so the stream itself cannot jump (the browser
+	// would start it over): the first jump in a song takes the whole file into memory and plays it from there.
+	seek( f ) {
+
+		const m = this.mel;
+		if ( ! m || ! isFinite( m.duration ) ) return;
+		const to = f * m.duration, track = this.track;
+		if ( m.src.startsWith( 'blob:' ) ) { m.currentTime = to; updateProgress(); return; }
+		this.seekTo = to;
+		if ( this.seekFor === track ) return; // still fetching: the newest target wins
+		this.seekFor = track;
+		fetch( './music/' + track ).then( r => r.ok ? r.blob() : Promise.reject( r.status ) ).then( b => {
+
+			if ( this.track !== track ) return;
+			if ( this.blobUrl ) URL.revokeObjectURL( this.blobUrl );
+			this.blobUrl = URL.createObjectURL( b );
+			m.addEventListener( 'loadedmetadata', () => { if ( this.track === track ) { m.currentTime = this.seekTo; updateProgress(); } }, { once: true } );
+			m.src = this.blobUrl;
+			this.musicLevel();
+
+		} ).catch( () => {} ).finally( () => { if ( this.seekFor === track ) this.seekFor = null; } );
+
+	},
 	prevTrack() {
 
 		if ( ! this.mel ) return;
@@ -1973,6 +1995,8 @@ const audio = {
 	loadTrack() {
 
 		this.mel.src = './music/' + this.track;
+		this.seekFor = null;
+		if ( this.blobUrl ) { URL.revokeObjectURL( this.blobUrl ); this.blobUrl = null; }
 		this.userPaused = false;
 		if ( started && ! inMenu && ! paused ) showNowPlaying( this.track );
 		updateMiniPlayer();
@@ -2895,7 +2919,8 @@ function placeWidgets() {
 	for ( const w of widgets ) {
 
 		const L = layout[ w.key() ], el = w.el;
-		if ( ! L || isTouch ) { el.style.left = el.style.top = el.style.right = el.style.bottom = el.style.transform = ''; if ( w.size ) el.style.width = el.style.height = ''; continue; }
+		if ( ! L || isTouch ) { el.style.left = el.style.top = el.style.right = el.style.bottom = el.style.transform = ''; if ( w.size || w.box ) el.style.width = el.style.height = ''; continue; }
+		if ( w.box && L.s ) { const B = w.box(); el.style.width = fitTo( L.s, B.w, innerWidth - 8 ) + 'px'; el.style.height = B.h ? fitTo( L.h || L.s, B.h, innerHeight - 8 ) + 'px' : ''; }
 		if ( w.size && L.s ) { const lim = w.size(), k = w.ratio(), sz = Math.max( lim[ 0 ], Math.min( lim[ 1 ], innerWidth - 8, ( innerHeight - 8 ) * k, L.s ) ); el.style.width = sz + 'px'; el.style.height = sz / k + 'px'; }
 		const bw = el.offsetWidth, bh = el.offsetHeight;
 		const x = Math.max( 4, Math.min( innerWidth - bw - 4, L.x * innerWidth - bw / 2 ) ), y = Math.max( 4, Math.min( innerHeight - bh - 4, L.y * innerHeight - bh / 2 ) );
@@ -2907,14 +2932,16 @@ function placeWidgets() {
 
 }
 
-// size: [ min, max ] width (or a function giving it), ratio: width / height (1 = square)
-function widget( el, key, { size = null, grip = null, click = null, ratio = () => 1 } = {} ) {
+// size: [ min, max ] width (or a function giving it), ratio: width / height (1 = square).
+// box: () => { w: [ min, max ], h: [ min, max ] | null } instead of size = width and height are free (h null: the stylesheet's height).
+const fitTo = ( v, lim, room ) => Math.max( lim[ 0 ], Math.min( lim[ 1 ], room, v ) );
+function widget( el, key, { size = null, grip = null, click = null, ratio = () => 1, box = null } = {} ) {
 
 	const lim = typeof size === 'function' ? size : () => size;
-	const w = { el, key, size: size && lim, ratio };
+	const w = { el, key, size: size && lim, ratio, box };
 	widgets.push( w );
-	let mode = null, sx = 0, sy = 0, ox = 0, oy = 0, os = 0, moved = 0;
-	const keep = () => { const r = el.getBoundingClientRect(); layout[ key() ] = { x: ( r.left + r.width / 2 ) / innerWidth, y: ( r.top + r.height / 2 ) / innerHeight, s: size ? r.width : 0 }; };
+	let mode = null, sx = 0, sy = 0, ox = 0, oy = 0, os = 0, oh = 0, moved = 0;
+	const keep = () => { const r = el.getBoundingClientRect(); layout[ key() ] = { x: ( r.left + r.width / 2 ) / innerWidth, y: ( r.top + r.height / 2 ) / innerHeight, s: size || box ? r.width : 0, h: box ? r.height : 0 }; };
 	el.addEventListener( 'pointerdown', e => {
 
 		if ( e.button !== 0 ) return;
@@ -2923,7 +2950,7 @@ function widget( el, key, { size = null, grip = null, click = null, ratio = () =
 		if ( e.pointerType === 'touch' || isTouch ) { if ( click ) click(); return; } // phones: fixed layout, a tap is a tap
 		const r = el.getBoundingClientRect();
 		mode = grip && e.target === grip ? 'size' : 'move';
-		sx = e.clientX; sy = e.clientY; ox = r.left; oy = r.top; os = r.width; moved = 0;
+		sx = e.clientX; sy = e.clientY; ox = r.left; oy = r.top; os = r.width; oh = r.height; moved = 0;
 		try { el.setPointerCapture( e.pointerId ); } catch { /* synthetic */ }
 		el.classList.add( 'drag' );
 
@@ -2934,7 +2961,14 @@ function widget( el, key, { size = null, grip = null, click = null, ratio = () =
 		const dx = e.clientX - sx, dy = e.clientY - sy;
 		moved = Math.max( moved, Math.abs( dx ) + Math.abs( dy ) );
 		if ( moved < 5 ) return;
-		if ( mode === 'size' ) {
+		if ( mode === 'size' && box ) {
+
+			const B = box();
+			el.style.width = fitTo( os + dx, B.w, innerWidth - ox - 4 ) + 'px';
+			el.style.height = B.h ? fitTo( oh + dy, B.h, innerHeight - oy - 4 ) + 'px' : '';
+			el.style.left = ox + 'px'; el.style.top = oy + 'px';
+
+		} else if ( mode === 'size' ) {
 
 			// the corner follows the mouse, the opposite corner stays put
 			const k = ratio(), sz = Math.max( lim()[ 0 ], Math.min( lim()[ 1 ], innerWidth - ox - 4, ( innerHeight - oy - 4 ) * k, os + Math.max( dx, dy * k ) ) );
@@ -2976,7 +3010,7 @@ $( 'mapframe' ).addEventListener( 'dblclick', () => clearTimeout( mapClickT ) );
 // the music player: a small bar or a square; each form remembers its own place and size
 const mp = $( 'mp' ), mpKey = () => mp.classList.contains( 'max' ) ? 'mpx' : 'mp';
 mp.classList.toggle( 'max', store.get( 'mpMax', false ) );
-widget( mp, mpKey, { size: () => mp.classList.contains( 'max' ) ? [ 120, 560 ] : [ 150, 640 ], ratio: () => mp.classList.contains( 'max' ) ? 1 : 4, grip: mp.querySelector( '.grip' ) } );
+widget( mp, mpKey, { box: () => mp.classList.contains( 'max' ) ? { w: [ 190, 1000 ], h: [ 170, 1200 ] } : { w: [ 200, 900 ], h: null }, grip: mp.querySelector( '.grip' ) } );
 function mpToggle() {
 
 	const r = mp.getBoundingClientRect(), from = mpKey(), max = mp.classList.toggle( 'max' );
@@ -2985,8 +3019,8 @@ function mpToggle() {
 	// a form that was never placed opens where the other one stood: same left edge, bottom edge kept in the lower half of the screen
 	if ( ! layout[ mpKey() ] && layout[ from ] ) {
 
-		const w = 200, h = max ? 200 : 50, top = r.top + r.height / 2 > innerHeight / 2 ? r.bottom - h : r.top;
-		layout[ mpKey() ] = { x: ( r.left + w / 2 ) / innerWidth, y: ( top + h / 2 ) / innerHeight, s: w };
+		const w = max ? 200 : 340, h = max ? 200 : 52, top = r.top + r.height / 2 > innerHeight / 2 ? r.bottom - h : r.top;
+		layout[ mpKey() ] = { x: ( r.left + w / 2 ) / innerWidth, y: ( top + h / 2 ) / innerHeight, s: w, h };
 		store.set( 'hud', layout );
 
 	}
