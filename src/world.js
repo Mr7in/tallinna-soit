@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GenerateMeshBVHWorker } from 'three-mesh-bvh/worker';
 import { Foliage, patchHide, hiddenDepth } from './foliage.js';
 import { cutMesh, boxBounds, passageCaps } from './passages.js';
+import { chunkBin } from './packs.js';
 
 // World frame: X = east, Y = up, Z = south (metres, L-EST97 shifted to ORIGIN).
 export const ORIGIN_E = 542000, ORIGIN_N = 6589000;
@@ -644,7 +645,7 @@ export class World {
 
 		if ( this.hasBuildings.has( key ) ) {
 
-			jobs.push( fetch( `./city/c_${key}.bin` ).then( r => r.arrayBuffer() ).then( buf => this.defer( () => c.alive ? this.makeBuildings( buf, c ) : null ) ).then( mesh => mesh && this.bvh( mesh.geometry ).then( () => {
+			jobs.push( chunkBin( 'c', cx, cy ).then( buf => this.defer( () => c.alive ? this.makeBuildings( buf, c ) : null ) ).then( mesh => mesh && this.bvh( mesh.geometry ).then( () => {
 
 				if ( ! c.alive ) { mesh.geometry.disposeBoundsTree(); mesh.geometry.dispose(); return; }
 				c.bld = mesh;
@@ -656,7 +657,7 @@ export class World {
 
 		if ( this.hasTrees.has( key ) ) {
 
-			jobs.push( Promise.all( [ fetch( `./city/t_${key}.bin` ).then( r => r.arrayBuffer() ), jobs[ 0 ] ] ).then( ( [ buf ] ) => {
+			jobs.push( Promise.all( [ chunkBin( 't', cx, cy ), jobs[ 0 ] ] ).then( ( [ buf ] ) => {
 
 				if ( ! c.alive ) return;
 				return this.defer( () => { if ( c.alive ) this.parseTrees( buf, c ); } );

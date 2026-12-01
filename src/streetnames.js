@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { chunkJson } from './packs.js';
 
 // Street name plates on corner buildings, after Tallinn's standard: the street name and the house number on
 // separate plates, colour by district (public/city/n_X_Y.json, scripts/prepare-names.mjs).
@@ -131,7 +132,7 @@ export class StreetNames {
 		const go = () => {
 
 			if ( ! c.alive || ! this.index.has( c.key ) ) return;
-			fetch( `./city/n_${c.key}.json` ).then( r => r.json() ).then( list => { c.plates = list; if ( c.group ) this.build( c ); } ).catch( () => {} );
+			chunkJson( 'n', c.kx, c.ky ).then( list => { c.plates = list; if ( c.group ) this.build( c ); } ).catch( () => {} );
 
 		};
 		if ( this.index ) go(); else setTimeout( () => this.index && go(), 1500 );

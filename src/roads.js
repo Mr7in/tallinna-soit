@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ParkedCars } from './parked.js';
 import { StreetNames } from './streetnames.js';
+import { chunkJson } from './packs.js';
 import { models, LENS, LENS_Z } from './props.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ORIGIN_E, ORIGIN_N } from './world.js';
@@ -570,7 +571,7 @@ export class Roads {
 		};
 
 		this.names.load( c );
-		fetch( `./city/o_${key}.json` ).then( r => r.json() ).then( d => { c.data = d; tryBuild(); } ).catch( () => {} );
+		chunkJson( 'o', kx, ky ).then( d => { c.data = d; tryBuild(); } ).catch( () => {} );
 		return c;
 
 	}
