@@ -645,7 +645,7 @@ function refreshUI() {
 	$( 'cb-hp' ).style.width = sp.hp / mx( 'hp' ) * 100 + '%'; $( 'cb-kg' ).style.width = sp.mass / mx( 'mass' ) * 100 + '%'; $( 'cb-rpm' ).style.width = sp.redline / mx( 'redline' ) * 100 + '%';
 	$( 'go-sub' ).textContent = sp.name + ' · ' + t( PLACES[ S.place ].name );
 	$( 'u-sound' ).classList.toggle( 'off', S.music <= 0 && S.sfx <= 0 );
-	{ const v = $( 'mp' ).querySelector( 'input' ); v.value = Math.round( S.music * 100 ); v.style.setProperty( '--p', S.music * 100 + '%' ); }
+	for ( const v of document.querySelectorAll( '[data-mp] .vl' ) ) { v.value = Math.round( S.music * 100 ); v.style.setProperty( '--p', S.music * 100 + '%' ); }
 	if ( inMenu && menuView === 'garage' && ( ! showCar || showCar.id !== S.car ) ) makeShowCar();
 	const cv = S.colors[ S.car ];
 	if ( typeof cv === 'string' ) $( 'g-color' ).value = cv;
@@ -749,14 +749,53 @@ function initTabs( list, panes, onSel ) {
 }
 
 // ---------- music player (the pause menu and the sound settings) ----------
-for ( const el of document.querySelectorAll( '[data-mp]' ) ) el.innerHTML = '<img alt="" width="64" height="64"><div class="meta"><small></small><b></b></div><div class="ctl"><button class="nav" data-a="prev" aria-label="Eelmine lugu">&#9198;</button><button class="nav" data-a="play" aria-label="Esita / paus">&#9654;</button><button class="nav" data-a="next" aria-label="Järgmine lugu">&#9197;</button></div>';
+// One markup for all of them; the HUD player (#mp) has the size button and the resize corner on top.
+const svg = ( d, line ) => `<svg viewBox="0 0 24 24" ${line ? 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"' : 'fill="currentColor"'} aria-hidden="true">${d}</svg>`;
+const MPI = {
+	prev: svg( '<path d="M5 5h2.5v14H5zM20 5v14L9 12z"/>' ),
+	next: svg( '<path d="M16.5 5H19v14h-2.5zM4 5l11 7-11 7z"/>' ),
+	play: svg( '<path d="M7 4l13 8-13 8z"/>' ),
+	pause: svg( '<path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"/>' ),
+	shuf: svg( '<path d="M3 7h3.5l7 10H20M17 14l3 3-3 3M3 17h3.5l2-2.8M12.2 9.6L13.5 7H20M17 4l3 3-3 3"/>', true ),
+	list: svg( '<path d="M4 6h16M4 12h16M4 18h9"/><path d="M17 16l4 2.5-4 2.5z" fill="currentColor" stroke="none"/>', true ),
+	vol: svg( '<path d="M3 9v6h4l5 4V5L7 9z"/><path d="M15.5 8.5a5 5 0 010 7" fill="none" stroke="currentColor" stroke-width="2"/>' ),
+	open: svg( '<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>', true ),
+	close: svg( '<path d="M20 10h-6V4M4 14h6v6M14 10l6-6M10 14l-6 6"/>', true ),
+};
+for ( const el of document.querySelectorAll( '[data-mp]' ) ) {
+
+	const hud = el.id === 'mp', n = hud ? ' tabindex="-1"' : ' class="nav"', btn = ( a, press ) => `<button${n} data-a="${a}"${press ? ' aria-pressed="false"' : ''}>${MPI[ a ]}</button>`;
+	el.innerHTML = '<img alt="" width="64" height="64"><div class="meta"><small></small><b></b></div>'
+		+ '<div class="seek"><span class="t0">0:00</span><input type="range" class="sk" min="0" max="1000" value="0" tabindex="-1"><span class="t1">0:00</span></div>'
+		+ '<div class="ctl">' + btn( 'shuf', true ) + btn( 'prev' ) + btn( 'play' ) + btn( 'next' ) + btn( 'list', true ) + '</div>'
+		+ '<div class="vol">' + MPI.vol + '<input type="range" class="vl" min="0" max="100" step="5" tabindex="-1"></div>'
+		+ '<div class="pl" data-free><h4></h4><div class="rows"></div></div>'
+		+ ( hud ? '<button class="tog" data-a="size" tabindex="-1"></button><i class="line"></i><i class="grip"></i>' : '' );
+	const sk = el.querySelector( '.sk' ), vl = el.querySelector( '.vl' );
+	// the time line: the song jumps when the thumb is let go, the clock follows the thumb meanwhile
+	sk.oninput = () => { sk.dataset.hold = 1; setProgress( el, sk.value / 1000, audio.mel ? audio.mel.duration : 0 ); };
+	sk.onchange = () => { delete sk.dataset.hold; audio.seek( sk.value / 1000 ); sk.blur(); };
+	vl.oninput = () => { OPTS.music.set( vl.value / 100 ); refreshUI(); };
+	vl.onchange = () => vl.blur(); // the arrow keys go back to the car
+	for ( const i of [ sk, vl ] ) { i.onkeydown = e => { e.preventDefault(); e.stopPropagation(); }; i.onclick = e => e.stopPropagation(); }
+	el.querySelector( '.pl' ).addEventListener( 'wheel', e => e.stopPropagation(), { passive: true } );
+
+}
+
 document.addEventListener( 'click', e => {
 
-	const b = e.target.closest( '.mplayer button[data-a], #mp button[data-a]' );
+	const b = e.target.closest( '[data-mp] button' ), el = b && b.closest( '[data-mp]' );
 	if ( ! b ) return;
 	audio.unlock();
-	if ( b.closest( '#mp' ) ) b.blur(); // SPACE must stay the handbrake, not press the button again
-	if ( b.dataset.a === 'size' ) mpToggle(); else if ( b.dataset.a === 'next' ) audio.nextTrack( true ); else if ( b.dataset.a === 'prev' ) audio.prevTrack(); else audio.togglePlay();
+	if ( el.id === 'mp' ) b.blur(); // SPACE must stay the handbrake, not press the button again
+	const a = b.dataset.a;
+	if ( b.dataset.f ) audio.playTrack( b.dataset.f );
+	else if ( a === 'size' ) mpToggle();
+	else if ( a === 'next' ) audio.nextTrack( true );
+	else if ( a === 'prev' ) audio.prevTrack();
+	else if ( a === 'play' ) audio.togglePlay();
+	else if ( a === 'shuf' ) { audio.setShuffle( ! audio.shuffle ); toast( t( audio.shuffle ? 'Juhuslik järjestus sees' : 'Lood järjest' ) ); }
+	else if ( a === 'list' ) { el.classList.toggle( 'list' ); updateMiniPlayer(); if ( el.classList.contains( 'list' ) ) { const on = el.querySelector( '.pl .on' ); if ( on ) on.scrollIntoView( { block: 'nearest' } ); } }
 
 } );
 
@@ -1462,8 +1501,9 @@ function applyLang() {
 	refreshAccount();
 	if ( menuView === 'modes' ) buildModeList( false );
 	if ( menuView === 'boards' ) lbRedraw();
-	$( 'mp' ).querySelector( '.tog' ).setAttribute( 'aria-label', t( $( 'mp' ).classList.contains( 'max' ) ? 'Pisenda' : 'Suurenda' ) );
-	for ( const el of document.querySelectorAll( '.mplayer .ctl button, #mp .ctl button' ) ) el.setAttribute( 'aria-label', t( { prev: 'Eelmine lugu', play: 'Esita / paus', next: 'Järgmine lugu' }[ el.dataset.a ] ) );
+	for ( const el of document.querySelectorAll( '[data-mp] .ctl button' ) ) el.setAttribute( 'aria-label', t( { prev: 'Eelmine lugu', play: 'Esita / paus', next: 'Järgmine lugu', shuf: 'Juhuslik järjestus', list: 'Esitusloend' }[ el.dataset.a ] ) );
+	for ( const el of document.querySelectorAll( '[data-mp]' ) ) { el.querySelector( '.pl h4' ).textContent = t( 'Esitusloend' ); el.querySelector( '.sk' ).setAttribute( 'aria-label', t( 'Loo asukoht' ) ); el.querySelector( '.vl' ).setAttribute( 'aria-label', t( 'Muusika' ) ); }
+	updateMiniPlayer();
 
 }
 
@@ -1746,15 +1786,52 @@ function showNowPlaying( f ) {
 
 }
 
-function updateMiniPlayer() {
+const clock = s => isFinite( s ) && s > 0 ? Math.floor( s / 60 ) + ':' + String( Math.floor( s % 60 ) ).padStart( 2, '0' ) : '0:00';
+function setProgress( el, f, dur ) {
 
-	const f = audio.track, playing = audio.mel && ! audio.mel.paused;
-	for ( const el of document.querySelectorAll( '.mplayer, #mp' ) ) {
+	const sk = el.querySelector( '.sk' ), p = f * 100 + '%';
+	sk.style.setProperty( '--p', p );
+	el.querySelector( '.t0' ).textContent = clock( f * dur );
+	el.querySelector( '.t1' ).textContent = clock( dur );
+	const line = el.querySelector( '.line' );
+	if ( line ) line.style.setProperty( '--p', p );
 
-		if ( f ) { el.querySelector( 'img' ).src = trackArt( f ); el.querySelector( 'small' ).textContent = ARTIST; el.querySelector( 'b' ).textContent = TRACK_NAMES[ f ] || f; }
-		el.querySelector( '[data-a=play]' ).textContent = playing ? '\u275A\u275A' : '\u25B6';
+}
+
+function updateProgress() {
+
+	const m = audio.mel, dur = m && isFinite( m.duration ) ? m.duration : 0, f = dur ? m.currentTime / dur : 0;
+	for ( const el of document.querySelectorAll( '[data-mp]' ) ) {
+
+		const sk = el.querySelector( '.sk' );
+		if ( sk.dataset.hold ) continue;
+		sk.value = Math.round( f * 1000 );
+		setProgress( el, f, dur );
 
 	}
+
+}
+
+function updateMiniPlayer() {
+
+	const f = audio.track, playing = !! audio.mel && ! audio.mel.paused;
+	for ( const el of document.querySelectorAll( '[data-mp]' ) ) {
+
+		if ( f ) { el.querySelector( 'img' ).src = trackArt( f ); el.querySelector( 'small' ).textContent = ARTIST; el.querySelector( 'b' ).textContent = TRACK_NAMES[ f ] || f; }
+		const play = el.querySelector( '[data-a=play]' );
+		if ( play.dataset.on !== String( playing ) ) { play.dataset.on = playing; play.innerHTML = playing ? MPI.pause : MPI.play; }
+		el.querySelector( '[data-a=shuf]' ).setAttribute( 'aria-pressed', audio.shuffle );
+		el.querySelector( '[data-a=list]' ).setAttribute( 'aria-pressed', el.classList.contains( 'list' ) );
+		const tog = el.querySelector( '.tog' );
+		if ( tog ) { const max = el.classList.contains( 'max' ); tog.innerHTML = max ? MPI.close : MPI.open; tog.setAttribute( 'aria-label', t( max ? 'Pisenda' : 'Suurenda' ) ); }
+		// the playlist: every song in album order, the one playing marked
+		const rows = el.querySelector( '.rows' );
+		if ( ! rows.childElementCount ) rows.innerHTML = MUSIC.map( ( m, i ) => `<button${el.id === 'mp' ? ' tabindex="-1"' : ' class="nav"'} data-f="${m}"><img alt="" loading="lazy" src="${trackArt( m )}"><span>${TRACK_NAMES[ m ] || m}</span><em>${String( i + 1 ).padStart( 2, '0' )}</em></button>` ).join( '' );
+		for ( const r of rows.children ) r.classList.toggle( 'on', r.dataset.f === f );
+
+	}
+
+	updateProgress();
 
 }
 const audio = {
@@ -1818,6 +1895,7 @@ const audio = {
 		this.ctx.createMediaElementSource( el ).connect( this.musicLp ).connect( this.musicGain ).connect( this.comp );
 		el.onended = () => this.nextTrack();
 		el.onplay = el.onpause = () => updateMiniPlayer();
+		el.ontimeupdate = el.ondurationchange = () => updateProgress();
 		this.queue = []; this.hist = [];
 		this.nextTrack();
 
@@ -1839,9 +1917,13 @@ const audio = {
 
 		if ( ! this.queue.length ) {
 
-			const q = MUSIC.slice();
-			for ( let i = q.length - 1; i > 0; i -- ) { const j = Math.floor( Math.random() * ( i + 1 ) ); [ q[ i ], q[ j ] ] = [ q[ j ], q[ i ] ]; }
-			if ( q[ 0 ] === this.track ) q.push( q.shift() ); // never the same song twice in a row
+			let q = MUSIC.slice();
+			if ( this.shuffle ) {
+
+				for ( let i = q.length - 1; i > 0; i -- ) { const j = Math.floor( Math.random() * ( i + 1 ) ); [ q[ i ], q[ j ] ] = [ q[ j ], q[ i ] ]; }
+				if ( q[ 0 ] === this.track ) q.push( q.shift() ); // never the same song twice in a row
+
+			} else { const i = MUSIC.indexOf( this.track ) + 1; q = [ ...q.slice( i ), ...q.slice( 0, i ) ]; } // in order: carry on after this song, round and round
 			this.queue = q;
 
 		}
@@ -1851,12 +1933,28 @@ const audio = {
 		this.loadTrack();
 
 	},
+	// shuffle (the default) or the playlist in order; the songs still to come are dealt again either way
+	shuffle: store.get( 'shuffle', true ),
+	setShuffle( on ) { this.shuffle = on; store.set( 'shuffle', on ); this.queue = []; updateMiniPlayer(); },
+	// a song picked from the playlist starts at once
+	playTrack( f ) {
+
+		if ( ! this.mel || ! MUSIC.includes( f ) ) return;
+		clearTimeout( this.fadeT );
+		if ( f === this.track ) { this.mel.currentTime = 0; this.userPaused = false; this.musicLevel(); return; }
+		if ( this.track ) { this.hist.push( this.track ); if ( this.hist.length > 20 ) this.hist.shift(); }
+		this.queue = this.shuffle ? this.queue.filter( x => x !== f ) : [];
+		this.track = f;
+		this.loadTrack();
+
+	},
+	seek( f ) { if ( this.mel && isFinite( this.mel.duration ) ) { this.mel.currentTime = f * this.mel.duration; updateProgress(); } },
 	prevTrack() {
 
 		if ( ! this.mel ) return;
 		// more than 3 s into a song: restart it; otherwise go back to the previous one
 		if ( this.mel.currentTime > 3 || ! this.hist.length ) { this.mel.currentTime = 0; return; }
-		const go = () => { this.queue.unshift( this.track ); this.track = this.hist.pop(); this.loadTrack(); };
+		const go = () => { this.queue.unshift( this.track ); this.track = this.hist.pop(); if ( ! this.shuffle ) this.queue = []; this.loadTrack(); };
 		if ( ! this.mel.paused && this.musicTarget() > 0 ) {
 
 			const t = this.ctx.currentTime;
@@ -2768,7 +2866,7 @@ function widget( el, key, { size = null, grip = null, click = null, ratio = () =
 	el.addEventListener( 'pointerdown', e => {
 
 		if ( e.button !== 0 ) return;
-		if ( e.target.closest( 'button, input' ) ) { e.stopPropagation(); return; } // its own controls work as usual
+		if ( e.target.closest( 'button, input, [data-free]' ) ) { e.stopPropagation(); return; } // its own controls work as usual
 		e.stopPropagation(); e.preventDefault();
 		if ( e.pointerType === 'touch' || isTouch ) { if ( click ) click(); return; } // phones: fixed layout, a tap is a tap
 		const r = el.getBoundingClientRect();
@@ -2813,7 +2911,7 @@ function widget( el, key, { size = null, grip = null, click = null, ratio = () =
 	};
 	el.addEventListener( 'pointerup', end );
 	el.addEventListener( 'pointercancel', end );
-	el.addEventListener( 'dblclick', e => { if ( e.target.closest( 'button, input' ) ) return; e.preventDefault(); delete layout[ key() ]; store.set( 'hud', layout ); placeWidgets(); } );
+	el.addEventListener( 'dblclick', e => { if ( e.target.closest( 'button, input, [data-free]' ) ) return; e.preventDefault(); delete layout[ key() ]; store.set( 'hud', layout ); placeWidgets(); } );
 	return w;
 
 }
@@ -2831,7 +2929,7 @@ function mpToggle() {
 
 	const r = mp.getBoundingClientRect(), from = mpKey(), max = mp.classList.toggle( 'max' );
 	store.set( 'mpMax', max );
-	mp.querySelector( '.tog' ).setAttribute( 'aria-label', t( max ? 'Pisenda' : 'Suurenda' ) );
+	if ( ! max ) mp.classList.remove( 'list' ); // the playlist lives in the big form only
 	// a form that was never placed opens where the other one stood: same left edge, bottom edge kept in the lower half of the screen
 	if ( ! layout[ mpKey() ] && layout[ from ] ) {
 
@@ -2842,15 +2940,7 @@ function mpToggle() {
 	}
 
 	placeWidgets();
-
-}
-
-{
-
-	const v = mp.querySelector( 'input' );
-	v.oninput = () => { OPTS.music.set( v.value / 100 ); refreshUI(); };
-	v.onchange = () => v.blur(); // the arrow keys go back to the car
-	v.onkeydown = e => e.preventDefault();
+	updateMiniPlayer();
 
 }
 

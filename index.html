@@ -67,40 +67,62 @@
   #mapgrip { position:absolute; right:0; bottom:0; width:22px; height:22px; cursor:nwse-resize; background:linear-gradient(135deg, transparent 50%, rgba(13,16,22,.8) 50%); }
   #mapgrip::after { content:''; position:absolute; right:3px; bottom:3px; width:9px; height:9px; border-right:2px solid #fff; border-bottom:2px solid #fff; opacity:.85; }
   body.touch #mapgrip { display:none; }
-  /* ---------- HUD music player (desktop): a small bar, or opened up to a square; drag to move, corner to resize ---------- */
-  #mp { position:absolute; left:14px; bottom:228px; width:200px; height:50px; container-type:size; pointer-events:auto; cursor:grab; touch-action:none; user-select:none; overflow:hidden; background:rgba(13,16,22,.82); border:1px solid rgba(255,255,255,.25); border-radius:6px; box-shadow:0 0 0 3px rgba(13,16,22,.6); display:grid; grid-template-columns:25% 1fr auto; grid-template-rows:1fr 1fr; grid-template-areas:'art meta tog' 'art low low'; column-gap:3%; }
-  #mp.max { height:200px; display:block; }
+  /* ---------- HUD music player (desktop): a small bar, or opened up to a square with the playlist; drag to move, corner to resize.
+     Every size inside is in cqw, so the player scales with its own width. ---------- */
+  #mp { position:absolute; left:14px; bottom:228px; width:200px; height:50px; container-type:size; pointer-events:auto; cursor:grab; touch-action:none; user-select:none; overflow:hidden; background:var(--bg); border:1px solid rgba(255,255,255,.25); border-radius:6px; box-shadow:0 0 0 3px rgba(13,16,22,.6); display:grid; grid-template-columns:25% auto 1fr auto; grid-template-rows:1fr 1fr; grid-template-areas:'art meta meta tog' 'art ctl vol vol'; column-gap:3%; }
   #mp.drag { cursor:grabbing; outline:1px dashed rgba(255,255,255,.55); outline-offset:3px; }
   body.touch #mp { display:none; }
+  #mp svg { width:100%; height:100%; display:block; pointer-events:none; }
   #mp img { grid-area:art; width:100%; height:100%; display:block; object-fit:cover; background:#222; pointer-events:none; }
   #mp .meta { grid-area:meta; display:flex; flex-direction:column; justify-content:center; min-width:0; padding-top:2cqw; }
-  #mp small { display:none; font:600 5cqw/1.2 'Barlow Condensed',sans-serif; letter-spacing:.22em; color:var(--acc2); text-transform:uppercase; }
-  #mp b { font:600 7cqw/1.1 'Barlow Condensed',sans-serif; letter-spacing:.08em; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #mp button { all:unset; cursor:pointer; display:grid; place-items:center; color:#fff; font:600 6.5cqw/1 'Barlow Condensed',sans-serif; width:10cqw; height:10cqw; border-radius:1.5cqw; }
+  #mp small { display:none; font:600 4.6cqw/1.2 'Barlow Condensed',sans-serif; letter-spacing:.24em; color:var(--acc2); text-transform:uppercase; white-space:nowrap; }
+  #mp b { font:600 7cqw/1.1 'Barlow Condensed',sans-serif; letter-spacing:.1em; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #mp button { all:unset; box-sizing:border-box; cursor:pointer; display:grid; place-items:center; color:#fff; width:10cqw; height:10cqw; padding:2cqw; }
   #mp button:hover { background:rgba(224,68,46,.5); }
   #mp .tog { grid-area:tog; align-self:center; margin-right:2cqw; color:#c9cdd3; }
-  #mp .low { grid-area:low; display:flex; align-items:center; gap:1cqw; min-width:0; padding:0 9cqw 1.5cqw 0; }
-  #mp .ctl { display:flex; gap:.5cqw; }
-  #mp input { -webkit-appearance:none; appearance:none; flex:1; min-width:0; height:9cqw; margin:0 0 0 2cqw; background:transparent; cursor:pointer; --p:50%; }
-  #mp input::-webkit-slider-runnable-track { height:2cqw; border-radius:1cqw; background:linear-gradient(90deg,var(--acc) var(--p),rgba(255,255,255,.22) var(--p)); }
-  #mp input::-moz-range-track { height:2cqw; border-radius:1cqw; background:rgba(255,255,255,.22); }
-  #mp input::-moz-range-progress { height:2cqw; border-radius:1cqw; background:var(--acc); }
-  #mp input::-webkit-slider-thumb { -webkit-appearance:none; width:5cqw; height:5cqw; margin-top:-1.5cqw; border-radius:50%; background:#fff; border:0; }
-  #mp input::-moz-range-thumb { width:5cqw; height:5cqw; border-radius:50%; background:#fff; border:0; }
-  #mp .grip { position:absolute; right:0; bottom:0; width:9cqw; height:9cqw; min-width:14px; min-height:14px; cursor:nwse-resize; background:linear-gradient(135deg, transparent 50%, rgba(255,255,255,.55) 50%); }
+  #mp .ctl { grid-area:ctl; display:flex; align-items:center; gap:.5cqw; padding-bottom:1.5cqw; }
+  #mp .ctl [data-a=shuf], #mp .ctl [data-a=list], #mp .seek, #mp .pl, #mp .vol svg { display:none; }
+  #mp .vol { grid-area:vol; display:flex; align-items:center; min-width:0; padding:0 10cqw 1.5cqw 0; }
+  #mp input { -webkit-appearance:none; appearance:none; flex:1; min-width:0; height:9cqw; margin:0; background:transparent; cursor:pointer; --p:50%; }
+  #mp input::-webkit-slider-runnable-track { height:1.6cqw; background:linear-gradient(90deg,var(--acc) var(--p),rgba(255,255,255,.2) var(--p)); }
+  #mp input::-moz-range-track { height:1.6cqw; background:rgba(255,255,255,.2); }
+  #mp input::-moz-range-progress { height:1.6cqw; background:var(--acc); }
+  #mp input::-webkit-slider-thumb { -webkit-appearance:none; width:4.4cqw; height:4.4cqw; margin-top:-1.4cqw; border-radius:50%; background:#fff; border:0; }
+  #mp input::-moz-range-thumb { width:4.4cqw; height:4.4cqw; border-radius:50%; background:#fff; border:0; }
+  #mp .line { position:absolute; left:25%; right:0; bottom:0; height:2px; background:linear-gradient(90deg,var(--acc) var(--p,0%),transparent var(--p,0%)); pointer-events:none; }
+  #mp .grip { position:absolute; z-index:3; right:0; bottom:0; width:8cqw; height:8cqw; min-width:14px; min-height:14px; cursor:nwse-resize; background:linear-gradient(135deg, transparent 50%, rgba(255,255,255,.5) 50%); }
+  /* opened up: cover art behind, title, time line, five buttons, volume */
+  #mp.max { height:200px; display:flex; flex-direction:column; justify-content:flex-end; }
   #mp.max img { position:absolute; inset:0; }
-  #mp.max::after { content:''; position:absolute; inset:0; background:linear-gradient(180deg, rgba(13,16,22,.35) 0, transparent 30%, rgba(13,16,22,.92) 72%); pointer-events:none; }
-  #mp.max .meta, #mp.max .low, #mp.max .tog { position:absolute; z-index:1; }
-  #mp.max .meta { left:6cqw; right:6cqw; bottom:31cqw; padding:0; }
+  #mp.max::after { content:''; position:absolute; inset:0; background:linear-gradient(180deg, rgba(13,16,22,.3) 0, rgba(13,16,22,.05) 22%, rgba(13,16,22,.96) 56%); pointer-events:none; }
+  #mp.max > .meta, #mp.max > .seek, #mp.max > .ctl, #mp.max > .vol { position:relative; z-index:1; padding:0; margin:2.2cqw 5cqw 0; }
+  #mp.max > .vol { margin-bottom:4cqw; }
+  #mp.max .line { display:none; }
   #mp.max small { display:block; }
-  #mp.max b { font-size:9.5cqw; }
-  #mp.max .low { left:4cqw; right:9cqw; bottom:3cqw; padding:0; flex-wrap:wrap; }
-  #mp.max .ctl { flex:0 0 100%; justify-content:space-between; }
-  #mp.max .ctl button { width:28cqw; height:13cqw; font-size:9cqw; background:rgba(255,255,255,.1); }
-  #mp.max .ctl button:hover { background:rgba(224,68,46,.6); }
-  #mp.max input { margin:1cqw 0 0; height:10cqw; }
-  #mp.max .tog { right:3cqw; top:3cqw; margin:0; width:12cqw; height:12cqw; font-size:8cqw; background:rgba(13,16,22,.7); color:#fff; }
-  #mp.max .grip { z-index:2; }
+  #mp.max b { font-size:9cqw; }
+  #mp.max .seek { display:flex; align-items:center; gap:2cqw; font:600 4.2cqw/1 'Barlow Condensed',sans-serif; letter-spacing:.06em; color:var(--dim); font-variant-numeric:tabular-nums; }
+  #mp.max input { height:7cqw; }
+  #mp.max .ctl { justify-content:space-between; gap:0; border:1px solid var(--line); background:var(--line); gap:1px; }
+  #mp.max .ctl button { display:grid; flex:1; width:auto; height:14cqw; padding:3.6cqw 0; background:var(--bg2); }
+  #mp.max .ctl button svg { width:auto; }
+  #mp.max .ctl button:hover { background:rgba(224,68,46,.5); }
+  #mp.max .ctl [data-a=play] { flex:1.5; padding:3cqw 0; background:var(--acc2); color:#15171c; }
+  #mp.max .ctl [data-a=play]:hover { background:#fff; }
+  #mp .ctl [aria-pressed=false] { color:var(--dim); }
+  #mp .ctl [aria-pressed=true] { color:var(--acc2); box-shadow:inset 0 -.9cqw 0 var(--acc2); }
+  #mp.max .vol svg { display:block; flex:none; width:6cqw; height:6cqw; margin-right:2cqw; color:var(--dim); }
+  #mp.max .vol { padding-right:6cqw; }
+  #mp.max .tog { position:absolute; z-index:3; right:3cqw; top:3cqw; margin:0; width:11cqw; height:11cqw; padding:2.6cqw; background:var(--bg); border:1px solid var(--line); color:#fff; }
+  /* the playlist takes the place of the cover, title and time line */
+  #mp.max.list > .meta, #mp.max.list > .seek { display:none; }
+  #mp.max.list .pl { display:flex; flex-direction:column; position:absolute; z-index:2; inset:0 0 30cqw 0; background:rgba(13,16,22,.94); cursor:default; }
+  #mp .pl h4 { margin:0; padding:5.2cqw 16cqw 3.4cqw 5cqw; font:600 5cqw/1 'Barlow Condensed',sans-serif; letter-spacing:.24em; text-transform:uppercase; color:var(--dim); border-bottom:1px solid var(--line); }
+  #mp .pl .rows { flex:1; min-height:0; overflow-y:auto; scrollbar-width:thin; scrollbar-color:rgba(255,255,255,.25) transparent; }
+  #mp .pl button { display:flex; align-items:center; gap:3cqw; width:100%; height:auto; padding:1.6cqw 4cqw 1.6cqw 5cqw; justify-items:start; border-bottom:1px solid var(--line); font:600 6cqw/1.1 'Barlow Condensed',sans-serif; letter-spacing:.08em; text-transform:uppercase; }
+  #mp .pl button img { position:static; flex:none; width:10cqw; height:10cqw; }
+  #mp .pl button span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #mp .pl button em { font-style:normal; color:var(--dim); font-size:4.6cqw; }
+  #mp .pl button.on { color:var(--acc2); box-shadow:inset .9cqw 0 0 var(--acc); background:rgba(244,194,122,.08); }
   #fps { display:block; position:absolute; right:8px; top:6px; font:600 12px 'Barlow Condensed',sans-serif; letter-spacing:.08em; color:#cfd3d8; background:rgba(13,16,22,.55); padding:1px 6px; border-radius:3px; min-width:46px; text-align:right; }
   #fps.low { color:#ff8a7a; }
 
@@ -331,7 +353,7 @@
     <div class="phead"><b id="p-title">Paus</b><small id="p-where"></small></div>
     <div class="scroll" id="p-scroll">
       <div class="pview" id="p-main">
-        <div class="mplayer" data-mp></div>
+        <div class="mplayer" data-mp="vol"></div>
         <div class="acts">
           <button class="act primary nav" id="p-resume">Jätka</button>
           <button class="act nav" id="p-restart" style="display:none">Alusta uuesti</button>
@@ -373,7 +395,7 @@
   <div id="count"></div>
   <div id="card"></div>
   <div id="mapframe"><canvas id="mini"></canvas><svg class="car" id="minicar" viewBox="-10 -12.5 20 23"><path d="M0-11L8 8L0 3L-8 8Z" fill="#ffb400" stroke="#111" stroke-width="2" stroke-linejoin="round"/></svg><span class="key">M</span><i id="mapgrip"></i></div>
-  <div id="mp"><img alt=""><div class="meta"><small></small><b></b></div><button class="tog" data-a="size" tabindex="-1" aria-label="Suurenda">&#10530;</button><div class="low"><div class="ctl"><button data-a="prev" tabindex="-1" aria-label="Eelmine lugu">&#9198;</button><button data-a="play" tabindex="-1" aria-label="Esita / paus">&#9654;</button><button data-a="next" tabindex="-1" aria-label="Järgmine lugu">&#9197;</button></div><input type="range" min="0" max="100" step="5" tabindex="-1" aria-label="Muusika"></div><i class="grip"></i></div>
+  <div id="mp" data-mp="hud"></div>
   <div id="fps">-- FPS</div>
   <canvas id="tacho" width="500" height="500"></canvas>
 </div>

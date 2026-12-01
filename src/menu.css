@@ -128,17 +128,45 @@ body.view-settings:not(.st-drive) #tacho, body.nrw.view-settings #tacho { displa
 #in-text, #in-lb { display:none; } #in-text.on, #in-lb.on { display:block; }
 
 /* mini player */
-.mplayer { display:grid; grid-template-columns:4rem 1fr; grid-template-areas:'art meta' 'ctl ctl'; gap:.6rem .9rem; }
+/* music player in the menus: cover + title, time line, five buttons (shuffle, previous, play, next, playlist), the playlist */
+.mplayer { display:grid; grid-template-columns:4rem 1fr; grid-template-areas:'art meta' 'seek seek' 'ctl ctl' 'vol vol' 'pl pl'; gap:.6rem .9rem; }
 #p-main > .mplayer { padding:1rem 1.4rem; border-bottom:1px solid var(--line); }
 body:not(.touch) #p-main > .mplayer { display:none; } /* desktop has the player on the HUD */
-.mplayer img { grid-area:art; width:4rem; height:4rem; display:block; object-fit:cover; background:#222; border:1px solid var(--line); }
+.mplayer > img { grid-area:art; width:4rem; height:4rem; display:block; object-fit:cover; background:#222; border:1px solid var(--line); }
 .mplayer .meta { grid-area:meta; display:flex; flex-direction:column; justify-content:center; min-width:0; }
 .mplayer small { font:600 .7rem 'Barlow Condensed',sans-serif; letter-spacing:.24em; color:var(--acc2); text-transform:uppercase; }
 .mplayer b { font:600 1.3rem 'Barlow Condensed',sans-serif; letter-spacing:.12em; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.mplayer .ctl { grid-area:ctl; display:grid; grid-template-columns:1fr 1.4fr 1fr; gap:1px; background:var(--line); border:1px solid var(--line); }
-.mplayer .ctl button { all:unset; cursor:pointer; text-align:center; padding:.6rem 0; background:var(--bg2); font:600 1.2rem/1 'Barlow Condensed',sans-serif; transition:background .15s; }
+.mplayer svg { display:block; height:1.25rem; width:auto; margin:0 auto; pointer-events:none; }
+.mplayer .seek { grid-area:seek; display:flex; align-items:center; gap:.6rem; font:600 .8rem/1 'Barlow Condensed',sans-serif; letter-spacing:.06em; color:var(--dim); font-variant-numeric:tabular-nums; }
+.mplayer .vol { grid-area:vol; display:none; align-items:center; gap:.6rem; color:var(--dim); }
+.mplayer[data-mp=vol] .vol { display:flex; }
+.mplayer .vol svg { flex:none; margin:0; }
+.mplayer input[type=range] { -webkit-appearance:none; appearance:none; flex:1; min-width:0; height:1.6rem; margin:0; background:transparent; touch-action:none; cursor:pointer; --p:0%; }
+.mplayer input[type=range]::-webkit-slider-runnable-track { height:.3rem; background:linear-gradient(90deg,var(--acc) var(--p),rgba(255,255,255,.16) var(--p)); }
+.mplayer input[type=range]::-moz-range-track { height:.3rem; background:rgba(255,255,255,.16); }
+.mplayer input[type=range]::-moz-range-progress { height:.3rem; background:var(--acc); }
+.mplayer input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:.9rem; height:.9rem; margin-top:-.3rem; border-radius:50%; background:#fff; border:0; }
+.mplayer input[type=range]::-moz-range-thumb { width:.9rem; height:.9rem; border-radius:50%; background:#fff; border:0; }
+body.touch .mplayer input[type=range]::-webkit-slider-thumb { width:1.3rem; height:1.3rem; margin-top:-.5rem; }
+.mplayer .ctl { grid-area:ctl; display:grid; grid-template-columns:1fr 1fr 1.5fr 1fr 1fr; gap:1px; background:var(--line); border:1px solid var(--line); }
+.mplayer .ctl button { all:unset; cursor:pointer; text-align:center; padding:.6rem 0; background:var(--bg2); transition:background .15s; }
 .mplayer .ctl button:hover { background:rgba(224,68,46,.35); }
-.mplayer .ctl button.focus { outline:.14rem solid var(--acc2); outline-offset:-.14rem; }
+.mplayer .ctl [data-a=play] { background:var(--acc2); color:#15171c; }
+.mplayer .ctl [data-a=play]:hover { background:#fff; }
+.mplayer .ctl [aria-pressed=false] { color:var(--dim); }
+.mplayer .ctl [aria-pressed=true] { color:var(--acc2); box-shadow:inset 0 -.18rem 0 var(--acc2); }
+.mplayer button.focus { outline:.14rem solid var(--acc2); outline-offset:-.14rem; }
+.mplayer .ctl [data-a=play].focus { outline-color:#fff; }
+.mplayer .pl { grid-area:pl; display:none; border:1px solid var(--line); }
+.mplayer.list .pl { display:block; }
+.mplayer .pl h4 { margin:0; padding:.6rem .8rem .5rem; font:600 .75rem/1 'Barlow Condensed',sans-serif; letter-spacing:.24em; text-transform:uppercase; color:var(--dim); border-bottom:1px solid var(--line); }
+.mplayer .pl .rows { max-height:15.5rem; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; scrollbar-width:thin; scrollbar-color:rgba(255,255,255,.2) transparent; }
+.mplayer .pl button { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:.7rem; width:100%; padding:.35rem .8rem; border-bottom:1px solid var(--line); font:600 1.02rem/1.1 'Barlow Condensed',sans-serif; letter-spacing:.1em; text-transform:uppercase; }
+.mplayer .pl button:hover { background:rgba(224,68,46,.25); }
+.mplayer .pl button img { flex:none; width:2.2rem; height:2.2rem; object-fit:cover; background:#222; }
+.mplayer .pl button span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.mplayer .pl button em { font-style:normal; font-size:.8rem; color:var(--dim); }
+.mplayer .pl button.on { color:var(--acc2); box-shadow:inset .2rem 0 0 var(--acc); background:rgba(244,194,122,.08); }
 
 /* ---------- master / detail: races and leaderboards ---------- */
 .md { position:absolute; inset:0; display:grid; grid-template-columns:var(--lw) minmax(0,var(--dw)); pointer-events:none; }
@@ -241,6 +269,7 @@ body.touch .act, body.touch .ev, body.touch .big { min-height:3rem; }
 body.touch .tab { padding-top:.95rem; padding-bottom:.95rem; }
 body.touch #keys { display:none; }
 body.touch .mplayer .ctl button { padding:.85rem 0; }
+body.touch .mplayer .pl button { padding:.55rem .8rem; }
 
 /* ---------- narrow / portrait (phones): the panel is a bottom sheet, a detail is a full page ---------- */
 body.nrw #topbar { flex-wrap:wrap; align-content:flex-start; gap:0 .6rem; padding-top:.5rem; padding-bottom:0; row-gap:.2rem; }
