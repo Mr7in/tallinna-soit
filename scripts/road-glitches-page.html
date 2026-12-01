@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="et"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tallinn Racing teevead</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a road inspector's control room, plain and exact
+   IDEA: the dispatch screen of a road maintenance crew: city map with faults lit up, a worklist beside it
+   PICTURE: the game's own street network drawn at full width, every width step a lit dot
+   COLOUR and TYPE: steel panel, black ink, alarm red for jumps, amber for splits, blue for lane lines; Inter Tight + Inter
+   LAYOUT: one dominant map, a thin strip of readouts above, the worklist as a strip beside it (below on phones) */
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#e7ebee,#1f2327);--ink:light-dark(#0d0f11,#eef1f3);--dim:light-dark(#4d5660,#9aa4ad);--line:light-dark(#b9c1c8,#30363c);--road:light-dark(#8e979f,#4a525a);--red:#e8251a;--amb:#e89a1a;--blu:#2f7fe0}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1{font:700 clamp(26px,3.4vw,40px)/1.08 'Inter Tight',sans-serif;margin:0;text-wrap:balance;max-width:24ch}
+.top{padding:clamp(18px,3vw,32px) max(4vw,16px) 14px;display:grid;gap:14px}
+.sub{color:var(--dim);max-width:70ch;margin:0}
+.kpis{display:flex;flex-wrap:wrap;gap:8px}
+.k{background:var(--panel);border:1px solid var(--line);padding:8px 14px;border-radius:6px}
+.k b{display:block;font:700 26px/1.1 'Inter Tight',sans-serif}.k span{font-size:13px;color:var(--dim)}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip{font:500 14px Inter,sans-serif;min-height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip:focus-visible,.it:focus-visible{outline:3px solid var(--blu);outline-offset:2px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:0;border-top:1px solid var(--line)}
+.fig{position:relative;height:min(78vh,900px);min-height:420px;background:var(--panel);touch-action:none;cursor:grab}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.zoom{position:absolute;right:12px;top:12px;display:grid;gap:6px}
+.zoom button{width:44px;height:44px;font:600 20px Inter;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.tip{position:absolute;left:12px;bottom:12px;right:12px;max-width:420px;background:var(--bg);border:1px solid var(--line);border-left:4px solid var(--red);padding:10px 14px;border-radius:6px;display:none}
+.tip b{font-family:'Inter Tight'}.tip a{color:var(--blu)}
+aside{border-left:1px solid var(--line);max-height:min(78vh,900px);min-height:420px;overflow:auto}
+aside h2{font:600 15px 'Inter Tight',sans-serif;margin:0;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg)}
+.it{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;padding:9px 16px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:14px Inter;cursor:pointer}
+.it:hover{background:var(--panel)}.it em{font-style:normal;color:var(--dim);white-space:nowrap}
+.bar{height:4px;background:var(--red);margin-top:4px;border-radius:2px}
+.note{font-size:13px;color:var(--dim);padding:10px 16px}
+@media(max-width:860px){.main{grid-template-columns:minmax(0,1fr)}aside{border-left:0;border-top:1px solid var(--line);max-height:none}.fig{height:62vh}}
+</style></head><body>
+<header class="top">
+  <h1 id="title">Teevigade otsija</h1>
+  <p class="sub" id="sub">Laen andmeid…</p>
+  <div class="kpis" id="kpis"></div>
+  <div class="ctl" role="group" aria-label="Filtrid">
+    <button class="chip" id="w0" aria-pressed="true">Keset teed</button>
+    <button class="chip" id="w1" aria-pressed="true">Mahasõit / pealesõit</button>
+    <button class="chip" id="w2" aria-pressed="false">Ristmikud</button>
+    <button class="chip" id="maj" aria-pressed="false">Ainult magistraalid</button>
+    <span class="sub" style="font-size:13px"><span class="dot" style="background:var(--red)"></span>hüpe <span class="dot" style="background:var(--amb);margin-left:10px"></span>jagunemine <span class="dot" style="background:var(--blu);margin-left:10px"></span>ridade arv</span>
+  </div>
+</header>
+<div class="main">
+  <div class="fig" id="fig"><canvas id="cv"></canvas>
+    <div class="zoom"><button id="zin" aria-label="Suumi sisse">+</button><button id="zout" aria-label="Suumi välja">−</button><button id="zall" aria-label="Kogu kaart">⌂</button></div>
+    <div class="tip" id="tip" role="status"></div>
+  </div>
+  <aside><h2 id="lh">Tänavad, kus vigu on kõige rohkem</h2><div id="list"></div><p class="note">Vajuta tänavale, et kaart selle vigadele suumida. Vajuta kaardil punktile, et näha laiusi ja avada koht Google Mapsis.</p></aside>
+</div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TYPE=['hüpe','jagunemine','ridade arv'],WH=['keset teed','mahasõit / pealesõit','ristmik'];
+const css=getComputedStyle(document.documentElement);
+let D=null,view={x:0,z:0,s:0.05},sel=null,shown=[];
+const st={w:[true,true,false],maj:false};
+const cv=$('cv'),cx=cv.getContext('2d'),fig=$('fig');
+const col=t=>t===0?'#e8251a':t===1?'#e89a1a':'#2f7fe0';
+function filt(){return D.rows.filter(r=>st.w[r[1]]&&(!st.maj||r[2]))}
+function fit(rs){if(!rs.length)return;let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const r of rs){a=Math.min(a,r[3]);b=Math.max(b,r[3]);c=Math.min(c,r[4]);d=Math.max(d,r[4])}
+ const W=fig.clientWidth,H=fig.clientHeight,pad=60;view.x=(a+b)/2;view.z=(c+d)/2;view.s=Math.min((W-pad*2)/Math.max(200,b-a),(H-pad*2)/Math.max(200,d-c),2);draw()}
+function draw(){
+ const W=fig.clientWidth,H=fig.clientHeight,r=devicePixelRatio||1;cv.width=W*r;cv.height=H*r;cx.setTransform(r,0,0,r,0,0);cx.clearRect(0,0,W,H);
+ if(!D)return;const s=view.s,ox=W/2-view.x*s,oz=H/2-view.z*s;
+ cx.strokeStyle=css.getPropertyValue('--road').trim()||'#8e979f';cx.lineWidth=s>0.5?2:1;cx.beginPath();
+ const x0=view.x-W/2/s,x1=view.x+W/2/s,z0=view.z-H/2/s,z1=view.z+H/2/s;
+ for(const L of D.streets){let ok=false;for(let k=1;k<L.length;k+=2)if(L[k]>x0&&L[k]<x1&&L[k+1]>z0&&L[k+1]<z1){ok=true;break}if(!ok)continue;
+  cx.moveTo(L[1]*s+ox,L[2]*s+oz);for(let k=3;k<L.length;k+=2)cx.lineTo(L[k]*s+ox,L[k+1]*s+oz)}
+ cx.stroke();
+ shown=filt();const rad=s>0.4?6:s>0.1?4:2.5;
+ for(const t of [2,1,0])for(const q of shown){if(q[0]!==t)continue;const px=q[3]*s+ox,pz=q[4]*s+oz;if(px<-9||pz<-9||px>W+9||pz>H+9)continue;
+  cx.fillStyle=col(t);cx.globalAlpha=q[2]?0.95:0.6;cx.beginPath();cx.arc(px,pz,q[2]?rad+1:rad,0,7);cx.fill()}
+ cx.globalAlpha=1;if(sel){const px=sel[3]*s+ox,pz=sel[4]*s+oz;cx.strokeStyle=css.getPropertyValue('--ink').trim();cx.lineWidth=2.5;cx.beginPath();cx.arc(px,pz,rad+6,0,7);cx.stroke()}
+}
+function kpis(){
+ const R=D.rows,n=w=>R.filter(r=>r[1]===w).length,nm=w=>R.filter(r=>r[1]===w&&r[2]).length;
+ const real=n(0)+n(1);
+ $('title').textContent=real.toLocaleString('et')+' kohta, kus tee laius või ridade arv hüppab keset teed või rampi juures';
+ $('sub').textContent='Mängu enda teeandmetest leitud kohad, kus kaks teelõiku jätkuvad teineteist, aga joonistatud laius erineb üle '+D.limit+' m (või ridade jooned nihkuvad) ilma sujuva üleminekuta. Ristmikel on laiuse muutus sageli loomulik, need on vaikimisi peidus. Seis '+D.made+'.';
+ const k=[[n(0),'keset teed',nm(0)+' magistraalil'],[n(1),'mahasõidu või pealesõidu juures',nm(1)+' magistraalil'],[n(2),'ristmikel',nm(2)+' magistraalil'],[R.filter(r=>r[1]<2&&r[12]).length,'sildadel','viaduktid ja sillad']];
+ $('kpis').innerHTML=k.map(x=>'<div class="k"><b>'+x[0].toLocaleString('et')+'</b><span>'+esc(x[1])+' · '+esc(x[2])+'</span></div>').join('');
+}
+function list(){
+ const m=new Map();for(const r of filt()){const nm=D.names[r[9]];m.set(nm,(m.get(nm)||0)+1)}
+ const un=m.get('(nimeta)');m.delete('(nimeta)');const top=[...m].sort((a,b)=>b[1]-a[1]).slice(0,60);if(un)top.push(['(nimeta)',un]);const max=Math.max(1,...top.filter(t=>t[0]!=='(nimeta)').map(t=>t[1]));
+ $('lh').textContent='Tänavad, kus vigu on kõige rohkem ('+filt().length+' kohta)';
+ $('list').innerHTML=top.map(([nm,c])=>'<button class="it" data-n="'+esc(nm)+'"><span style="flex:1">'+esc(nm==='(nimeta)'?'Nimeta teed (rambid, ühendusteed)':nm)+'<div class="bar" style="width:'+Math.min(100,Math.max(4,c/max*100))+'%"></div></span><em>'+c+'</em></button>').join('');
+}
+function pick(q){sel=q;const t=$('tip');if(!q){t.style.display='none';draw();return}
+ t.style.borderLeftColor=col(q[0]);
+ t.innerHTML='<b>'+esc(D.names[q[9]])+'</b> · '+esc(TYPE[q[0]])+', '+esc(WH[q[1]])+(q[12]?', sillal':'')+(q[13]?' (rida lõpeb rampi)':'')+'<br>laius '+q[5]+' m → '+q[6]+' m · read '+q[7]+' → '+q[8]+(q[2]?' · magistraal':'')+'<br><a href="https://www.google.com/maps/@'+q[10]+','+q[11]+',19z" target="_blank" rel="noopener">Ava Google Mapsis</a> · mängus x '+q[3]+', z '+q[4];
+ t.style.display='block';draw()}
+// interaction
+let drag=null,moved=false;const pts=new Map();
+fig.addEventListener('pointerdown',e=>{fig.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);drag={x:e.clientX,y:e.clientY,vx:view.x,vz:view.z,d:0};moved=false});
+fig.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const prev=pts.get(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);
+ if(pts.size===2){const [a,b]=[...pts.values()];const d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(drag.d)zoomAt(d/drag.d,(a[0]+b[0])/2,(a[1]+b[1])/2);drag.d=d;moved=true;return}
+ const dx=e.clientX-prev[0],dy=e.clientY-prev[1];if(Math.abs(e.clientX-drag.x)+Math.abs(e.clientY-drag.y)>4)moved=true;view.x-=dx/view.s;view.z-=dy/view.s;draw()});
+const up=e=>{pts.delete(e.pointerId);if(pts.size<2&&drag)drag.d=0;if(!pts.size&&!moved)click(e)};
+fig.addEventListener('pointerup',up);fig.addEventListener('pointercancel',e=>pts.delete(e.pointerId));
+function zoomAt(f,cxp,cyp){const b=fig.getBoundingClientRect(),W=b.width,H=b.height,mx=cxp-b.left,my=cyp-b.top;
+ const wx=view.x+(mx-W/2)/view.s,wz=view.z+(my-H/2)/view.s;view.s=Math.max(0.01,Math.min(4,view.s*f));view.x=wx-(mx-W/2)/view.s;view.z=wz-(my-H/2)/view.s;draw()}
+fig.addEventListener('wheel',e=>{e.preventDefault();zoomAt(Math.exp(-e.deltaY*0.0015),e.clientX,e.clientY)},{passive:false});
+function click(e){if(e.target.closest('.zoom,.tip'))return;const b=fig.getBoundingClientRect(),W=b.width,H=b.height,mx=e.clientX-b.left,my=e.clientY-b.top;
+ let best=null,bd=14*14;for(const q of shown){const px=(q[3]-view.x)*view.s+W/2,pz=(q[4]-view.z)*view.s+H/2,d=(px-mx)**2+(pz-my)**2;if(d<bd){bd=d;best=q}}pick(best)}
+$('zin').onclick=()=>{const b=fig.getBoundingClientRect();zoomAt(1.6,b.left+b.width/2,b.top+b.height/2)};
+$('zout').onclick=()=>{const b=fig.getBoundingClientRect();zoomAt(1/1.6,b.left+b.width/2,b.top+b.height/2)};
+$('zall').onclick=()=>{pick(null);fit(D.rows)};
+$('list').addEventListener('click',e=>{const it=e.target.closest('.it');if(!it)return;const rs=filt().filter(r=>D.names[r[9]]===it.dataset.n);fit(rs);pick(rs[0]||null)});
+const tog=(id,f)=>{$(id).onclick=()=>{f();$(id).setAttribute('aria-pressed',String(id==='maj'?st.maj:st.w[+id[1]]));list();draw()}};
+tog('w0',()=>st.w[0]=!st.w[0]);tog('w1',()=>st.w[1]=!st.w[1]);tog('w2',()=>st.w[2]=!st.w[2]);tog('maj',()=>st.maj=!st.maj);
+const ro=new ResizeObserver(draw);ro.observe(fig);
+fetch('data.json').then(r=>r.json()).then(d=>{D=d;kpis();list();fit(D.rows)}).catch(()=>{$('sub').textContent='Andmeid ei saanud laadida.'});
+}
+</script></body></html>
