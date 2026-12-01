@@ -1715,7 +1715,8 @@ if ( isTouch ) document.body.classList.add( 'touch' );
 	// steering zone: slide the thumb left and right
 	const z = $( 'steer' ), knob = z.firstElementChild;
 	let id = null, x0 = 0;
-	const set = v => { touch.steer = v; knob.style.transform = `translateX(${ ( - v * 70 ).toFixed( 0 ) }px)`; };
+	// the knob travels exactly to the ends of the drawn track (72 px knob + 6 px gap each side inside the 84 px tall pill)
+	const set = v => { touch.steer = v; const r = Math.max( 0, ( z.clientWidth - 84 ) / 2 ); knob.style.transform = `translateX(${ ( - v * r ).toFixed( 0 ) }px)`; };
 	z.addEventListener( 'pointerdown', e => { e.preventDefault(); id = e.pointerId; x0 = e.clientX; touch.steerOn = true; set( 0 ); try { z.setPointerCapture( id ); } catch { /* old browsers */ } audio.unlock(); } );
 	z.addEventListener( 'pointermove', e => { if ( e.pointerId !== id ) return; const d = Math.max( - 1, Math.min( 1, ( e.clientX - x0 ) / 70 ) ); set( - Math.sign( d ) * Math.abs( d ) ** 1.3 ); } );
 	const end = e => { if ( e.pointerId !== id ) return; id = null; touch.steerOn = false; set( 0 ); };

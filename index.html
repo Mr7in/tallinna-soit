@@ -195,8 +195,10 @@
   body.touch #photo span { display:none; }
   #flash { position:fixed; inset:0; z-index:7; background:#fff; opacity:0; pointer-events:none; }
   #status { position:fixed; z-index:9; }
-  #steer { pointer-events:auto; position:absolute; left:10px; bottom:14px; width:46vw; max-width:300px; height:150px; border:1px solid rgba(255,255,255,.18); border-radius:18px; background:rgba(13,16,22,.3); }
-  #steer i { position:absolute; left:50%; top:50%; width:74px; height:74px; margin:-37px 0 0 -37px; border-radius:50%; background:rgba(13,16,22,.6); border:1px solid rgba(255,255,255,.35); }
+  /* steering: the touch area stays tall (invisible), only the left-right track the knob travels in is drawn */
+  #steer { pointer-events:auto; position:absolute; left:10px; bottom:14px; width:46vw; max-width:300px; height:150px; }
+  #steer::before { content:''; position:absolute; left:0; right:0; top:50%; height:84px; margin-top:-42px; border:1px solid rgba(255,255,255,.18); border-radius:42px; background:rgba(13,16,22,.3); box-sizing:border-box; }
+  #steer i { position:absolute; left:50%; top:50%; width:72px; height:72px; margin:-36px 0 0 -36px; border-radius:50%; background:rgba(13,16,22,.6); border:1px solid rgba(255,255,255,.35); box-sizing:border-box; }
   body.touch #tacho { width:118px; height:118px; bottom:2px; }
   body.touch #tacho.bar { width:clamp(190px, calc(100vw - 590px), 420px); height:auto; aspect-ratio:1200/132; right:auto; left:50%; transform:translateX(-50%); bottom:4px; }
   body.touch #mode b { font-size:28px; } body.touch #mode { top:8px; padding:4px 12px 6px; min-width:160px; }
