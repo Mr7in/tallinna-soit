@@ -33,45 +33,6 @@
   canvas#c { position:fixed; inset:0; width:100%; height:100%; display:block; }
   .cond { font-family:'Barlow Condensed', 'Barlow', sans-serif; text-transform:uppercase; letter-spacing:.06em; }
 
-  /* ---------- main menu ---------- */
-  #brand h1 { margin:0; font:400 30px/1.1 'Michroma',sans-serif; letter-spacing:-.01em; text-transform:uppercase; white-space:nowrap; transform:skewX(-10deg); background:linear-gradient(180deg,#fff 0%,#dce3f2 38%,#6e7fa8 50%,#eef0f2 56%,#c9ced6 80%,#f4c27a 100%); -webkit-background-clip:text; background-clip:text; color:transparent; filter:drop-shadow(3px 3px 0 #0b0c10); }
-  #brand h1 span { color:var(--acc); }
-  #brand .ver { font:600 13px 'Barlow Condensed',sans-serif; letter-spacing:.2em; color:var(--dim); border:1px solid var(--line); padding:3px 8px; }
-  #carinfo .tag { font:600 13px 'Barlow Condensed',sans-serif; letter-spacing:.25em; color:var(--acc); }
-  #carinfo p { margin:0 0 16px; max-width:460px; font:500 15px/1.5 'Barlow',sans-serif; color:#c9ced6; text-shadow:0 1px 10px rgba(0,0,0,.7); }
-  #carinfo h2 { margin:6px 0 16px; font:400 clamp(22px,2.8vw,38px)/1.1 'Michroma',sans-serif; text-transform:uppercase; letter-spacing:-.01em; transform:skewX(-8deg); transform-origin:left bottom; text-shadow:4px 4px 0 #0b0c10; }
-  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:1px; background:var(--line); border:1px solid var(--line); }
-  .stats div { background:var(--bg); padding:10px 12px; }
-  .stats b { display:block; font:600 22px 'Barlow Condensed',sans-serif; }
-  .stats small { font:600 11px 'Barlow Condensed',sans-serif; letter-spacing:.18em; color:var(--dim); text-transform:uppercase; }
-  .sec { padding:18px 22px; border-bottom:1px solid var(--line); }
-  .sec h3 { margin:0 0 10px; font:600 12px 'Barlow Condensed',sans-serif; letter-spacing:.28em; color:var(--dim); text-transform:uppercase; }
-  .cars { display:flex; flex-direction:column; gap:6px; }
-  .carbtn { all:unset; cursor:pointer; display:flex; justify-content:space-between; align-items:center; padding:10px 12px; border:1px solid var(--line); background:var(--bg2); transition:background .15s, border-color .15s; }
-  .carbtn b { font:600 19px 'Barlow Condensed',sans-serif; letter-spacing:.06em; text-transform:uppercase; }
-  .carbtn small { font:600 12px 'Barlow Condensed',sans-serif; letter-spacing:.16em; color:var(--dim); }
-  .carbtn[aria-pressed=true] { border-color:var(--acc); background:linear-gradient(90deg,rgba(230,59,46,.28),rgba(230,59,46,.05)); }
-  .opt { display:grid; grid-template-columns:1fr auto; align-items:center; gap:10px; padding:9px 2px; border-bottom:1px solid rgba(255,255,255,.05); cursor:pointer; }
-  .opt:last-child { border-bottom:0; }
-  .opt > span { font:500 15px 'Barlow',sans-serif; color:#c9cdd3; }
-  .opt .val { display:flex; align-items:center; gap:4px; font:600 16px 'Barlow Condensed',sans-serif; letter-spacing:.08em; text-transform:uppercase; }
-  .opt .val i { font-style:normal; color:var(--dim); width:22px; text-align:center; font-size:18px; cursor:pointer; }
-  .opt .val em { font-style:normal; min-width:118px; text-align:center; }
-  .go { all:unset; cursor:pointer; margin:18px 22px 22px; padding:16px; text-align:center; background:var(--acc); color:#fff; font:600 24px 'Barlow Condensed',sans-serif; letter-spacing:.3em; text-transform:uppercase; transition:filter .15s; }
-  .go:hover { filter:brightness(1.12); }
-  .hint { font:500 12px/1.6 'Barlow',sans-serif; color:var(--dim); padding:14px 22px; }
-  .hint kbd { font:600 11px 'Barlow Condensed',sans-serif; border:1px solid var(--line); padding:0 5px; color:#c9cdd3; letter-spacing:.05em; }
-  .nav.focus, .nav:focus-visible { outline:2px solid var(--acc2); outline-offset:-2px; }
-  .opt.focus { background:rgba(255,180,0,.08); outline:none; box-shadow:inset 3px 0 0 var(--acc2); }
-
-  /* ---------- pause ---------- */
-  #pause .head { padding:16px 22px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--line); }
-  #pause .head b { font:600 26px 'Barlow Condensed',sans-serif; letter-spacing:.2em; text-transform:uppercase; }
-  #pause .head small { font:600 12px 'Barlow Condensed',sans-serif; letter-spacing:.2em; color:var(--dim); }
-  .acts { display:grid; grid-template-columns:1fr 1fr; gap:1px; background:var(--line); border-top:1px solid var(--line); }
-  .act { all:unset; cursor:pointer; padding:14px; text-align:center; background:var(--bg2); font:600 16px 'Barlow Condensed',sans-serif; letter-spacing:.18em; text-transform:uppercase; }
-  .act.primary { background:var(--acc); grid-column:1/3; font-size:20px; }
-
   /* ---------- HUD ---------- */
   #hud { position:fixed; inset:0; pointer-events:none; z-index:5; display:none; }
   /* settings: the rev counter alone shows through as a live preview of the chosen style */
@@ -89,18 +50,11 @@
   #toast { position:absolute; left:50%; top:76px; transform:translateX(-50%); background:var(--bg); border:1px solid var(--line); padding:8px 18px; font:600 16px 'Barlow Condensed',sans-serif; letter-spacing:.16em; text-transform:uppercase; opacity:0; transition:opacity .25s; }
   #np { position:absolute; left:50%; top:76px; transform:translate(-50%,-10px); display:flex; align-items:center; gap:14px; padding:8px 22px 8px 8px; background:var(--bg); border:1px solid var(--line); border-left:3px solid var(--acc); opacity:0; pointer-events:none; transition:opacity 1.6s ease, transform 1.6s ease; }
   #np.on { opacity:1; transform:translate(-50%,0); transition:opacity .7s ease, transform .7s ease; }
-  #np img, #mplayer img { display:block; object-fit:cover; background:#222; border:1px solid var(--line); }
+  #np img { display:block; object-fit:cover; background:#222; border:1px solid var(--line); }
   #np img { width:52px; height:52px; }
-  #np .meta, #mplayer .meta { display:flex; flex-direction:column; min-width:0; }
-  #np small, #mplayer small { font:600 11px 'Barlow Condensed',sans-serif; letter-spacing:.24em; color:var(--acc2); text-transform:uppercase; }
-  #np b, #mplayer b { font:600 22px 'Barlow Condensed',sans-serif; letter-spacing:.12em; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #mplayer { display:grid; grid-template-columns:64px 1fr; grid-template-areas:'art meta' 'ctl ctl'; gap:10px 14px; padding:14px 22px; border-bottom:1px solid var(--line); }
-  #mplayer img { grid-area:art; width:64px; height:64px; }
-  #mplayer .meta { grid-area:meta; justify-content:center; }
-  #mplayer .ctl { grid-area:ctl; display:grid; grid-template-columns:1fr 1.4fr 1fr; gap:1px; background:var(--line); border:1px solid var(--line); }
-  #mplayer .ctl button { all:unset; cursor:pointer; text-align:center; padding:9px 0; background:var(--bg2); font:600 20px 'Barlow Condensed',sans-serif; line-height:1; transition:background .15s; }
-  #mplayer .ctl button:hover { background:rgba(224,68,46,.35); }
-  #mplayer .ctl button.focus { outline:2px solid var(--acc2); outline-offset:-2px; }
+  #np .meta { display:flex; flex-direction:column; min-width:0; }
+  #np small { font:600 11px 'Barlow Condensed',sans-serif; letter-spacing:.24em; color:var(--acc2); text-transform:uppercase; }
+  #np b { font:600 22px 'Barlow Condensed',sans-serif; letter-spacing:.12em; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #tacho { position:absolute; right:12px; bottom:10px; width:250px; height:250px; pointer-events:auto; cursor:grab; touch-action:none; }
   #tacho.bar { width:600px; height:66px; right:auto; left:50%; bottom:16px; transform:translateX(-50%); }
   #tacho.drag, #mapframe.drag { cursor:grabbing; outline:1px dashed rgba(255,255,255,.55); outline-offset:3px; }
@@ -142,33 +96,6 @@
   }
 
   /* ---------- home, views, loading ---------- */
-  .big { all:unset; cursor:pointer; box-sizing:border-box; padding:13px 18px; background:var(--bg); border:1px solid var(--line); font:600 22px 'Barlow Condensed',sans-serif; letter-spacing:.24em; text-transform:uppercase; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); transition:background .15s, padding .15s; }
-  .big:hover, .big.focus { background:rgba(224,68,46,.35); padding-left:26px; }
-  .big.go { margin:0; background:var(--acc); text-align:left; font-size:26px; }
-  #hopts { margin-top:6px; background:var(--bg); border:1px solid var(--line); padding:2px 14px; }
-  .view { display:none; } body.view-modes #v-modes, body.view-boards #v-boards, body.view-garage #v-garage, body.view-settings #v-settings { display:block; }
-  .mrow { all:unset; cursor:pointer; box-sizing:border-box; width:100%; display:grid; grid-template-columns:1fr auto; gap:2px 10px; padding:10px 12px; margin-bottom:6px; border:1px solid var(--line); background:var(--bg2); }
-  .mrow b { font:600 18px 'Barlow Condensed',sans-serif; letter-spacing:.06em; text-transform:uppercase; }
-  .mrow small { grid-column:1/3; font:500 12px 'Barlow',sans-serif; color:var(--dim); }
-  .mrow em { font:600 15px 'Barlow Condensed',sans-serif; font-style:normal; color:var(--acc2); letter-spacing:.06em; }
-  .mrow:hover, .mrow.focus { border-color:var(--acc); }
-  .mrow.mine { border-left:3px solid var(--acc2); }
-  .lbnote { all:unset; display:block; box-sizing:border-box; width:100%; margin-bottom:8px; padding:8px 12px; font:500 13px 'Barlow',sans-serif; color:var(--dim); }
-  button.lbnote { cursor:pointer; border:1px solid var(--line); color:#dfe3e8; font:600 14px 'Barlow Condensed',sans-serif; letter-spacing:.14em; text-transform:uppercase; }
-  button.lbnote:hover, button.lbnote.focus { border-color:var(--acc); }
-  .lbline { all:unset; box-sizing:border-box; width:100%; display:grid; grid-template-columns:34px 1fr auto; gap:0 10px; align-items:baseline; padding:7px 12px; margin-bottom:4px; border:1px solid var(--line); background:var(--bg2); }
-  button.lbline { cursor:pointer; } button.lbline:hover, .lbline.focus { border-color:var(--acc); }
-  .lbline i { font:600 18px 'Barlow Condensed',sans-serif; font-style:normal; color:var(--dim); font-variant-numeric:tabular-nums; }
-  .lbline b { font:600 17px 'Barlow Condensed',sans-serif; letter-spacing:.04em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .lbline em { font:600 17px 'Barlow Condensed',sans-serif; font-style:normal; color:var(--acc2); font-variant-numeric:tabular-nums; }
-  .lbline small { grid-column:2/4; font:500 12px 'Barlow',sans-serif; color:var(--dim); }
-  .lbline.p1 i { color:#f4c27a; } .lbline.p2 i { color:#d7dbe0; } .lbline.p3 i { color:#c98a5a; }
-  .lbline.mine { border-left:3px solid var(--acc2); background:rgba(244,194,122,.08); }
-  .aidb { display:inline-block; min-width:15px; margin:0 6px 0 0; padding:0 3px; border-radius:3px; font:700 11px/15px 'Barlow',sans-serif; text-align:center; vertical-align:2px; color:#101216; }
-  .aid-easy { background:#7fc98a; } .aid-medium { background:#f4c27a; } .aid-pro { background:#e0442e; color:#fff; } .aid-custom { background:#9aa4b0; }
-  .mhead { margin:14px 0 8px; font:600 12px 'Barlow Condensed',sans-serif; letter-spacing:.28em; color:var(--dim); text-transform:uppercase; }
-  label.opt input[type=text] { width:126px; background:#0d1017; border:1px solid var(--line); color:#fff; font:600 16px 'Barlow Condensed',sans-serif; letter-spacing:.14em; text-transform:uppercase; padding:5px 8px; text-align:center; user-select:text; -webkit-user-select:text; }
-  label.opt input[type=color] { width:126px; height:30px; padding:0; border:1px solid var(--line); background:none; }
   #loading { position:fixed; inset:0; z-index:40; background:#0b0d12; display:grid; place-content:center; justify-items:center; gap:10px; transition:opacity .6s; }
   #loading h1 { margin:0; font:400 clamp(26px,5vw,54px)/1.1 'Michroma',sans-serif; text-transform:uppercase; transform:skewX(-10deg); color:#eef0f2; }
   #loading p { margin:0; font:600 15px 'Barlow Condensed',sans-serif; letter-spacing:.4em; color:var(--acc2); text-transform:uppercase; }
@@ -200,202 +127,197 @@
   body.touch #tacho { width:118px; height:118px; bottom:2px; }
   body.touch #tacho.bar { width:clamp(190px, calc(100vw - 590px), 420px); height:auto; aspect-ratio:1200/132; right:auto; left:50%; transform:translateX(-50%); bottom:4px; }
   body.touch #mode b { font-size:28px; } body.touch #mode { top:8px; padding:4px 12px 6px; min-width:160px; }
-  #intro canvas { width:100%; height:100%; min-height:0; display:block; }
-  #intro .kind { font:600 13px 'Barlow Condensed',sans-serif; letter-spacing:.3em; color:var(--acc2); text-transform:uppercase; }
-  #intro h2 { margin:0; font:400 clamp(22px,2.6vw,34px)/1.15 'Michroma',sans-serif; text-transform:uppercase; }
-  #intro p { margin:0; font:500 15px/1.5 'Barlow',sans-serif; color:#c9cdd3; }
-  #intro .st { display:flex; gap:22px; flex-wrap:wrap; }
-  #intro .st div b { display:block; font:600 26px 'Barlow Condensed',sans-serif; } #intro .st div small { font:600 11px 'Barlow Condensed',sans-serif; letter-spacing:.2em; color:var(--dim); text-transform:uppercase; }
-  #intro .lb { font:500 13px/1.6 'Barlow',sans-serif; color:#c9cdd3; } #intro .lb b { color:var(--acc2); font-weight:600; }
-  #intro .acts { margin-top:auto; display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-  #intro .mapw { position:relative; min-height:0; } #intro .mapw canvas { position:absolute; inset:0; }
-  .langs button { all:unset; cursor:pointer; padding:4px 9px; font:600 13px 'Barlow Condensed',sans-serif; letter-spacing:.14em; border:1px solid var(--line); background:var(--bg); color:var(--dim); }
-  .langs button[aria-pressed=true] { color:var(--txt); border-color:var(--acc); }
-  #acct .opt input { background:transparent; border:0; border-bottom:1px solid var(--line); color:var(--txt); font:500 15px 'Barlow',sans-serif; width:58%; text-align:right; outline:none; }
-  #acct .msg { font:500 13px 'Barlow',sans-serif; color:var(--acc2); min-height:18px; margin:6px 0; }
-  #ac-forgot { display:block; margin:10px 0 0; padding:4px 0; background:none; border:0; color:inherit; opacity:.7; font:500 13px 'Barlow',sans-serif; text-decoration:underline; cursor:pointer; }
-  #ac-forgot:hover, #ac-forgot:focus-visible { opacity:1; }
 
-  /* ---------- layout: one menu column on the left, content on the right; a bottom sheet on portrait phones ---------- */
-  :root { --pw:clamp(330px,24vw,430px); --brand-h:78px; }
-  #menu { position:fixed; inset:0; z-index:20; pointer-events:none; }
-  #menu > * { pointer-events:auto; }
-  #brand { position:absolute; left:0; top:0; width:var(--pw); height:var(--brand-h); z-index:2; display:grid; grid-template-columns:1fr auto; grid-template-rows:auto auto; align-content:center; column-gap:12px; row-gap:5px; padding:0 22px; }
-  #brand h1 { font-size:clamp(19px,1.5vw,25px); grid-column:1; grid-row:1; }
-  #brand .ver { grid-column:1; grid-row:2; justify-self:start; border:0; padding:0; font-size:11px; white-space:nowrap; }
-  #brand .langs { grid-column:2; grid-row:1 / 3; align-self:center; display:flex; gap:4px; }
-  #intro .acts .act:not(.primary) { grid-column:1/3; }
-  #panel { position:absolute; left:0; top:0; bottom:0; width:var(--pw); padding-top:var(--brand-h); display:flex; flex-direction:column; background:var(--bg); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); border-right:1px solid var(--line); box-shadow:12px 0 40px rgba(0,0,0,.25); }
-  #home { margin:auto 0; padding:0 22px 26px; display:flex; flex-direction:column; gap:8px; }
-  #home .big { backdrop-filter:none; -webkit-backdrop-filter:none; }
-  #hopts { background:var(--bg2); }
-  #side { display:none; flex:1; min-height:0; flex-direction:column; overflow:auto; overscroll-behavior:contain; border-top:1px solid var(--line); }
-  body.sub #side { display:flex; } body.sub #home { display:none; }
-  .back { all:unset; cursor:pointer; position:sticky; bottom:0; margin-top:auto; padding:15px; text-align:center; border-top:1px solid var(--line); background:#151920; font:600 16px 'Barlow Condensed',sans-serif; letter-spacing:.2em; text-transform:uppercase; }
-  .back:hover { background:#1d222b; }
-  #carinfo { display:none; position:absolute; left:calc(var(--pw) + 40px); bottom:36px; max-width:520px; pointer-events:none; }
-  body.view-garage #carinfo { display:block; }
-  #pause { position:fixed; inset:0; z-index:15; display:none; grid-template-columns:var(--pw) 1fr; background:linear-gradient(90deg,rgba(5,6,8,.45),rgba(5,6,8,.15)); }
-  #pause .box { overflow:auto; overscroll-behavior:contain; background:var(--bg); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); border-right:1px solid var(--line); display:flex; flex-direction:column; }
-  #pause .pview { display:flex; flex-direction:column; flex:1; min-height:0; }
-  #pause .acts { margin-top:auto; grid-template-columns:1fr; }
-  #intro { position:fixed; inset:0; z-index:40; display:none; grid-template-columns:var(--pw) 1fr; background:#12151b; }
-  #intro .txt { padding:30px 22px; display:flex; flex-direction:column; gap:14px; overflow:auto; border-right:1px solid var(--line); }
-  #intro .acts { gap:1px; }
-
-  /* touch: fingers need room */
-  body.touch .opt { padding:6px 0 6px 2px; min-height:48px; }
-  body.touch .opt .val i { width:40px; height:40px; display:grid; place-items:center; font-size:22px; }
-  body.touch .opt .val em { min-width:100px; }
-  body.touch .act, body.touch .carbtn, body.touch .mrow { min-height:48px; }
-  body.touch .langs button { padding:8px 12px; }
-  body.touch #keys { display:none; }
-  body.touch #mplayer .ctl button { padding:13px 0; }
-
-  /* short landscape screens (phones on their side) */
-  @media (max-height:520px) and (orientation:landscape) {
-    :root { --brand-h:52px; --pw:clamp(280px,34vw,360px); }
-    #brand h1 { font-size:17px; } #brand .ver { display:none; }
-    #home { padding:0 14px 12px; gap:5px; } #home .big { padding:8px 14px; font-size:16px; } #home .big.go { font-size:19px; }
-    #carinfo { left:calc(var(--pw) + 20px); bottom:14px; } #carinfo p, #carinfo .stats { display:none; } #carinfo h2 { font-size:20px; margin:2px 0 0; }
-    .sec { padding:12px 14px; }
-    #intro .txt { padding:16px; gap:8px; }
-  }
-  @media (max-width:760px), (orientation:portrait) and (max-width:1100px) {
-    :root { --brand-h:56px; --sheet:62vh; }
-    #brand { width:100%; height:var(--brand-h); padding:0 14px; grid-template-rows:auto; background:linear-gradient(180deg,rgba(0,0,0,.6),rgba(0,0,0,0)); }
-    #brand h1 { font-size:18px; } #brand .ver { display:none; }
-    #panel { top:auto; right:0; width:auto; padding-top:0; max-height:var(--sheet); border-right:0; border-top:1px solid var(--line); box-shadow:0 -12px 40px rgba(0,0,0,.35); padding-bottom:env(safe-area-inset-bottom); }
-    #home { margin:0; padding:14px 14px 16px; gap:6px; }
-    #home .big { padding:12px 16px; font-size:19px; } #home .big.go { font-size:23px; }
-    #side { border-top:0; }
-    .sec { padding:14px 16px; }
-    body.view-garage #panel { max-height:52vh; }
-    #carinfo { left:16px; right:16px; top:calc(var(--brand-h) + 2px); bottom:auto; max-width:none; }
-    #carinfo h2 { font-size:22px; margin:2px 0 0; } #carinfo p, #carinfo .stats { display:none; }
-    #pause { grid-template-columns:1fr; grid-template-rows:1fr auto; background:linear-gradient(180deg,rgba(5,6,8,.1),rgba(5,6,8,.55)); }
-    #pause .box { grid-row:2; max-height:80vh; border-right:0; border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); }
-    #pause .head { position:sticky; top:0; z-index:1; background:#151920; }
-    #intro { grid-template-columns:1fr; grid-template-rows:1fr auto; }
-    #intro .mapw { grid-row:1; min-height:30vh; }
-    #intro .txt { grid-row:2; padding:16px; gap:10px; border-right:0; border-top:1px solid var(--line); max-height:62vh; }
-    #intro .txt p { font-size:14px; }
-  }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 
 <div id="menu">
-  <header id="brand"><h1>Tallinn Racing</h1><div class="ver">05:00 · V18</div><div class="langs"><button data-lang="et">ET</button><button data-lang="en">EN</button></div></header>
-  <div id="panel">
-  <nav id="home">
-    <button class="big go nav" id="go">Sõida</button>
-    <button class="big nav" data-view="modes">Võidusõidud</button>
-    <button class="big nav" data-view="boards">Edetabelid</button>
-    <button class="big nav" data-view="garage">Garaaž</button>
-    <button class="big nav" data-view="settings">Seaded</button>
-    <div id="hopts"></div>
-  </nav>
-  <aside id="side">
-    <div class="view" id="v-modes"><div class="sec"><h3>Võidusõidud</h3><div id="modelist"></div></div></div>
-    <div class="view" id="v-boards"><div class="sec"><h3 id="lb-h">Edetabelid</h3><div id="boardlist"></div></div></div>
-    <div class="view" id="v-garage">
-      <div class="sec"><h3>Auto</h3><div class="cars" id="cars"></div></div>
-      <div class="sec"><h3>Seadistus</h3><div id="gopts"></div>
-        <label class="opt"><span>Oma värv</span><input type="color" id="g-color" value="#16389a"></label>
-        <label class="opt"><span>Numbrimärk</span><input type="text" id="g-plate" maxlength="7" placeholder="123 ABC" autocomplete="off"></label>
-      </div>
+  <header id="topbar">
+    <button class="tb-back nav" id="m-back" aria-label="Tagasi">‹</button>
+    <div id="brand"><h1>Tallinn Racing</h1><div class="ver">05:00 · V19</div></div>
+    <nav id="tabs" role="tablist" data-ptabs="main">
+      <button class="tab nav" role="tab" data-view="modes">Võidusõidud</button>
+      <button class="tab nav" role="tab" data-view="boards">Edetabelid</button>
+      <button class="tab nav" role="tab" data-view="garage">Garaaž</button>
+      <button class="tab nav" role="tab" data-view="settings">Seaded</button>
+    </nav>
+    <div class="sp"></div>
+    <div id="util">
+      <button class="ubtn nav" id="u-sound" aria-label="Heli"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="mute" d="M16 9l5 6M21 9l-5 6"/></svg></button>
+      <div class="langs"><button data-lang="et">ET</button><button data-lang="en">EN</button></div>
+      <button class="ubtn txt nav" id="u-acct">Logi sisse</button>
     </div>
-    <div class="view" id="v-settings">
-      <div class="sec"><h3>Juhiabid</h3><div id="maids"></div></div>
-      <div class="sec"><h3>Seaded</h3><div id="mopts"></div></div>
-      <div class="sec" id="acct"><h3>Konto</h3>
-        <div id="ac-out">
-          <label class="opt"><span>Kasutajanimi</span><input type="text" id="ac-user" maxlength="20" autocomplete="username"></label>
-          <label class="opt"><span>E-post</span><input type="email" id="ac-mail" autocomplete="email"></label>
-          <label class="opt"><span>Salasõna</span><input type="password" id="ac-pass" autocomplete="current-password"></label>
-          <div class="acts" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px"><button class="act nav" id="ac-in">Logi sisse</button><button class="act nav" id="ac-up">Loo konto</button></div>
-          <button id="ac-forgot" type="button">Unustasid salasõna?</button>
+  </header>
+
+  <section class="screen" id="home">
+    <div class="panel">
+      <nav id="homenav">
+        <button class="big go nav" id="go"><b>Sõida</b><small id="go-sub"></small></button>
+        <button class="big nav" data-view="modes"><b>Võidusõidud</b><small>Ringrajad · Sprint · Drift · Hüpped · Avastused</small></button>
+        <button class="big nav" data-view="boards"><b>Edetabelid</b><small>Sinu kohad maailmas</small></button>
+        <button class="big nav" data-view="garage"><b>Garaaž</b><small>Auto, värv, veljed, numbrimärk</small></button>
+        <button class="big nav" data-view="settings"><b>Seaded</b><small>Juhiabid · Heli · Graafika · Konto</small></button>
+        <div id="hopts"></div>
+      </nav>
+    </div>
+  </section>
+
+  <section class="screen" id="v-modes">
+    <div class="md">
+      <div class="md-list">
+        <div class="tabs" id="ev-tabs" role="tablist" data-ptabs="ev"></div>
+        <div class="scroll" id="ev-list"></div>
+      </div>
+      <div class="md-detail" id="ev-detail">
+        <div class="dmap">
+          <canvas id="introc"></canvas>
+          <div class="dover">
+            <button class="dback nav" id="in-back" aria-label="Tagasi">‹</button>
+            <div class="kind" id="in-kind"></div>
+            <h2 id="in-title"></h2>
+          </div>
         </div>
-        <div id="ac-on" style="display:none"><div class="opt"><span>Sisse logitud</span><b id="ac-name"></b></div><button class="act nav" id="ac-off">Logi välja</button></div>
-        <div class="msg" id="ac-msg"></div>
+        <div class="dstats" id="in-stats"></div>
+        <div class="tabs" id="in-tabs" role="tablist" data-ptabs="in">
+          <button class="tab nav" role="tab" data-t="info">Kirjeldus</button>
+          <button class="tab nav" role="tab" data-t="lb">Edetabel</button>
+        </div>
+        <div class="scroll dbody"><p id="in-text"></p><div id="in-lb"></div></div>
+        <div class="dact">
+          <button class="act nav" id="in-dir" style="display:none"></button>
+          <button class="act primary nav" id="in-go">Alusta</button>
+        </div>
       </div>
-      <div class="hint" id="keys">
-        <kbd>W A S D</kbd> / nooled · <kbd>TÜHIK</kbd> käsipidur (drift) · <kbd>E</kbd><kbd>Q</kbd> käigud · <kbd>C</kbd> kaamera · parem hiireklahv + hiir vaatab ringi · <kbd>M</kbd> kaart · <kbd>R</kbd> 3 sekundit tagasi · <kbd>N</kbd> järgmine lugu · <kbd>V</kbd> fotorežiim · <kbd>F</kbd> FPS · <kbd>ESC</kbd> paus<br>
-        Tahhomeetrit ja minikaarti saab hiirega lohistada, minikaarti nurgast suurendada. Topeltklikk viib tagasi algsesse kohta.<br>
-        Pult: <kbd>RT</kbd> gaas · <kbd>LT</kbd> pidur · <kbd>A</kbd> käsipidur · parem kang vaatab ringi · <kbd>Y</kbd><kbd>X</kbd> käigud · <kbd>RB</kbd> kaamera · <kbd>LB</kbd> tagasi teele · <kbd>B</kbd> signaal · <kbd>SELECT</kbd> kaart · <kbd>START</kbd> paus
+    </div>
+  </section>
+
+  <section class="screen" id="v-boards">
+    <div class="md">
+      <div class="md-list">
+        <div class="tabs" id="lb-tabs" role="tablist" data-ptabs="lb"></div>
+        <div class="scroll" id="lb-list"></div>
       </div>
-      <div class="hint" id="credits">Majad, fassaadid, kõrgusmudel, puud, ortofoto: Maa- ja Ruumiamet · Tänavad: © OpenStreetMap · Helid: CC0 · Autod (Sketchfab): ddiaz-design, szymonpasterczyk, Lexyc16 · Pargitud autod (Sketchfab, CC BY 4.0): Ruletă, Black Snow, homicivan53, Fratzica, tonielpro520, Armored Wave, krkika · Puud: Deni S., Gravel Rally tree pack (CC BY 4.0)</div>
+      <div class="md-detail" id="lb-detail">
+        <div class="dhead">
+          <button class="dback nav" id="lb-back" aria-label="Tagasi">‹</button>
+          <div><div class="kind" id="lb-kind">Edetabel</div><h2 id="lb-h">Edetabelid</h2></div>
+        </div>
+        <div class="scroll dbody"><div id="boardlist"></div></div>
+      </div>
     </div>
-    <button class="back nav" id="m-back">‹ Tagasi</button>
-  </aside>
-  </div>
-  <div id="carinfo">
-    <div class="tag" id="ci-tag">4WD · TURBO</div>
-    <h2 id="ci-name">Rally 4WD</h2>
-    <p id="ci-desc"></p>
-    <div class="stats">
-      <div><b id="ci-hp">300</b><small>hj</small></div>
-      <div><b id="ci-kg">1380</b><small>kg</small></div>
-      <div><b id="ci-rpm">7200</b><small>p/min</small></div>
-      <div><b id="ci-drive">4WD</b><small>vedu</small></div>
+  </section>
+
+  <section class="screen" id="v-garage">
+    <div class="panel">
+      <div class="scroll">
+        <div class="sec"><h3>Värv</h3><div id="gopts-c"></div>
+          <label class="opt row"><span>Oma värv</span><input type="color" id="g-color" value="#16389a"></label>
+        </div>
+        <div class="sec"><h3>Seadistus</h3><div id="gopts"></div>
+          <label class="opt row"><span>Numbrimärk</span><input type="text" id="g-plate" maxlength="7" placeholder="123 ABC" autocomplete="off"></label>
+        </div>
+      </div>
     </div>
-  </div>
+    <div id="gi">
+      <div class="tag" id="ci-tag">4WD · TURBO</div>
+      <h2 id="ci-name">Rally 4WD</h2>
+      <p id="ci-desc"></p>
+      <div class="bars">
+        <div><small>Võimsus</small><i><u id="cb-hp"></u></i><b id="ci-hp">300</b></div>
+        <div><small>Kaal</small><i><u id="cb-kg"></u></i><b id="ci-kg">1380</b></div>
+        <div><small>Pöörded</small><i><u id="cb-rpm"></u></i><b id="ci-rpm">7200</b></div>
+        <div><small>Vedu</small><b class="drv" id="ci-drive">4WD</b></div>
+      </div>
+    </div>
+    <div id="gcars" role="listbox" aria-label="Auto"></div>
+  </section>
+
+  <section class="screen" id="v-settings">
+    <div class="panel">
+      <div class="tabs" id="st-tabs" role="tablist" data-ptabs="st">
+        <button class="tab nav" role="tab" data-t="drive">Sõit</button>
+        <button class="tab nav" role="tab" data-t="sound">Heli</button>
+        <button class="tab nav" role="tab" data-t="gfx">Graafika</button>
+        <button class="tab nav" role="tab" data-t="acct">Konto</button>
+        <button class="tab nav" role="tab" data-t="ctrl">Juhtimine</button>
+      </div>
+      <div class="scroll">
+        <div class="stp" id="st-drive">
+          <div class="sec"><h3>Juhiabid</h3><div id="maids"></div></div>
+          <div class="sec"><h3>Sõit</h3><div id="mopts"></div></div>
+        </div>
+        <div class="stp" id="st-sound">
+          <div class="sec"><h3>Helitugevus</h3><div id="msound"></div></div>
+          <div class="sec"><h3>Muusika</h3><div class="mplayer" data-mp></div></div>
+        </div>
+        <div class="stp" id="st-gfx">
+          <div class="sec"><h3>Graafika</h3><div id="mgfx"></div></div>
+        </div>
+        <div class="stp" id="st-acct">
+          <div class="sec" id="acct"><h3>Konto</h3>
+            <div id="ac-out">
+              <label class="opt row"><span>Kasutajanimi</span><input type="text" id="ac-user" maxlength="20" autocomplete="username"></label>
+              <label class="opt row"><span>E-post</span><input type="email" id="ac-mail" autocomplete="email"></label>
+              <label class="opt row"><span>Salasõna</span><input type="password" id="ac-pass" autocomplete="current-password"></label>
+              <div class="acts two"><button class="act nav" id="ac-in">Logi sisse</button><button class="act nav" id="ac-up">Loo konto</button></div>
+              <button id="ac-forgot" type="button">Unustasid salasõna?</button>
+            </div>
+            <div id="ac-on" style="display:none"><div class="opt row"><span>Sisse logitud</span><b id="ac-name"></b></div><div class="acts"><button class="act nav" id="ac-off">Logi välja</button></div></div>
+            <div class="msg" id="ac-msg"></div>
+          </div>
+        </div>
+        <div class="stp" id="st-ctrl">
+          <div class="hint" id="keys">
+            <kbd>W A S D</kbd> / nooled · <kbd>TÜHIK</kbd> käsipidur (drift) · <kbd>E</kbd><kbd>Q</kbd> käigud · <kbd>C</kbd> kaamera · parem hiireklahv + hiir vaatab ringi · <kbd>M</kbd> kaart · <kbd>R</kbd> 3 sekundit tagasi · <kbd>N</kbd> järgmine lugu · <kbd>V</kbd> fotorežiim · <kbd>F</kbd> FPS · <kbd>ESC</kbd> paus<br>
+            Tahhomeetrit ja minikaarti saab hiirega lohistada, minikaarti nurgast suurendada. Topeltklikk viib tagasi algsesse kohta.<br>
+            Pult: <kbd>RT</kbd> gaas · <kbd>LT</kbd> pidur · <kbd>A</kbd> käsipidur · parem kang vaatab ringi · <kbd>Y</kbd><kbd>X</kbd> käigud · <kbd>RB</kbd> kaamera · <kbd>LB</kbd> tagasi teele · <kbd>B</kbd> signaal · <kbd>SELECT</kbd> kaart · <kbd>START</kbd> paus
+          </div>
+          <div class="hint" id="credits">Majad, fassaadid, kõrgusmudel, puud, ortofoto: Maa- ja Ruumiamet · Tänavad: © OpenStreetMap · Helid: CC0 · Autod (Sketchfab): ddiaz-design, szymonpasterczyk, Lexyc16 · Pargitud autod (Sketchfab, CC BY 4.0): Ruletă, Black Snow, homicivan53, Fratzica, tonielpro520, Armored Wave, krkika · Puud: Deni S., Gravel Rally tree pack (CC BY 4.0)</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer id="hintbar"><span><kbd>↑</kbd><kbd>↓</kbd> Vali</span><span><kbd>←</kbd><kbd>→</kbd> Muuda</span><span><kbd>Q</kbd><kbd>E</kbd> Vaheleht</span><span><kbd>ENTER</kbd> Kinnita</span><span><kbd>ESC</kbd> Tagasi</span></footer>
 </div>
 
 <div id="loading"><h1>Tallinn Racing</h1><p>Tallinn, 05:00</p><div class="bar"><i id="loadbar"></i></div><small id="loadmsg">Laen linna</small></div>
 
 <div id="pause">
-  <div class="box">
-    <div class="head"><b id="p-title">Paus</b><small id="p-where"></small></div>
-    <div class="pview" id="p-main">
-      <div id="mplayer">
-        <img id="mp-art" alt="" width="64" height="64">
-        <div class="meta"><small id="mp-artist"></small><b id="mp-title"></b></div>
-        <div class="ctl">
-          <button class="nav" id="m-prev" aria-label="Eelmine lugu">&#9198;</button>
-          <button class="nav" id="m-play" aria-label="Esita / paus">&#9654;</button>
-          <button class="nav" id="m-next" aria-label="Järgmine lugu">&#9197;</button>
+  <div class="panel">
+    <div class="phead"><b id="p-title">Paus</b><small id="p-where"></small></div>
+    <div class="scroll" id="p-scroll">
+      <div class="pview" id="p-main">
+        <div class="mplayer" data-mp></div>
+        <div class="acts">
+          <button class="act primary nav" id="p-resume">Jätka</button>
+          <button class="act nav" id="p-restart" style="display:none">Alusta uuesti</button>
+          <button class="act nav" id="p-stop" style="display:none">Lõpeta režiim</button>
+          <button class="act nav" id="p-settings">Seaded</button>
+          <button class="act nav" id="p-sound">Heli</button>
+          <button class="act nav" id="p-garage">Garaaž</button>
+          <button class="act nav" id="p-reset">Tagasi teele</button>
+          <button class="act nav" id="p-menu">Peamenüü</button>
         </div>
       </div>
-      <div class="acts">
-        <button class="act nav" id="p-resume">Jätka</button>
-        <button class="act nav" id="p-restart" style="display:none">Alusta uuesti</button>
-        <button class="act nav" id="p-stop" style="display:none">Lõpeta režiim</button>
-        <button class="act nav" id="p-settings">Seaded</button>
-        <button class="act nav" id="p-sound">Heli</button>
-        <button class="act nav" id="p-garage">Garaaž</button>
-        <button class="act nav" id="p-reset">Tagasi teele</button>
-        <button class="act nav" id="p-menu">Peamenüü</button>
+      <div class="pview" id="pv-settings" style="display:none">
+        <div class="tabs" id="ps-tabs" role="tablist" data-ptabs="ps">
+          <button class="tab nav" role="tab" data-t="drive">Sõit</button>
+          <button class="tab nav" role="tab" data-t="car">Auto</button>
+          <button class="tab nav" role="tab" data-t="gfx">Graafika</button>
+        </div>
+        <div class="stp" id="ps-drive"><div class="sec"><h3>Juhiabid</h3><div id="paids"></div></div><div class="sec"><h3>Sõit</h3><div id="pdrive"></div></div></div>
+        <div class="stp" id="ps-car"><div class="sec"><h3>Auto</h3><div id="popts"></div></div></div>
+        <div class="stp" id="ps-gfx"><div class="sec"><h3>Graafika</h3><div id="pgfx"></div></div></div>
+      </div>
+      <div class="pview" id="pv-sound" style="display:none">
+        <div class="sec"><h3>Helitugevus</h3><div id="psound"></div></div>
       </div>
     </div>
-    <div class="pview" id="pv-settings" style="display:none">
-      <div class="sec" id="popts"></div>
-      <div class="sec"><h3>Juhiabid</h3><div id="paids"></div></div>
-      <button class="back nav" data-pback="p-settings">‹ Tagasi</button>
-    </div>
-    <div class="pview" id="pv-sound" style="display:none">
-      <div class="sec" id="psound"></div>
-      <button class="back nav" data-pback="p-sound">‹ Tagasi</button>
-    </div>
+    <button class="back nav" id="p-back" style="display:none">‹ Tagasi</button>
   </div>
-</div>
-
-<div id="intro">
-  <div class="txt">
-    <div class="kind" id="in-kind"></div>
-    <h2 id="in-title"></h2>
-    <div class="st" id="in-stats"></div>
-    <p id="in-text"></p>
-    <button class="act nav" id="in-dir" style="display:none"></button>
-    <div class="lb" id="in-lb"></div>
-    <div class="acts">
-      <button class="act primary nav" id="in-go">Alusta</button>
-      <button class="act nav" id="in-back">Tagasi</button>
-    </div>
-  </div>
-  <div class="mapw"><canvas id="introc"></canvas></div>
 </div>
 
 <div id="status" style="display:none">Laen linna<small>Maa-ameti 3D-majad ja ortofoto</small></div>

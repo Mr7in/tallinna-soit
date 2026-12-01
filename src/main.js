@@ -3,7 +3,8 @@ import { computeBoundsTree, disposeBoundsTree, acceleratedRaycast } from 'three-
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { World, toWorld } from './world.js';
 import { Vehicle, CAR_SPECS, IDLE, ASSIST_PRESETS, presetOf } from './vehicle.js';
-import { buildCar, rumble, carModelsReady } from './car.js';
+import { buildCar, rumble, carModelsReady, carColors } from './car.js';
+import './menu.css';
 import { toLest } from './lest.js';
 import { Roads } from './roads.js';
 import { Facades } from './facades.js';
@@ -93,6 +94,23 @@ if ( ! CAR_SPECS.find( c => c.id === S.car ) ) S.car = 'rally';
 if ( ! S.aid || typeof S.aid !== 'object' || ! [ 'auto', 'semi', 'manual' ].includes( S.aid.box ) ) S.aid = { ...ASSIST_PRESETS.pro };
 store.set( 'aidv', 2 ); store.set( 'aid', S.aid );
 const specOf = id => CAR_SPECS.find( c => c.id === id );
+
+// the menus are sized in rem: the root font follows the window, so one layout fits a phone, a monitor and an ultrawide
+function fitUI() {
+
+	const W = innerWidth, H = innerHeight, b = document.body;
+	const narrow = W <= 760 || ( H > W && W <= 1100 ), short = ! narrow && H <= 520;
+	let rem = Math.max( 12, Math.min( 24, Math.min( H / 58, W / 80 ) ) );
+	if ( short ) rem = 12.5;
+	if ( narrow ) rem = Math.max( 13.5, Math.min( 16.5, W / 26 ) );
+	document.documentElement.style.fontSize = rem.toFixed( 2 ) + 'px';
+	b.classList.toggle( 'nrw', narrow ); b.classList.toggle( 'short', short );
+
+}
+
+addEventListener( 'resize', fitUI );
+fitUI();
+
 
 // ---------- renderer / scene ----------
 const renderer = new THREE.WebGLRenderer( { canvas: $( 'c' ), antialias: true, powerPreference: 'high-performance' } );
@@ -355,21 +373,26 @@ function makeShowCar() {
 
 }
 
-// the part of the screen the menu leaves free: a column on the right, or above the sheet on a portrait phone
+// the part of the screen the menu leaves free: the column right of the panel, or the part above the sheet on a portrait phone
 function menuContent() {
 
-	const W = innerWidth, H = innerHeight, r = $( 'panel' ).getBoundingClientRect();
-	if ( ! r.width ) return { x: 0, y: 0, w: W, h: H };
+	const W = innerWidth, H = innerHeight, tb = $( 'topbar' ).offsetHeight;
+	const scr = document.querySelector( '#menu .screen.on' ), pan = scr && scr.querySelector( '.panel' );
+	if ( ! pan || ! pan.offsetWidth ) return { x: 0, y: tb, w: W, h: Math.max( 120, H - tb ) };
+	const r = pan.getBoundingClientRect(), gc = menuView === 'garage' ? $( 'gcars' ).getBoundingClientRect() : null, gi = menuView === 'garage' ? $( 'gi' ).getBoundingClientRect() : null;
 	if ( r.width >= W - 2 ) {
 
-		// below the title, and below the car's name when the garage shows it
-		const ci = $( 'carinfo' ).getBoundingClientRect(), top = ci.height && ci.top < r.top ? ci.bottom + 4 : $( 'brand' ).offsetHeight;
-		return { x: 0, y: top, w: W, h: Math.max( 120, r.top - top ) };
+		// phone: below the title (and the car's name in the garage), above the car strip and the sheet
+		let top = tb, bottom = r.top;
+		if ( gi && gi.height ) top = gi.bottom + 4;
+		if ( gc && gc.height ) bottom = Math.min( bottom, gc.top - 2 );
+		return { x: 0, y: top, w: W, h: Math.max( 120, bottom - top ) };
 
 	}
-	// the garage's car name sits low in the free column: frame the car above it
-	const ci = $( 'carinfo' ).getBoundingClientRect(), h = ci.height ? Math.max( H * 0.55, ci.top - 8 ) : H;
-	return { x: r.right, y: 0, w: Math.max( 160, W - r.right ), h };
+
+	// the garage's car strip sits low in the free column: frame the car above it
+	const bottom = gc && gc.height ? gc.top - 6 : H;
+	return { x: r.right, y: tb, w: Math.max( 160, W - r.right ), h: Math.max( 160, bottom - tb ) };
 
 }
 
@@ -473,12 +496,37 @@ function applyTune() {
 
 }
 
+// How each option is drawn: cyc = value with arrows, seg = every value as a button, sw = colour chips, slider = a volume slider.
+const UI = { aid: 'seg', abs: 'seg', tc: 'seg', esc: 'seg', steer: 'seg', brake: 'seg', box: 'seg', car: 'cyc', color: 'sw', rim: 'sw', height: 'seg', exhaust: 'seg', place: 'cyc', cam: 'seg', tacho: 'seg', fps: 'seg', detail: 'seg', sfx: 'slider', music: 'slider' };
+const muteMem = {};
+const pctText = v => v <= 0 ? t( 'Väljas' ) : Math.round( v * 100 ) + '%';
+
 function cycle( key, d ) {
 
-	const o = OPTS[ key ], vals = o.cycle || o.values;
+	const o = OPTS[ key ];
+	if ( UI[ key ] === 'slider' ) { o.set( Math.max( 0, Math.min( 1, Math.round( ( o.get() + d * 0.1 ) * 20 ) / 20 ) ) ); refreshUI(); return; }
+	const vals = o.cycle || o.values;
 	const i = vals.indexOf( o.get() );
 	o.set( vals[ i < 0 ? ( d > 0 ? 0 : vals.length - 1 ) : ( i + d + vals.length ) % vals.length ] );
 	refreshUI();
+
+}
+
+// a volume row pressed with A / ENTER / a click on its name: mute it, or bring back the level it had
+function toggleMute( key ) {
+
+	const o = OPTS[ key ], v = o.get();
+	if ( v > 0 ) { muteMem[ key ] = v; o.set( 0 ); } else o.set( muteMem[ key ] || 0.5 );
+	refreshUI();
+
+}
+
+function rowClick( key, e ) {
+
+	const o = OPTS[ key ], b = e.target.closest( '[data-i]' ), a = e.target.closest( '[data-d]' );
+	if ( b ) { o.set( o.values[ + b.dataset.i ] ); refreshUI(); return; }
+	if ( UI[ key ] === 'slider' ) { toggleMute( key ); return; }
+	cycle( key, a ? + a.dataset.d : 1 );
 
 }
 
@@ -487,12 +535,24 @@ function buildOpts( el, keys ) {
 	el.innerHTML = '';
 	for ( const k of keys ) {
 
-		const row = document.createElement( 'div' );
-		row.className = 'opt nav';
+		const o = OPTS[ k ], ui = UI[ k ] || 'cyc', row = document.createElement( 'div' );
+		row.className = 'opt nav t-' + ui;
 		row.dataset.opt = k;
 		row.tabIndex = 0;
-		row.innerHTML = `<span>${t( OPTS[ k ].label )}</span><div class="val"><i data-d="-1">‹</i><em></em><i data-d="1">›</i></div>`;
-		row.onclick = e => { const d = e.target.dataset.d; cycle( k, d ? + d : 1 ); };
+		if ( ui === 'cyc' ) row.innerHTML = '<span></span><div class="val"><i data-d="-1">‹</i><em></em><i data-d="1">›</i></div>';
+		else if ( ui === 'seg' ) row.innerHTML = '<span></span><div class="seg">' + o.values.map( ( _, i ) => `<button class="sg" data-i="${i}"></button>` ).join( '' ) + '</div>';
+		else if ( ui === 'sw' ) row.innerHTML = '<span></span><b class="cur"></b><div class="sws">' + o.values.map( ( _, i ) => `<button class="swc" data-i="${i}"></button>` ).join( '' ) + '</div>';
+		else row.innerHTML = '<span></span><em class="pct"></em><input type="range" min="0" max="100" step="5">';
+		row.onclick = e => rowClick( k, e );
+		if ( ui === 'slider' ) {
+
+			const inp = row.querySelector( 'input' );
+			inp.oninput = () => { o.set( inp.value / 100 ); refreshUI(); };
+			inp.onclick = e => e.stopPropagation();
+			inp.onkeydown = e => e.stopPropagation();
+
+		}
+
 		el.append( row );
 
 	}
@@ -500,25 +560,31 @@ function buildOpts( el, keys ) {
 }
 
 const AIDS = [ 'aid', 'abs', 'tc', 'esc', 'steer', 'brake', 'box' ];
-buildOpts( $( 'mopts' ), [ 'cam', 'tacho', 'detail', 'fps', 'sfx', 'music' ] );
 buildOpts( $( 'maids' ), AIDS );
+buildOpts( $( 'mopts' ), [ 'cam', 'tacho' ] );
+buildOpts( $( 'msound' ), [ 'music', 'sfx' ] );
+buildOpts( $( 'mgfx' ), [ 'detail', 'fps' ] );
 buildOpts( $( 'paids' ), AIDS );
+buildOpts( $( 'pdrive' ), [ 'cam', 'tacho' ] );
+buildOpts( $( 'popts' ), [ 'car', 'color', 'rim', 'height', 'exhaust' ] );
+buildOpts( $( 'pgfx' ), [ 'detail', 'fps' ] );
+buildOpts( $( 'psound' ), [ 'music', 'sfx' ] );
 buildOpts( $( 'hopts' ), [ 'place' ] );
-buildOpts( $( 'gopts' ), [ 'color', 'rim', 'height', 'exhaust' ] );
-buildOpts( $( 'popts' ), [ 'car', 'exhaust', 'color', 'cam', 'tacho' ] );
-buildOpts( $( 'psound' ), [ 'sfx', 'music' ] );
+buildOpts( $( 'gopts-c' ), [ 'color' ] );
+buildOpts( $( 'gopts' ), [ 'rim', 'height', 'exhaust' ] );
 
+// the garage's car strip
 for ( const spec of CAR_SPECS ) {
 
 	const b = document.createElement( 'button' );
-	b.className = 'carbtn nav';
+	b.className = 'gcard nav';
 	b.dataset.car = spec.id;
+	b.style.setProperty( '--cc', '#' + carColors( spec.id )[ 0 ].toString( 16 ).padStart( 6, '0' ) );
 	b.innerHTML = `<b>${spec.name}</b><small>${spec.hp} HJ · ${spec.drive === 'awd' ? '4WD' : spec.drive.toUpperCase()}</small>`;
 	b.onclick = () => selectCar( spec.id );
-	$( 'cars' ).append( b );
+	$( 'gcars' ).append( b );
 
 }
-
 const DRIVE = { awd: '4WD', fwd: 'FWD', rwd: 'RWD' };
 const TAGS = { rally: '4WD · Turbo · Boxer 2.2', touring: 'Esivedu · Turbo · 5 silindrit', coupe: 'Tagavedu · S14 2.3', sierra: 'Tagavedu · Turbo · Cosworth YB 2.0', porsche: 'Tagavedu · Turbo · Bokser-6 3.0' };
 const DESCS = {
@@ -528,17 +594,42 @@ const DESCS = {
 	sierra: 'Grupp A ringrajasõidu homologatsiooniauto 1987. aastast, tehti vaid 500 tükki. Cosworthi kahe-liitrine turbo, suur tagatiib ja tagavedu: kui turbo ärkab, tahab tagumine ots küljele minna.',
 	porsche: 'Esimene Porsche 911 Turbo (930) aastast 1975, oma aja kiireim auto Saksamaal. Mootor on taga, turbo tuleb hilja ja järsult ning vaid neli käiku. Kiire ja metsik, sõida austusega.',
 };
+const hex6 = n => '#' + n.toString( 16 ).padStart( 6, '0' );
 function refreshUI() {
 
 	for ( const row of document.querySelectorAll( '.opt[data-opt]' ) ) {
 
-		const o = OPTS[ row.dataset.opt ];
-		row.querySelector( 'em' ).textContent = t( o.names[ o.values.indexOf( o.get() ) ] ?? '' );
-		row.querySelector( 'span' ).textContent = t( o.label );
+		const k = row.dataset.opt, o = OPTS[ k ], ui = UI[ k ] || 'cyc', cur = o.get(), idx = o.values.indexOf( cur );
+		row.firstElementChild.textContent = t( o.label );
+		if ( ui === 'cyc' ) row.querySelector( 'em' ).textContent = t( o.names[ idx ] ?? '' );
+		else if ( ui === 'seg' ) row.querySelectorAll( '.sg' ).forEach( ( b, i ) => { b.textContent = t( o.names[ i ] ); b.setAttribute( 'aria-pressed', i === idx ); } );
+		else if ( ui === 'sw' ) {
+
+			const base = k === 'color' ? carColors( S.car ) : RIMS;
+			row.querySelectorAll( '.swc' ).forEach( ( b, i ) => {
+
+				const c = base[ i ], name = t( o.names[ i ] );
+				b.setAttribute( 'aria-pressed', i === idx ); b.setAttribute( 'aria-label', name ); b.title = name;
+				if ( typeof c === 'number' ) { b.className = 'swc'; b.style.background = hex6( c ); b.textContent = ''; }
+				else if ( c === null ) { b.className = 'swc txt'; b.style.background = ''; b.textContent = name; }
+				else { b.className = 'swc'; b.style.background = 'conic-gradient(#e0442e,#f4c27a,#6fd6ff,#7a5cff,#e0442e)'; b.textContent = ''; }
+
+			} );
+			row.querySelector( '.cur' ).textContent = t( o.names[ idx ] ?? '' );
+
+		} else {
+
+			const inp = row.querySelector( 'input' ), v = Math.round( cur * 100 );
+			if ( document.activeElement !== inp || + inp.value !== v ) inp.value = v;
+			inp.style.setProperty( '--p', v + '%' );
+			inp.setAttribute( 'aria-label', t( o.label ) );
+			row.querySelector( '.pct' ).textContent = pctText( cur );
+
+		}
 
 	}
 
-	for ( const b of document.querySelectorAll( '.carbtn' ) ) b.setAttribute( 'aria-pressed', b.dataset.car === S.car );
+	for ( const b of document.querySelectorAll( '.gcard' ) ) b.setAttribute( 'aria-pressed', b.dataset.car === S.car );
 	const sp = specOf( S.car );
 	$( 'ci-name' ).textContent = sp.name;
 	$( 'ci-tag' ).textContent = t( TAGS[ sp.id ] );
@@ -547,6 +638,10 @@ function refreshUI() {
 	$( 'ci-kg' ).textContent = sp.mass;
 	$( 'ci-rpm' ).textContent = sp.redline;
 	$( 'ci-drive' ).textContent = DRIVE[ sp.drive ];
+	const mx = k => Math.max( ...CAR_SPECS.map( c => c[ k ] ) );
+	$( 'cb-hp' ).style.width = sp.hp / mx( 'hp' ) * 100 + '%'; $( 'cb-kg' ).style.width = sp.mass / mx( 'mass' ) * 100 + '%'; $( 'cb-rpm' ).style.width = sp.redline / mx( 'redline' ) * 100 + '%';
+	$( 'go-sub' ).textContent = sp.name + ' · ' + t( PLACES[ S.place ].name );
+	$( 'u-sound' ).classList.toggle( 'off', S.music <= 0 && S.sfx <= 0 );
 	if ( inMenu && menuView === 'garage' && ( ! showCar || showCar.id !== S.car ) ) makeShowCar();
 	const cv = S.colors[ S.car ];
 	if ( typeof cv === 'string' ) $( 'g-color' ).value = cv;
@@ -555,13 +650,22 @@ function refreshUI() {
 }
 
 // ---------- menu navigation with keyboard / gamepad ----------
+// One focus list for the menu (or the pause menu): every .nav element that is on screen. A race in the list shows
+// its preview in the detail pane as soon as it is focused (desktop); on a phone the detail is a page of its own.
 let focusIdx = 0;
-function navItems() {
+let intro = null; // the race, place or record shown in the detail pane of the races screen
+const isNarrow = () => document.body.classList.contains( 'nrw' );
+const isShown = el => el.offsetParent !== null;
+function navRoot() {
 
-	const root = intro ? $( 'intro' ) : paused ? $( 'pause' ) : inMenu ? $( 'menu' ) : null;
-	return root ? [ ...root.querySelectorAll( '.nav' ) ].filter( el => el.offsetParent !== null ) : [];
+	if ( paused ) return $( 'pause' );
+	if ( ! inMenu ) return null;
+	if ( document.body.classList.contains( 'detail-open' ) ) return $( menuView === 'boards' ? 'lb-detail' : 'ev-detail' );
+	return $( 'menu' );
 
 }
+
+function navItems() { const root = navRoot(); return root ? [ ...root.querySelectorAll( '.nav' ) ].filter( isShown ) : []; }
 
 function moveFocus( d ) {
 
@@ -569,7 +673,22 @@ function moveFocus( d ) {
 	if ( ! items.length ) return;
 	focusIdx = ( focusIdx + d + items.length ) % items.length;
 	items.forEach( ( el, i ) => el.classList.toggle( 'focus', i === focusIdx ) );
-	items[ focusIdx ].scrollIntoView( { block: 'nearest' } );
+	const el = items[ focusIdx ];
+	el.scrollIntoView( { block: 'nearest', inline: 'nearest' } );
+	if ( d && el._peek && ! isNarrow() ) el._peek();
+
+}
+
+function focusOn( el ) { const items = navItems(); focusIdx = Math.max( 0, items.indexOf( el ) ); moveFocus( 0 ); }
+
+// where the focus starts when a screen opens: the thing the screen is about, not the tabs above it
+function focusContent() {
+
+	const scr = document.querySelector( '#menu .screen.on' );
+	if ( ! scr ) return moveFocus( 0 );
+	const list = [ ...scr.querySelectorAll( '.nav' ) ].filter( isShown );
+	const el = menuView === 'garage' ? scr.querySelector( '.gcard[aria-pressed=true]' ) : list.find( e => e.getAttribute( 'role' ) !== 'tab' ) || list[ 0 ];
+	focusOn( el );
 
 }
 
@@ -577,20 +696,71 @@ function navSide( d ) {
 
 	const el = navItems()[ focusIdx ];
 	if ( ! el ) return;
-	if ( el.closest( '#mplayer' ) ) moveFocus( d );
-	else if ( el.dataset.opt ) cycle( el.dataset.opt, d );
-	else if ( el.dataset.car ) { const i = CAR_SPECS.findIndex( c => c.id === S.car ); selectCar( CAR_SPECS[ ( i + d + CAR_SPECS.length ) % CAR_SPECS.length ].id ); }
+	if ( el.closest( '.mplayer' ) ) return moveFocus( d );
+	if ( el.dataset.opt ) return cycle( el.dataset.opt, d );
+	if ( el.getAttribute( 'role' ) === 'tab' ) {
+
+		const tabs = [ ...el.parentElement.querySelectorAll( '[role=tab]' ) ].filter( isShown ), n = tabs[ tabs.indexOf( el ) + d ];
+		if ( n ) { n.click(); focusOn( n ); }
+		return;
+
+	}
+
+	if ( el.dataset.car ) { const i = CAR_SPECS.findIndex( c => c.id === S.car ); selectCar( CAR_SPECS[ ( i + d + CAR_SPECS.length ) % CAR_SPECS.length ].id ); focusOn( document.querySelector( '.gcard[aria-pressed=true]' ) ); return; }
+	// races and leaderboards: right goes from the list to the detail, left comes back
+	const md = el.closest( '.md-list, .md-detail' );
+	if ( md && md.classList.contains( 'md-list' ) && d > 0 ) { const x = [ ...md.parentElement.querySelector( '.md-detail' ).querySelectorAll( '.nav' ) ].filter( isShown ).find( e => ! e.classList.contains( 'dback' ) ); if ( x ) focusOn( x ); }
+	else if ( md && md.classList.contains( 'md-detail' ) && d < 0 ) { const s = md.parentElement.querySelector( '.md-list [aria-pressed=true]' ); if ( s ) focusOn( s ); }
 
 }
 
 function navOk() { const el = navItems()[ focusIdx ]; if ( el ) el.click(); }
+
+// Q / E, LB / RB: the next tab of the screen (race kind, leaderboard group, settings page)
+function cycleTabs( d ) {
+
+	let list = null;
+	if ( paused ) list = pauseAt === 'settings' ? $( 'ps-tabs' ) : null;
+	else if ( inMenu ) list = { modes: $( 'ev-tabs' ), boards: $( 'lb-tabs' ), settings: $( 'st-tabs' ) }[ menuView ] || null;
+	if ( ! list || ! isShown( list ) ) return;
+	const tabs = [ ...list.querySelectorAll( '[role=tab]' ) ], i = Math.max( 0, tabs.findIndex( b => b.getAttribute( 'aria-selected' ) === 'true' ) );
+	tabs[ ( i + d + tabs.length ) % tabs.length ].click();
+
+}
+
+// tabs: list = the tablist, panes = { tab id: element }. Returns a function that selects a tab by id.
+function initTabs( list, panes, onSel ) {
+
+	const sel = id => {
+
+		for ( const b of list.querySelectorAll( '[role=tab]' ) ) b.setAttribute( 'aria-selected', b.dataset.t === id );
+		for ( const [ k, el ] of Object.entries( panes ) ) el.classList.toggle( 'on', k === id );
+		if ( onSel ) onSel( id );
+
+	};
+
+	list.addEventListener( 'click', e => { const b = e.target.closest( '[role=tab]' ); if ( b && b.dataset.t ) sel( b.dataset.t ); } );
+	return sel;
+
+}
+
+// ---------- music player (the pause menu and the sound settings) ----------
+for ( const el of document.querySelectorAll( '[data-mp]' ) ) el.innerHTML = '<img alt="" width="64" height="64"><div class="meta"><small></small><b></b></div><div class="ctl"><button class="nav" data-a="prev" aria-label="Eelmine lugu">&#9198;</button><button class="nav" data-a="play" aria-label="Esita / paus">&#9654;</button><button class="nav" data-a="next" aria-label="Järgmine lugu">&#9197;</button></div>';
+document.addEventListener( 'click', e => {
+
+	const b = e.target.closest( '.mplayer button[data-a]' );
+	if ( ! b ) return;
+	audio.unlock();
+	if ( b.dataset.a === 'next' ) audio.nextTrack( true ); else if ( b.dataset.a === 'prev' ) audio.prevTrack(); else audio.togglePlay();
+
+} );
 
 function setPaused( on ) {
 
 	if ( ! started || inMenu || spawning && on ) return;
 	paused = on;
 	if ( on && document.pointerLockElement ) document.exitPointerLock();
-	$( 'pause' ).style.display = on ? 'grid' : 'none';
+	$( 'pause' ).style.display = on ? 'block' : 'none';
 	if ( on ) { clearTimeout( npT ); $( 'np' ).classList.remove( 'on' ); updateMiniPlayer(); }
 	$( 'p-where' ).textContent = game.run ? ( game.run.T || game.run.S ).name : PLACES[ S.place ].name;
 	$( 'p-stop' ).style.display = $( 'p-restart' ).style.display = game.run ? '' : 'none';
@@ -604,19 +774,20 @@ function setPaused( on ) {
 
 }
 
-// the pause menu: the main list (Jätka first and focused), with Seaded and Heli as their own pages
+// the pause menu: the main list (Jätka first and focused); Seaded (with tabs) and Heli are pages of their own
 let pauseAt = 'main';
-function focusOn( el ) { const items = navItems(); focusIdx = Math.max( 0, items.indexOf( el ) ); moveFocus( 0 ); }
+const setPsTab = initTabs( $( 'ps-tabs' ), { drive: $( 'ps-drive' ), car: $( 'ps-car' ), gfx: $( 'ps-gfx' ) } );
+setPsTab( 'drive' );
 function pauseView( v, focusId ) {
 
 	pauseAt = v;
-	$( 'p-main' ).style.display = v === 'main' ? 'flex' : 'none';
-	$( 'pv-settings' ).style.display = v === 'settings' ? 'flex' : 'none';
-	$( 'pv-sound' ).style.display = v === 'sound' ? 'flex' : 'none';
+	for ( const [ id, n ] of [ [ 'p-main', 'main' ], [ 'pv-settings', 'settings' ], [ 'pv-sound', 'sound' ] ] ) $( id ).style.display = v === n ? 'flex' : 'none';
+	$( 'p-back' ).style.display = v === 'main' ? 'none' : '';
 	$( 'p-title' ).textContent = t( v === 'settings' ? 'Seaded' : v === 'sound' ? 'Heli' : 'Paus' );
-	$( 'pause' ).querySelector( '.box' ).scrollTop = 0;
+	$( 'p-scroll' ).scrollTop = 0;
 	if ( v !== 'main' ) refreshUI();
-	focusOn( focusId ? $( focusId ) : null );
+	const el = focusId ? $( focusId ) : null;
+	focusOn( el || navItems().find( e => e.getAttribute( 'role' ) !== 'tab' ) );
 
 }
 
@@ -624,11 +795,8 @@ function pauseView( v, focusId ) {
 function pauseBack() { if ( pauseAt !== 'main' ) pauseView( 'main', 'p-' + pauseAt ); else setPaused( false ); }
 $( 'p-settings' ).onclick = () => pauseView( 'settings' );
 $( 'p-sound' ).onclick = () => pauseView( 'sound' );
-for ( const b of document.querySelectorAll( '[data-pback]' ) ) b.onclick = () => pauseView( 'main', b.dataset.pback );
+$( 'p-back' ).onclick = () => pauseBack();
 $( 'p-resume' ).onclick = () => setPaused( false );
-$( 'm-next' ).onclick = () => audio.nextTrack( true );
-$( 'm-prev' ).onclick = () => audio.prevTrack();
-$( 'm-play' ).onclick = () => audio.togglePlay();
 $( 'p-reset' ).onclick = () => { setPaused( false ); resetCar(); };
 $( 'p-menu' ).onclick = () => { setPaused( false ); openMenu(); };
 $( 'p-garage' ).onclick = () => { setPaused( false ); game.stop(); openMenu(); showView( 'garage' ); };
@@ -636,35 +804,53 @@ $( 'p-stop' ).onclick = () => { game.stop(); setPaused( false ); toast( t( 'Vaba
 $( 'p-restart' ).onclick = () => { pendingPlace = null; setPaused( false ); skids.clear(); game.restart(); };
 $( 'pbtn' ).onclick = () => { setPaused( ! paused ); $( 'pbtn' ).blur(); }; // touch screens only: with a keyboard ESC pauses
 
-// ---------- main menu: the car parked in the city, four doors: drive, modes, garage, settings ----------
-let menuView = 'home', menuAng = 0.6;
-function showView( v ) {
+// ---------- main menu: the car parked in the city. Drive, Races, Leaderboards, Garage, Settings ----------
+let menuView = 'home', menuAng = 0.6, stTab = 'drive';
+const VIEWS = [ 'home', 'modes', 'boards', 'garage', 'settings' ];
+const SCREEN = { home: 'home', modes: 'v-modes', boards: 'v-boards', garage: 'v-garage', settings: 'v-settings' };
+const setStTab = initTabs( $( 'st-tabs' ), { drive: $( 'st-drive' ), sound: $( 'st-sound' ), gfx: $( 'st-gfx' ), acct: $( 'st-acct' ), ctrl: $( 'st-ctrl' ) }, id => { stTab = id; document.body.classList.toggle( 'st-drive', id === 'drive' ); } );
+setStTab( 'drive' );
+function showView( v, o = {} ) {
 
 	menuView = v;
-	document.body.classList.toggle( 'sub', v !== 'home' );
-	for ( const n of [ 'modes', 'boards', 'garage', 'settings' ] ) document.body.classList.toggle( 'view-' + n, v === n );
-	if ( v === 'modes' ) buildModeList();
+	const b = document.body;
+	b.classList.toggle( 'sub', v !== 'home' );
+	b.classList.remove( 'detail-open' );
+	for ( const n of VIEWS ) { b.classList.toggle( 'view-' + n, v === n ); $( SCREEN[ n ] ).classList.toggle( 'on', v === n ); }
+	if ( v !== 'settings' ) b.classList.remove( 'st-drive' );
+	for ( const tb of document.querySelectorAll( '#tabs [data-view]' ) ) tb.setAttribute( 'aria-selected', tb.dataset.view === v );
+	if ( v !== 'modes' ) intro = null;
+	if ( v === 'modes' ) buildModeList( true );
 	if ( v === 'boards' ) buildBoards();
 	if ( v === 'garage' ) { showIdle = 99; }
-	if ( v === 'settings' ) placeWidgets(); // the rev counter is on screen here as a preview
+	if ( v === 'settings' ) { setStTab( o.tab || stTab ); placeWidgets(); } // the rev counter is on screen here as a preview
 	refreshUI();
-	focusIdx = 0; moveFocus( 0 );
+	if ( v !== 'modes' ) focusContent();
 
 }
 
 function openMenu() {
 
 	inMenu = true;
-	$( 'menu' ).style.display = 'grid';
+	$( 'menu' ).style.display = 'block';
 	$( 'hud' ).style.display = 'none';
 	$( 'touch' ).style.display = 'none';
 	showView( 'home' );
 
 }
 
-for ( const b of document.querySelectorAll( '#home [data-view]' ) ) b.onclick = () => showView( b.dataset.view );
-// back: from one leaderboard to all of them, otherwise to the main menu
-function menuBack() { if ( menuView === 'boards' && lbSub ) buildBoards(); else showView( 'home' ); }
+for ( const b of document.querySelectorAll( '[data-view]' ) ) b.onclick = () => showView( b.dataset.view );
+$( 'u-sound' ).onclick = () => showView( 'settings', { tab: 'sound' } );
+$( 'u-acct' ).onclick = () => showView( 'settings', { tab: 'acct' } );
+// back: a detail page on a phone closes, a player goes back to its board, anything else to the main menu
+function menuBack() {
+
+	if ( menuView === 'boards' && lbSub && lbSub.player && lbPrev ) { lbPrev(); return; }
+	if ( document.body.classList.contains( 'detail-open' ) ) { closeDetail(); return; }
+	showView( 'home' );
+
+}
+
 $( 'm-back' ).onclick = menuBack;
 $( 'g-color' ).oninput = e => { setPaint( e.target.value ); refreshUI(); };
 $( 'g-plate' ).onchange = e => {
@@ -676,37 +862,111 @@ $( 'g-plate' ).onchange = e => {
 };
 $( 'g-plate' ).onkeydown = e => e.stopPropagation();
 
-// ---------- mode intro: what the mode is, where it is on the map, then OK ----------
+// ---------- races: the kinds on top, the events in a list, the chosen one with its map, stats and board on the right ----------
 const introMap = new TileMap( $( 'introc' ), { labels: true, rotate: false } );
-let intro = null;
 const EN_ = ( x, z ) => { const p = worldToEN( x, z ); return [ p.E, p.N ]; };
-function openIntro( o ) {
+const mk = ( x, z, color, label, r, pulse ) => { const [ E, N ] = EN_( x, z ); return { E, N, color, label, r, pulse }; };
+
+// small drawings for the list: the shape of the circuit, the line of the sprint, a drift ring, a ramp ...
+const SVG = inner => `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+const ICON = {
+	zone: SVG( '<circle cx="24" cy="24" r="16" stroke-dasharray="4 3.5"/><path d="M13 32Q22 10 36 28"/><path d="M33 22l3 6-6 1"/>' ),
+	jump: SVG( '<path d="M5 38H22L40 22"/><path d="M26 15Q36 6 44 16" stroke-dasharray="3 3.5"/><path d="M41 12l3 4-5 1"/>' ),
+	cam: SVG( '<rect x="6" y="15" width="26" height="18" rx="2.5"/><circle cx="19" cy="24" r="4.5"/><path d="M32 21l10-5v16l-10-5"/>' ),
+	view: SVG( '<path d="M24 43C12 29 11 14 24 7c13 7 12 22 0 36z"/><circle cx="24" cy="21" r="5"/>' ),
+	token: SVG( '<circle cx="24" cy="24" r="16"/><path d="M16 18h16M24 18v14"/>' ),
+};
+function pathThumb( pts ) {
+
+	const p = []; let x0 = 1e9, x1 = - 1e9, z0 = 1e9, z1 = - 1e9;
+	for ( let k = 0; k + 1 < pts.length; k += 6 ) { const x = pts[ k ], z = pts[ k + 1 ]; p.push( [ x, z ] ); x0 = Math.min( x0, x ); x1 = Math.max( x1, x ); z0 = Math.min( z0, z ); z1 = Math.max( z1, z ); }
+	if ( p.length < 2 ) return ICON.jump;
+	const k = 38 / Math.max( x1 - x0, z1 - z0, 1 ), ox = 24 - ( x0 + x1 ) / 2 * k, oy = 24 - ( z0 + z1 ) / 2 * k;
+	const d = p.map( ( q, i ) => ( i ? 'L' : 'M' ) + ( q[ 0 ] * k + ox ).toFixed( 1 ) + ' ' + ( q[ 1 ] * k + oy ).toFixed( 1 ) ).join( '' ) + 'Z';
+	return SVG( `<path d="${d}"/><circle cx="${( p[ 0 ][ 0 ] * k + ox ).toFixed( 1 )}" cy="${( p[ 0 ][ 1 ] * k + oy ).toFixed( 1 )}" r="3.2" fill="#e0442e" stroke="none"/>` );
+
+}
+
+function sprintThumb( s ) {
+
+	let dx = s.b[ 0 ] - s.a[ 0 ], dz = s.b[ 1 ] - s.a[ 1 ]; const l = Math.hypot( dx, dz ) || 1; dx /= l; dz /= l;
+	const ax = 24 - dx * 17, ay = 24 - dz * 17, bx = 24 + dx * 17, by = 24 + dz * 17;
+	return SVG( `<path d="M${ax.toFixed( 1 )} ${ay.toFixed( 1 )}Q${( 24 - dz * 9 ).toFixed( 1 )} ${( 24 + dx * 9 ).toFixed( 1 )} ${bx.toFixed( 1 )} ${by.toFixed( 1 )}" stroke-dasharray="4 3.5"/><circle cx="${ax.toFixed( 1 )}" cy="${ay.toFixed( 1 )}" r="3.6" fill="#3ecf6a" stroke="none"/><circle cx="${bx.toFixed( 1 )}" cy="${by.toFixed( 1 )}" r="3.6" fill="#e0442e" stroke="none"/>` );
+
+}
+
+const EV_CATS = [ [ 'circuit', 'Ringrajad' ], [ 'sprint', 'Sprint' ], [ 'drift', 'Drift' ], [ 'jump', 'Hüpped' ], [ 'find', 'Avastused' ] ];
+let evCat = store.get( 'evcat', 'circuit' ), evKey = null, detGen = 0, detT = 0;
+const leadersCache = { t: 0, v: null };
+async function leadersNow() {
+
+	if ( leadersCache.v && Date.now() - leadersCache.t < 45000 ) return leadersCache.v;
+	const L = await account.leaders();
+	if ( L ) { leadersCache.v = L; leadersCache.t = Date.now(); }
+	return L;
+
+}
+
+// the detail pane: map and route, a few numbers, what the thing is, and its leaderboard
+function openIntro( o ) { showDetail( o ); }
+const setInTab = initTabs( $( 'in-tabs' ), { info: $( 'in-text' ), lb: $( 'in-lb' ) } );
+function showDetail( o ) {
 
 	intro = o;
-	$( 'intro' ).style.display = 'grid';
 	$( 'in-kind' ).textContent = o.kind; $( 'in-title' ).textContent = o.title; $( 'in-text' ).textContent = o.text;
 	$( 'in-stats' ).innerHTML = '';
 	for ( const [ v, l ] of o.stats || [] ) { const d = document.createElement( 'div' ); d.innerHTML = '<b></b><small></small>'; d.children[ 0 ].textContent = v; d.children[ 1 ].textContent = l; $( 'in-stats' ).append( d ); }
-	$( 'in-lb' ).textContent = '';
-	if ( o.board ) account.board( o.board ).then( rows => { if ( intro !== o || ! rows ) return; $( 'in-lb' ).innerHTML = '<b>' + t( 'Edetabel' ) + '</b><br>' + ( rows.length ? rows.map( ( r, i ) => `${i + 1}. ${r.username.replace( /[<>&]/g, '' )} · ${fmtTime( r.ms / 1000 )} ${aidBadge( r.assist )}` ).join( '<br>' ) : t( 'Edetabelis veel aegu ei ole.' ) ); } );
-		$( 'in-dir' ).style.display = o.dir ? '' : 'none';
+	$( 'in-dir' ).style.display = o.dir ? '' : 'none';
 	if ( o.dir ) { $( 'in-dir' ).textContent = t( 'Suund' ) + ': ' + t( o.dir.rev ? 'Tagurpidi' : 'Õigetpidi' ) + '  ⇄'; $( 'in-dir' ).onclick = o.dir.flip; }
 	introMap.zones = o.zones ? big.zones : null;
 	introMap.route = o.route || null; introMap.marks = o.marks || [];
 	const pts = [ ...( o.route || [] ) ]; for ( const m of o.marks || [] ) pts.push( m.E, m.N );
 	introMap.fit( pts, 1.35 );
-		if ( o.focus ) { const [ E, N ] = EN_( o.focus[ 0 ], o.focus[ 1 ] ); pts.length = 0; pts.push( E - o.focus[ 2 ], N - o.focus[ 2 ], E + o.focus[ 2 ], N + o.focus[ 2 ] ); introMap.fit( pts, 1 ); }
+	if ( o.focus ) { const [ E, N ] = EN_( o.focus[ 0 ], o.focus[ 1 ] ); pts.length = 0; pts.push( E - o.focus[ 2 ], N - o.focus[ 2 ], E + o.focus[ 2 ], N + o.focus[ 2 ] ); introMap.fit( pts, 1 ); }
 	else if ( pts.length <= 2 ) introMap.mpp = 2.2;
-	focusIdx = 0; moveFocus( 0 );
+	$( 'in-tabs' ).style.display = o.board ? '' : 'none';
+	const lbOn = o.board && $( 'in-tabs' ).querySelector( '[data-t=lb][aria-selected=true]' );
+	setInTab( lbOn ? 'lb' : 'info' );
+	// the leaderboard follows a moment after the focus stops moving down the list
+	$( 'in-lb' ).textContent = '';
+	clearTimeout( detT );
+	if ( o.board ) { const gen = ++ detGen; detT = setTimeout( () => loadDetailBoard( o, gen ), 180 ); }
 
 }
 
-function closeIntro() { intro = null; $( 'intro' ).style.display = 'none'; focusIdx = 0; moveFocus( 0 ); }
-$( 'in-back' ).onclick = closeIntro;
-$( 'in-go' ).onclick = () => { const o = intro; closeIntro(); if ( o ) o.go(); };
+async function loadDetailBoard( o, gen ) {
+
+	const box = $( 'in-lb' ), info = boardInfo( o.board );
+	box.textContent = '';
+	const note = document.createElement( 'div' ); note.className = 'lbnote'; note.textContent = t( 'Laen edetabelit…' ); box.append( note );
+	const B = await account.boardFull( o.board );
+	if ( gen !== detGen || intro !== o ) return;
+	box.innerHTML = '';
+	if ( ! B ) { const n = document.createElement( 'div' ); n.className = 'lbnote'; n.textContent = t( 'Edetabelit ei saanud laadida. Proovi hiljem uuesti.' ); box.append( n ); return; }
+	if ( ! B.rows.length ) { const n = document.createElement( 'div' ); n.className = 'lbnote'; n.textContent = t( 'Siin pole veel kellegi tulemust. Sõida esimesena!' ); box.append( n ); }
+	for ( const r of B.rows.slice( 0, 10 ) ) lbLine( r.rank, r.username, info.fmt( r.v ), carName( r.car ), r.mine, null, r.assist, box );
+	if ( B.me && B.me.rank > 10 ) { const h = document.createElement( 'div' ); h.className = 'mhead'; h.textContent = t( 'Sina' ); box.append( h ); lbLine( B.me.rank, account.user, info.fmt( B.me.v ), carName( B.me.car ), true, null, B.me.assist, box ); }
+	else if ( ! B.me && account.user && B.rows.length ) { const n = document.createElement( 'div' ); n.className = 'lbnote'; n.textContent = t( 'Sinu tulemust siin veel ei ole.' ); box.append( n ); }
+	const all = document.createElement( 'button' ); all.className = 'lbnote nav'; all.textContent = t( 'Ava täielik edetabel' ) + ' ›'; all.onclick = () => gotoBoard( o.board ); box.append( all );
+
+}
+
+// a phone shows the detail as a page of its own
+function openDetail() { if ( isNarrow() ) document.body.classList.add( 'detail-open' ); }
+function closeDetail() {
+
+	document.body.classList.remove( 'detail-open' );
+	const sel = document.querySelector( menuView === 'boards' ? '#lb-list [aria-pressed=true]' : '#ev-list [aria-pressed=true]' );
+	focusOn( sel );
+
+}
+
+$( 'in-back' ).onclick = closeDetail;
+$( 'lb-back' ).onclick = () => menuBack();
+$( 'in-go' ).onclick = () => { const o = intro; if ( ! o ) return; document.body.classList.remove( 'detail-open' ); o.go(); };
 {
 
-	// the intro map can be dragged and zoomed like the big one
+	// the map in the detail pane can be dragged and zoomed like the big one
 	const c = $( 'introc' ); let d = null;
 	c.addEventListener( 'pointerdown', e => { d = [ e.clientX, e.clientY ]; c.setPointerCapture( e.pointerId ); } );
 	c.addEventListener( 'pointermove', e => { if ( ! d ) return; introMap.pan( e.clientX - d[ 0 ], e.clientY - d[ 1 ] ); d = [ e.clientX, e.clientY ]; } );
@@ -714,18 +974,15 @@ $( 'in-go' ).onclick = () => { const o = intro; closeIntro(); if ( o ) o.go(); }
 	c.addEventListener( 'wheel', e => { e.preventDefault(); const r = c.getBoundingClientRect(); introMap.zoomAt( e.deltaY > 0 ? 1.2 : 1 / 1.2, e.clientX - r.left, e.clientY - r.top ); }, { passive: false } );
 
 }
+function evCatalog() {
 
-const mk = ( x, z, color, label, r, pulse ) => { const [ E, N ] = EN_( x, z ); return { E, N, color, label, r, pulse }; };
-function buildModeList() {
+	const d = game.data, cats = { circuit: [], sprint: [], drift: [], jump: [], find: [] }, ORDER = [ 'circuit', 'sprint', 'drift', 'jump', 'find' ];
+	let cur = cats.circuit, hi = 0;
+	const row = ( title, right, sub, fn ) => cur.push( { title, right, sub, fn } );
+	const head = () => { cur = cats[ ORDER[ hi ++ ] ]; };
 
-	const el = $( 'modelist' ), d = game.data;
-	el.innerHTML = '';
-	if ( ! d ) return;
-	const row = ( title, right, sub, fn ) => { const b = document.createElement( 'button' ); b.className = 'mrow nav'; b.innerHTML = '<b></b><em></em><small></small>'; b.children[ 0 ].textContent = title; b.children[ 1 ].textContent = right; b.children[ 2 ].textContent = sub; b.onclick = fn; el.append( b ); };
-	const head = h => { const e = document.createElement( 'div' ); e.className = 'mhead'; e.textContent = h; el.append( e ); };
 	const P = game.progress();
-	row( t( 'Vaba sõit' ), '', t( 'Sõida kuhu tahad. Kaamerad, driftitsoonid ja avastused on alati sees.' ), () => { game.stop(); startGame(); } );
-	head( t( 'Ringrajad' ) );
+	head();
 	d.tracks.forEach( ( T, i ) => {
 
 		const b = game.best( T.id ), km = ( T.len / 1000 ).toFixed( 1 ) + ' km';
@@ -749,7 +1006,7 @@ function buildModeList() {
 		} );
 
 	} );
-	head( t( 'Sprint: punktist punkti, tee valid ise' ) );
+	head();
 	d.sprints.forEach( ( s, i ) => {
 
 		const b = game.best( 'sprint.' + i ), km = ( s.air / 1000 ).toFixed( 1 ) + ' km';
@@ -758,11 +1015,11 @@ function buildModeList() {
 			marks: [ mk( s.a[ 0 ], s.a[ 1 ], '#3ecf6a', t( 'START' ), 13, true ), mk( s.b[ 0 ], s.b[ 1 ], '#e0442e', t( 'FINIŠ' ), 13, true ) ], go: () => { startGame(); game.startSprint( i ); } } ) );
 
 	} );
-	head( `${t( 'Driftitsoonid' )} ${P.zones}/${P.zonesAll}` );
+	head();
 	const zoneMarks = sel => d.zones.map( z => mk( z[ 1 ], z[ 2 ], z === sel ? '#f4c27a' : '#8a8f98', z === sel ? z[ 0 ] : '', z === sel ? 10 : 5 ) );
 	d.zones.forEach( z => row( z[ 0 ], String( game.zoneBest[ z[ 0 ] ] || '-' ), t( 'Parim kombo' ), () => openIntro( { kind: t( 'Driftitsoon' ), title: z[ 0 ], text: t( 'Oranž ring kaardil on tsoon. Selle sees loeb iga külglibisemine punkte: mida kiiremini ja suurema nurga all, seda rohkem. Hoia libisemist katkestamata, siis kasvab kombo. Sein või pikk paus lõpetab kombo. Käsipidur (tühik) aitab auto külg ees liikuma saada.' ),
 		stats: [ [ String( game.zoneBest[ z[ 0 ] ] || '-' ), t( 'rekord' ) ], [ ( z[ 3 ] || 110 ) * 2 + ' m', t( 'tsooni läbimõõt' ) ] ], marks: [ mk( z[ 1 ], z[ 2 ], '#ff9a2e', z[ 0 ], 6, true ) ], zones: true, focus: [ z[ 1 ], z[ 2 ], ( z[ 3 ] || 110 ) * 2.2 ], go: () => { game.stop(); startGame(); game.goTo( z[ 1 ], z[ 2 ] ); } } ) ) );
-	head( t( 'Hüpped' ) );
+	head();
 	{
 
 		const B = game.jumpBest, f = ( r, n, u ) => r ? r.v.toFixed( n ) + ' ' + u : '-';
@@ -773,7 +1030,7 @@ function buildModeList() {
 			stats: [ [ f( B.dist, 1, 'm' ), t( 'pikkus' ) ], [ f( B.air, 2, 's' ), t( 'õhus' ) ], [ '3,2 m', t( 'mäe kõrgus' ) ] ], marks: [ mk( ru.x, ru.z, '#3ecf6a', t( 'START' ), 9, true ), mk( rp.lx, rp.lz, '#ffb400', t( 'Hüppemägi' ), 9, true ) ], focus: [ ( ru.x + rp.lx ) / 2, ( ru.z + rp.lz ) / 2, 1900 ], go: () => { game.stop(); startGame(); game.goTo( ru.x, ru.z, ru.yaw ); } } ) );
 
 	}
-	head( t( 'Avastused' ) );
+	head();
 	const top = Math.max( 0, ...Object.values( game.camBest ) );
 	row( t( 'Kiiruskaamerad' ), `${P.cams}/${P.camsAll}`, top ? `${t( 'Suurim kiirus' )}: ${top} km/h` : '', () => {
 
@@ -793,6 +1050,110 @@ function buildModeList() {
 	row( t( 'TLN-märgid' ), `${P.tokens}/${P.tokensAll}`, '', () => openIntro( { kind: t( 'Avastused' ), title: t( 'TLN-märgid' ), text: t( 'Üle linna on peidetud 50 kuldset TLN-märki: hoovidesse, parklatesse ja kõrvaltänavatele. Kaardil neid ei ole, need tuleb ise üles leida. Märk hakkab paistma, kui oled sellest paarisaja meetri kaugusel.' ),
 		stats: [ [ `${P.tokens}/${P.tokensAll}`, t( 'leitud' ) ] ], marks: [ mk( vehicle.pos.x, vehicle.pos.z, '#ffb400', t( 'START' ), 8 ) ], go: () => { game.stop(); startGame(); } } ) );
 
+	return cats;
+
+}
+
+// ---------- the list ----------
+function evItems( cat ) {
+
+	const d = game.data, C = evCatalog()[ cat ], out = [];
+	const P = game.progress();
+	const add = ( it, i, thumb, board, extra = {} ) => out.push( { ...it, key: cat + ':' + i, thumb, board, ...extra } );
+	if ( cat === 'circuit' ) {
+
+		let lastGym = null;
+		C.forEach( ( it, i ) => {
+
+			const T = d.tracks[ i ], gym = !! T.gym;
+			if ( gym !== lastGym ) { out.push( { head: t( gym ? 'Kümkaana' : 'Ringrajad' ) } ); lastGym = gym; }
+			add( it, i, pathThumb( T.pts ), T.id );
+
+		} );
+
+	} else if ( cat === 'sprint' ) C.forEach( ( it, i ) => add( it, i, sprintThumb( d.sprints[ i ] ), 'sprint.' + i ) );
+	else if ( cat === 'drift' ) { out.push( { head: `${t( 'Driftitsoonid' )} ${P.zones}/${P.zonesAll}` } ); C.forEach( ( it, i ) => add( it, i, ICON.zone, 'zone.' + d.zones[ i ][ 0 ] ) ); }
+	else if ( cat === 'jump' ) C.forEach( ( it, i ) => add( it, i, ICON.jump, 'jump.dist' ) );
+	else C.forEach( ( it, i ) => add( it, i, [ ICON.cam, ICON.view, ICON.token ][ i ], i === 0 ? 'speed' : '' ) );
+	return out;
+
+}
+
+function buildEvTabs() {
+
+	const tabs = $( 'ev-tabs' );
+	tabs.innerHTML = '';
+	for ( const [ id, name ] of EV_CATS ) {
+
+		const b = document.createElement( 'button' );
+		b.className = 'tab nav'; b.setAttribute( 'role', 'tab' ); b.dataset.t = id; b.textContent = t( name );
+		b.setAttribute( 'aria-selected', id === evCat );
+		b.onclick = () => { evCat = id; store.set( 'evcat', id ); for ( const x of tabs.children ) x.setAttribute( 'aria-selected', x === b ); renderEvList( false ); };
+		tabs.append( b );
+
+	}
+
+}
+
+function buildModeList( focusSel ) {
+
+	if ( ! game.data ) return;
+	buildEvTabs();
+	renderEvList( focusSel );
+
+}
+
+function renderEvList( focusSel ) {
+
+	const el = $( 'ev-list' ), items = evItems( evCat );
+	el.innerHTML = '';
+	let pick = null, first = null;
+	for ( const it of items ) {
+
+		if ( it.head ) { const h = document.createElement( 'div' ); h.className = 'mhead'; h.textContent = it.head; el.append( h ); continue; }
+		const b = document.createElement( 'button' );
+		b.className = 'ev nav'; b.dataset.key = it.key; b.dataset.board = it.board || '';
+		b.innerHTML = `<span class="thumb">${it.thumb}</span><b></b><em></em><small></small>`;
+		b.children[ 1 ].textContent = it.title; b.children[ 2 ].textContent = it.right; b.children[ 3 ].textContent = it.sub;
+		b.onclick = () => { openDetail(); selectEvent( b, it ); focusOn( $( 'in-go' ) ); };
+		b._peek = () => selectEvent( b, it );
+		b._it = it;
+		el.append( b );
+		first = first || b;
+		if ( it.key === evKey ) pick = b;
+
+	}
+
+	pick = pick || first;
+	for ( const b of el.querySelectorAll( '.ev' ) ) b.setAttribute( 'aria-pressed', b === pick );
+	if ( pick ) { evKey = pick._it.key; if ( ! isNarrow() ) pick._it.fn(); }
+	if ( focusSel && pick ) focusOn( pick );
+	paintRanks();
+
+}
+
+function selectEvent( row, it ) {
+
+	for ( const r of $( 'ev-list' ).querySelectorAll( '.ev' ) ) r.setAttribute( 'aria-pressed', r === row );
+	evKey = it.key;
+	it.fn();
+
+}
+
+// your place on each board, next to the best time
+async function paintRanks() {
+
+	const L = await leadersNow();
+	if ( ! L || menuView !== 'modes' ) return;
+	for ( const b of $( 'ev-list' ).querySelectorAll( '.ev[data-board]' ) ) {
+
+		const m = b.dataset.board && L.me && L.me[ b.dataset.board ];
+		b.classList.toggle( 'mine', !! m );
+		const old = b.querySelector( '.rk' ); if ( old ) old.remove();
+		if ( m ) { const r = document.createElement( 'i' ); r.className = 'rk' + ( m.rank === 1 ? ' p1' : '' ); r.textContent = '#' + m.rank; b.children[ 2 ].append( r ); }
+
+	}
+
 }
 
 // ---------- account ----------
@@ -801,6 +1162,7 @@ function refreshAccount( msg ) {
 	$( 'ac-out' ).style.display = account.user ? 'none' : '';
 	$( 'ac-on' ).style.display = account.user ? '' : 'none';
 	$( 'ac-name' ).textContent = account.user || '';
+	$( 'u-acct' ).textContent = account.user || t( 'Logi sisse' ); $( 'u-acct' ).classList.toggle( 'on', !! account.user );
 	$( 'ac-msg' ).textContent = msg !== undefined ? msg : account.enabled ? ( account.user ? '' : t( 'Logi sisse, et sinu ajad läheksid edetabelisse.' ) ) : t( 'Kontod ei ole veel sisse lülitatud.' );
 
 }
@@ -831,10 +1193,13 @@ function syncRecords() {
 }
 
 // ---------- leaderboards ----------
-// The front page lists every board with its leader and your place; a board opens its top 50; a name opens that
-// player's records. Lap and sprint times: less is better. Jumps, drift and speed: more is better.
-let lbSub = null; // null = the front page, { board } or { player }
-let lbGen = 0;
+// Left: the groups (overall, circuits, sprint, jumps, drift, speed) and the boards in the group with the leader and
+// your place. Right: the chosen board's top 50; a name opens that player's records.
+// Lap and sprint times: less is better. Jumps, drift and speed: more is better.
+let lbSub = null; // { board } | { player } | { overall } | null
+let lbGen = 0, lbListGen = 0, lbPrev = null, pendingBoard = null, lbT = 0;
+let lbGroup = store.get( 'lbgroup', 'overall' );
+
 const carName = id => { const c = CAR_SPECS.find( s => s.id === id ); return c ? c.name : id || ''; };
 function boardInfo( id ) {
 
@@ -871,25 +1236,15 @@ function allBoards() {
 }
 
 const lbEl = () => $( 'boardlist' );
-function lbHead( text ) { const e = document.createElement( 'div' ); e.className = 'mhead'; e.textContent = text; lbEl().append( e ); }
-function lbNote( text, fn ) {
+function lbHead( text, into = lbEl() ) { const e = document.createElement( 'div' ); e.className = 'mhead'; e.textContent = text; into.append( e ); }
+function lbNote( text, fn, into = lbEl() ) {
 
 	const e = document.createElement( fn ? 'button' : 'div' );
 	e.className = 'lbnote' + ( fn ? ' nav' : '' ); e.textContent = text;
 	if ( fn ) e.onclick = fn;
-	lbEl().append( e ); return e;
+	into.append( e ); return e;
 
 }
-
-function lbRow( title, right, sub, fn, mine ) {
-
-	const b = document.createElement( 'button' ); b.className = 'mrow nav' + ( mine ? ' mine' : '' );
-	b.innerHTML = '<b></b><em></em><small></small>';
-	b.children[ 0 ].textContent = title; b.children[ 1 ].textContent = right; b.children[ 2 ].textContent = sub;
-	b.onclick = fn; lbEl().append( b ); return b;
-
-}
-
 // one place on a board: rank, name, value, car
 // driver-aid badge next to a time: which preset it was set with (nothing for records from before aids existed)
 const AID_TAG = { easy: [ 'A', 'Algaja' ], medium: [ 'K', 'Keskmine' ], pro: [ 'P', 'Pro' ], custom: [ 'C', 'Kohandatud' ] };
@@ -901,7 +1256,7 @@ function aidBadge( a ) {
 
 }
 
-function lbLine( rank, name, value, sub, mine, fn, assist ) {
+function lbLine( rank, name, value, sub, mine, fn, assist, into = lbEl() ) {
 
 	const b = document.createElement( fn ? 'button' : 'div' );
 	b.className = 'lbline' + ( fn ? ' nav' : '' ) + ( mine ? ' mine' : '' ) + ( rank <= 3 ? ' p' + rank : '' );
@@ -909,98 +1264,172 @@ function lbLine( rank, name, value, sub, mine, fn, assist ) {
 	b.children[ 0 ].textContent = rank; b.children[ 1 ].textContent = name; b.children[ 2 ].textContent = value; b.children[ 3 ].textContent = sub;
 	if ( assist ) b.children[ 2 ].insertAdjacentHTML( 'afterbegin', aidBadge( assist ) );
 	if ( fn ) b.onclick = fn;
-	lbEl().append( b ); return b;
+	into.append( b ); return b;
 
 }
 
-function lbStart( title, sub ) {
+// the right pane: a title, then the lines
+function lbStart( title, sub, kind ) {
 
 	lbSub = sub;
 	$( 'lb-h' ).textContent = title;
+	$( 'lb-kind' ).textContent = kind || t( 'Edetabel' );
 	lbEl().innerHTML = '';
-	if ( sub ) lbNote( '‹ ' + t( 'Kõik edetabelid' ), buildBoards );
+	$( 'lb-detail' ).querySelector( '.dbody' ).scrollTop = 0;
 	return ++ lbGen;
 
 }
 
-function lbDone() { focusIdx = 0; moveFocus( 0 ); }
-function lbRedraw() { if ( ! lbSub ) buildBoards(); else if ( lbSub.board ) openBoard( lbSub.board ); else if ( lbSub.player ) openPlayer( lbSub.player ); else openOverall(); }
+function lbMark( key ) { for ( const r of $( 'lb-list' ).querySelectorAll( '.ev' ) ) r.setAttribute( 'aria-pressed', r.dataset.key === key ); }
+function lbRedraw() { buildBoards( false ); if ( ! lbSub ) return; if ( lbSub.board ) openBoard( lbSub.board, true ); else if ( lbSub.player ) openPlayer( lbSub.player, true ); else openOverall( true ); }
+const redrawSub = s => { if ( s.board ) openBoard( s.board, true ); else if ( s.overall ) openOverall( true ); else if ( s.player ) openPlayer( s.player, true ); };
 
-async function buildBoards() {
+// the boards of a group, with the leader and your place
+const GICON = { circuit: SVG( '<path d="M10 34C5 24 12 10 24 10s15 4 14 12-8 6-8 12 8 6 8 6"/>' ), sprint: SVG( '<circle cx="10" cy="36" r="4"/><circle cx="38" cy="12" r="4"/><path d="M13 33Q30 30 24 24T35 15" stroke-dasharray="4 3.5"/>' ), jump: ICON.jump, drift: ICON.zone, speed: ICON.cam, overall: SVG( '<path d="M14 8h20v10a10 10 0 0 1-20 0z"/><path d="M14 12H7v3a7 7 0 0 0 7 7M34 12h7v3a7 7 0 0 1-7 7M24 28v8M16 40h16"/>' ) };
+const LB_ICONS = [ 'circuit', 'sprint', 'jump', 'drift', 'speed' ];
+function buildLbTabs() {
 
-	const gen = lbStart( t( 'Edetabelid' ), null );
-	if ( ! account.user ) lbNote( t( 'Logi sisse, et ka sinu tulemused edetabelisse jõuaksid.' ) + ' ›', () => showView( 'settings' ) );
-	const wait = lbNote( t( 'Laen edetabeleid…' ) );
-	const L = await account.leaders();
-	if ( gen !== lbGen ) return;
+	const tabs = $( 'lb-tabs' );
+	tabs.innerHTML = '';
+	const groups = [ [ 'overall', t( 'Üldarvestus' ) ], ...allBoards().map( ( g, i ) => [ String( i ), g[ 0 ] ] ) ];
+	if ( ! groups.some( g => g[ 0 ] === lbGroup ) ) lbGroup = 'overall';
+	for ( const [ id, name ] of groups ) {
+
+		const b = document.createElement( 'button' );
+		b.className = 'tab nav'; b.setAttribute( 'role', 'tab' ); b.dataset.t = id; b.textContent = name;
+		b.setAttribute( 'aria-selected', id === lbGroup );
+		b.onclick = () => { lbGroup = id; store.set( 'lbgroup', id ); for ( const x of tabs.children ) x.setAttribute( 'aria-selected', x === b ); renderBoardList( false, true ); };
+		tabs.append( b );
+
+	}
+
+}
+
+async function buildBoards( focusSel ) {
+
+	buildLbTabs();
+	await renderBoardList( focusSel !== false, false );
+
+}
+
+async function renderBoardList( focusSel, autoOpen ) {
+
+	const gen = ++ lbListGen, el = $( 'lb-list' );
+	el.innerHTML = '';
+	if ( ! account.user ) lbNote( t( 'Logi sisse, et ka sinu tulemused edetabelisse jõuaksid.' ) + ' ›', () => showView( 'settings', { tab: 'acct' } ), el );
+	const wait = lbNote( t( 'Laen edetabeleid…' ), null, el );
+	const L = await leadersNow();
+	if ( gen !== lbListGen ) return;
 	wait.remove();
-	if ( ! L ) { lbNote( t( 'Edetabeleid ei saanud laadida. Proovi hiljem uuesti.' ) ); return lbDone(); }
-	lbHead( t( 'Üldarvestus' ) );
-	const o1 = L.overall[ 0 ], mo = L.myOverall;
-	lbRow( t( 'Üldarvestus' ), o1 ? `${o1.username} · ${o1.pts} p` : '-', ( mo ? `${t( 'Sina' )}: ${mo.rank}. · ${mo.pts} p · ` : '' ) + t( 'Punktid iga edetabeli kümne parima koha eest' ), openOverall, mo && mo.rank === 1 );
-	for ( const [ group, ids ] of allBoards() ) {
+	if ( ! L ) { lbNote( t( 'Edetabeleid ei saanud laadida. Proovi hiljem uuesti.' ), null, el ); return; }
+	const row = ( key, thumb, title, right, sub, mine, open ) => {
 
-		if ( ! ids.length ) continue;
-		lbHead( group );
+		const b = document.createElement( 'button' );
+		b.className = 'ev nav' + ( mine ? ' mine' : '' ); b.dataset.key = key;
+		b.innerHTML = `<span class="thumb">${thumb}</span><b></b><em></em><small></small>`;
+		b.children[ 1 ].textContent = title; b.children[ 2 ].textContent = right; b.children[ 3 ].textContent = sub;
+		b.onclick = () => { open( false ); focusOn( $( 'lb-detail' ).querySelector( '.nav:not(.dback)' ) || b ); };
+		b._peek = () => { clearTimeout( lbT ); lbT = setTimeout( () => open( true ), 150 ); };
+		el.append( b ); return b;
+
+	};
+
+	const rows = [];
+	if ( lbGroup === 'overall' ) {
+
+		const o1 = L.overall[ 0 ], mo = L.myOverall;
+		rows.push( row( 'overall', GICON.overall, t( 'Üldarvestus' ), o1 ? `${o1.username} · ${o1.pts} p` : '-', ( mo ? `${t( 'Sina' )}: ${mo.rank}. · ${mo.pts} p · ` : '' ) + t( 'Punktid iga edetabeli kümne parima koha eest' ), mo && mo.rank === 1, q => openOverall( q ) ) );
+
+	} else {
+
+		const gi = + lbGroup, [ , ids ] = allBoards()[ gi ] || [ '', [] ];
 		for ( const id of ids ) {
 
 			const info = boardInfo( id ), top = L.boards[ id ], me = L.me && L.me[ id ];
 			const sub = [ top ? `${top.username} · ${carName( top.car )}` : t( 'Veel tulemusi ei ole' ) ];
 			if ( top ) sub.push( `${top.n} ${t( top.n === 1 ? 'mängija' : 'mängijat' )}` );
 			if ( me ) sub.push( `${t( 'Sina' )}: ${me.rank}. · ${info.fmt( me.v )}` );
-			lbRow( info.name, top ? info.fmt( top.v ) : '-', sub.join( ' · ' ), () => openBoard( id ), me && me.rank === 1 );
+			rows.push( row( id, GICON[ LB_ICONS[ gi ] ] || GICON.circuit, info.name, top ? info.fmt( top.v ) : '-', sub.join( ' · ' ), me && me.rank === 1, q => openBoard( id, q ) ) );
 
 		}
 
 	}
 
-	lbDone();
+	// what the right pane shows: the board asked for, the one open already, or the first of the group
+	const want = pendingBoard; pendingBoard = null;
+	const keyNow = lbSub ? ( lbSub.board || ( lbSub.overall ? 'overall' : null ) ) : null;
+	let pick = rows.find( r => r.dataset.key === want ) || ( ! autoOpen && rows.find( r => r.dataset.key === keyNow ) ) || rows[ 0 ];
+	if ( pick ) {
+
+		lbMark( pick.dataset.key );
+		if ( want ) { pick.click(); } else if ( ! isNarrow() && ( autoOpen || ! lbSub || ! rows.some( r => r.dataset.key === keyNow ) ) ) pick._peek();
+		if ( focusSel && ! want ) focusOn( pick );
+
+	}
 
 }
 
-async function openBoard( id ) {
+// the full board of one race, from the leaderboard screen or from the race's own pane
+function gotoBoard( id ) {
+
+	const gi = allBoards().findIndex( g => g[ 1 ].includes( id ) );
+	lbGroup = gi < 0 ? 'overall' : String( gi );
+	store.set( 'lbgroup', lbGroup );
+	pendingBoard = id;
+	showView( 'boards' );
+
+}
+
+async function openBoard( id, quiet ) {
 
 	const info = boardInfo( id ), gen = lbStart( info.name, { board: id } );
+	lbMark( id );
+	if ( ! quiet ) openDetail();
 	const wait = lbNote( t( 'Laen edetabelit…' ) );
 	const B = await account.boardFull( id );
 	if ( gen !== lbGen ) return;
 	wait.remove();
-	if ( ! B ) { lbNote( t( 'Edetabelit ei saanud laadida. Proovi hiljem uuesti.' ) ); return lbDone(); }
+	if ( ! B ) { lbNote( t( 'Edetabelit ei saanud laadida. Proovi hiljem uuesti.' ) ); return; }
 	lbHead( `${B.n} ${t( B.n === 1 ? 'mängija' : 'mängijat' )}` );
 	if ( ! B.rows.length ) lbNote( t( 'Siin pole veel kellegi tulemust. Sõida esimesena!' ) );
 	else if ( B.rows.some( r => r.assist ) ) lbNote( t( 'Juhiabid: A = Algaja, K = Keskmine, P = Pro, C = Kohandatud' ) );
 	for ( const r of B.rows ) lbLine( r.rank, r.username, info.fmt( r.v ), carName( r.car ), r.mine, () => openPlayer( r.username ), r.assist );
 	if ( B.me && B.me.rank > 50 ) { lbHead( t( 'Sina' ) ); lbLine( B.me.rank, account.user, info.fmt( B.me.v ), carName( B.me.car ), true, null, B.me.assist ); }
 	else if ( ! B.me && account.user ) lbNote( t( 'Sinu tulemust siin veel ei ole.' ) );
-	lbDone();
 
 }
 
-async function openOverall() {
+async function openOverall( quiet ) {
 
 	const gen = lbStart( t( 'Üldarvestus' ), { overall: true } );
+	lbMark( 'overall' );
+	if ( ! quiet ) openDetail();
 	const wait = lbNote( t( 'Laen edetabelit…' ) );
-	const L = await account.leaders();
+	const L = await leadersNow();
 	if ( gen !== lbGen ) return;
 	wait.remove();
-	if ( ! L ) { lbNote( t( 'Edetabelit ei saanud laadida. Proovi hiljem uuesti.' ) ); return lbDone(); }
+	if ( ! L ) { lbNote( t( 'Edetabelit ei saanud laadida. Proovi hiljem uuesti.' ) ); return; }
 	lbNote( t( 'Iga edetabeli kümme parimat saavad punkte: 25, 18, 15, 12, 10, 8, 6, 4, 2 ja 1.' ) );
 	if ( ! L.overall.length ) lbNote( t( 'Siin pole veel kellegi tulemust. Sõida esimesena!' ) );
 	const line = r => lbLine( r.rank, r.username, r.pts + ' p', `${r.wins} × 1. · ${r.podiums} × ${t( 'poodium' )} · ${r.boards} ${t( 'edetabelit' )}`, r.mine, () => openPlayer( r.username ) );
 	for ( const r of L.overall ) line( r );
 	if ( L.myOverall && L.myOverall.rank > 20 ) { lbHead( t( 'Sina' ) ); line( L.myOverall ); }
-	lbDone();
 
 }
 
-async function openPlayer( name ) {
+async function openPlayer( name, quiet ) {
 
-	const gen = lbStart( name, { player: name } );
+	const back = lbSub && ! lbSub.player ? lbSub : lbPrevSub;
+	lbPrevSub = back;
+	lbPrev = back ? () => redrawSub( back ) : null;
+	const gen = lbStart( name, { player: name }, t( 'Mängija' ) );
+	if ( ! quiet ) openDetail();
 	const wait = lbNote( t( 'Laen…' ) );
 	const P = await account.player( name );
 	if ( gen !== lbGen ) return;
 	wait.remove();
-	if ( ! P ) { lbNote( t( 'Mängijat ei leitud.' ) ); return lbDone(); }
+	if ( lbPrev ) lbNote( '‹ ' + t( 'Tagasi' ), () => lbPrev() );
+	if ( ! P ) { lbNote( t( 'Mängijat ei leitud.' ) ); return; }
 	if ( P.overall ) lbNote( `${t( 'Üldarvestus' )}: ${P.overall.rank}. · ${P.overall.pts} p · ${P.overall.wins} × 1.` );
 	const rows = new Map( P.rows.map( r => [ r.board, r ] ) );
 	let any = false;
@@ -1015,9 +1444,9 @@ async function openPlayer( name ) {
 
 	// boards the game no longer has (a renamed zone) are left out
 	if ( ! any ) lbNote( t( 'Sellel mängijal pole veel tulemusi.' ) );
-	lbDone();
 
 }
+let lbPrevSub = null;
 
 // ---------- language ----------
 function applyLang() {
@@ -1026,8 +1455,9 @@ function applyLang() {
 		localize();
 	refreshUI();
 	refreshAccount();
-	if ( menuView === 'modes' ) buildModeList();
+	if ( menuView === 'modes' ) buildModeList( false );
 	if ( menuView === 'boards' ) lbRedraw();
+	for ( const el of document.querySelectorAll( '.mplayer .ctl button' ) ) el.setAttribute( 'aria-label', t( { prev: 'Eelmine lugu', play: 'Esita / paus', next: 'Järgmine lugu' }[ el.dataset.a ] ) );
 
 }
 
@@ -1071,8 +1501,9 @@ addEventListener( 'keydown', e => {
 		const s = { ArrowLeft: - 1, ArrowRight: 1, KeyA: - 1, KeyD: 1 }[ e.code ];
 		if ( s ) { navSide( s ); e.preventDefault(); return; }
 		if ( e.code === 'Enter' || e.code === 'Space' ) { navOk(); e.preventDefault(); return; }
-		if ( e.code === 'Escape' && intro ) closeIntro();
-		else if ( e.code === 'Escape' && paused ) pauseBack();
+		const tb = { KeyQ: - 1, PageUp: - 1, KeyE: 1, PageDown: 1 }[ e.code ];
+		if ( tb ) { cycleTabs( tb ); e.preventDefault(); return; }
+		if ( e.code === 'Escape' && paused ) pauseBack();
 		else if ( e.code === 'Escape' && inMenu && menuView !== 'home' ) menuBack();
 		return;
 
@@ -1137,8 +1568,9 @@ function pollPad( dt ) {
 		if ( v ) moveFocus( v );
 		if ( h ) navSide( h );
 		if ( ev[ 0 ] ) { audio.unlock(); navOk(); }
-		if ( ev[ 1 ] && intro ) closeIntro();
-		else if ( ev[ 1 ] && paused ) pauseBack();
+		if ( ev[ 4 ] ) cycleTabs( - 1 );
+		if ( ev[ 5 ] ) cycleTabs( 1 );
+		if ( ev[ 1 ] && paused ) pauseBack();
 		else if ( ev[ 9 ] && paused ) setPaused( false );
 		else if ( ev[ 1 ] && inMenu && menuView !== 'home' ) menuBack();
 		return null;
@@ -1304,9 +1736,13 @@ function showNowPlaying( f ) {
 
 function updateMiniPlayer() {
 
-	const f = audio.track;
-	if ( f ) { $( 'mp-art' ).src = trackArt( f ); $( 'mp-artist' ).textContent = ARTIST; $( 'mp-title' ).textContent = TRACK_NAMES[ f ] || f; }
-	$( 'm-play' ).textContent = audio.mel && ! audio.mel.paused ? '\u275A\u275A' : '\u25B6';
+	const f = audio.track, playing = audio.mel && ! audio.mel.paused;
+	for ( const el of document.querySelectorAll( '.mplayer' ) ) {
+
+		if ( f ) { el.querySelector( 'img' ).src = trackArt( f ); el.querySelector( 'small' ).textContent = ARTIST; el.querySelector( 'b' ).textContent = TRACK_NAMES[ f ] || f; }
+		el.querySelector( '[data-a=play]' ).textContent = playing ? '\u275A\u275A' : '\u25B6';
+
+	}
 
 }
 const audio = {
@@ -2539,8 +2975,8 @@ function startGame() {
 	audio.unlock();
 	audio.nextTrack( true ); // a new song every time the drive starts
 	inMenu = false;
-	document.body.classList.remove( 'sub', 'view-modes', 'view-garage', 'view-settings' );
-	menuView = 'home';
+	document.body.classList.remove( 'sub', 'detail-open', 'st-drive', ...VIEWS.map( n => 'view-' + n ) );
+	menuView = 'home'; intro = null;
 	$( 'menu' ).style.display = 'none';
 	$( 'hud' ).style.display = 'block';
 	if ( isTouch ) $( 'touch' ).style.display = 'block';
@@ -2572,7 +3008,8 @@ function loop( now ) {
 
 	if ( ! started ) { pollPad( dt ); return; }
 
-		if ( intro ) { pollPad( dt ); introMap.draw(); return; }
+
+	if ( inMenu && menuView === 'modes' && intro && isShown( $( 'introc' ) ) ) introMap.draw();
 
 	if ( inMenu && menuView === 'garage' ) {
 

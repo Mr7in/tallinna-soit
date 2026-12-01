@@ -85,6 +85,7 @@ const DEFS = {
 };
 
 export const CAR_IDS = Object.keys( DEFS );
+export const carColors = id => ( DEFS[ id ] || DEFS.rally ).colors; // the factory paints, for the garage swatches
 
 // Sketchfab models (prepared by scripts/models/build-cars.mjs): body + four wheels in this file's body frame
 // (ground y = 0, +Z forward, +X left, wheel hubs at the physics axles). Until they arrive the procedural cars show.

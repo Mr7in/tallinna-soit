@@ -3,6 +3,7 @@
 // Static markup is translated in place by localize(): every text node keeps its Estonian original.
 
 const EN = {
+	'Sõit': 'Driving', 'Helitugevus': 'Volume', 'Juhtimine': 'Controls', 'Vaheleht': 'Tab', 'Kinnita': 'Confirm', 'Muuda': 'Change', 'Vali': 'Select', 'Kirjeldus': 'Description', 'Sinu kohad maailmas': 'Your places in the world', 'Ringrajad · Sprint · Drift · Hüpped · Avastused': 'Circuits · Sprint · Drift · Jumps · Discoveries', 'Auto, värv, veljed, numbrimärk': 'Car, colour, rims, number plate', 'Juhiabid · Heli · Graafika · Konto': 'Driver aids · Sound · Graphics · Account', 'Võimsus': 'Power', 'Kaal': 'Weight', 'Pöörded': 'Revs', 'Vedu': 'Drive', 'Ava täielik edetabel': 'Open full leaderboard', 'Mängija': 'Player', 'Eelmine lugu': 'Previous track', 'Esita / paus': 'Play / pause',
 	// main menu
 	'Sõida': 'Drive', 'Režiimid': 'Modes', 'Garaaž': 'Garage', 'Seaded': 'Settings', '‹ Tagasi': '‹ Back', 'Tagasi': 'Back',
 	'Auto': 'Car', 'Seadistus': 'Setup', 'Oma värv': 'Custom colour', 'Numbrimärk': 'Number plate',
