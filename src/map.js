@@ -1,6 +1,7 @@
 // 2D map from the Maa- ja Ruumiamet tile service (orthophoto + street names), drawn on a canvas.
 // Used twice: the small heading-up minimap in the HUD, and the full-screen map (M) where a click teleports the car.
 import { ORIGIN_E, ORIGIN_N } from './world.js';
+import { AREA_EN, areaAt, inArea } from './area.js';
 
 const TMS = 'https://tiles.maaamet.ee/tm/tms/1.0.0/';
 const GRID_E = 40500, GRID_N = 5993000, RES0 = 4000; // L-EST tile grid: origin and m/px at zoom 0
@@ -71,7 +72,7 @@ export class TileMap {
 		this.car = null; // { E, N, yaw }
 		this.places = [];
 		this.cursor = false;
-		this.bound = 0; // radius of the play area around the origin (m): the map is grey outside it
+		this.bound = 0; // set: the map is grey outside the play area (src/area.js)
 
 	}
 
@@ -149,15 +150,16 @@ export class TileMap {
 		// outside the play area the map is grey and dimmed, with the border drawn: what is in colour can be driven
 		if ( this.bound ) {
 
-			const bx = ( ORIGIN_E - this.E ) * k, by = ( this.N - ORIGIN_N ) * k, br = this.bound * k, D = Math.hypot( W, H );
-			if ( Math.hypot( bx, by ) + D / 2 > br ) {
+			const D = Math.hypot( W, H ), here = areaAt( this.E - ORIGIN_E, - ( this.N - ORIGIN_N ) );
+			const border = () => { ctx.beginPath(); AREA_EN.forEach( ( [ e, n ], i ) => ctx[ i ? 'lineTo' : 'moveTo' ]( ( e - this.E ) * k, ( this.N - n ) * k ) ); ctx.closePath(); };
+			if ( ! here.inside || here.d * k < D / 2 ) {
 
 				ctx.save();
-				ctx.beginPath(); ctx.rect( - D, - D, 2 * D, 2 * D ); ctx.arc( bx, by, br, 0, Math.PI * 2 ); ctx.clip( 'evenodd' );
+				border(); ctx.rect( - D, - D, 2 * D, 2 * D ); ctx.clip( 'evenodd' );
 				ctx.globalCompositeOperation = 'saturation'; ctx.fillStyle = '#808080'; ctx.fillRect( - D, - D, 2 * D, 2 * D );
 				ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = 'rgba(22,24,28,.5)'; ctx.fillRect( - D, - D, 2 * D, 2 * D );
 				ctx.restore();
-				ctx.beginPath(); ctx.arc( bx, by, br, 0, Math.PI * 2 );
+				border();
 				ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(13,16,22,.75)'; ctx.stroke();
 				ctx.lineWidth = 2.5; ctx.strokeStyle = '#e0442e'; ctx.setLineDash( [ 12, 8 ] ); ctx.stroke(); ctx.setLineDash( [] );
 
@@ -252,7 +254,7 @@ export class TileMap {
 
 	}
 
-	inside( E, N ) { return ! this.bound || Math.hypot( E - ORIGIN_E, N - ORIGIN_N ) <= this.bound; }
+	inside( E, N ) { return ! this.bound || inArea( E - ORIGIN_E, - ( N - ORIGIN_N ) ); }
 
 	zoomAt( f, px = this.w / 2, py = this.h / 2 ) {
 

@@ -15,7 +15,29 @@ const OUT = 'public/city';
 const GEO = 'https://geoportaal.maaruum.ee/index.php?lang_id=1&plugin_act=otsing';
 const GRID_E = 40500, GRID_N = 5993000; // Maa-amet L-EST tile grid origin (chunks align with z12 ortho tiles)
 const CHUNK = 250;
-const T_E0 = 530000, T_N0 = 6570000, T_CELL = 5, T_TILE = 400, T_TILES = 15; // DTM 5 m: 30 x 30 km, 2 km tiles
+const T_E0 = 526000, T_N0 = 6570000, T_CELL = 5, T_TILE = 400, T_TILES = 18; // DTM 5 m: 36 x 36 km, 2 km tiles
+// Tallinn and the towns around it. Buildings and trees come per municipality (name of the building file, name and code of the tree file).
+const TOWNS = [ [ 'Tallinn', 'Tallinn-0784' ], [ 'Viimsi_vald', 'Viimsi_vald-0890' ], [ 'Maardu_linn', 'Maardu_linn-0446' ], [ 'Rae_vald', 'Rae_vald-0653' ], [ 'Harku_vald', 'Harku_vald-0198' ],
+	[ 'Jõelähtme_vald', 'Jõelähtme_vald-0245' ], [ 'Kiili_vald', 'Kiili_vald-0305' ], [ 'Saku_vald', 'Saku_vald-0719' ], [ 'Saue_vald', 'Saue_vald-0725' ] ];
+// The play area: a polygon of [ E, N ] (scripts/area.json). Buildings and trees are kept up to KEEP metres outside it, so the view over the border is not empty.
+const AREA = JSON.parse( readFileSync( new URL( './area.json', import.meta.url ), 'utf8' ) ), KEEP = 600;
+const AB = AREA.reduce( ( b, [ e, n ] ) => [ Math.min( b[ 0 ], e ), Math.min( b[ 1 ], n ), Math.max( b[ 2 ], e ), Math.max( b[ 3 ], n ) ], [ 1e9, 1e9, - 1e9, - 1e9 ] );
+function inArea( E, N ) {
+
+	if ( E < AB[ 0 ] - KEEP || N < AB[ 1 ] - KEEP || E > AB[ 2 ] + KEEP || N > AB[ 3 ] + KEEP ) return false;
+	let inside = false, d2 = 1e18;
+	for ( let i = 0, j = AREA.length - 1; i < AREA.length; j = i ++ ) {
+
+		const ax = AREA[ i ][ 0 ], ay = AREA[ i ][ 1 ], bx = AREA[ j ][ 0 ], by = AREA[ j ][ 1 ];
+		if ( ( ay > N ) !== ( by > N ) && E < ( bx - ax ) * ( N - ay ) / ( by - ay ) + ax ) inside = ! inside;
+		const dx = bx - ax, dy = by - ay, t = Math.max( 0, Math.min( 1, ( ( E - ax ) * dx + ( N - ay ) * dy ) / ( dx * dx + dy * dy ) ) );
+		d2 = Math.min( d2, ( E - ax - dx * t ) ** 2 + ( N - ay - dy * t ) ** 2 );
+
+	}
+
+	return inside || d2 < KEEP * KEEP;
+
+}
 const COARSE = 50;
 
 if ( existsSync( OUT + '/manifest.json' ) && ! process.env.FORCE_CITY ) { console.log( 'city data already prepared' ); process.exit( 0 ); }
@@ -50,7 +72,7 @@ const TW = T_TILES * T_TILE + 1;
 const H = new Float32Array( TW * TW ).fill( NaN );
 let sheets = 0;
 // the 5 m model comes in 1:10 000 sheets (5 x 5 km): four to each of the nine 1:20 000 sheets of the area
-for ( const s of [ 6373, 6374, 6375, 6383, 6384, 6385, 6393, 6394, 6395 ].flatMap( s => [ 1, 2, 3, 4 ].map( q => s * 10 + q ) ) ) {
+for ( const s of [ 637, 638, 639, 730 ].flatMap( a => [ 2, 3, 4, 5, 6 ].map( b => a * 10 + b ) ).flatMap( s => [ 1, 2, 3, 4 ].map( q => s * 10 + q ) ) ) {
 
 	const buf = await get( `${GEO}&kaardiruut=${s}&andmetyyp=dem_5m_geotiff&dl=1&f=${s}_dtm_5m.tif&page_id=614`, loc( `dtm5/${s}.tif` ) );
 	if ( ! buf ) { console.log( 'no terrain sheet', s, '(sea)' ); continue; }
@@ -73,7 +95,7 @@ for ( const s of [ 6373, 6374, 6375, 6383, 6384, 6385, 6393, 6394, 6395 ].flatMa
 
 }
 
-if ( sheets < 24 ) throw new Error( 'terrain: only ' + sheets + ' of 36 sheets arrived' );
+if ( sheets < 50 ) throw new Error( 'terrain: only ' + sheets + ' of 80 sheets arrived' );
 const noData = new Uint8Array( H.length );
 for ( let i = 0; i < H.length; i ++ ) if ( Number.isNaN( H[ i ] ) || H[ i ] === - 0.4 ) { H[ i ] = - 0.4; noData[ i ] = 1; }
 
@@ -204,8 +226,11 @@ function readObj( zipBuf ) {
 
 // =============== buildings ===============
 console.log( 'buildings…' );
-const B = readObj( await get( `${GEO}&andmetyyp=hooned_lod2&dl=1&f=hooned_lod2-Tallinn-obj.zip&page_id=833`, loc( 'tallinn-lod2-obj.zip' ) ) );
-console.log( 'vertices', B.nv, 'triangles', B.nt, 'buildings', B.nb );
+const parts = new Map(); // chunk -> the pieces of each municipality that has buildings in it
+for ( const [ town ] of TOWNS ) {
+
+const B = readObj( await get( `${GEO}&andmetyyp=hooned_lod2&dl=1&f=hooned_lod2-${encodeURIComponent( town )}-obj.zip&page_id=833`, loc( `lod2/${town}.zip` ) ) );
+console.log( town, 'vertices', B.nv, 'triangles', B.nt, 'buildings', B.nb );
 const bE = new Float64Array( B.nb ), bN = new Float64Array( B.nb ), bMin = new Float32Array( B.nb ).fill( 1e9 ), bMax = new Float32Array( B.nb ).fill( - 1e9 ), bCnt = new Int32Array( B.nb );
 for ( let t = 0; t < B.nt; t ++ ) {
 
@@ -237,11 +262,13 @@ for ( let t = 0; t < B.nt; t ++ ) {
 
 for ( let b = 0; b < B.nb; b ++ ) if ( bEave[ b ] > bMax[ b ] ) bEave[ b ] = bMax[ b ];
 
-const byChunk = new Map();
+const byChunk = new Map(), keepB = new Uint8Array( B.nb );
 for ( let t = 0; t < B.nt; t ++ ) {
 
 	const b = B.triB[ t ];
 	if ( ! bCnt[ b ] ) continue;
+	if ( keepB[ b ] === 0 ) keepB[ b ] = inArea( bE[ b ] / bCnt[ b ], bN[ b ] / bCnt[ b ] ) ? 1 : 2;
+	if ( keepB[ b ] === 2 ) continue;
 	const cx = Math.floor( ( bE[ b ] / bCnt[ b ] - GRID_E ) / CHUNK ), cy = Math.floor( ( bN[ b ] / bCnt[ b ] - GRID_N ) / CHUNK );
 	const key = cx + '_' + cy;
 	let list = byChunk.get( key );
@@ -250,8 +277,6 @@ for ( let t = 0; t < B.nt; t ++ ) {
 
 }
 
-const chunks = [];
-let bytes = 0;
 for ( const [ key, list ] of byChunk ) {
 
 	const [ cx, cy ] = key.split( '_' ).map( Number );
@@ -283,6 +308,30 @@ for ( const [ key, list ] of byChunk ) {
 
 	}
 
+	let pl = parts.get( key );
+	if ( ! pl ) parts.set( key, pl = [] );
+	pl.push( { n, pq: pq.subarray( 0, n * 3 ), aq, idx } );
+
+}
+
+}
+
+const chunks = [];
+let bytes = 0;
+for ( const [ key, pl ] of parts ) {
+
+	const [ cx, cy ] = key.split( '_' ).map( Number );
+	const n = pl.reduce( ( a, p ) => a + p.n, 0 ), ni = pl.reduce( ( a, p ) => a + p.idx.length, 0 );
+	const pq = new Int16Array( n * 3 + ( n * 3 ) % 2 ), aq = new Int16Array( n * 2 ), idx = new Uint32Array( ni );
+	let vo = 0, io = 0;
+	for ( const p of pl ) {
+
+		pq.set( p.pq, vo * 3 ); aq.set( p.aq, vo * 2 );
+		for ( let i = 0; i < p.idx.length; i ++ ) idx[ io + i ] = p.idx[ i ] + vo;
+		vo += p.n; io += p.idx.length;
+
+	}
+
 	const wide = n > 65535;
 	const ia = wide ? idx : Uint16Array.from( idx );
 	const buf = Buffer.concat( [ Buffer.from( new Uint32Array( [ 0x32544943, n, idx.length, wide ? 1 : 0 ] ).buffer ), Buffer.from( pq.buffer ), Buffer.from( aq.buffer ), Buffer.from( ia.buffer, ia.byteOffset, ia.byteLength ) ] );
@@ -309,7 +358,7 @@ let nBridges = 0;
 		let e = 0, nn = 0, top = - 1e9, c = 0;
 		for ( const t of list ) for ( let k = 0; k < 3; k ++ ) { const v = R.tri[ t * 3 + k ]; e += R.vE[ v ]; nn += R.vN[ v ]; top = Math.max( top, R.vH[ v ] ); c ++; }
 		e /= c; nn /= c;
-		if ( e < T_E0 + 500 || nn < T_N0 + 500 || e > T_E0 + 29500 || nn > T_N0 + 29500 ) continue;
+		if ( ! inArea( e, nn ) ) continue;
 		if ( top < terrainAt( e, nn ) + 1.5 ) continue; // tunnel or at-grade
 		nBridges ++;
 		for ( const t of list ) for ( let k = 0; k < 3; k ++ ) {
@@ -332,15 +381,24 @@ console.log( 'trees…' );
 const treeChunks = [];
 try {
 
-	const zip = await get( `${GEO}&andmetyyp=vegetatsioon&dl=1&f=vegetatsioon-Tallinn-0784-gpkg.zip&page_id=833`, loc( 'veg.zip' ) );
-	const f = unzipSync( zip, { filter: x => x.name.endsWith( '.gpkg' ) } );
-	const path = join( tmpdir(), 'veg.gpkg' );
-	writeFileSync( path, Object.values( f )[ 0 ] );
 	const { DatabaseSync } = await import( 'node:sqlite' );
-	const db = new DatabaseSync( path, { readOnly: true } );
-	const rows = db.prepare( 'SELECT Shape, puutyyp, korgus, puukroon FROM yksikpuud_keskpunkt' ).all();
 	const by = new Map();
-	for ( const r of rows ) {
+	for ( const [ town, veg ] of TOWNS ) {
+
+	// a ready unpacked database in the cache (the big ones are over a gigabyte), or the download
+	let path = loc( `veg/${town}.gpkg` ), temp = false;
+	if ( ! path || ! existsSync( path ) ) {
+
+		const zip = await get( `${GEO}&andmetyyp=vegetatsioon&dl=1&f=vegetatsioon-${encodeURIComponent( veg )}-gpkg.zip&page_id=833`, loc( `veg/${town}.zip` ) );
+		const f = unzipSync( zip, { filter: x => x.name.endsWith( '.gpkg' ) } );
+		path = join( tmpdir(), 'veg.gpkg' ); temp = true;
+		writeFileSync( path, Object.values( f )[ 0 ] );
+
+	}
+
+	const db = new DatabaseSync( path, { readOnly: true } );
+	let kept = 0;
+	for ( const r of db.prepare( 'SELECT Shape, puutyyp, korgus, puukroon FROM yksikpuud_keskpunkt' ).iterate() ) {
 
 		const g = r.Shape;
 		const flags = g[ 3 ];
@@ -349,6 +407,8 @@ try {
 		const dv = new DataView( g.buffer, g.byteOffset + o, 21 );
 		const le = dv.getUint8( 0 ) === 1;
 		const E = dv.getFloat64( 5, le ), N = dv.getFloat64( 13, le );
+		if ( ! inArea( E, N ) ) continue;
+		kept ++;
 		const cx = Math.floor( ( E - GRID_E ) / CHUNK ), cy = Math.floor( ( N - GRID_N ) / CHUNK );
 		const key = cx + '_' + cy;
 		let a = by.get( key );
@@ -358,7 +418,11 @@ try {
 	}
 
 	db.close();
-	rmSync( path );
+	if ( temp ) rmSync( path );
+	console.log( town, 'trees', kept );
+
+	}
+
 	let total = 0;
 	for ( const [ key, a ] of by ) {
 
@@ -395,5 +459,6 @@ writeFileSync( `${OUT}/manifest.json`, JSON.stringify( {
 	gridE: GRID_E, gridN: GRID_N, chunk: CHUNK,
 	terrain: { e0: T_E0, n0: T_N0, cell: T_CELL, tile: T_TILE, tiles: T_TILES, coarse: COARSE, coarseW: CW, smooth: 1 },
 	chunks, treeChunks,
+	area: AREA,
 } ) );
 console.log( 'done' );

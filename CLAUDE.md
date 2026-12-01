@@ -14,7 +14,7 @@
   Never add loose sound files to public/. Masters (WAV) live in scripts/audio/masters, not in public.
 
 ## Limits (Cloudflare free plan)
-- At most 20 000 files per deploy (about 17 800 used) and 25 MiB per file. Pack, don't add files.
+- At most 20 000 files per deploy (about 4 000 used since the map is packed) and 25 MiB per file. Pack, don't add files.
 - Deploy: push to `main`; Cloudflare Workers Builds deploys tallinn.racing. Never deploy to Vercel.
 
 ## Handling (DiRT 2/3 style, Nov 2026)
@@ -52,3 +52,17 @@
   2 paving, 3 gravel, 4 setts, 5 sand or earth road, 6 grass track, 7 hard ground off the roads. 0 and 7 are read from
   the aerial photo with the same rule the ground shader draws by (world.js `classify`), so what looks like lawn is slippery.
   Code that asks "is this a street" must use `surface() % 7`.
+
+## Map: built by hand, not on deploy (Dec 2026)
+- The play area is the polygon in scripts/area.json ([ E, N ] in L-EST97 metres, 523 km2: Tallinn, Viimsi, Maardu, Loo, Jüri, Peetri,
+  Kurna, Luige, Männiku, Laagri, Tabasalu to Rannamõisa; the bay is left out). The game reads the same file (src/area.js) for the wall,
+  the teleport limit and the grey part of the map. Terrain frame: E 526..562 km, N 6570..6606 km (18 x 18 tiles of 2 km).
+- `npm run city` builds public/city from Maa-amet and OpenStreetMap data (prepare-city, prepare-extra, prepare-names, pack-city).
+  It needs about 8 GB of downloads; set CITY_CACHE to a folder to keep them (lod2/<town>.zip, veg/<town>.gpkg unpacked, dtm5/, Tallinn.osm.gz)
+  and FORCE_CITY=1 to rebuild. Towns and their file names are in TOWNS in prepare-city.mjs.
+- Chunk files are packed per square kilometre (pk_<c|t|o|n>_<px>_<py>, scripts/pack-city.mjs, read by src/packs.js).
+- The deploy only downloads the finished map: scripts/fetch-city.mjs reads scripts/city.json (version, parts, sha256) and fetches
+  city/<version>/part-NN from the R2 bucket through /api/r2/. After a rebuild: tar + gzip public/city, split into parts of at most 90 MB,
+  upload under a NEW version name (never overwrite, responses are cached for a year), update city.json, push.
+- Ground images public/ground/g_<tx>_<ty>.webp (750 px, tile index in the terrain frame) are made from the orthophoto archive in R2
+  (ortho/2026-z12, named by the old frame: old tx = tx - 2, with m1 / m2 for -1 / -2).

@@ -10,6 +10,7 @@ import { Facades } from './facades.js';
 import { Skids } from './skids.js';
 import { TileMap, worldToEN, enToWorld, tileGen, warmOverview } from './map.js';
 import { StreetFinder } from './streetfinder.js';
+import { areaAt, wallGeometry } from './area.js';
 import { Game, fmtTime } from './modes.js';
 import { t, getLang, setLang, localize } from './i18n.js';
 import { account } from './account.js';
@@ -23,7 +24,7 @@ THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
 const $ = id => document.getElementById( id );
 const UP = new THREE.Vector3( 0, 1, 0 );
-const BOUNDARY = 11000; // metres from the city centre
+const BOUNDARY = 11000; // metres from the city centre: how far the overview map is warmed (the play area itself is a polygon, src/area.js)
 
 // ---------- prefs ----------
 const store = {
@@ -244,14 +245,14 @@ addEventListener( 'resize', () => {
 
 } );
 
-// ---------- boundary: a see-through grid wall around the city ----------
-const wall = new THREE.Mesh( new THREE.CylinderGeometry( BOUNDARY, BOUNDARY, 140, 900, 1, true ), new THREE.ShaderMaterial( {
+// ---------- boundary: a see-through grid wall along the border of the play area ----------
+const wall = new THREE.Mesh( wallGeometry( THREE, 140 ), new THREE.ShaderMaterial( {
 	transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
 	uniforms: { uCar: { value: new THREE.Vector3() } },
-	vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4( position, 1.0 ); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-	fragmentShader: `uniform vec3 uCar; varying vec3 vW;
+	vertexShader: 'attribute float u; varying vec3 vW; varying float vU; void main(){ vec4 w = modelMatrix * vec4( position, 1.0 ); vW = w.xyz; vU = u; gl_Position = projectionMatrix * viewMatrix * w; }',
+	fragmentShader: `uniform vec3 uCar; varying vec3 vW; varying float vU;
 		void main(){
-			float a = atan( vW.z, vW.x ) * ${BOUNDARY.toFixed( 1 )};
+			float a = vU;
 			vec2 g = vec2( a, vW.y ) / 4.0;
 			vec2 d = abs( fract( g - 0.5 ) - 0.5 ) / fwidth( g );
 			float line = 1.0 - min( min( d.x, d.y ), 1.0 );
@@ -2102,7 +2103,7 @@ const mini = new TileMap( $( 'mini' ), { labels: true, rotate: false } );
 const big = new TileMap( $( 'bigc' ), { labels: true, rotate: false } );
 big.places = PLACES.map( p => { const { E, N } = toLest( p.lat, p.lon ); return { name: p.name, E, N }; } );
 big.cursor = true;
-big.bound = mini.bound = BOUNDARY; // in colour: where you can drive and teleport; grey: outside the game
+big.bound = mini.bound = 1; // in colour: where you can drive and teleport; grey: outside the game
 let mapOpen = false;
 const game = new Game( { scene, world, roads, vehicle, store, audio, mini, big,
 	toast: t => toast( t ),
@@ -2173,10 +2174,10 @@ function mapNote( html ) { const el = $( 'bm-tip' ), was = el.dataset.was || el.
 function teleport( E, N ) {
 
 	let { x, z } = enToWorld( E, N );
-	const r = Math.hypot( x, z ), lim = BOUNDARY - 60;
+	const a = areaAt( x, z );
 	// the grey part of the map is outside the game: no teleport there (it used to drop you at the border)
-	if ( r > BOUNDARY ) { mapNote( t( 'See koht on mängualast väljas. Vali koht kaardi värvilisel osal.' ) ); return; }
-	if ( r > lim ) { x *= lim / r; z *= lim / r; }
+	if ( ! a.inside ) { mapNote( t( 'See koht on mängualast väljas. Vali koht kaardi värvilisel osal.' ) ); return; }
+	if ( a.d < 60 ) { x += a.nx * ( 60 - a.d ); z += a.nz * ( 60 - a.d ); }
 	closeMap();
 	keepYaw = null;
 	spawnAt( new THREE.Vector3( x, 0, z ) );
@@ -2556,6 +2557,7 @@ $( 'go' ).onclick = startGame;
 // ---------- loop ----------
 let last = performance.now();
 let chunkT = 0, shadowT = 0, lastBang = false;
+const EDGE = {}; // where the car stands against the border of the play area
 let chunkPhase = 0, fastMs = 8; // which streamer updates this frame; the shortest recent frame (about the screen's refresh)
 const _side = new THREE.Vector3();
 const IDLE_IN = { throttle: 0, brake: 0, steer: 0, handbrake: true, park: true }; // parked in the menu: all four wheels held
@@ -2617,11 +2619,11 @@ function loop( now ) {
 		trail( dt );
 		if ( vehicle.pos.y < world.ground( vehicle.pos.x, vehicle.pos.z, vehicle.pos.y + 3 ) - 8 && ! sink.on ) resetCar();
 		// city limit: the grid wall pushes the car back
-		const r = Math.hypot( vehicle.pos.x, vehicle.pos.z );
-		if ( r > BOUNDARY - 2.4 ) {
+		const edge = areaAt( vehicle.pos.x, vehicle.pos.z, EDGE );
+		if ( ! edge.inside || edge.d < 2.4 ) {
 
-			const nx = vehicle.pos.x / r, nz = vehicle.pos.z / r;
-			const k = ( r - BOUNDARY + 2.4 );
+			const nx = - edge.nx, nz = - edge.nz; // out of the area
+			const k = edge.inside ? 2.4 - edge.d : 2.4 + edge.d;
 			vehicle.pos.x -= nx * k; vehicle.pos.z -= nz * k;
 			const vn = vehicle.vel.x * nx + vehicle.vel.z * nz;
 			if ( vn > 0 ) {

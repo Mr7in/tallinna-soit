@@ -13,6 +13,24 @@ import { toLest } from '../src/lest.js';
 const OUT = 'public/city';
 const GRID_E = 40500, GRID_N = 5993000, CHUNK = 250;
 const OE = 542000, ON = 6589000;
+// the play area (scripts/area.json): streets are written for the chunks inside it and up to KEEP metres outside
+const AREA = JSON.parse( readFileSync( new URL( './area.json', import.meta.url ), 'utf8' ) ), KEEP = 600;
+function inArea( E, N ) {
+
+	let inside = false, d2 = 1e18;
+	for ( let i = 0, j = AREA.length - 1; i < AREA.length; j = i ++ ) {
+
+		const ax = AREA[ i ][ 0 ], ay = AREA[ i ][ 1 ], bx = AREA[ j ][ 0 ], by = AREA[ j ][ 1 ];
+		if ( ( ay > N ) !== ( by > N ) && E < ( bx - ax ) * ( N - ay ) / ( by - ay ) + ax ) inside = ! inside;
+		const dx = bx - ax, dy = by - ay, t = Math.max( 0, Math.min( 1, ( ( E - ax ) * dx + ( N - ay ) * dy ) / ( dx * dx + dy * dy ) ) );
+		d2 = Math.min( d2, ( E - ax - dx * t ) ** 2 + ( N - ay - dy * t ) ** 2 );
+
+	}
+
+	return inside || d2 < KEEP * KEEP;
+
+}
+const chunkInArea = key => { const [ cx, cy ] = key.split( '_' ).map( Number ); return inArea( 40500 + ( cx + 0.5 ) * 250, 5993000 + ( cy + 0.5 ) * 250 ); };
 if ( existsSync( OUT + '/names.json' ) && ! process.env.FORCE_CITY ) { console.log( 'street names already prepared' ); process.exit( 0 ); }
 
 let gz;
@@ -236,6 +254,7 @@ for ( const [ i, p ] of best ) {
 
 }
 
+for ( const key of [ ...chunks.keys() ] ) if ( ! chunkInArea( key ) ) chunks.delete( key );
 for ( const [ key, list ] of chunks ) writeFileSync( `${OUT}/n_${key}.json`, JSON.stringify( list ) );
 writeFileSync( OUT + '/names.json', JSON.stringify( [ ...chunks.keys() ] ) );
 console.log( 'street name plates', best.size, 'chunks', chunks.size );

@@ -11,7 +11,25 @@ import { makePassageBoxes } from '../src/passages.js';
 const OUT = 'public/city';
 const GRID_E = 40500, GRID_N = 5993000, CHUNK = 250;
 const OE = 542000, ON = 6589000;
-const E0 = 530000, E1 = 560000, N0 = 6570000, N1 = 6600000;
+const E0 = 526000, E1 = 562000, N0 = 6570000, N1 = 6606000; // the terrain frame of prepare-city
+// the play area (scripts/area.json): streets are written for the chunks inside it and up to KEEP metres outside
+const AREA = JSON.parse( readFileSync( new URL( './area.json', import.meta.url ), 'utf8' ) ), KEEP = 600;
+function inArea( E, N ) {
+
+	let inside = false, d2 = 1e18;
+	for ( let i = 0, j = AREA.length - 1; i < AREA.length; j = i ++ ) {
+
+		const ax = AREA[ i ][ 0 ], ay = AREA[ i ][ 1 ], bx = AREA[ j ][ 0 ], by = AREA[ j ][ 1 ];
+		if ( ( ay > N ) !== ( by > N ) && E < ( bx - ax ) * ( N - ay ) / ( by - ay ) + ax ) inside = ! inside;
+		const dx = bx - ax, dy = by - ay, t = Math.max( 0, Math.min( 1, ( ( E - ax ) * dx + ( N - ay ) * dy ) / ( dx * dx + dy * dy ) ) );
+		d2 = Math.min( d2, ( E - ax - dx * t ) ** 2 + ( N - ay - dy * t ) ** 2 );
+
+	}
+
+	return inside || d2 < KEEP * KEEP;
+
+}
+const chunkInArea = key => { const [ cx, cy ] = key.split( '_' ).map( Number ); return inArea( 40500 + ( cx + 0.5 ) * 250, 5993000 + ( cy + 0.5 ) * 250 ); };
 if ( existsSync( OUT + '/extra.json' ) && ! process.env.FORCE_CITY ) { console.log( 'extra data already prepared' ); process.exit( 0 ); }
 const CACHE = process.env.CITY_CACHE;
 const extra = { facadeChunks: [], osmChunks: [], roadVersion: 3 };
@@ -240,7 +258,7 @@ try {
 	console.log( 'nodes', nn, 'tagged', nodeTags.length, 'ways', ways.length, 'water relations', rels.length );
 
 	// ---- classify roads ----
-	const CAR = { motorway: [ 4, 3.6 ], trunk: [ 4, 3.5 ], primary: [ 4, 3.4 ], secondary: [ 2, 3.4 ], tertiary: [ 2, 3.3 ], unclassified: [ 2, 3.0 ], residential: [ 2, 3.0 ], living_street: [ 2, 2.8 ], service: [ 1, 4.0 ], road: [ 2, 3.0 ], busway: [ 2, 3.4 ] };
+	const CAR = { motorway: [ 4, 3.6 ], trunk: [ 4, 3.5 ], primary: [ 4, 3.4 ], secondary: [ 2, 3.4 ], tertiary: [ 2, 3.3 ], unclassified: [ 2, 3.0 ], residential: [ 2, 3.0 ], living_street: [ 2, 2.8 ], service: [ 1, 4.0 ], road: [ 2, 3.0 ], busway: [ 2, 3.4 ], raceway: [ 2, 4.0 ] }; // raceway: kart and race tracks, 8 m of bare asphalt
 	const FOOT = { footway: 2.4, pedestrian: 4, path: 1.8, cycleway: 2.4, steps: 2.4, bridleway: 2, corridor: 0, track: 3.2 };
 	const MAJOR = new Set( [ 'motorway', 'trunk', 'primary', 'secondary' ] );
 	const roads = [];
@@ -299,7 +317,7 @@ try {
 			if ( lm === 'no' ) mark = 0;
 			else if ( hw === 'motorway' || hw === 'trunk' ) mark = link ? 1 : 2;
 			else if ( hw === 'primary' || hw === 'secondary' || hw === 'tertiary' || hw === 'busway' ) mark = link && lanes < 2 ? 0 : 1;
-			else if ( hw === 'service' || hw === 'living_street' ) mark = lm === 'yes' ? 1 : 0;
+			else if ( hw === 'service' || hw === 'living_street' || hw === 'raceway' ) mark = lm === 'yes' ? 1 : 0;
 			else mark = lm === 'yes' || turnTag || nTag >= ( oneway ? 2 : 3 ) || hw === 'unclassified' && nTag >= 2 && ! oneway ? 1 : 0;
 
 		}
@@ -1830,6 +1848,7 @@ try {
 
 	for ( const [ key, c ] of chunks ) {
 
+		if ( ! chunkInArea( key ) ) continue;
 		writeFileSync( `${OUT}/o_${key}.json`, JSON.stringify( c ) );
 		extra.osmChunks.push( key.split( '_' ).map( Number ) );
 
