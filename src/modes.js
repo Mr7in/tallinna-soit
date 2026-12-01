@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ORIGIN_E, ORIGIN_N } from './world.js';
 import { t } from './i18n.js';
+import { DriftScore } from './driftscore.js';
 const tr = t;
 
 // Game modes on top of free roam. Nothing is locked, nothing is earned: every mode is there from the first second.
@@ -37,7 +38,8 @@ export class Game {
 		this.group = new THREE.Group();
 		this.scene.add( this.group );
 		this.t = 0;
-		this.combo = { on: false, score: 0, t: 0, idle: 0, peak: 0 };
+		this.combo = new DriftScore();
+		this._v = [ new THREE.Vector3(), new THREE.Vector3() ]; this.wallT = 0; this.wallNear = null;
 		this.found = { tokens: new Set( this.store.get( 'tokens', [] ) ), views: new Set( this.store.get( 'views2', [] ) ) };
 		this.camBest = this.store.get( 'cams', {} );
 		this.zoneBest = this.store.get( 'zones', {} );
@@ -445,31 +447,21 @@ export class Game {
 
 		}
 
-		// ---- drift combo ----
-		const C = this.combo, sliding = v.drift > 0 && Math.abs( v.slide ) > 0.24 && kmh > 35;
-		if ( sliding ) {
+		// ---- drift combo (src/driftscore.js: angle x speed x a multiplier that style builds) ----
+		const C = this.combo;
+		const fwd = this._v[ 0 ].set( 0, 0, 1 ).applyQuaternion( v.quat ), vF = v.vel.x * fwd.x + v.vel.z * fwd.z;
+		const res = C.update( dt, { slide: v.slide, kmh, back: vF < - 2, drifting: v.drift > 0, impact: v.impact, near: C.on || v.drift > 0 ? this.tailNear( v, dt ) : null } );
+		if ( res ) {
 
-			if ( ! C.on ) { C.on = true; C.score = 0; C.t = 0; }
-			C.t += dt; C.idle = 0;
-			C.score += Math.abs( v.slide ) * kmh * dt * ( 6 + Math.min( 10, C.t ) * 1.2 );
+			const s = res.score;
+			if ( res.end === 'bank' && s >= 300 ) {
 
-		} else if ( C.on ) {
+				const subs = [ res.maxDeg + '°', res.maxKmh + ' km/h', '×' + res.mult.toFixed( 1 ), ...res.tags.map( x => t( x ) ) ];
+				if ( ! this.driftBest || s > this.driftBest.v ) { this.driftBest = { v: s, car: v.spec.id }; this.store.set( 'drift', this.driftBest ); this.onScore && this.onScore( 'drift', s, v.spec.id ); }
+				if ( this.zone ) { const id = this.zone[ 0 ], rec = s > ( this.zoneBest[ id ] || 0 ); if ( rec ) { this.zoneBest[ id ] = s; this.store.set( 'zones', this.zoneBest ); this.onScore && this.onScore( 'zone.' + id, s, v.spec.id ); } subs.unshift( id + ( rec ? ' · ' + t( 'UUS REKORD' ) : ' · ' + t( 'rekord' ) + ' ' + this.zoneBest[ id ] ) ); }
+				this.pop( `DRIFT · ${s}`, 'good', 2.6, subs.join( ' · ' ) );
 
-			C.idle += dt;
-			if ( C.idle > 1.1 || v.impact > 0.3 ) {
-
-				C.on = false;
-				const s = Math.round( C.score / 10 ) * 10, crashed = v.impact > 0.3;
-				if ( s >= 300 && ! crashed ) {
-
-					let sub = '';
-					if ( ! this.driftBest || s > this.driftBest.v ) { this.driftBest = { v: s, car: v.spec.id }; this.store.set( 'drift', this.driftBest ); this.onScore && this.onScore( 'drift', s, v.spec.id ); }
-					if ( this.zone ) { const id = this.zone[ 0 ], rec = s > ( this.zoneBest[ id ] || 0 ); if ( rec ) { this.zoneBest[ id ] = s; this.store.set( 'zones', this.zoneBest ); this.onScore && this.onScore( 'zone.' + id, s, v.spec.id ); } sub = id + ( rec ? ' · ' + t( 'UUS REKORD' ) : ' · ' + t( 'rekord' ) + ' ' + this.zoneBest[ id ] ); }
-					this.pop( `DRIFT · ${s}`, 'good', 2.2, sub );
-
-				} else if ( crashed && s >= 300 ) this.pop( t( 'DRIFT KATKES' ), 'bad', 1.4 );
-
-			}
+			} else if ( res.end === 'lost' && s >= 300 ) this.pop( res.why === 'SPIN' ? t( 'SPIN' ) : t( 'DRIFT KATKES' ), 'bad', 1.4, s + ' ' + t( 'punkti kadus' ) );
 
 		}
 
@@ -568,6 +560,41 @@ export class Game {
 	// ---------- HUD ----------
 	flash() { const f = this.el.flash; f.style.transition = 'none'; f.style.opacity = 0.85; requestAnimationFrame( () => { f.style.transition = 'opacity .5s'; f.style.opacity = 0; } ); }
 
+	// how close the tail is to something solid: parked cars, posts, trees, cones (vehicle.trees, refreshed by the car)
+	// and building walls (the building BVH, checked five times a second). Returns { d, id } or null.
+	tailNear( v, dt ) {
+
+		let best = null;
+		const q = v.quat, P = this._v[ 1 ];
+		for ( const sx of [ 0.95, - 0.95 ] ) {
+
+			P.set( sx, 0.4, - 2.1 ).applyQuaternion( q ).add( v.pos );
+			for ( const o of v.trees || [] ) {
+
+				if ( o.fallen ) continue;
+				const d = Math.hypot( P.x - o.x, P.z - o.z ) - o.r;
+				if ( ! best || d < best.d ) best = { d: Math.max( 0, d ), id: o };
+
+			}
+
+		}
+
+		this.wallT -= dt;
+		if ( this.wallT <= 0 ) {
+
+			this.wallT = 0.2;
+			P.set( 0, 0.6, - 2.2 ).applyQuaternion( q ).add( v.pos );
+			const h = this.world.closest( P, 1.6 );
+			// a wall counts once per spot: the id is a 6 m grid cell
+			this.wallNear = h ? { d: Math.max( 0, h.distance - 0.9 ), id: 'w' + Math.round( h.point.x / 6 ) + ',' + Math.round( h.point.z / 6 ) } : null;
+
+		}
+
+		if ( this.wallNear && ( ! best || this.wallNear.d < best.d ) ) best = this.wallNear;
+		return best;
+
+	}
+
 	pop( text, cls = '', secs = 2, sub = '' ) {
 
 		const e = this.el.pop;
@@ -590,7 +617,14 @@ export class Game {
 			// free roam: a jump in the air, the drift combo and the zone name show up
 			const J = this.jump;
 			if ( J.air && J.t > 0.3 && J.d > 4 ) { e.style.display = 'block'; e.innerHTML = `<small>${t( 'HÜPE' )}</small><b>${J.d.toFixed( 1 )} m</b><i>${t( 'õhus' )} ${J.t.toFixed( 1 )} s · ${t( 'kõrgus' )} ${Math.max( 0, J.h ).toFixed( 1 )} m</i>`; }
-			else if ( C.on && C.score > 120 ) { e.style.display = 'block'; e.innerHTML = `<small>${this.zone ? t( 'DRIFTITSOON' ) + ' · ' + this.zone[ 0 ] : 'DRIFT'}</small><b>${Math.round( C.score / 10 ) * 10}</b>`; }
+			else if ( C.on && C.score > 120 ) {
+
+				const v = this.vehicle, deg = Math.round( Math.abs( v.slide ) * 57.3 ), kmh = Math.round( v.vel.length() * 3.6 );
+				const tag = C.tagT > 0 ? `<em class="dtag">${t( C.tag )}</em>` : C.prox > 0.3 ? `<em class="dtag">${t( 'LÄHEDAL' )}</em>` : '';
+				e.style.display = 'block';
+				e.innerHTML = `<small>${this.zone ? t( 'DRIFTITSOON' ) + ' · ' + this.zone[ 0 ] : 'DRIFT'}</small><b>${Math.round( C.score / 10 ) * 10}<span class="dmul">×${C.mult.toFixed( 1 )}</span></b><i>${deg}° · ${kmh} km/h</i>${tag}`;
+
+			}
 			else if ( this.zone ) { e.style.display = 'block'; e.innerHTML = `<small>${t( 'DRIFTITSOON' )} · ${this.zone[ 0 ]}</small><i>${t( 'rekord' )} ${this.zoneBest[ this.zone[ 0 ] ] || 0}</i>`; }
 			else e.style.display = 'none';
 			return;

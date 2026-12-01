@@ -1062,7 +1062,7 @@ function evCatalog() {
 	} );
 	head();
 	const zoneMarks = sel => d.zones.map( z => mk( z[ 1 ], z[ 2 ], z === sel ? '#f4c27a' : '#8a8f98', z === sel ? z[ 0 ] : '', z === sel ? 10 : 5 ) );
-	d.zones.forEach( z => row( z[ 0 ], String( game.zoneBest[ z[ 0 ] ] || '-' ), t( 'Parim kombo' ), () => openIntro( { kind: t( 'Driftitsoon' ), title: z[ 0 ], text: t( 'Oranž ring kaardil on tsoon. Selle sees loeb iga külglibisemine punkte: mida kiiremini ja suurema nurga all, seda rohkem. Hoia libisemist katkestamata, siis kasvab kombo. Sein või pikk paus lõpetab kombo. Käsipidur (tühik) aitab auto külg ees liikuma saada.' ),
+	d.zones.forEach( z => row( z[ 0 ], String( game.zoneBest[ z[ 0 ] ] || '-' ), t( 'Parim kombo' ), () => openIntro( { kind: t( 'Driftitsoon' ), title: z[ 0 ], text: t( 'Oranž ring kaardil on tsoon. Punkte annab nurk korda kiirus: mida kiiremini ja suurema nurga all, seda rohkem, aga üle 85 kraadi on juba spinn. Kordaja kasvab ainult hea drifti ja stiiliga: kiire sisenemine, üleminek ühelt küljelt teisele, suur nurk, kiire drift ja saba lähedal pargitud autodele või seinale. Lohakas aeglane libisemine laseb kordajal kukkuda, puudutus poolitab selle, kokkupõrge või spinn kaotab kombo.' ),
 		stats: [ [ String( game.zoneBest[ z[ 0 ] ] || '-' ), t( 'rekord' ) ], [ ( z[ 3 ] || 110 ) * 2 + ' m', t( 'tsooni läbimõõt' ) ] ], marks: [ mk( z[ 1 ], z[ 2 ], '#ff9a2e', z[ 0 ], 6, true ) ], zones: true, focus: [ z[ 1 ], z[ 2 ], ( z[ 3 ] || 110 ) * 2.2 ], go: () => { game.stop(); startGame(); game.goTo( z[ 1 ], z[ 2 ] ); } } ) ) );
 	head();
 	{
