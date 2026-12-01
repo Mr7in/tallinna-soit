@@ -202,6 +202,6 @@ const T = [ 'jump', 'split', 'lanes' ], Wh = [ 'mid', 'ramp', 'junction', 'drive
 const nameId = n => { if ( ! nIdx.has( n ) ) { nIdx.set( n, names.length ); names.push( n ); } return nIdx.get( n ); };
 const rows = found.map( f => [ T.indexOf( f.type ), Wh.indexOf( f.where ), f.major ? 1 : 0, Math.round( f.x ), Math.round( f.z ), f.widths[ 0 ], f.widths[ 1 ], f.lanes[ 0 ], f.lanes[ 1 ], nameId( f.street ), f.lat, f.lon, f.bridge ? 1 : 0, f.drop ? 1 : 0 ] );
 mkdirSync( '.cache/road-glitches', { recursive: true } );
-writeFileSync( '.cache/road-glitches/data.json', JSON.stringify( { limit: LIMIT, made: new Date().toISOString().slice( 0, 10 ), names, rows, streets: S.lines } ) );
+writeFileSync( '.cache/road-glitches/data.json', JSON.stringify( { limit: LIMIT, made: new Date().toLocaleDateString( 'sv-SE', { timeZone: 'Europe/Tallinn' } ), names, rows, streets: S.lines } ) );
 writeFileSync( '.cache/road-glitches/index.html', readFileSync( 'scripts/road-glitches-page.html', 'utf8' ) );
 console.log( 'wrote .cache/road-glitches.json and .cache/road-glitches/ (index.html + data.json)' );

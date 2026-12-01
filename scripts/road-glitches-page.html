@@ -46,6 +46,7 @@ aside h2{font:600 15px 'Inter Tight',sans-serif;margin:0;padding:12px 16px;borde
   <div class="ctl" role="group" aria-label="Filtrid">
     <button class="chip" id="w0" aria-pressed="true">Keset teed</button>
     <button class="chip" id="w1" aria-pressed="true">Mahasõit / pealesõit</button>
+    <button class="chip" id="w3" aria-pressed="true">Sissesõidu juures</button>
     <button class="chip" id="w2" aria-pressed="false">Ristmikud</button>
     <button class="chip" id="maj" aria-pressed="false">Ainult magistraalid</button>
     <span class="sub" style="font-size:13px"><span class="dot" style="background:var(--red)"></span>hüpe <span class="dot" style="background:var(--amb);margin-left:10px"></span>jagunemine <span class="dot" style="background:var(--blu);margin-left:10px"></span>ridade arv</span>
@@ -62,10 +63,10 @@ aside h2{font:600 15px 'Inter Tight',sans-serif;margin:0;padding:12px 16px;borde
 {
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const TYPE=['hüpe','jagunemine','ridade arv'],WH=['keset teed','mahasõit / pealesõit','ristmik'];
+const TYPE=['hüpe','jagunemine','ridade arv'],WH=['keset teed','mahasõit / pealesõit','ristmik','sissesõidu juures'];
 const css=getComputedStyle(document.documentElement);
 let D=null,view={x:0,z:0,s:0.05},sel=null,shown=[];
-const st={w:[true,true,false],maj:false};
+const st={w:[true,true,false,true],maj:false};
 const cv=$('cv'),cx=cv.getContext('2d'),fig=$('fig');
 const col=t=>t===0?'#e8251a':t===1?'#e89a1a':'#2f7fe0';
 function filt(){return D.rows.filter(r=>st.w[r[1]]&&(!st.maj||r[2]))}
@@ -86,10 +87,10 @@ function draw(){
 }
 function kpis(){
  const R=D.rows,n=w=>R.filter(r=>r[1]===w).length,nm=w=>R.filter(r=>r[1]===w&&r[2]).length;
- const real=n(0)+n(1);
- $('title').textContent=real.toLocaleString('et')+' kohta, kus tee laius või ridade arv hüppab keset teed või rampi juures';
+ const real=n(0)+n(1)+n(3);
+ $('title').textContent=real.toLocaleString('et')+' kohta, kus tee laius või ridade arv hüppab keset teed, rampide või sissesõitude juures';
  $('sub').textContent='Mängu enda teeandmetest leitud kohad, kus kaks teelõiku jätkuvad teineteist, aga joonistatud laius erineb üle '+D.limit+' m (või ridade jooned nihkuvad) ilma sujuva üleminekuta. Ristmikel on laiuse muutus sageli loomulik, need on vaikimisi peidus. Seis '+D.made+'.';
- const k=[[n(0),'keset teed',nm(0)+' magistraalil'],[n(1),'mahasõidu või pealesõidu juures',nm(1)+' magistraalil'],[n(2),'ristmikel',nm(2)+' magistraalil'],[R.filter(r=>r[1]<2&&r[12]).length,'sildadel','viaduktid ja sillad']];
+ const k=[[n(0),'keset teed',nm(0)+' magistraalil'],[n(3),'sissesõidu juures',nm(3)+' magistraalil'],[n(1),'mahasõidu või pealesõidu juures',nm(1)+' magistraalil'],[n(2),'ristmikel',nm(2)+' magistraalil'],[R.filter(r=>r[1]!==2&&r[12]).length,'sildadel','viaduktid ja sillad']];
  $('kpis').innerHTML=k.map(x=>'<div class="k"><b>'+x[0].toLocaleString('et')+'</b><span>'+esc(x[1])+' · '+esc(x[2])+'</span></div>').join('');
 }
 function list(){
@@ -120,7 +121,7 @@ $('zout').onclick=()=>{const b=fig.getBoundingClientRect();zoomAt(1/1.6,b.left+b
 $('zall').onclick=()=>{pick(null);fit(D.rows)};
 $('list').addEventListener('click',e=>{const it=e.target.closest('.it');if(!it)return;const rs=filt().filter(r=>D.names[r[9]]===it.dataset.n);fit(rs);pick(rs[0]||null)});
 const tog=(id,f)=>{$(id).onclick=()=>{f();$(id).setAttribute('aria-pressed',String(id==='maj'?st.maj:st.w[+id[1]]));list();draw()}};
-tog('w0',()=>st.w[0]=!st.w[0]);tog('w1',()=>st.w[1]=!st.w[1]);tog('w2',()=>st.w[2]=!st.w[2]);tog('maj',()=>st.maj=!st.maj);
+tog('w0',()=>st.w[0]=!st.w[0]);tog('w1',()=>st.w[1]=!st.w[1]);tog('w2',()=>st.w[2]=!st.w[2]);tog('w3',()=>st.w[3]=!st.w[3]);tog('maj',()=>st.maj=!st.maj);
 const ro=new ResizeObserver(draw);ro.observe(fig);
 fetch('data.json').then(r=>r.json()).then(d=>{D=d;kpis();list();fit(D.rows)}).catch(()=>{$('sub').textContent='Andmeid ei saanud laadida.'});
 }
