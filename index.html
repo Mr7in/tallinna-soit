@@ -24,6 +24,7 @@
 <meta name="twitter:title" content="Tallinn Racing">
 <meta name="twitter:description" content="Päris Tallinn. Kell 05:00. Linn on tühi, tänavad on sinu.">
 <meta name="twitter:image" content="https://tallinn.racing/og.jpg">
+<link rel="preload" as="image" href="/loading-cars.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700&family=Barlow:wght@400;500;600&family=Michroma&display=swap" rel="stylesheet">
 <style>
@@ -96,11 +97,17 @@
   }
 
   /* ---------- home, views, loading ---------- */
-  #loading { position:fixed; inset:0; z-index:40; background:#0b0d12; display:grid; place-content:center; justify-items:center; gap:10px; transition:opacity .6s; }
-  #loading h1 { margin:0; font:400 clamp(26px,5vw,54px)/1.1 'Michroma',sans-serif; text-transform:uppercase; transform:skewX(-10deg); color:#eef0f2; }
-  #loading p { margin:0; font:600 15px 'Barlow Condensed',sans-serif; letter-spacing:.4em; color:var(--acc2); text-transform:uppercase; }
-  #loading .bar { width:min(320px,70vw); height:3px; background:rgba(255,255,255,.12); margin-top:14px; }
+  #loading { position:fixed; inset:0; z-index:40; background:#0b0d12; display:grid; place-content:center; justify-items:center; gap:26px; transition:opacity .6s; }
+  #loading img { display:block; width:min(960px,94vw); height:auto; opacity:0; transition:opacity 1s ease;
+    -webkit-mask-image:linear-gradient(to right,transparent,#000 9%,#000 91%,transparent),linear-gradient(to bottom,#000 72%,transparent); -webkit-mask-composite:source-in;
+    mask-image:linear-gradient(to right,transparent,#000 9%,#000 91%,transparent),linear-gradient(to bottom,#000 72%,transparent); mask-composite:intersect; }
+  #loading img.on { opacity:1; }
+  #loading h1 { margin:0; font:400 clamp(20px,3.4vw,34px)/1.1 'Michroma',sans-serif; text-transform:uppercase; transform:skewX(-10deg); color:#eef0f2; }
+  #loading .bar { width:min(320px,70vw); height:3px; background:rgba(255,255,255,.12); margin-top:-4px; }
   #loading .bar i { display:block; height:100%; width:5%; background:var(--acc); transition:width .4s; }
+  #loading.gate .bar { display:none; }
+  #loading.gate small { color:var(--txt); letter-spacing:.3em; text-transform:uppercase; animation:gateblink 1.6s ease-in-out infinite; }
+  @keyframes gateblink { 50% { opacity:.35; } }
   #loading small { font:500 12px 'Barlow',sans-serif; color:var(--dim); }
   /* ---------- mode HUD ---------- */
   #mode { position:absolute; left:50%; top:12px; transform:translateX(-50%); display:none; background:var(--bg); border:1px solid var(--line); border-top:3px solid var(--acc2); padding:6px 20px 8px; text-align:center; min-width:220px; }
@@ -283,7 +290,7 @@
   <footer id="hintbar"><span><kbd>↑</kbd><kbd>↓</kbd> Vali</span><span><kbd>←</kbd><kbd>→</kbd> Muuda</span><span><kbd>Q</kbd><kbd>E</kbd> Vaheleht</span><span><kbd>ENTER</kbd> Kinnita</span><span><kbd>ESC</kbd> Tagasi</span></footer>
 </div>
 
-<div id="loading"><h1>Tallinn Racing</h1><p>Tallinn, 05:00</p><div class="bar"><i id="loadbar"></i></div><small id="loadmsg">Laen linna</small></div>
+<div id="loading"><img src="/loading-cars.jpg" alt="" width="1200" height="234" decoding="async" onload="this.classList.add('on')"><h1>Tallinn Racing</h1><div class="bar"><i id="loadbar"></i></div><small id="loadmsg">Laen linna</small></div>
 
 <div id="pause">
   <div class="panel">

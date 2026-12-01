@@ -1472,9 +1472,11 @@ const touch = { left: false, right: false, gas: false, brake: false, hand: false
 const ctl = { throttle: 0, brake: 0, steer: 0, handbrake: false };
 
 addEventListener( 'pointerdown', () => audio.unlock() );
+addEventListener( 'pointerup', () => audio.unlock() ); // touch screens only count the lift of the finger as a gesture
 addEventListener( 'keydown', e => {
 
 	audio.unlock();
+	if ( gating ) { e.preventDefault(); return; }
 	if ( photo ) {
 
 		if ( e.code === 'Escape' || e.code === 'KeyV' ) photoMode( false );
@@ -1750,9 +1752,19 @@ function updateMiniPlayer() {
 }
 const audio = {
 	ctx: null, muted: S.muted, bufs: {}, engine: null,
+	// the browser keeps sound shut until a key press or click: a context made without one stays suspended,
+	// so every gesture (and the loading screen gate) calls this again and wakes the context and the music
+	running() { return !! this.ctx && this.ctx.state === 'running' && !! this.mel && ! this.mel.paused; },
 	unlock() {
 
-		if ( this.ctx || this.muted ) return;
+		if ( this.muted ) return;
+		if ( this.ctx ) {
+
+			if ( this.mel && ( this.ctx.state !== 'running' || ( this.mel.paused && ! this.userPaused && this.musicTarget() > 0 ) ) ) this.musicLevel();
+			return;
+
+		}
+
 		try {
 
 			const ctx = this.ctx = new ( window.AudioContext || window.webkitAudioContext )();
@@ -2153,7 +2165,40 @@ function trySpawn( dt ) {
 	camYaw = yaw;
 	hideStatus();
 	hist.length = 0;
-	if ( ! booted ) { booted = true; const l = $( 'loading' ); l.style.opacity = 0; setTimeout( () => { l.style.display = 'none'; }, 700 ); }
+	if ( ! booted ) { booted = true; finishLoading(); }
+
+}
+
+// the loading screen leaves when the city is ready; if the browser still blocks sound it waits for a key, click, tap or pad
+// button first, so the menu music is playing the moment the menu appears
+let gating = false;
+function finishLoading() {
+
+	const l = $( 'loading' );
+	const hide = () => { l.style.opacity = 0; setTimeout( () => { l.style.display = 'none'; }, 700 ); };
+	if ( audio.muted || S.music <= 0 || audio.running() ) { hide(); return; }
+	gating = true;
+	l.classList.add( 'gate' );
+	$( 'loadmsg' ).textContent = t( 'Vajuta suvalist klahvi' );
+	let pad = 0;
+	const go = () => {
+
+		if ( ! gating ) return;
+		gating = false;
+		clearInterval( pad );
+		removeEventListener( 'pointerup', go ); removeEventListener( 'keydown', go );
+		audio.unlock();
+		l.classList.remove( 'gate' );
+		hide();
+
+	};
+	addEventListener( 'pointerup', go ); addEventListener( 'keydown', go );
+	pad = setInterval( () => {
+
+		if ( audio.running() ) return go();
+		for ( const g of navigator.getGamepads ? navigator.getGamepads() : [] ) if ( g && g.buttons.some( b => b.pressed ) ) return go();
+
+	}, 100 );
 
 }
 
@@ -2947,6 +2992,8 @@ async function boot() {
 	applyLang();
 	applyDetail();
 	applyTune();
+	// music starts with the page when the browser allows it; otherwise the loading screen waits for the first key press
+	audio.unlock();
 	$( 'loadbar' ).style.width = '20%';
 	try { await world.init(); } catch ( e ) { $( 'loadmsg' ).textContent = t( 'Oih! Linna andmeid ei saanud laadida.' ); return; }
 	$( 'loadbar' ).style.width = '45%';
