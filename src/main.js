@@ -18,6 +18,7 @@ import { account } from './account.js';
 import { Airport, gymkhanaTracks, ZONES } from './airport.js';
 import { Structures } from './structures.js';
 import { CarMeet, MEET_ZONE, isMeetLot } from './carmeet.js';
+import { Tabasalu } from './tabasalu.js';
 
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
@@ -302,7 +303,9 @@ const airport = new Airport( world, scene );
 const structures = new Structures( world, scene );
 const carMeet = new CarMeet( world, scene, c => setEnv( c, envTex, 0.9 ) );
 roads.parked.skip = isMeetLot;
+const tabasalu = new Tabasalu( world, scene, c => setEnv( c, envTex, 0.9 ) );
 airport.vehicle = vehicle;
+tabasalu.vehicle = vehicle;
 let car = null;
 
 function makeCar( id ) {
@@ -994,7 +997,7 @@ function evCatalog() {
 				const U = rev ? game.reverseOf( T ) : T, bb = game.best( U.id ), ukm = ( U.len / 1000 ).toFixed( 1 ) + ' km';
 				const route = []; for ( let k = 0; k < U.pts.length; k += 3 ) route.push( ...EN_( U.pts[ k ], U.pts[ k + 1 ] ) );
 				route.push( route[ 0 ], route[ 1 ] );
-				openIntro( { kind: t( T.gym ? 'Kümkaana' : 'Ringrada' ), title: t( T.name ), board: U.id, text: T.gym ? t( T.id === 'terminal' ? 'Pikk koonustega rada otse Tallinna lennujaama terminali ees. Slaalom, tagasipööre lennukite sabade taga, siis Eesti lennuki tiiva alt läbi ja kõigi kolme Balti lennuki ninade alt, nina- ja peatelikute vahelt. Põhjaküljel täisring ümber posti ja lõpuks veel üks slaalom. Iga maha sõidetud koonus lisab ajale ühe sekundi.' : 'Koonustega rada Tallinna lennujaama lõunapoolsel betoonplatsil. Sõida läbi väravate: slaalom koonuste vahelt, tagasipööre, täisring ümber posti ja uus tagasipööre. Valged jooned näitavad rada. Iga maha sõidetud koonus lisab ajale ühe sekundi. Käsipidur (tühik) aitab pöördeid driftiga võtta.' ) : t( 'Sõida läbi kollaste väravate nende järjekorras. Punane värav on start ja finiš. Kollane nool ristmiku kohal näitab, kuhu pöörata, ja rada on sinise joonena minikaardil. Ringe võid sõita nii palju kui tahad: iga ringi aeg läheb kirja ja sinu parima ringi kummitus sõidab sinuga kaasa.' ),
+				openIntro( { kind: t( T.gym ? 'Kümkaana' : 'Ringrada' ), title: t( T.name ), board: U.id, text: T.intro ? t( T.intro ) : T.gym ? t( T.id === 'terminal' ? 'Pikk koonustega rada otse Tallinna lennujaama terminali ees. Slaalom, tagasipööre lennukite sabade taga, siis Eesti lennuki tiiva alt läbi ja kõigi kolme Balti lennuki ninade alt, nina- ja peatelikute vahelt. Põhjaküljel täisring ümber posti ja lõpuks veel üks slaalom. Iga maha sõidetud koonus lisab ajale ühe sekundi.' : 'Koonustega rada Tallinna lennujaama lõunapoolsel betoonplatsil. Sõida läbi väravate: slaalom koonuste vahelt, tagasipööre, täisring ümber posti ja uus tagasipööre. Valged jooned näitavad rada. Iga maha sõidetud koonus lisab ajale ühe sekundi. Käsipidur (tühik) aitab pöördeid driftiga võtta.' ) : t( 'Sõida läbi kollaste väravate nende järjekorras. Punane värav on start ja finiš. Kollane nool ristmiku kohal näitab, kuhu pöörata, ja rada on sinise joonena minikaardil. Ringe võid sõita nii palju kui tahad: iga ringi aeg läheb kirja ja sinu parima ringi kummitus sõidab sinuga kaasa.' ),
 					stats: [ [ ukm, t( 'pikkus' ) ], [ String( U.gates.length ), t( 'väravat' ) ], [ bb ? fmtTime( bb.t ) : '-:--', t( 'parim' ) ] ], route,
 					dir: { rev, flip: () => show( ! rev ) },
 					marks: [ mk( U.pts[ 0 ], U.pts[ 1 ], '#e0442e', t( 'START' ) + ' / ' + t( 'FINIŠ' ), 10, true ) ], go: () => { startGame(); game.startCircuit( i, rev ); } } );
@@ -2093,7 +2096,8 @@ function trySpawn( dt ) {
 	airport.update( 0, spawning.at.x, spawning.at.z );
 	structures.update( spawning.at.x, spawning.at.z );
 	carMeet.update( spawning.at.x, spawning.at.z );
-	if ( ( ready < 1 || ! roads.rasterAt( spawning.at.x, spawning.at.z ) || airport.pending( spawning.at.x, spawning.at.z ) ) && spawning.t < 20 ) return;
+	tabasalu.update( 0, spawning.at.x, spawning.at.z );
+	if ( ( ready < 1 || ! roads.rasterAt( spawning.at.x, spawning.at.z ) || airport.pending( spawning.at.x, spawning.at.z ) || tabasalu.pending( spawning.at.x, spawning.at.z ) ) && spawning.t < 20 ) return;
 
 	// prefer a spot on asphalt, clear of buildings and trees
 	const a = spawning.at;
@@ -2951,6 +2955,8 @@ async function boot() {
 	if ( game.data ) {
 
 		game.data.tracks.push( ...gymkhanaTracks( ( x, z ) => world.height( x, z ) ) );
+		// Tabasalu karting circuit: the circuit joins the list, the kerbs, cones and the paddock are built when you get near
+		game.data.tracks.push( tabasalu.track() );
 		game.data.zones.push( ...ZONES );
 		// the Ülemiste car meet: the drift zone covers the whole lot
 		game.data.zones = game.data.zones.filter( z => z[ 0 ] !== MEET_ZONE[ 0 ] ).concat( [ MEET_ZONE ] );
@@ -3096,6 +3102,7 @@ function loop( now ) {
 	airport.update( dt, vehicle.pos.x, vehicle.pos.z );
 	structures.update( vehicle.pos.x, vehicle.pos.z );
 	carMeet.update( vehicle.pos.x, vehicle.pos.z );
+	tabasalu.update( dt, vehicle.pos.x, vehicle.pos.z );
 	roads.names.update( dt, vehicle.pos.x, vehicle.pos.z );
 	wall.material.uniforms.uCar.value.copy( vehicle.pos );
 
@@ -3162,7 +3169,7 @@ selectCar( S.car );
 carModelsReady.then( n => { if ( ! n ) return; makeCar( S.car ); if ( showCar ) makeShowCar(); } );
 openMenu();
 requestAnimationFrame( loop );
-if ( import.meta.env.DEV ) window.__tr = { game, vehicle, airport, structures, carMeet, world, startGame, camera, S };
+if ( import.meta.env.DEV ) window.__tr = { game, vehicle, airport, structures, carMeet, tabasalu, world, startGame, camera, S };
 boot();
 
 // test hooks

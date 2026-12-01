@@ -761,7 +761,7 @@ function polygon( B, pts, lift, yAt ) {
 }
 
 // a traffic cone: orange, two white reflective bands, a square black foot
-function coneGeometry() {
+export function coneGeometry() {
 
 	const body = new THREE.CylinderGeometry( 0.035, 0.17, 0.7, 14, 14, true ).translate( 0, 0.39, 0 );
 	const foot = new THREE.BoxGeometry( 0.42, 0.04, 0.42 ).translate( 0, 0.02, 0 );
