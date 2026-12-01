@@ -1768,9 +1768,11 @@ addEventListener( 'pointermove', e => {
 } );
 
 // ---------- audio: MP3 sprites in public/audio (engines per car, CC0 effects from Openverse), synth fallback ----------
-const MUSIC = [ 'tln447-1.mp3', 'tln447-2.mp3', 'tln447-3.mp3', 'tln447-4.mp3', 'tln447-5.mp3', 'tln-racing-1.mp3', 'tln-racing-2.mp3', 'tln-racing-3.mp3', 'tln-racing-4.mp3', 'tln-racing-5.mp3', 'tln-racing-6.mp3', 'tln-racing-7.mp3', 'tln-racing-8.mp3', 'tln-racing-9.mp3', 'tln-racing-10.mp3', 'tln-racing-11.mp3', 'tln-racing-12.mp3' ];
+const MUSIC = [ 'tln447-1.mp3', 'tln447-2.mp3', 'tln447-3.mp3', 'tln447-4.mp3', 'tln447-5.mp3', 'tln-racing-1.mp3', 'tln-racing-2.mp3', 'tln-racing-3.mp3', 'tln-racing-4.mp3', 'tln-racing-5.mp3', 'tln-racing-6.mp3', 'tln-racing-7.mp3', 'tln-racing-8.mp3', 'tln-racing-9.mp3', 'tln-racing-10.mp3', 'tln-racing-11.mp3', 'tln-racing-12.mp3', 'sumin-exe-r100.mp3', 'sumin-exe-superkuul.mp3', 'sumin-exe-gj.mp3', 'sumin-exe-bisness.mp3', 'sumin-exe-juustuke.mp3', 'sumin-exe-vaata-mind.mp3', 'sumin-exe-nagu-fkn-loom.mp3', 'kopli-co-pilot-mersu-tagaiste.mp3', 'kopli-co-pilot-65.mp3' ];
 const ARTIST = 'Ace Riker';
-const TRACK_NAMES = { 'tln447-1.mp3': 'Ülemiste Overdrive', 'tln447-2.mp3': 'Kristiine Sunset', 'tln447-3.mp3': 'Mustamäe Static', 'tln447-4.mp3': 'Kesklinna Cruise', 'tln447-5.mp3': 'Kalamaja Neon', 'tln-racing-1.mp3': 'Lasnamäe Midnight', 'tln-racing-2.mp3': 'Pirita Afterglow', 'tln-racing-3.mp3': 'Viru Rush', 'tln-racing-4.mp3': 'Kadriorg Chrome', 'tln-racing-5.mp3': 'Old Town Redline', 'tln-racing-6.mp3': 'Noblessner Wave', 'tln-racing-7.mp3': 'Olympia Skyline', 'tln-racing-8.mp3': 'Laagri Exit', 'tln-racing-9.mp3': 'Sõpruse Boulevard', 'tln-racing-10.mp3': 'Järvevana Tunnel', 'tln-racing-11.mp3': 'Lilleküla After Hours', 'tln-racing-12.mp3': 'Õismäe Ring' };
+// tracks by other artists; everything else is Ace Riker
+const artistOf = f => f.startsWith( 'sumin-exe-' ) ? 'sumin.exe' : f.startsWith( 'kopli-co-pilot-' ) ? 'Kopli Co-Pilot' : ARTIST;
+const TRACK_NAMES = { 'tln447-1.mp3': 'Ülemiste Overdrive', 'tln447-2.mp3': 'Kristiine Sunset', 'tln447-3.mp3': 'Mustamäe Static', 'tln447-4.mp3': 'Kesklinna Cruise', 'tln447-5.mp3': 'Kalamaja Neon', 'tln-racing-1.mp3': 'Lasnamäe Midnight', 'tln-racing-2.mp3': 'Pirita Afterglow', 'tln-racing-3.mp3': 'Viru Rush', 'tln-racing-4.mp3': 'Kadriorg Chrome', 'tln-racing-5.mp3': 'Old Town Redline', 'tln-racing-6.mp3': 'Noblessner Wave', 'tln-racing-7.mp3': 'Olympia Skyline', 'tln-racing-8.mp3': 'Laagri Exit', 'tln-racing-9.mp3': 'Sõpruse Boulevard', 'tln-racing-10.mp3': 'Järvevana Tunnel', 'tln-racing-11.mp3': 'Lilleküla After Hours', 'tln-racing-12.mp3': 'Õismäe Ring', 'sumin-exe-r100.mp3': 'R100', 'sumin-exe-superkuul.mp3': 'Superkuul', 'sumin-exe-gj.mp3': 'GJ', 'sumin-exe-bisness.mp3': 'Bisness', 'sumin-exe-juustuke.mp3': 'Juustuke', 'sumin-exe-vaata-mind.mp3': 'Vaata mind', 'sumin-exe-nagu-fkn-loom.mp3': 'Nagu fkn loom', 'kopli-co-pilot-mersu-tagaiste.mp3': 'Mersu tagaiste', 'kopli-co-pilot-65.mp3': '65' };
 const trackArt = f => './music/art/' + f.replace( '.mp3', '.jpg' );
 let npT = 0;
 // now-playing card: slides in, stays ~5 s, then fades out slowly
@@ -1778,7 +1780,7 @@ function showNowPlaying( f ) {
 
 	const el = $( 'np' );
 	$( 'np-art' ).src = trackArt( f );
-	$( 'np-artist' ).textContent = ARTIST;
+	$( 'np-artist' ).textContent = artistOf( f );
 	$( 'np-title' ).textContent = TRACK_NAMES[ f ] || f;
 	el.classList.add( 'on' );
 	clearTimeout( npT );
@@ -1817,7 +1819,7 @@ function updateMiniPlayer() {
 	const f = audio.track, playing = !! audio.mel && ! audio.mel.paused;
 	for ( const el of document.querySelectorAll( '[data-mp]' ) ) {
 
-		if ( f ) { el.querySelector( 'img' ).src = trackArt( f ); el.querySelector( 'small' ).textContent = ARTIST; el.querySelector( 'b' ).textContent = TRACK_NAMES[ f ] || f; }
+		if ( f ) { el.querySelector( 'img' ).src = trackArt( f ); el.querySelector( 'small' ).textContent = artistOf( f ); el.querySelector( 'b' ).textContent = TRACK_NAMES[ f ] || f; }
 		const play = el.querySelector( '[data-a=play]' );
 		if ( play.dataset.on !== String( playing ) ) { play.dataset.on = playing; play.innerHTML = playing ? MPI.pause : MPI.play; }
 		el.querySelector( '[data-a=shuf]' ).setAttribute( 'aria-pressed', audio.shuffle );
@@ -1826,7 +1828,7 @@ function updateMiniPlayer() {
 		if ( tog ) { const max = el.classList.contains( 'max' ); tog.innerHTML = max ? MPI.close : MPI.open; tog.setAttribute( 'aria-label', t( max ? 'Pisenda' : 'Suurenda' ) ); }
 		// the playlist: every song in album order, the one playing marked
 		const rows = el.querySelector( '.rows' );
-		if ( ! rows.childElementCount ) rows.innerHTML = MUSIC.map( ( m, i ) => `<button${el.id === 'mp' ? ' tabindex="-1"' : ' class="nav"'} data-f="${m}"><img alt="" loading="lazy" src="${trackArt( m )}"><span>${TRACK_NAMES[ m ] || m}</span><em>${String( i + 1 ).padStart( 2, '0' )}</em></button>` ).join( '' );
+		if ( ! rows.childElementCount ) rows.innerHTML = MUSIC.map( ( m, i ) => `<button${el.id === 'mp' ? ' tabindex="-1"' : ' class="nav"'} data-f="${m}"><img alt="" loading="lazy" src="${trackArt( m )}"><span>${TRACK_NAMES[ m ] || m}<small>${artistOf( m )}</small></span><em>${String( i + 1 ).padStart( 2, '0' )}</em></button>` ).join( '' );
 		for ( const r of rows.children ) r.classList.toggle( 'on', r.dataset.f === f );
 
 	}
@@ -1885,7 +1887,7 @@ const audio = {
 		} catch { this.ctx = null; }
 
 	},
-	// ---- music: the five TLN 4:47 tracks, shuffled, looping as a playlist ----
+	// ---- music: every track in MUSIC, shuffled or in order, looping as a playlist ----
 	musicInit() {
 
 		const el = this.mel = new Audio();

@@ -165,6 +165,7 @@ body.touch .mplayer input[type=range]::-webkit-slider-thumb { width:1.3rem; heig
 .mplayer .pl button:hover { background:rgba(224,68,46,.25); }
 .mplayer .pl button img { flex:none; width:2.2rem; height:2.2rem; object-fit:cover; background:#222; }
 .mplayer .pl button span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.mplayer .pl button span small { display:block; margin-top:.1rem; font-size:.72em; letter-spacing:.06em; color:var(--dim); }
 .mplayer .pl button em { font-style:normal; font-size:.8rem; color:var(--dim); }
 .mplayer .pl button.on { color:var(--acc2); box-shadow:inset .2rem 0 0 var(--acc); background:rgba(244,194,122,.08); }
 
