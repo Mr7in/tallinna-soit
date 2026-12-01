@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import DATA from './structures-data.json';
+import { Builder } from './roads.js';
 
 // Bridges the street renderer leaves out (scripts/prepare-structures.mjs): railway viaducts over streets and
 // bridge outlines with no road on them (the Rail Baltica bridges at Ülemiste). Each is a concrete deck on its
@@ -32,6 +33,7 @@ export class Structures {
 			dark: new THREE.MeshStandardMaterial( { color: 0x8a8882, roughness: 0.95 } ),
 			ballast: new THREE.MeshStandardMaterial( { color: 0x5a5650, roughness: 1 } ),
 			steel: new THREE.MeshStandardMaterial( { color: 0x8a8d92, roughness: 0.35, metalness: 0.8 } ),
+			fill: new THREE.MeshLambertMaterial( { vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 1, polygonOffsetUnits: - 2 } ),
 		};
 		this.hook();
 
@@ -65,8 +67,10 @@ export class Structures {
 			if ( it.state === 0 && d < NEAR ) {
 
 				it.state = 1;
-				const [ tx, ty ] = this.world.tileKey( it.cx + 542000, - it.cz + 6589000 );
-				Promise.resolve( this.world.loadTerrain( tx, ty )?.promise ).then( () => this.build( it ) ).catch( e => { console.warn( 'bridge', e ); it.state = 0; } );
+				// the deck, its embankments (up to 110 m beyond the ends) and the street under it may lie on several terrain tiles
+				const keys = new Map();
+				for ( const dx of [ - 110, 0, 110 ] ) for ( const dz of [ - 110, 0, 110 ] ) { const k = this.world.tileKey( it.cx + dx + 542000, - ( it.cz + dz ) + 6589000 ); keys.set( k[ 0 ] + '_' + k[ 1 ], k ); }
+				Promise.all( [ ...keys.values() ].map( ( [ tx, ty ] ) => this.world.loadTerrain( tx, ty ) ) ).then( () => this.build( it ) ).catch( e => { console.warn( 'bridge', e ); it.state = 0; } );
 
 			}
 
@@ -89,21 +93,120 @@ export class Structures {
 
 		}
 
+		const nx = - az, nz = ax; // across the deck
 		const U = ( x, z ) => ( x - it.cx ) * ax + ( z - it.cz ) * az;
+		const V = ( x, z ) => ( x - it.cx ) * nx + ( z - it.cz ) * nz;
+		const at = ( u, v ) => [ it.cx + ax * u + nx * v, it.cz + az * u + nz * v ];
 		const us = O.map( p => U( p[ 0 ], p[ 1 ] ) ), u0 = Math.min( ...us ), u1 = Math.max( ...us );
-		// embankment heights just beyond both ends
-		const endH = u => { const x = it.cx + ax * u, z = it.cz + az * u; let m = - Infinity; for ( let v = - 3; v <= 3; v += 1.5 ) m = Math.max( m, h( x - az * v, z + ax * v ) ); return m; };
-		let yA = endH( u0 - 4 ), yB = endH( u1 + 4 );
+		const vs = O.map( p => V( p[ 0 ], p[ 1 ] ) ), v0 = Math.min( ...vs ), v1 = Math.max( ...vs );
+		const TH = 1.3, CLEAR = 4.4;
+		// The track bed is level with the railway on both sides of the bridge: take the height of the land beyond the
+		// cutting (the 5 m terrain model has the embankment, but it slopes down into the street cutting under the bridge).
+		const hasRail = b.r.length > 0;
+		const rv = hasRail ? b.r.flat().map( q => V( q[ 0 ], q[ 1 ] ) ) : [ ( v0 + v1 ) / 2 ];
+		const rvs = hasRail ? b.r.map( r => r.reduce( ( a, q ) => a + V( q[ 0 ], q[ 1 ] ), 0 ) / r.length ) : [ ( v0 + v1 ) / 2 ];
+		const crest = sgn => {
+
+			const e = [];
+			for ( const d of [ 36, 48, 60 ] ) for ( const v of rvs ) { const [ x, z ] = at( sgn < 0 ? u0 - d : u1 + d, v ); e.push( h( x, z ) ); }
+			e.sort( ( p, q ) => p - q );
+			return e[ e.length >> 1 ];
+
+		};
+
+		let yA, yB;
+		if ( hasRail ) { yA = crest( - 1 ) - 0.2; yB = crest( 1 ) - 0.2; }
+		else {
+
+			// outline with no rails: the terrain just beyond the ends
+			const endH = u => { let m = - Infinity; for ( let v = v0; v <= v1; v += 2 ) { const [ x, z ] = at( u, v ); m = Math.max( m, h( x, z ) ); } return m; };
+			yA = endH( u0 - 4 ); yB = endH( u1 + 4 );
+
+		}
+
 		// clearance over whatever is under the deck (the terrain model has the street below, not the bridge)
 		let low = Infinity;
-		for ( let i = 0; i < 40; i ++ ) { const u = u0 + ( u1 - u0 ) * ( 0.15 + 0.7 * i / 39 ); for ( let v = - 4; v <= 4; v += 4 ) low = Math.min( low, h( it.cx + ax * u - az * v, it.cz + az * u + ax * v ) ); }
-		const need = low + 5.3 + 1.3;
+		for ( let i = 0; i < 40; i ++ ) { const u = u0 + ( u1 - u0 ) * ( 0.15 + 0.7 * i / 39 ); for ( let k = 0; k < 5; k ++ ) { const [ x, z ] = at( u, v0 + 1 + ( v1 - v0 - 2 ) * k / 4 ); low = Math.min( low, h( x, z ) ); } }
+		const need = low + CLEAR + TH;
 		const mn = Math.min( yA, yB ); if ( mn < need ) { yA += need - mn; yB += need - mn; }
 		const top = ( x, z ) => { const t = ( U( x, z ) - u0 ) / ( u1 - u0 || 1 ); return yA + ( yB - yA ) * Math.min( 1, Math.max( 0, t ) ); };
-		const TH = 1.3;
-		it.dbg = { yA, yB, low, u0, u1, ax, az };
+		it.dbg = { yA, yB, low, u0, u1, ax, az, v0, v1 };
 
 		const G = [];
+		// ---- embankments: the railway comes up to the deck on a bank of fill, not down into the street cutting ----
+		// surface of the fill at distance d beyond an end and e metres beside the track bed
+		const BANK = 1.5, SH = 1.2;
+		const banks = [];
+		if ( hasRail ) for ( const sgn of [ - 1, 1 ] ) {
+
+			const yE = sgn < 0 ? yA : yB, uE = sgn < 0 ? u0 : u1, vm = ( v0 + v1 ) / 2;
+			let Lf = 0;
+			for ( let d = 2; d <= 90; d += 2 ) { const [ x, z ] = at( uE + sgn * d, vm ); Lf = d; if ( h( x, z ) >= yE - 0.15 ) break; }
+			const [ ex, ez ] = at( uE + sgn * 1, vm );
+			if ( yE - h( ex, ez ) < 0.4 || yE - h( ex, ez ) > 9 ) continue; // already level, or a real viaduct on tall piers
+			banks.push( { sgn, yE, uE, Lf, D: Lf + 8 } );
+
+		}
+
+		const bankY = ( bk, d, e ) => ( d <= bk.Lf ? bk.yE : bk.yE - ( d - bk.Lf ) * 0.04 ) - e / BANK;
+		// the bed the rails lie on at (x, z): the deck, or the bank beyond its end
+		const bedAt = ( x, z ) => {
+
+			const u = U( x, z );
+			if ( u >= u0 && u <= u1 ) return top( x, z );
+			const bk = banks.find( k => k.sgn < 0 ? u < u0 : u > u1 );
+			const t = h( x, z ) - 0.09;
+			if ( ! bk ) return t + 0.09;
+			return Math.max( t, bankY( bk, Math.abs( u - bk.uE ), 0 ) );
+
+		};
+
+		for ( const bk of banks ) {
+
+			const S = 14, vA = v0 - SH - S, vB = v1 + SH + S, du = 2, dv = 1.5;
+			const nd = Math.ceil( bk.D / du ), nv = Math.ceil( ( vB - vA ) / dv );
+			const Pn = [], Cn = [], F = [], Y = [], T = [];
+			for ( let i = 0; i <= nd; i ++ ) for ( let j = 0; j <= nv; j ++ ) {
+
+				const d = Math.min( bk.D, i * du ), v = vA + j * dv, [ x, z ] = at( bk.uE + bk.sgn * d, v );
+				const t = h( x, z ) - 0.09, e = Math.max( 0, v0 - SH - v, v - ( v1 + SH ) ), Pv = bankY( bk, d, e );
+				const y = Math.max( t, Pv );
+				Pn.push( x, y, z ); T.push( t ); F.push( Pv > t + 0.01 ? 1 : 0 ); Y.push( y );
+				if ( e < 0.05 ) Cn.push( 0.2, 0.19, 0.17 ); else if ( Pv > t + 0.01 ) Cn.push( 0.05, 0.14, 0.03 ); else Cn.push( 0.06, 0.17, 0.035 );
+
+			}
+
+			const idx = [], nodeAt = ( i, j ) => i * ( nv + 1 ) + j;
+			for ( let i = 0; i < nd; i ++ ) for ( let j = 0; j < nv; j ++ ) {
+
+				const a = nodeAt( i, j ), c = nodeAt( i + 1, j ), e2 = nodeAt( i + 1, j + 1 ), g = nodeAt( i, j + 1 );
+				if ( ! ( F[ a ] || F[ c ] || F[ e2 ] || F[ g ] ) ) continue;
+				idx.push( a, c, e2, a, e2, g );
+
+			}
+
+			// the end face against the deck: down to the ground
+			const face = [];
+			for ( let j = 0; j < nv; j ++ ) {
+
+				const a = nodeAt( 0, j ), c = nodeAt( 0, j + 1 );
+				if ( ! ( F[ a ] || F[ c ] ) ) continue;
+				const k = Pn.length / 3;
+				Pn.push( Pn[ a * 3 ], T[ a ] - 0.4, Pn[ a * 3 + 2 ], Pn[ c * 3 ], T[ c ] - 0.4, Pn[ c * 3 + 2 ] );
+				for ( let q = 0; q < 2; q ++ ) Cn.push( 0.3, 0.29, 0.27 );
+				face.push( a, k, k + 1, a, k + 1, c );
+
+			}
+
+			const g = new THREE.BufferGeometry();
+			g.setAttribute( 'position', new THREE.Float32BufferAttribute( Pn, 3 ) );
+			g.setAttribute( 'color', new THREE.Float32BufferAttribute( Cn, 3 ) );
+			g.setIndex( [ ...idx, ...face ] );
+			g.computeVertexNormals();
+			G.push( [ g, this.mats.fill ] );
+
+		}
+
 		// deck: top and bottom faces from the outline, side walls round it
 		const shape = O.map( p => new THREE.Vector2( p[ 0 ], p[ 1 ] ) );
 		const tris = THREE.ShapeUtils.triangulateShape( shape, [] );
@@ -111,7 +214,6 @@ export class Structures {
 		for ( const t of tris ) for ( const k of t ) P.push( O[ k ][ 0 ], top( O[ k ][ 0 ], O[ k ][ 1 ] ), O[ k ][ 1 ] );
 		for ( const t of tris ) for ( const k of [ t[ 0 ], t[ 2 ], t[ 1 ] ] ) P.push( O[ k ][ 0 ], top( O[ k ][ 0 ], O[ k ][ 1 ] ) - TH, O[ k ][ 1 ] );
 		const wall = ( a, b, ya0, ya1, yb0, yb1 ) => P.push( a[ 0 ], ya0, a[ 1 ], b[ 0 ], yb0, b[ 1 ], b[ 0 ], yb1, b[ 1 ], a[ 0 ], ya0, a[ 1 ], b[ 0 ], yb1, b[ 1 ], a[ 0 ], ya1, a[ 1 ] );
-		const piers = [];
 		for ( let i = 0; i < O.length; i ++ ) {
 
 			const a = O[ i ], c = O[ ( i + 1 ) % O.length ];
@@ -127,7 +229,7 @@ export class Structures {
 			} else {
 
 				// abutment: the end wall goes down into the ground
-				wall( a, c, h( a[ 0 ], a[ 1 ] ) - 1, ta - TH, h( c[ 0 ], c[ 1 ] ) - 1, tc - TH );
+				wall( a, c, Math.min( h( a[ 0 ], a[ 1 ] ), ta - TH - 0.5 ) - 1, ta - TH, Math.min( h( c[ 0 ], c[ 1 ] ), tc - TH - 0.5 ) - 1, tc - TH );
 
 			}
 
@@ -141,21 +243,41 @@ export class Structures {
 		deck.setAttribute( 'uv', new THREE.Float32BufferAttribute( uv, 2 ) );
 		G.push( [ deck, this.mats.concrete ] );
 
-		// piers every 22 m on long bridges, but never on a street or path under the deck
+		// ---- piers: wall piers across the deck, as on a real viaduct, in the gaps between the street's carriageways
+		// (the median, the pavements) and never on a street or path under the deck ----
+		const piers = [];
 		const len = u1 - u0;
-		if ( len > 34 ) {
+		if ( len > 24 ) {
 
-			const n = Math.floor( len / 22 );
+			const n = Math.max( 1, Math.floor( len / 22 ) ), wallW = Math.max( 4, v1 - v0 - 2.4 ), PT = 1.8, CAP = 0.75;
+			const street = ( x, z, y ) => W.surface( x, z ) % 7 !== 0 || W.roads?.driveY( x, z, y ) != null;
+			const used = [];
 			for ( let k = 1; k <= n; k ++ ) {
 
-				const u = u0 + len * k / ( n + 1 );
-				for ( const v of [ - 1.6, 1.6 ] ) {
+				const ub = u0 + len * k / ( n + 1 );
+				for ( const off of [ 0, 1.5, - 1.5, 3, - 3, 4.5, - 4.5, 6, - 6, 8, - 8 ] ) {
 
-					const x = it.cx + ax * u - az * v, z = it.cz + az * u + ax * v;
-					if ( W.surface( x, z ) % 7 || W.roads?.driveY( x, z, top( x, z ) - 3 ) != null ) continue;
-					const y0 = h( x, z ) - 0.5, y1 = top( x, z ) - TH;
+					const u = ub + off;
+					if ( u < u0 + 3 || u > u1 - 3 || used.some( q => Math.abs( q - u ) < 6 ) ) continue;
+					const tt = top( ...at( u, 0 ) );
+					let clear = true, g = Infinity;
+					for ( const v of [ - wallW / 2, - wallW / 4, 0, wallW / 4, wallW / 2 ] ) for ( const du of [ - PT, 0, PT ] ) {
+
+						const [ x, z ] = at( u + du, ( v0 + v1 ) / 2 + v );
+						if ( street( x, z, tt - 3 ) ) clear = false;
+						g = Math.min( g, h( x, z ) );
+
+					}
+
+					if ( ! clear ) continue;
+					const y0 = g - 0.6, y1 = tt - TH - CAP;
 					if ( y1 - y0 < 1 ) continue;
-					piers.push( new THREE.CylinderGeometry( 0.6, 0.6, y1 - y0, 10 ).translate( x, ( y0 + y1 ) / 2, z ) );
+					const [ x, z ] = at( u, ( v0 + v1 ) / 2 );
+					const rot = Math.atan2( - az, ax );
+					piers.push( new THREE.BoxGeometry( PT, y1 - y0, wallW ).rotateY( rot ).translate( x, ( y0 + y1 ) / 2, z ) );
+					piers.push( new THREE.BoxGeometry( PT + 1.0, CAP, wallW + 1.0 ).rotateY( rot ).translate( x, y1 + CAP / 2, z ) );
+					used.push( u );
+					break;
 
 				}
 
@@ -165,28 +287,47 @@ export class Structures {
 
 		if ( piers.length ) G.push( [ mergeGeometries( piers.map( g => { g.deleteAttribute( 'uv' ); return g; } ) ), this.mats.dark ] );
 
-		// tracks: ballast bed, sleepers left out, two rails (1520 mm)
-		const strips = ( mat, offs, w, lift, hgt ) => {
+		// tracks: ballast bed, sleepers left out, two rails (1520 mm). They run on over the banks until the land rails take over.
+		const trackLines = [];
+		for ( const r of b.r ) {
 
-			const Q = [];
-			for ( const r of b.r ) for ( const o of offs ) for ( let i = 0; i + 1 < r.length; i ++ ) {
+			const line = r.map( q => [ q[ 0 ], q[ 1 ] ] );
+			for ( const bk of banks ) {
 
-				const a = r[ i ], c = r[ i + 1 ], l = Math.hypot( c[ 0 ] - a[ 0 ], c[ 1 ] - a[ 1 ] ) || 1, nx = - ( c[ 1 ] - a[ 1 ] ) / l, nz = ( c[ 0 ] - a[ 0 ] ) / l;
-				const p = ( q, s ) => [ q[ 0 ] + nx * ( o + s * w / 2 ), q[ 1 ] + nz * ( o + s * w / 2 ) ];
-				const A = p( a, - 1 ), B = p( a, 1 ), Cc = p( c, 1 ), D = p( c, - 1 );
-				const y = q => top( q[ 0 ], q[ 1 ] ) + lift + hgt;
-				Q.push( ...A.slice( 0, 1 ), y( A ), A[ 1 ], ...Cc.slice( 0, 1 ), y( Cc ), Cc[ 1 ], ...B.slice( 0, 1 ), y( B ), B[ 1 ], ...A.slice( 0, 1 ), y( A ), A[ 1 ], ...D.slice( 0, 1 ), y( D ), D[ 1 ], ...Cc.slice( 0, 1 ), y( Cc ), Cc[ 1 ] );
+				// continue the rail beyond the end of the bridge on this side, straight on
+				const first = bk.sgn < 0 ? U( r[ 0 ][ 0 ], r[ 0 ][ 1 ] ) < U( r[ r.length - 1 ][ 0 ], r[ r.length - 1 ][ 1 ] ) : U( r[ 0 ][ 0 ], r[ 0 ][ 1 ] ) > U( r[ r.length - 1 ][ 0 ], r[ r.length - 1 ][ 1 ] );
+				const pe = first ? r[ 0 ] : r[ r.length - 1 ], pn = first ? r[ 1 ] : r[ r.length - 2 ];
+				const l = Math.hypot( pe[ 0 ] - pn[ 0 ], pe[ 1 ] - pn[ 1 ] ) || 1, dx = ( pe[ 0 ] - pn[ 0 ] ) / l, dz = ( pe[ 1 ] - pn[ 1 ] ) / l;
+				const ext = [];
+				for ( let s = 4; s <= bk.Lf + 2; s += 4 ) ext.push( [ pe[ 0 ] + dx * s, pe[ 1 ] + dz * s ] );
+				if ( first ) line.unshift( ...ext.reverse() ); else line.push( ...ext );
 
 			}
 
-			if ( ! Q.length ) return;
-			const g = new THREE.BufferGeometry(); g.setAttribute( 'position', new THREE.Float32BufferAttribute( Q, 3 ) ); g.computeVertexNormals();
-			G.push( [ g, mat, true ] );
+			trackLines.push( line );
 
-		};
+		}
 
-		strips( this.mats.ballast, [ 0 ], 3.2, 0.02, 0.2 );
-		strips( this.mats.steel, [ - 0.76, 0.76 ], 0.08, 0.02, 0.36 );
+		// the same ballast bed, sleepers and rails as the land railway (roads.js), laid on the deck and the banks
+		const RM = W.roads && W.roads.mats;
+		const bed = new Builder( W, 3 ), sleepers = new Builder( W, 1 ), rails = new Builder( W, 1 );
+		for ( const B of [ bed, sleepers, rails ] ) B.v = function ( x, z, lift ) { this.p.push( x, bedAt( x, z ) + lift, z ); this.uv.push( x / this.rep, z / this.rep ); return this.p.length / 3 - 1; };
+		const hg = 1.52 / 2 + 0.036;
+		for ( const r of trackLines ) {
+
+			bed.strip( r, - hg - 1.0, hg + 1.0, 0.085, 3 );
+			for ( let i = 0; i + 1 < r.length; i ++ ) {
+
+				const a = r[ i ], c = r[ i + 1 ], l = Math.hypot( c[ 0 ] - a[ 0 ], c[ 1 ] - a[ 1 ] ) || 1, dx = ( c[ 0 ] - a[ 0 ] ) / l, dz = ( c[ 1 ] - a[ 1 ] ) / l;
+				for ( let s2 = 0; s2 < l; s2 += 0.65 ) sleepers.rect( a[ 0 ] + dx * s2, a[ 1 ] + dz * s2, dx, dz, 0.12, hg + 0.32, 0.12 );
+
+			}
+
+			for ( const sd of [ - 1, 1 ] ) rails.strip( r, sd * hg - 0.036, sd * hg + 0.036, 0.2, 2 );
+
+		}
+
+		const tracks = [ [ bed, RM ? RM.gravel : this.mats.ballast, 1 ], [ sleepers, RM ? RM.sleeper : this.mats.dark, 2 ], [ rails, RM ? RM.rail : this.mats.steel, 5 ] ];
 
 		const grp = new THREE.Group();
 		const solid = [];
@@ -200,6 +341,7 @@ export class Structures {
 
 		}
 
+		for ( const [ B, m, order ] of tracks ) { const mesh = B.mesh( m, order ); if ( mesh ) grp.add( mesh ); }
 		this.group.add( grp );
 		it.mesh = grp;
 		const all = mergeGeometries( solid );

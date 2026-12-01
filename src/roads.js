@@ -822,7 +822,7 @@ export class Roads {
 
 			if ( type === 0 || type === 3 ) { B.parking.polygon( flat, type === 3 ? 0.074 : 0.05 ); fillPoly( flat, 1 ); }
 			else if ( type === 1 ) { B.paving.polygon( flat, 0.06 ); fillPoly( flat, 2 ); }
-			else B.paving.polygon( flat, 0.16 );
+			else { B.paving.polygon( flat, 0.06 ); fillPoly( flat, 2 ); } // traffic islands: drawn flat and driveable (they were 16 cm proud with no ground under them, so the car sank into them)
 
 		}
 
