@@ -13,7 +13,7 @@
 //   lanes  same width but the lane count differs (lane lines jump sideways)
 import { readFileSync, readdirSync, writeFileSync, mkdirSync } from 'fs';
 
-const DIR = 'public/city', ORIGIN_E = 542000, ORIGIN_N = 6589000;
+const DIR = process.env.CITY_DIR || 'public/city', ORIGIN_E = 542000, ORIGIN_N = 6589000;
 const arg = k => { const i = process.argv.indexOf( k ); return i > 0 ? process.argv[ i + 1 ] : null; };
 const LIMIT = + ( arg( '--limit' ) || 1.0 ); // metres of width difference that show as a step
 const ANGLE = 35 * Math.PI / 180;

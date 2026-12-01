@@ -1366,10 +1366,12 @@ try {
 	// neighbour over the last metres (a taper, as built), and its lane lines run on from the neighbour's.
 	const cumOf = r => { const ch = r.chain, cs = [ 0 ]; for ( let k = 1; k < ch.length; k ++ ) cs.push( cs[ k - 1 ] + Math.hypot( PX[ ch[ k ] ] - PX[ ch[ k - 1 ] ], PZ[ ch[ k ] ] - PZ[ ch[ k - 1 ] ] ) ); return cs; };
 	const street = r => r.kind <= 2 && ! r.tram && r.chain && r.chain.length > 1;
+	// tapers also on service roads (a 3 m drive on from a 4.5 m service road used to end in a square step)
+	const taperable = r => r.kind <= 3 && ! r.tram && r.chain && r.chain.length > 1;
 	const endsAt = new Map(), usesAt = new Map(); // road point -> street ends there [ road, 0 start | 1 end ]; -> how many street arms meet there
 	for ( const r of car ) {
 
-		if ( ! street( r ) ) continue;
+		if ( ! taperable( r ) ) continue;
 		r.cs = cumOf( r ); r.len = r.cs[ r.cs.length - 1 ];
 		r.tp = [ 0, r.width, - 1, 0, 0, r.width, - 1, 0 ]; // taper at the start, at the end: length, width there, the neighbour's lanes and forward lanes
 		const ch = r.chain;
@@ -1378,10 +1380,53 @@ try {
 
 	}
 
-	let tapers = 0;
+	let tapers = 0, rampTapers = 0;
+	// the direction a way leaves a node in (towards its second point, at least ~6 m along)
+	const outDir = ( r, e ) => {
+
+		const ch = r.chain, n = ch.length, p0 = e ? ch[ n - 1 ] : ch[ 0 ];
+		let k = e ? n - 2 : 1, q = ch[ k ];
+		while ( Math.hypot( PX[ q ] - PX[ p0 ], PZ[ q ] - PZ[ p0 ] ) < 6 && ( e ? k > 0 : k < n - 1 ) ) { k += e ? - 1 : 1; q = ch[ k ]; }
+		const dx = PX[ q ] - PX[ p0 ], dz = PZ[ q ] - PZ[ p0 ], l = Math.hypot( dx, dz ) || 1;
+		return [ dx / l, dz / l ];
+
+	};
+	const STRAIGHT = Math.cos( 145 * Math.PI / 180 ); // outgoing directions at least 145 degrees apart: one runs on from the other
 	for ( const [ p, E ] of endsAt ) {
 
-		if ( E.length !== 2 || usesAt.get( p ) !== 2 || E[ 0 ][ 0 ] === E[ 1 ][ 0 ] ) continue;
+		if ( E.length < 2 ) continue;
+		// Where more arms meet (a slip road leaves, a side street joins), the way and its straight continuation still taper
+		// into each other: each end is paired with its straightest partner, if that is mutual. Cross streets are left alone.
+		if ( E.length !== 2 || usesAt.get( p ) !== 2 || E[ 0 ][ 0 ] === E[ 1 ][ 0 ] ) {
+
+			if ( usesAt.get( p ) !== E.length ) continue; // a street runs on through the node: a crossing, not a slip road
+			const D = E.map( ( [ r, e ] ) => outDir( r, e ) );
+			const best = i => { let q = - 1, bc = STRAIGHT; for ( let j = 0; j < E.length; j ++ ) { if ( j === i || E[ j ][ 0 ] === E[ i ][ 0 ] ) continue; const c = D[ i ][ 0 ] * D[ j ][ 0 ] + D[ i ][ 1 ] * D[ j ][ 1 ]; if ( c < bc ) { bc = c; q = j; } } return q; };
+			for ( let i = 0; i < E.length; i ++ ) {
+
+				const j = best( i );
+				if ( j < i || best( j ) !== i ) continue;
+				const [ R, e ] = E[ i ], [ P, pe ] = E[ j ];
+				if ( R.type !== P.type && ( R.type === 2 || P.type === 2 ) ) continue;
+				if ( Math.abs( R.width - P.width ) < 0.2 ) continue;
+				// only where the other arms are slip roads (they leave close along the pair); at a junction of cross streets the
+				// approach keeps its full width up to the stop line, turn lanes and all
+				const SLIP = Math.cos( 45 * Math.PI / 180 );
+				if ( ! E.every( ( a, k ) => k === i || k === j || a[ 0 ] === R || a[ 0 ] === P || D[ k ][ 0 ] * D[ i ][ 0 ] + D[ k ][ 1 ] * D[ i ][ 1 ] > SLIP || D[ k ][ 0 ] * D[ j ][ 0 ] + D[ k ][ 1 ] * D[ j ][ 1 ] > SLIP ) ) continue;
+				const [ W, we, N ] = R.width > P.width ? [ R, e, P ] : [ P, pe, R ];
+				const o = we * 4;
+				if ( W.tp[ o ] ) continue;
+				// a lane that leaves into a slip road narrows over about the same distance as one that just ends
+				W.tp[ o ] = Math.min( W.len * 0.45, Math.max( 16, Math.min( 90, ( W.width - N.width ) * 22 ) ) ); W.tp[ o + 1 ] = N.width;
+				if ( W.oneway === N.oneway && W.mark && N.mark ) { W.tp[ o + 2 ] = N.lanes; W.tp[ o + 3 ] = N.oneway ? 0 : N.lanesF ? ( we !== ( W === R ? pe : e ) ? N.lanesF : N.lanes - N.lanesF ) : 0; }
+				rampTapers ++;
+
+			}
+
+			continue;
+
+		}
+
 		// where the street bends at the joint, the square ends of the two ways leave a wedge open on the outside: a round cap closes it
 		if ( inside( PX[ p ], PZ[ p ] ) && E[ 0 ][ 0 ].type !== 2 && E[ 1 ][ 0 ].type !== 2 ) { const c = C( PX[ p ], PZ[ p ] ); ( c.jc || ( c.jc = [] ) ).push( r2( PX[ p ] ), r2( PZ[ p ] ), r2( Math.min( E[ 0 ][ 0 ].width, E[ 1 ][ 0 ].width ) / 2 ), r2( PH[ p ] ), Math.max( E[ 0 ][ 0 ].surf, E[ 1 ][ 0 ].surf ) ); }
 		for ( const [ a, b ] of [ E, [ E[ 1 ], E[ 0 ] ] ] ) {
@@ -1400,7 +1445,7 @@ try {
 
 	}
 
-	console.log( 'lane changes with a taper', tapers );
+	console.log( 'lane changes with a taper', tapers, 'at junctions and slip roads', rampTapers );
 	const ease = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * ( 3 - 2 * t );
 	const widthAt = ( r, s ) => { if ( ! r.tp ) return r.width; const T = r.tp; let w = r.width; if ( T[ 0 ] ) w += ( T[ 1 ] - r.width ) * ( 1 - ease( s / T[ 0 ] ) ); if ( T[ 4 ] ) w += ( T[ 5 ] - r.width ) * ( 1 - ease( ( r.len - s ) / T[ 4 ] ) ); return w; };
 	// point of a street at distance s from its start: x, z, height, direction
