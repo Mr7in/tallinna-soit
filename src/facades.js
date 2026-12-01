@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import { ORIGIN_E, ORIGIN_N } from './world.js';
 
-// Streams Maa- ja Ruumiamet textured LOD2 buildings (I3S scene layer, photo facades from oblique imagery)
-// around the car. The plain LOD2 buildings stay underneath for collisions and far away.
-const URL = 'https://tiles.arcgis.com/tiles/ZYGCYltwz5ExeoGm/arcgis/rest/services/hooned_lod2_tallinn_slpk/SceneServer/layers/0/nodes/';
-const REC = 7; // floats per leaf: res, x, z, y, r, texels, verts
+// Photo facades: Maa- ja Ruumiamet's textured LOD2 buildings (oblique imagery), packed at build time into one file per
+// 250 m chunk (scripts: the packs live in the R2 bucket under facades/v1). A pack holds a few 2048 px texture pages and
+// the walls that use each page, so a chunk is one request and a handful of draw calls. The plain LOD2 buildings stay
+// underneath for collisions and far away.
+const PACK = './api/r2/facades/v1/';
+const Q = 0.02; // metres per unit of the packed positions
+const nextFrame = () => new Promise( r => requestAnimationFrame( r ) );
 
 function facadeMaterial( tex, sharp ) {
 
@@ -55,8 +58,7 @@ export class Facades {
 		this.world = world;
 		this.group = new THREE.Group();
 		world.group.add( this.group );
-		this.chunkData = new Map(); // chunk key -> Float32Array | Promise
-		this.nodes = new Map(); // res -> { mesh, alive }
+		this.chunks = new Map(); // chunk key -> { alive, meshes }
 		this.queue = [];
 		this.active = 0;
 		this.radius = 230;
@@ -67,22 +69,11 @@ export class Facades {
 
 	}
 
-	chunk( key ) {
+	// world position of a chunk's centre
+	centre( cx, cy ) {
 
-		let d = this.chunkData.get( key );
-		if ( d === undefined ) {
-
-			this.chunkData.set( key, null );
-			fetch( `./city/f_${key}.bin` ).then( r => r.ok ? r.arrayBuffer() : null ).then( b => {
-
-				this.chunkData.set( key, b ? new Float32Array( b ) : new Float32Array( 0 ) );
-
-			} ).catch( () => this.chunkData.set( key, new Float32Array( 0 ) ) );
-			return null;
-
-		}
-
-		return d;
+		const m = this.world.manifest;
+		return [ m.gridE + cx * m.chunk + m.chunk / 2 - ORIGIN_E, - ( m.gridN + cy * m.chunk + m.chunk / 2 - ORIGIN_N ) ];
 
 	}
 
@@ -91,31 +82,25 @@ export class Facades {
 		if ( ! this.enabled || ! this.world.manifest || ! this.world.manifest.facadeChunks ) return;
 		const has = this.hasSet || ( this.hasSet = new Set( this.world.manifest.facadeChunks.map( c => c[ 0 ] + '_' + c[ 1 ] ) ) );
 		const [ cx, cy ] = this.world.chunkOf( x, z );
-		const R = this.radius, want = new Map(), span = R > 240 ? 2 : 1;
+		const R = this.radius, half = this.world.manifest.chunk * 0.71, span = Math.ceil( ( R + half ) / this.world.manifest.chunk ), want = new Map();
 		for ( let dy = - span; dy <= span; dy ++ ) for ( let dx = - span; dx <= span; dx ++ ) {
 
 			const key = ( cx + dx ) + '_' + ( cy + dy );
 			if ( ! has.has( key ) ) continue;
-			const d = this.chunk( key );
-			if ( ! d ) continue;
-			for ( let i = 0; i < d.length; i += REC ) {
-
-				const dist = Math.hypot( d[ i + 1 ] - x, d[ i + 2 ] - z ) - d[ i + 4 ];
-				if ( dist < R ) want.set( d[ i ], { i, d, dist } );
-
-			}
+			const [ wx, wz ] = this.centre( cx + dx, cy + dy ), dist = Math.hypot( wx - x, wz - z ) - half;
+			if ( dist < R ) want.set( key, dist );
 
 		}
 
-		for ( const [ res, n ] of this.nodes ) if ( ! want.has( res ) ) {
+		for ( const [ key, c ] of this.chunks ) if ( ! want.has( key ) ) {
 
-			const d = n.leaf ? Math.hypot( n.leaf.x - x, n.leaf.z - z ) - n.leaf.r : 1e9;
-			if ( d > R + 40 ) this.drop( res, n );
+			const [ kx, ky ] = key.split( '_' ).map( Number ), [ wx, wz ] = this.centre( kx, ky );
+			if ( Math.hypot( wx - x, wz - z ) - half > R + 60 ) this.drop( key, c );
 
 		}
 
 		const q = [];
-		for ( const [ res, w ] of want ) if ( ! this.nodes.has( res ) ) q.push( [ w.dist, res, w ] );
+		for ( const [ key, dist ] of want ) if ( ! this.chunks.has( key ) ) q.push( [ dist, key ] );
 		q.sort( ( a, b ) => a[ 0 ] - b[ 0 ] );
 		this.queue = q;
 		this.pump();
@@ -124,19 +109,17 @@ export class Facades {
 
 	pump() {
 
-		while ( this.active < 8 && this.queue.length ) {
+		while ( this.active < 3 && this.queue.length ) {
 
-			const [ , res, w ] = this.queue.shift();
-			if ( this.nodes.has( res ) ) continue;
-			const d = w.d, i = w.i;
-			const leaf = { x: d[ i + 1 ], z: d[ i + 2 ], y: d[ i + 3 ], r: d[ i + 4 ], texels: d[ i + 5 ] };
-			const n = { alive: true, mesh: null, leaf };
-			this.nodes.set( res, n );
+			const [ , key ] = this.queue.shift();
+			if ( this.chunks.has( key ) ) continue;
+			const c = { alive: true, meshes: [] };
+			this.chunks.set( key, c );
 			this.active ++;
-			this.load( res, n ).catch( () => {
+			this.load( key, c ).catch( () => {
 
 				this.failures ++;
-				if ( this.failures > 40 && this.nodes.size < 5 ) this.enabled = false;
+				if ( this.failures > 12 && this.chunks.size < 4 ) this.enabled = false;
 
 			} ).finally( () => {
 
@@ -149,108 +132,91 @@ export class Facades {
 
 	}
 
-	async load( res, n ) {
+	async load( key, c ) {
 
-		const [ gb, img ] = await Promise.all( [
-			fetch( URL + res + '/geometries/0' ).then( r => {
+		const r = await fetch( PACK + key + '.bin' );
+		if ( ! r.ok ) throw new Error( 'pack ' + r.status );
+		const buf = await r.arrayBuffer();
+		if ( ! c.alive ) return;
+		const H = new Uint32Array( buf, 0, 4 );
+		if ( H[ 0 ] !== 0x31465254 ) throw new Error( 'pack format' ); // 'TRF1'
+		const nPages = H[ 1 ], V = H[ 2 ], table = new Uint32Array( buf, 16, nPages * 4 ), pad = n => ( n + 3 ) & ~ 3;
+		const uvOff = 16 + nPages * 16, regOff = uvOff + V * 8, posOff = regOff + V * 8, nrmOff = posOff + pad( V * 6 );
+		let texOff = nrmOff + pad( V * 3 );
+		const [ kx, ky ] = key.split( '_' ).map( Number ), [ X0, Z0 ] = this.centre( kx, ky );
+		for ( let i = 0; i < nPages; i ++ ) {
 
-				if ( ! r.ok ) throw new Error( 'geom ' + r.status );
-				return r.arrayBuffer();
+			const bytes = table[ i * 4 ], v0 = table[ i * 4 + 1 ], n = table[ i * 4 + 2 ], ph = table[ i * 4 + 3 ];
+			const blob = new Blob( [ new Uint8Array( buf, texOff, bytes ) ], { type: 'image/webp' } );
+			texOff += bytes;
+			if ( ! n ) continue;
+			// decoded off the main thread; phones take the pages at half size
+			const k = Math.min( 1, this.maxTex / 2048 );
+			const img = await createImageBitmap( blob, k < 1 ? { resizeWidth: Math.round( 2048 * k ), resizeHeight: Math.max( 1, Math.round( ph * k ) ), resizeQuality: 'high' } : undefined );
+			await nextFrame(); // one page (one texture upload) a frame
+			if ( ! c.alive ) { if ( img.close ) img.close(); return; }
+			const pos = new Int16Array( buf, posOff + v0 * 6, n * 3 ), uv = new Float32Array( buf, uvOff + v0 * 8, n * 2 ), reg = new Uint16Array( buf, regOff + v0 * 8, n * 4 );
+			const g = new THREE.BufferGeometry();
+			let scale = Q;
+			// streets under buildings: the photo walls across the passage are cut out like the plain buildings
+			const wp = new Float32Array( n * 3 );
+			for ( let j = 0; j < n; j ++ ) { wp[ j * 3 ] = pos[ j * 3 ] * Q + X0; wp[ j * 3 + 1 ] = pos[ j * 3 + 1 ] * Q; wp[ j * 3 + 2 ] = pos[ j * 3 + 2 ] * Q + Z0; }
+			const cut = this.world.passageCut( { pos: wp, attrs: [ new Float32Array( uv ), Float32Array.from( reg ) ], index: null } );
+			if ( cut ) {
 
-			} ),
-			fetch( URL + res + '/textures/0' ).then( r => {
+				const ix = cut.index, m = ix.length, P = new Float32Array( m * 3 ), UV = new Float32Array( m * 2 ), REG = new Uint16Array( m * 4 );
+				for ( let j = 0; j < m; j ++ ) {
 
-				if ( ! r.ok ) throw new Error( 'tex ' + r.status );
-				return r.blob();
+					const q = ix[ j ];
+					P[ j * 3 ] = cut.pos[ q * 3 ] - X0; P[ j * 3 + 1 ] = cut.pos[ q * 3 + 1 ]; P[ j * 3 + 2 ] = cut.pos[ q * 3 + 2 ] - Z0;
+					UV[ j * 2 ] = cut.attrs[ 0 ][ q * 2 ]; UV[ j * 2 + 1 ] = cut.attrs[ 0 ][ q * 2 + 1 ];
+					for ( let e = 0; e < 4; e ++ ) REG[ j * 4 + e ] = Math.round( cut.attrs[ 1 ][ q * 4 + e ] );
 
-			} ).then( async b => {
+				}
 
-				const probe = await createImageBitmap( b );
-				const s = Math.min( 1, this.maxTex / Math.max( probe.width, probe.height ) );
-				if ( s >= 1 ) return probe;
-				const w = Math.max( 4, Math.round( probe.width * s ) ), h = Math.max( 4, Math.round( probe.height * s ) );
-				probe.close();
-				return createImageBitmap( b, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' } );
+				g.setAttribute( 'position', new THREE.BufferAttribute( P, 3 ) );
+				g.setAttribute( 'uv', new THREE.BufferAttribute( UV, 2 ) );
+				g.setAttribute( 'uvRegion', new THREE.BufferAttribute( REG, 4, true ) );
+				g.computeVertexNormals();
+				scale = 1;
 
-			} )
-		] );
-		if ( ! n.alive ) {
+			} else {
 
-			img.close && img.close();
-			return;
-
-		}
-
-		let buf = gb;
-		const head = new Uint8Array( buf, 0, 2 );
-		if ( head[ 0 ] === 0x1f && head[ 1 ] === 0x8b ) buf = await new Response( new Blob( [ buf ] ).stream().pipeThrough( new DecompressionStream( 'gzip' ) ) ).arrayBuffer();
-		const vc = new Uint32Array( buf, 0, 2 )[ 0 ];
-		let o = 8;
-		const pos = new Float32Array( buf, o, vc * 3 ); o += vc * 12;
-		o += vc * 12; // normals (we compute flat ones)
-		const uv = new Float32Array( buf, o, vc * 2 ); o += vc * 8;
-		o += vc * 4; // colour
-		const reg = new Uint16Array( buf.slice( o, o + vc * 8 ) );
-
-		// I3S positions are offsets from the node centre in L-EST97 metres (E, N, H)
-		const cx = n.leaf.x, cz = n.leaf.z, cy = n.leaf.y;
-		const p = new Float32Array( vc * 3 );
-		for ( let k = 0; k < vc; k ++ ) {
-
-			p[ k * 3 ] = pos[ k * 3 ];
-			p[ k * 3 + 1 ] = pos[ k * 3 + 2 ];
-			p[ k * 3 + 2 ] = - pos[ k * 3 + 1 ];
-
-		}
-
-		let P = p, UV = new Float32Array( uv ), REG = reg;
-		// streets under buildings: the photo walls across the passage are cut out like the plain buildings
-		const wp = new Float32Array( vc * 3 );
-		for ( let k = 0; k < vc; k ++ ) { wp[ k * 3 ] = p[ k * 3 ] + cx; wp[ k * 3 + 1 ] = p[ k * 3 + 1 ] + cy; wp[ k * 3 + 2 ] = p[ k * 3 + 2 ] + cz; }
-		const cut = this.world.passageCut( { pos: wp, attrs: [ UV, Float32Array.from( reg ) ], index: null } );
-		if ( cut ) {
-
-			const ix = cut.index, n = ix.length;
-			P = new Float32Array( n * 3 ); UV = new Float32Array( n * 2 ); REG = new Uint16Array( n * 4 );
-			for ( let k = 0; k < n; k ++ ) {
-
-				const i = ix[ k ];
-				P[ k * 3 ] = cut.pos[ i * 3 ] - cx; P[ k * 3 + 1 ] = cut.pos[ i * 3 + 1 ] - cy; P[ k * 3 + 2 ] = cut.pos[ i * 3 + 2 ] - cz;
-				UV[ k * 2 ] = cut.attrs[ 0 ][ i * 2 ]; UV[ k * 2 + 1 ] = cut.attrs[ 0 ][ i * 2 + 1 ];
-				for ( let j = 0; j < 4; j ++ ) REG[ k * 4 + j ] = Math.round( cut.attrs[ 1 ][ i * 4 + j ] );
+				// straight from the pack: no copies, normals included
+				g.setAttribute( 'position', new THREE.BufferAttribute( pos, 3 ) );
+				g.setAttribute( 'normal', new THREE.BufferAttribute( new Int8Array( buf, nrmOff + v0 * 3, n * 3 ), 3, true ) );
+				g.setAttribute( 'uv', new THREE.BufferAttribute( uv, 2 ) );
+				g.setAttribute( 'uvRegion', new THREE.BufferAttribute( reg, 4, true ) );
 
 			}
 
-		}
+			g.computeBoundingSphere();
+			const tex = new THREE.Texture( img );
+			tex.colorSpace = THREE.SRGBColorSpace;
+			tex.flipY = false;
+			tex.anisotropy = 8;
+			tex.needsUpdate = true;
+			const mesh = new THREE.Mesh( g, facadeMaterial( tex, this.sharp ) );
+			mesh.position.set( X0, 0, Z0 );
+			mesh.scale.setScalar( scale );
+			c.meshes.push( mesh );
+			this.group.add( mesh );
 
-		const g = new THREE.BufferGeometry();
-		g.setAttribute( 'position', new THREE.BufferAttribute( P, 3 ) );
-		g.setAttribute( 'uv', new THREE.BufferAttribute( UV, 2 ) );
-		g.setAttribute( 'uvRegion', new THREE.BufferAttribute( REG, 4, true ) );
-		g.computeVertexNormals();
-		g.computeBoundingSphere();
-		const tex = new THREE.Texture( img );
-		tex.colorSpace = THREE.SRGBColorSpace;
-		tex.flipY = false;
-		tex.anisotropy = 8;
-		tex.needsUpdate = true;
-		const mesh = new THREE.Mesh( g, facadeMaterial( tex, this.sharp ) );
-		mesh.position.set( cx, cy, cz );
-		n.mesh = mesh;
-		this.group.add( mesh );
+		}
 
 	}
 
-	drop( res, n ) {
+	drop( key, c ) {
 
-		n.alive = false;
-		this.nodes.delete( res );
-		if ( n.mesh ) {
+		c.alive = false;
+		this.chunks.delete( key );
+		for ( const mesh of c.meshes ) {
 
-			this.group.remove( n.mesh );
-			n.mesh.geometry.dispose();
-			n.mesh.material.map.dispose();
-			n.mesh.material.dispose();
+			this.group.remove( mesh );
+			mesh.geometry.dispose();
+			if ( mesh.material.map.image && mesh.material.map.image.close ) mesh.material.map.image.close();
+			mesh.material.map.dispose();
+			mesh.material.dispose();
 
 		}
 

@@ -1,5 +1,5 @@
 // Extra world data (run after prepare-city):
-//   - index of Maa- ja Ruumiamet textured LOD2 buildings (I3S)  -> public/city/f_X_Y.bin
+//   - photo facades: the list of chunks packed into R2 (facade-packs.json)
 //   - OpenStreetMap roads, crossings, lamps, traffic lights, bus stops, cameras -> public/city/o_X_Y.json
 // Credits: textured buildings Maa- ja Ruumiamet; roads and street furniture © OpenStreetMap contributors (ODbL)
 import { writeFileSync, existsSync, readFileSync } from 'node:fs';
@@ -21,7 +21,11 @@ const chunkOfEN = ( E, N ) => [ Math.floor( ( E - GRID_E ) / CHUNK ), Math.floor
 // =============== textured buildings: crawl the I3S node pages once, keep the textured leaves ===============
 console.log( 'facades…' );
 const oldExtra = ( () => { try { return JSON.parse( readFileSync( OUT + '/extra.json', 'utf8' ) ); } catch { return null; } } )();
-if ( process.env.SKIP_FACADES && oldExtra ) { extra.facadeChunks = oldExtra.facadeChunks; console.log( 'facades reused', extra.facadeChunks.length ); }
+// The photo facades are packed once into the R2 bucket (scripts/facade-pack.py, facades/v1/<chunk>.bin); the list of
+// packed chunks is in facade-packs.json. Without that file the old per-building index is crawled as before.
+const packed = ( () => { try { return JSON.parse( readFileSync( new URL( './facade-packs.json', import.meta.url ), 'utf8' ) ); } catch { return null; } } )();
+if ( packed ) { extra.facadeChunks = packed; console.log( 'facade packs (R2)', packed.length ); }
+else if ( process.env.SKIP_FACADES && oldExtra ) { extra.facadeChunks = oldExtra.facadeChunks; console.log( 'facades reused', extra.facadeChunks.length ); }
 else try {
 
 	const U = 'https://tiles.arcgis.com/tiles/ZYGCYltwz5ExeoGm/arcgis/rest/services/hooned_lod2_tallinn_slpk/SceneServer/layers/0';
