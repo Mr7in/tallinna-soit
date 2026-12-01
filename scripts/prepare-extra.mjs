@@ -327,7 +327,7 @@ try {
 		const turns = v => ( v || '' ).split( '|' ).map( l => { let m = 0; for ( const q of l.split( ';' ) ) m |= /left|reverse/.test( q ) && ! /merge/.test( q ) ? 1 : q === 'through' ? 2 : /right/.test( q ) && ! /merge/.test( q ) ? 4 : 0; return m; } );
 		const turnF = oneway ? ( t[ 'turn:lanes' ] ? turns( t[ 'turn:lanes' ] ) : null ) : t[ 'turn:lanes:forward' ] ? turns( t[ 'turn:lanes:forward' ] ) : null;
 		const turnB = ! oneway && t[ 'turn:lanes:backward' ] ? turns( t[ 'turn:lanes:backward' ] ) : null;
-		roads.push( { pts, kind, width, lanes, oneway: oneway ? 1 : 0, back: t.oneway === '-1' ? 1 : 0, bridge: ! tunnel && t.bridge && t.bridge !== 'no' ? 1 : 0, tunnel, side, surf, hw, lanesF, name: t.name || '', id: wid, noCar, passage, mark, turnF, turnB } );
+		roads.push( { pts, kind, width, lanes, oneway: oneway ? 1 : 0, back: t.oneway === '-1' ? 1 : 0, bridge: ! tunnel && t.bridge && t.bridge !== 'no' ? 1 : 0, tunnel, side, surf, hw, lanesF, name: t.name || '', id: wid, noCar, passage, mark, turnF, turnB, lt: parseInt( t.lanes ) > 0 || lanesF ? 1 : 0, wt: w > 1 && w < 40 ? 1 : 0, link: link ? 1 : 0, svc: t.service || '' } );
 		if ( kind <= 3 ) pts.forEach( ( p, k ) => {
 
 			useCount[ p ] = Math.min( 255, useCount[ p ] + ( k === 0 || k === pts.length - 1 ? 1 : 2 ) );
@@ -335,6 +335,54 @@ try {
 			nodeWays.get( p ).push( [ ri, k ] );
 
 		} );
+
+	}
+
+	// Lane counts for the stretches where OpenStreetMap has none. They used to get the default of their class (a primary
+	// road: four lanes), so a street mapped with two lanes suddenly grew to four for one stretch and back. Now a stretch
+	// without a count takes it from the same street on either side (same name or, unnamed, the only continuation; same
+	// class and direction), stretch by stretch outwards from the mapped ones. Only what is left over keeps the default.
+	{
+
+		const lanesStat = () => { let n = 0, both = 0; for ( const [ , L ] of nodeWays ) { const E = L.filter( ( [ ri, k ] ) => k === 0 || k === roads[ ri ].pts.length - 1 ); if ( L.length !== 2 || E.length !== 2 ) continue; const a = roads[ E[ 0 ][ 0 ] ], b = roads[ E[ 1 ][ 0 ] ]; if ( a === b || a.hw === 'service' || b.hw === 'service' || a.oneway !== b.oneway ) continue; if ( a.lanes !== b.lanes ) { n ++; if ( a.lt && b.lt ) both ++; } } return [ n, both ]; };
+		const before = lanesStat();
+		const cand = roads.filter( r => r.kind <= 3 && CAR[ r.hw ] && ! r.lt && r.hw !== 'service' && ! r.link );
+		let got = 0;
+		for ( let pass = 0; pass < 60; pass ++ ) {
+
+			let changed = 0;
+			for ( const r of cand ) {
+
+				if ( r.lt ) continue;
+				const found = [];
+				for ( const p of [ r.pts[ 0 ], r.pts[ r.pts.length - 1 ] ] ) {
+
+					const L = ( nodeWays.get( p ) || [] ).filter( ( [ ri, k ] ) => roads[ ri ] !== r && ( k === 0 || k === roads[ ri ].pts.length - 1 ) );
+					for ( const [ ri ] of L ) {
+
+						const o = roads[ ri ];
+						if ( ! o.lt || o.hw !== r.hw || o.oneway !== r.oneway || o.link ) continue;
+						if ( r.name ? o.name === r.name : ! o.name && L.length === 1 ) found.push( o );
+
+					}
+
+				}
+
+				if ( ! found.length ) continue;
+				const o = found.reduce( ( a, b ) => b.lanes < a.lanes ? b : a ); // two different neighbours: the narrower one, no bulge between them
+				r.lanes = o.lanes; r.lanesF = found.length === 1 || found.every( f => f.lanesF === o.lanesF ) ? o.lanesF : 0;
+				if ( ! r.wt ) r.width = r.lanes * CAR[ r.hw ][ 1 ];
+				if ( o.mark > r.mark && r.surf === 0 ) r.mark = o.mark;
+				r.lt = 2; changed ++; got ++;
+
+			}
+
+			if ( ! changed ) break;
+
+		}
+
+		const after = lanesStat();
+		console.log( 'lane counts taken from the same street', got, 'of', cand.length, 'without one; lane count changes between two stretches', before[ 0 ], '->', after[ 0 ], '(mapped on both sides:', after[ 1 ] + ')' );
 
 	}
 
@@ -426,6 +474,22 @@ try {
 		const x0 = Math.max( 0, Math.min( w - 2, Math.floor( gx ) ) ), y0 = Math.max( 0, Math.min( w - 2, Math.floor( gy ) ) );
 		const ax = gx - x0, ay = gy - y0;
 		return ( ( d[ y0 * w + x0 ] * ( 1 - ax ) + d[ y0 * w + x0 + 1 ] * ax ) * ( 1 - ay ) + ( d[ ( y0 + 1 ) * w + x0 ] * ( 1 - ax ) + d[ ( y0 + 1 ) * w + x0 + 1 ] * ax ) * ay ) / 20;
+
+	};
+
+	// the terrain as measured (5 m cells, not smoothed): on the middle of a road on an embankment this is the road itself
+	const rawCache = new Map();
+	const terrainRaw = ( x, z ) => {
+
+		const E = x + OE, N = - z + ON, span = T.tile * T.cell;
+		const tx = Math.floor( ( E - T.e0 ) / span ), ty = Math.floor( ( N - T.n0 ) / span ), key = tx + '_' + ty;
+		if ( ! rawCache.has( key ) ) { const f = `${OUT}/h_${key}.bin`; rawCache.set( key, existsSync( f ) ? new Int16Array( readFileSync( f ).buffer.slice( 0 ) ) : null ); }
+		const d = rawCache.get( key );
+		if ( ! d ) return - 1e9;
+		const w = T.tile + 1, gx = ( E - T.e0 - tx * span ) / T.cell, gy = ( N - T.n0 - ty * span ) / T.cell;
+		const x0 = Math.max( 0, Math.min( w - 2, Math.floor( gx ) ) ), y0 = Math.max( 0, Math.min( w - 2, Math.floor( gy ) ) );
+		const ax = gx - x0, ay = gy - y0;
+		return ( ( d[ y0 * w + x0 ] * ( 1 - ax ) + d[ y0 * w + x0 + 1 ] * ax ) * ( 1 - ay ) + ( d[ ( y0 + 1 ) * w + x0 ] * ( 1 - ax ) + d[ ( y0 + 1 ) * w + x0 + 1 ] * ax ) * ay ) / 10;
 
 	};
 
@@ -705,11 +769,13 @@ try {
 
 	};
 
-	const GMAX = 0.08;
+	const GMAX = 0.08, GMAJOR = 0.06; // steepest ground road; on the big roads (motorway to secondary) 6 %, so a ramp up to a bridge is long and even
+	let PMAJ = null;
 	const limitGrade = () => {
 
 		// a ground point may not be steeper than 8 % against its neighbours; measured points and decks do not move.
 		// Work list: only the points around a violation are looked at again.
+		if ( ! PMAJ ) { PMAJ = new Uint8Array( NP ); for ( const r of car ) if ( r.kind === 1 && r.chain ) for ( const p of r.chain ) PMAJ[ p ] = 1; }
 		let q = Array.from( { length: NP }, ( _, i ) => i );
 		const inQ = new Uint8Array( NP );
 		for ( let it = 0; it < 600 && q.length; it ++ ) {
@@ -723,7 +789,7 @@ try {
 
 					const j = A[ k ], mj = PTY[ j ] === 0 && ! PF[ j ];
 					if ( ! mi && ! mj ) continue;
-					const lim = GMAX * A[ k + 1 ], d = PH[ i ] - PH[ j ];
+					const lim = ( PMAJ[ i ] && PMAJ[ j ] ? GMAJOR : GMAX ) * A[ k + 1 ], d = PH[ i ] - PH[ j ];
 					if ( Math.abs( d ) <= lim + 0.005 ) continue;
 					const ex = ( Math.abs( d ) - lim ) * Math.sign( d );
 					if ( mi && mj ) { PH[ i ] -= ex / 2; PH[ j ] += ex / 2; } else if ( mi ) PH[ i ] -= ex; else PH[ j ] += ex;
@@ -751,6 +817,40 @@ try {
 		const c = structTops( PX[ i ], PZ[ i ] ).filter( h => h > PT[ i ] + 0.5 );
 		if ( ! c.length ) continue;
 		if ( Math.max( ...c ) - Math.min( ...c ) < 1 ) { PH[ i ] = c.reduce( ( a, b ) => a + b ) / c.length; PF[ i ] = 1; measured ++; } else cand.set( i, c );
+
+	}
+
+	// The way up to a bridge. The smoothed terrain wears an embankment down by a metre or two, so the road came to the
+	// deck too low and climbed the last metres at the steepest grade allowed: a kink at the end of every viaduct.
+	// Within 250 m of a measured deck the road follows the terrain as measured on its own centre line (never lower than before).
+	{
+
+		let lifted = 0;
+		const seen = new Uint8Array( NP );
+		for ( let i = 0; i < NP; i ++ ) {
+
+			if ( PF[ i ] !== 1 ) continue;
+			const q = [ i ], dist = new Map( [ [ i, 0 ] ] );
+			while ( q.length ) {
+
+				const a = q.shift(), A = adj[ a ];
+				for ( let k = 0; k < A.length; k += 2 ) {
+
+					const b = A[ k ], db = dist.get( a ) + A[ k + 1 ];
+					if ( db > 250 || PTY[ b ] !== 0 || PF[ b ] || ( dist.has( b ) && dist.get( b ) <= db ) ) continue;
+					dist.set( b, db ); q.push( b );
+					if ( seen[ b ] ) continue;
+					seen[ b ] = 1;
+					const raw = terrainRaw( PX[ b ], PZ[ b ] );
+					if ( raw > PT[ b ] + 0.1 ) { PT[ b ] = Math.min( raw, PT[ b ] + 5 ); PH[ b ] = Math.max( PH[ b ], PT[ b ] ); lifted ++; }
+
+				}
+
+			}
+
+		}
+
+		console.log( 'road points near bridges put on the measured embankment', lifted );
 
 	}
 
@@ -865,6 +965,46 @@ try {
 		console.log( 'roads cut down under bridges', dug.reduce( ( a, v ) => a + ( v >= 0.15 ? 1 : 0 ), 0 ), 'points eased around them', eased );
 
 	}
+	// A list of every road bridge with what can be wrong with it, for checking them one by one (BRIDGE_REPORT=file).
+	if ( process.env.BRIDGE_REPORT ) {
+
+		const rows = [];
+		for ( const r of car ) {
+
+			if ( r.type !== 1 || r.tram ) continue;
+			const ch = r.chain, own = new Set( ch );
+			let len = 0, meas = 0, grade = 0, step = 0, clear = 99, under = '';
+			for ( const i of ch ) if ( PF[ i ] === 1 ) meas ++;
+			for ( let k = 0; k + 1 < ch.length; k ++ ) {
+
+				const a = ch[ k ], b = ch[ k + 1 ], d = Math.hypot( PX[ b ] - PX[ a ], PZ[ b ] - PZ[ a ] );
+				len += d;
+				if ( d > 2 ) grade = Math.max( grade, Math.abs( PH[ b ] - PH[ a ] ) / d );
+				const S = segGrid.get( Math.floor( ( PX[ a ] + PX[ b ] ) / 2 / SG ) + ',' + Math.floor( ( PZ[ a ] + PZ[ b ] ) / 2 / SG ) ) || [];
+				for ( let q = 0; q < S.length; q += 3 ) {
+
+					const c = S[ q ], e = S[ q + 1 ], o = car[ S[ q + 2 ] ];
+					if ( o === r || o.type === 1 || own.has( c ) || own.has( e ) ) continue;
+					const t = segX( PX[ a ], PZ[ a ], PX[ b ], PZ[ b ], PX[ c ], PZ[ c ], PX[ e ], PZ[ e ] );
+					if ( t === null ) continue;
+					const mine = PH[ a ] + ( PH[ b ] - PH[ a ] ) * t, gap = mine - ( PH[ c ] + PH[ e ] ) / 2;
+					if ( gap < clear ) { clear = gap; under = o.name || o.hw; }
+
+				}
+
+			}
+
+			for ( const e of [ ch[ 0 ], ch[ ch.length - 1 ] ] ) { const A = adj[ e ]; for ( let k = 0; k < A.length; k += 2 ) if ( ! own.has( A[ k ] ) && A[ k + 1 ] > 2 ) step = Math.max( step, Math.abs( PH[ e ] - PH[ A[ k ] ] ) / A[ k + 1 ] ); }
+			const m = ch[ ch.length >> 1 ];
+			rows.push( { name: r.name || r.hw, id: r.id, x: Math.round( PX[ m ] ), z: Math.round( PZ[ m ] ), len: Math.round( len ), lanes: r.lanes, measured: + ( meas / ch.length ).toFixed( 2 ), over: + ( PH[ m ] - PT[ m ] ).toFixed( 1 ), grade: + grade.toFixed( 3 ), endGrade: + step.toFixed( 3 ), clear: clear === 99 ? null : + clear.toFixed( 1 ), under } );
+
+		}
+
+		writeFileSync( process.env.BRIDGE_REPORT, JSON.stringify( rows ) );
+		console.log( 'bridge report', rows.length, 'bridges' );
+
+	}
+
 	// passages under buildings: boxes the client cuts out of the buildings (src/passages.js)
 	try {
 
@@ -1253,7 +1393,8 @@ try {
 			if ( R.oneway === P.oneway && R.mark && P.mark ) { n = P.lanes; f = P.oneway ? 0 : P.lanesF ? ( same ? P.lanesF : P.lanes - P.lanesF ) : 0; }
 			const o = e * 4;
 			R.tp[ o + 2 ] = n; R.tp[ o + 3 ] = f;
-			if ( R.width > P.width + 0.2 ) { R.tp[ o ] = Math.min( R.len * 0.45, Math.max( 12, Math.min( 40, ( R.width - P.width ) * 8 ) ) ); R.tp[ o + 1 ] = P.width; tapers ++; }
+			// a lane comes in over about 75 m, as on the street (it was 27 m: a visible bulge)
+			if ( R.width > P.width + 0.2 ) { R.tp[ o ] = Math.min( R.len * 0.45, Math.max( 16, Math.min( 90, ( R.width - P.width ) * 22 ) ) ); R.tp[ o + 1 ] = P.width; tapers ++; }
 
 		}
 

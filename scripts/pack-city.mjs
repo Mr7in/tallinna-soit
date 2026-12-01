@@ -65,6 +65,7 @@ for ( const [ id, list ] of packs ) {
 
 }
 
-for ( const list of packs.values() ) for ( const f of list ) rmSync( `${OUT}/${f.name}` );
+// KEEP_LOOSE=1 leaves the loose files where they are (then keep them out of the archive: tar --exclude)
+if ( ! process.env.KEEP_LOOSE ) for ( const list of packs.values() ) for ( const f of list ) rmSync( `${OUT}/${f.name}` );
 console.log( loose ? `packed ${loose} chunk files into ${packs.size} packs, ${( bytes / 1e6 ).toFixed( 1 )} MB` : 'chunk files already packed' );
 console.log( 'files in public/city:', readdirSync( OUT ).length );
