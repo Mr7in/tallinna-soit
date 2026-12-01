@@ -645,6 +645,7 @@ function refreshUI() {
 	$( 'cb-hp' ).style.width = sp.hp / mx( 'hp' ) * 100 + '%'; $( 'cb-kg' ).style.width = sp.mass / mx( 'mass' ) * 100 + '%'; $( 'cb-rpm' ).style.width = sp.redline / mx( 'redline' ) * 100 + '%';
 	$( 'go-sub' ).textContent = sp.name + ' · ' + t( PLACES[ S.place ].name );
 	$( 'u-sound' ).classList.toggle( 'off', S.music <= 0 && S.sfx <= 0 );
+	{ const v = $( 'mp' ).querySelector( 'input' ); v.value = Math.round( S.music * 100 ); v.style.setProperty( '--p', S.music * 100 + '%' ); }
 	if ( inMenu && menuView === 'garage' && ( ! showCar || showCar.id !== S.car ) ) makeShowCar();
 	const cv = S.colors[ S.car ];
 	if ( typeof cv === 'string' ) $( 'g-color' ).value = cv;
@@ -751,10 +752,11 @@ function initTabs( list, panes, onSel ) {
 for ( const el of document.querySelectorAll( '[data-mp]' ) ) el.innerHTML = '<img alt="" width="64" height="64"><div class="meta"><small></small><b></b></div><div class="ctl"><button class="nav" data-a="prev" aria-label="Eelmine lugu">&#9198;</button><button class="nav" data-a="play" aria-label="Esita / paus">&#9654;</button><button class="nav" data-a="next" aria-label="Järgmine lugu">&#9197;</button></div>';
 document.addEventListener( 'click', e => {
 
-	const b = e.target.closest( '.mplayer button[data-a]' );
+	const b = e.target.closest( '.mplayer button[data-a], #mp button[data-a]' );
 	if ( ! b ) return;
 	audio.unlock();
-	if ( b.dataset.a === 'next' ) audio.nextTrack( true ); else if ( b.dataset.a === 'prev' ) audio.prevTrack(); else audio.togglePlay();
+	if ( b.closest( '#mp' ) ) b.blur(); // SPACE must stay the handbrake, not press the button again
+	if ( b.dataset.a === 'size' ) mpToggle(); else if ( b.dataset.a === 'next' ) audio.nextTrack( true ); else if ( b.dataset.a === 'prev' ) audio.prevTrack(); else audio.togglePlay();
 
 } );
 
@@ -1460,7 +1462,8 @@ function applyLang() {
 	refreshAccount();
 	if ( menuView === 'modes' ) buildModeList( false );
 	if ( menuView === 'boards' ) lbRedraw();
-	for ( const el of document.querySelectorAll( '.mplayer .ctl button' ) ) el.setAttribute( 'aria-label', t( { prev: 'Eelmine lugu', play: 'Esita / paus', next: 'Järgmine lugu' }[ el.dataset.a ] ) );
+	$( 'mp' ).querySelector( '.tog' ).setAttribute( 'aria-label', t( $( 'mp' ).classList.contains( 'max' ) ? 'Pisenda' : 'Suurenda' ) );
+	for ( const el of document.querySelectorAll( '.mplayer .ctl button, #mp .ctl button' ) ) el.setAttribute( 'aria-label', t( { prev: 'Eelmine lugu', play: 'Esita / paus', next: 'Järgmine lugu' }[ el.dataset.a ] ) );
 
 }
 
@@ -1590,6 +1593,10 @@ function pollPad( dt ) {
 	if ( ev[ 8 ] ) { openMap(); return null; }
 	if ( ev[ 4 ] ) rewind();
 	if ( ev[ 1 ] ) audio.horn();
+	// D-pad: the music (left / right = previous / next song, up = play / pause)
+	if ( ev[ 14 ] ) audio.prevTrack();
+	if ( ev[ 15 ] ) audio.nextTrack( true );
+	if ( ev[ 12 ] ) audio.togglePlay();
 	return gp;
 
 }
@@ -1742,7 +1749,7 @@ function showNowPlaying( f ) {
 function updateMiniPlayer() {
 
 	const f = audio.track, playing = audio.mel && ! audio.mel.paused;
-	for ( const el of document.querySelectorAll( '.mplayer' ) ) {
+	for ( const el of document.querySelectorAll( '.mplayer, #mp' ) ) {
 
 		if ( f ) { el.querySelector( 'img' ).src = trackArt( f ); el.querySelector( 'small' ).textContent = ARTIST; el.querySelector( 'b' ).textContent = TRACK_NAMES[ f ] || f; }
 		el.querySelector( '[data-a=play]' ).textContent = playing ? '\u275A\u275A' : '\u25B6';
@@ -2739,7 +2746,7 @@ function placeWidgets() {
 
 		const L = layout[ w.key() ], el = w.el;
 		if ( ! L || isTouch ) { el.style.left = el.style.top = el.style.right = el.style.bottom = el.style.transform = ''; if ( w.size ) el.style.width = el.style.height = ''; continue; }
-		if ( w.size && L.s ) { const sz = Math.max( w.size[ 0 ], Math.min( w.size[ 1 ], innerWidth - 8, innerHeight - 8, L.s ) ); el.style.width = el.style.height = sz + 'px'; }
+		if ( w.size && L.s ) { const lim = w.size(), k = w.ratio(), sz = Math.max( lim[ 0 ], Math.min( lim[ 1 ], innerWidth - 8, ( innerHeight - 8 ) * k, L.s ) ); el.style.width = sz + 'px'; el.style.height = sz / k + 'px'; }
 		const bw = el.offsetWidth, bh = el.offsetHeight;
 		const x = Math.max( 4, Math.min( innerWidth - bw - 4, L.x * innerWidth - bw / 2 ) ), y = Math.max( 4, Math.min( innerHeight - bh - 4, L.y * innerHeight - bh / 2 ) );
 		el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.right = el.style.bottom = 'auto'; el.style.transform = 'none';
@@ -2750,15 +2757,18 @@ function placeWidgets() {
 
 }
 
-function widget( el, key, { size = null, grip = null, click = null } = {} ) {
+// size: [ min, max ] width (or a function giving it), ratio: width / height (1 = square)
+function widget( el, key, { size = null, grip = null, click = null, ratio = () => 1 } = {} ) {
 
-	const w = { el, key, size };
+	const lim = typeof size === 'function' ? size : () => size;
+	const w = { el, key, size: size && lim, ratio };
 	widgets.push( w );
 	let mode = null, sx = 0, sy = 0, ox = 0, oy = 0, os = 0, moved = 0;
 	const keep = () => { const r = el.getBoundingClientRect(); layout[ key() ] = { x: ( r.left + r.width / 2 ) / innerWidth, y: ( r.top + r.height / 2 ) / innerHeight, s: size ? r.width : 0 }; };
 	el.addEventListener( 'pointerdown', e => {
 
 		if ( e.button !== 0 ) return;
+		if ( e.target.closest( 'button, input' ) ) { e.stopPropagation(); return; } // its own controls work as usual
 		e.stopPropagation(); e.preventDefault();
 		if ( e.pointerType === 'touch' || isTouch ) { if ( click ) click(); return; } // phones: fixed layout, a tap is a tap
 		const r = el.getBoundingClientRect();
@@ -2777,8 +2787,8 @@ function widget( el, key, { size = null, grip = null, click = null } = {} ) {
 		if ( mode === 'size' ) {
 
 			// the corner follows the mouse, the opposite corner stays put
-			const sz = Math.max( size[ 0 ], Math.min( size[ 1 ], innerWidth - ox - 4, innerHeight - oy - 4, os + Math.max( dx, dy ) ) );
-			el.style.width = el.style.height = sz + 'px';
+			const k = ratio(), sz = Math.max( lim()[ 0 ], Math.min( lim()[ 1 ], innerWidth - ox - 4, ( innerHeight - oy - 4 ) * k, os + Math.max( dx, dy * k ) ) );
+			el.style.width = sz + 'px'; el.style.height = sz / k + 'px';
 			el.style.left = ox + 'px'; el.style.top = oy + 'px';
 			miniFW = 0;
 
@@ -2803,7 +2813,7 @@ function widget( el, key, { size = null, grip = null, click = null } = {} ) {
 	};
 	el.addEventListener( 'pointerup', end );
 	el.addEventListener( 'pointercancel', end );
-	el.addEventListener( 'dblclick', e => { e.preventDefault(); delete layout[ key() ]; store.set( 'hud', layout ); placeWidgets(); } );
+	el.addEventListener( 'dblclick', e => { if ( e.target.closest( 'button, input' ) ) return; e.preventDefault(); delete layout[ key() ]; store.set( 'hud', layout ); placeWidgets(); } );
 	return w;
 
 }
@@ -2813,6 +2823,37 @@ widget( $( 'tacho' ), () => S.tacho === 1 ? 'bar' : 'dial' ); // the dial and th
 let mapClickT = 0;
 widget( $( 'mapframe' ), () => 'map', { size: [ 120, 560 ], grip: $( 'mapgrip' ), click: () => { clearTimeout( mapClickT ); mapClickT = setTimeout( openMap, 230 ); } } );
 $( 'mapframe' ).addEventListener( 'dblclick', () => clearTimeout( mapClickT ) );
+// the music player: a small bar or a square; each form remembers its own place and size
+const mp = $( 'mp' ), mpKey = () => mp.classList.contains( 'max' ) ? 'mpx' : 'mp';
+mp.classList.toggle( 'max', store.get( 'mpMax', false ) );
+widget( mp, mpKey, { size: () => mp.classList.contains( 'max' ) ? [ 120, 560 ] : [ 150, 640 ], ratio: () => mp.classList.contains( 'max' ) ? 1 : 4, grip: mp.querySelector( '.grip' ) } );
+function mpToggle() {
+
+	const r = mp.getBoundingClientRect(), from = mpKey(), max = mp.classList.toggle( 'max' );
+	store.set( 'mpMax', max );
+	mp.querySelector( '.tog' ).setAttribute( 'aria-label', t( max ? 'Pisenda' : 'Suurenda' ) );
+	// a form that was never placed opens where the other one stood: same left edge, bottom edge kept in the lower half of the screen
+	if ( ! layout[ mpKey() ] && layout[ from ] ) {
+
+		const w = 200, h = max ? 200 : 50, top = r.top + r.height / 2 > innerHeight / 2 ? r.bottom - h : r.top;
+		layout[ mpKey() ] = { x: ( r.left + w / 2 ) / innerWidth, y: ( top + h / 2 ) / innerHeight, s: w };
+		store.set( 'hud', layout );
+
+	}
+
+	placeWidgets();
+
+}
+
+{
+
+	const v = mp.querySelector( 'input' );
+	v.oninput = () => { OPTS.music.set( v.value / 100 ); refreshUI(); };
+	v.onchange = () => v.blur(); // the arrow keys go back to the car
+	v.onkeydown = e => e.preventDefault();
+
+}
+
 addEventListener( 'resize', placeWidgets );
 applyTacho();
 

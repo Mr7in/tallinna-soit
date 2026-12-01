@@ -130,6 +130,7 @@ body.view-settings:not(.st-drive) #tacho, body.nrw.view-settings #tacho { displa
 /* mini player */
 .mplayer { display:grid; grid-template-columns:4rem 1fr; grid-template-areas:'art meta' 'ctl ctl'; gap:.6rem .9rem; }
 #p-main > .mplayer { padding:1rem 1.4rem; border-bottom:1px solid var(--line); }
+body:not(.touch) #p-main > .mplayer { display:none; } /* desktop has the player on the HUD */
 .mplayer img { grid-area:art; width:4rem; height:4rem; display:block; object-fit:cover; background:#222; border:1px solid var(--line); }
 .mplayer .meta { grid-area:meta; display:flex; flex-direction:column; justify-content:center; min-width:0; }
 .mplayer small { font:600 .7rem 'Barlow Condensed',sans-serif; letter-spacing:.24em; color:var(--acc2); text-transform:uppercase; }

@@ -67,6 +67,40 @@
   #mapgrip { position:absolute; right:0; bottom:0; width:22px; height:22px; cursor:nwse-resize; background:linear-gradient(135deg, transparent 50%, rgba(13,16,22,.8) 50%); }
   #mapgrip::after { content:''; position:absolute; right:3px; bottom:3px; width:9px; height:9px; border-right:2px solid #fff; border-bottom:2px solid #fff; opacity:.85; }
   body.touch #mapgrip { display:none; }
+  /* ---------- HUD music player (desktop): a small bar, or opened up to a square; drag to move, corner to resize ---------- */
+  #mp { position:absolute; left:14px; bottom:228px; width:200px; height:50px; container-type:size; pointer-events:auto; cursor:grab; touch-action:none; user-select:none; overflow:hidden; background:rgba(13,16,22,.82); border:1px solid rgba(255,255,255,.25); border-radius:6px; box-shadow:0 0 0 3px rgba(13,16,22,.6); display:grid; grid-template-columns:25% 1fr auto; grid-template-rows:1fr 1fr; grid-template-areas:'art meta tog' 'art low low'; column-gap:3%; }
+  #mp.max { height:200px; display:block; }
+  #mp.drag { cursor:grabbing; outline:1px dashed rgba(255,255,255,.55); outline-offset:3px; }
+  body.touch #mp { display:none; }
+  #mp img { grid-area:art; width:100%; height:100%; display:block; object-fit:cover; background:#222; pointer-events:none; }
+  #mp .meta { grid-area:meta; display:flex; flex-direction:column; justify-content:center; min-width:0; padding-top:2cqw; }
+  #mp small { display:none; font:600 5cqw/1.2 'Barlow Condensed',sans-serif; letter-spacing:.22em; color:var(--acc2); text-transform:uppercase; }
+  #mp b { font:600 7cqw/1.1 'Barlow Condensed',sans-serif; letter-spacing:.08em; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #mp button { all:unset; cursor:pointer; display:grid; place-items:center; color:#fff; font:600 6.5cqw/1 'Barlow Condensed',sans-serif; width:10cqw; height:10cqw; border-radius:1.5cqw; }
+  #mp button:hover { background:rgba(224,68,46,.5); }
+  #mp .tog { grid-area:tog; align-self:center; margin-right:2cqw; color:#c9cdd3; }
+  #mp .low { grid-area:low; display:flex; align-items:center; gap:1cqw; min-width:0; padding:0 9cqw 1.5cqw 0; }
+  #mp .ctl { display:flex; gap:.5cqw; }
+  #mp input { -webkit-appearance:none; appearance:none; flex:1; min-width:0; height:9cqw; margin:0 0 0 2cqw; background:transparent; cursor:pointer; --p:50%; }
+  #mp input::-webkit-slider-runnable-track { height:2cqw; border-radius:1cqw; background:linear-gradient(90deg,var(--acc) var(--p),rgba(255,255,255,.22) var(--p)); }
+  #mp input::-moz-range-track { height:2cqw; border-radius:1cqw; background:rgba(255,255,255,.22); }
+  #mp input::-moz-range-progress { height:2cqw; border-radius:1cqw; background:var(--acc); }
+  #mp input::-webkit-slider-thumb { -webkit-appearance:none; width:5cqw; height:5cqw; margin-top:-1.5cqw; border-radius:50%; background:#fff; border:0; }
+  #mp input::-moz-range-thumb { width:5cqw; height:5cqw; border-radius:50%; background:#fff; border:0; }
+  #mp .grip { position:absolute; right:0; bottom:0; width:9cqw; height:9cqw; min-width:14px; min-height:14px; cursor:nwse-resize; background:linear-gradient(135deg, transparent 50%, rgba(255,255,255,.55) 50%); }
+  #mp.max img { position:absolute; inset:0; }
+  #mp.max::after { content:''; position:absolute; inset:0; background:linear-gradient(180deg, rgba(13,16,22,.35) 0, transparent 30%, rgba(13,16,22,.92) 72%); pointer-events:none; }
+  #mp.max .meta, #mp.max .low, #mp.max .tog { position:absolute; z-index:1; }
+  #mp.max .meta { left:6cqw; right:6cqw; bottom:31cqw; padding:0; }
+  #mp.max small { display:block; }
+  #mp.max b { font-size:9.5cqw; }
+  #mp.max .low { left:4cqw; right:9cqw; bottom:3cqw; padding:0; flex-wrap:wrap; }
+  #mp.max .ctl { flex:0 0 100%; justify-content:space-between; }
+  #mp.max .ctl button { width:28cqw; height:13cqw; font-size:9cqw; background:rgba(255,255,255,.1); }
+  #mp.max .ctl button:hover { background:rgba(224,68,46,.6); }
+  #mp.max input { margin:1cqw 0 0; height:10cqw; }
+  #mp.max .tog { right:3cqw; top:3cqw; margin:0; width:12cqw; height:12cqw; font-size:8cqw; background:rgba(13,16,22,.7); color:#fff; }
+  #mp.max .grip { z-index:2; }
   #fps { display:block; position:absolute; right:8px; top:6px; font:600 12px 'Barlow Condensed',sans-serif; letter-spacing:.08em; color:#cfd3d8; background:rgba(13,16,22,.55); padding:1px 6px; border-radius:3px; min-width:46px; text-align:right; }
   #fps.low { color:#ff8a7a; }
 
@@ -279,7 +313,7 @@
           <div class="hint" id="keys">
             <kbd>W A S D</kbd> / nooled · <kbd>TÜHIK</kbd> käsipidur (drift) · <kbd>E</kbd><kbd>Q</kbd> käigud · <kbd>C</kbd> kaamera · parem hiireklahv + hiir vaatab ringi · <kbd>M</kbd> kaart · <kbd>R</kbd> 3 sekundit tagasi · <kbd>N</kbd> järgmine lugu · <kbd>V</kbd> fotorežiim · <kbd>F</kbd> FPS · <kbd>ESC</kbd> paus<br>
             Tahhomeetrit ja minikaarti saab hiirega lohistada, minikaarti nurgast suurendada. Topeltklikk viib tagasi algsesse kohta.<br>
-            Pult: <kbd>RT</kbd> gaas · <kbd>LT</kbd> pidur · <kbd>A</kbd> käsipidur · parem kang vaatab ringi · <kbd>Y</kbd><kbd>X</kbd> käigud · <kbd>RB</kbd> kaamera · <kbd>LB</kbd> tagasi teele · <kbd>B</kbd> signaal · <kbd>SELECT</kbd> kaart · <kbd>START</kbd> paus
+            Pult: <kbd>RT</kbd> gaas · <kbd>LT</kbd> pidur · <kbd>A</kbd> käsipidur · parem kang vaatab ringi · <kbd>Y</kbd><kbd>X</kbd> käigud · <kbd>RB</kbd> kaamera · <kbd>LB</kbd> tagasi teele · <kbd>B</kbd> signaal · <kbd>D-PAD</kbd> muusika · <kbd>SELECT</kbd> kaart · <kbd>START</kbd> paus
           </div>
           <div class="hint" id="credits">Majad, fassaadid, kõrgusmudel, puud, ortofoto: Maa- ja Ruumiamet · Tänavad: © OpenStreetMap · Helid: CC0 · Autod (Sketchfab): ddiaz-design, szymonpasterczyk, Lexyc16 · Pargitud autod (Sketchfab, CC BY 4.0): Ruletă, Black Snow, homicivan53, Fratzica, tonielpro520, Armored Wave, krkika · Puud: Deni S., Gravel Rally tree pack (CC BY 4.0)</div>
         </div>
@@ -339,6 +373,7 @@
   <div id="count"></div>
   <div id="card"></div>
   <div id="mapframe"><canvas id="mini"></canvas><svg class="car" id="minicar" viewBox="-10 -12.5 20 23"><path d="M0-11L8 8L0 3L-8 8Z" fill="#ffb400" stroke="#111" stroke-width="2" stroke-linejoin="round"/></svg><span class="key">M</span><i id="mapgrip"></i></div>
+  <div id="mp"><img alt=""><div class="meta"><small></small><b></b></div><button class="tog" data-a="size" tabindex="-1" aria-label="Suurenda">&#10530;</button><div class="low"><div class="ctl"><button data-a="prev" tabindex="-1" aria-label="Eelmine lugu">&#9198;</button><button data-a="play" tabindex="-1" aria-label="Esita / paus">&#9654;</button><button data-a="next" tabindex="-1" aria-label="Järgmine lugu">&#9197;</button></div><input type="range" min="0" max="100" step="5" tabindex="-1" aria-label="Muusika"></div><i class="grip"></i></div>
   <div id="fps">-- FPS</div>
   <canvas id="tacho" width="500" height="500"></canvas>
 </div>
