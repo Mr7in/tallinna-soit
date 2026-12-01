@@ -1368,6 +1368,7 @@ try {
 	const street = r => r.kind <= 2 && ! r.tram && r.chain && r.chain.length > 1;
 	// tapers also on service roads (a 3 m drive on from a 4.5 m service road used to end in a square step)
 	const taperable = r => r.kind <= 3 && ! r.tram && r.chain && r.chain.length > 1;
+	const throughW = new Map(); // road point -> widest street that runs on through it
 	const endsAt = new Map(), usesAt = new Map(); // road point -> street ends there [ road, 0 start | 1 end ]; -> how many street arms meet there
 	for ( const r of car ) {
 
@@ -1376,6 +1377,7 @@ try {
 		r.tp = [ 0, r.width, - 1, 0, 0, r.width, - 1, 0 ]; // taper at the start, at the end: length, width there, the neighbour's lanes and forward lanes
 		const ch = r.chain;
 		ch.forEach( ( p, k ) => usesAt.set( p, ( usesAt.get( p ) || 0 ) + ( k === 0 || k === ch.length - 1 ? 1 : 2 ) ) );
+		for ( let k = 1; k < ch.length - 1; k ++ ) throughW.set( ch[ k ], Math.max( throughW.get( ch[ k ] ) || 0, r.width ) );
 		for ( const e of [ 0, 1 ] ) { const p = e ? ch[ ch.length - 1 ] : ch[ 0 ]; if ( ! endsAt.has( p ) ) endsAt.set( p, [] ); endsAt.get( p ).push( [ r, e ] ); }
 
 	}
@@ -1399,7 +1401,6 @@ try {
 		// into each other: each end is paired with its straightest partner, if that is mutual. Cross streets are left alone.
 		if ( E.length !== 2 || usesAt.get( p ) !== 2 || E[ 0 ][ 0 ] === E[ 1 ][ 0 ] ) {
 
-			if ( usesAt.get( p ) !== E.length ) continue; // a street runs on through the node: a crossing, not a slip road
 			const D = E.map( ( [ r, e ] ) => outDir( r, e ) );
 			const best = i => { let q = - 1, bc = STRAIGHT; for ( let j = 0; j < E.length; j ++ ) { if ( j === i || E[ j ][ 0 ] === E[ i ][ 0 ] ) continue; const c = D[ i ][ 0 ] * D[ j ][ 0 ] + D[ i ][ 1 ] * D[ j ][ 1 ]; if ( c < bc ) { bc = c; q = j; } } return q; };
 			for ( let i = 0; i < E.length; i ++ ) {
@@ -1412,7 +1413,11 @@ try {
 				// only where the other arms are slip roads (they leave close along the pair); at a junction of cross streets the
 				// approach keeps its full width up to the stop line, turn lanes and all
 				const SLIP = Math.cos( 45 * Math.PI / 180 );
-				if ( ! E.every( ( a, k ) => k === i || k === j || a[ 0 ] === R || a[ 0 ] === P || D[ k ][ 0 ] * D[ i ][ 0 ] + D[ k ][ 1 ] * D[ i ][ 1 ] > SLIP || D[ k ][ 0 ] * D[ j ][ 0 ] + D[ k ][ 1 ] * D[ j ][ 1 ] > SLIP ) ) continue;
+				// A cross street that is only a drive (narrower than the step it would have to cover) does not make a junction
+				// either: its few metres of asphalt cannot hide a road that narrows from 14 to 7 m.
+				const small = w => w < Math.min( 6, Math.abs( R.width - P.width ) * 1.5 );
+				if ( ! small( throughW.get( p ) || 0 ) ) continue;
+				if ( ! E.every( ( a, k ) => k === i || k === j || a[ 0 ] === R || a[ 0 ] === P || small( a[ 0 ].width ) || D[ k ][ 0 ] * D[ i ][ 0 ] + D[ k ][ 1 ] * D[ i ][ 1 ] > SLIP || D[ k ][ 0 ] * D[ j ][ 0 ] + D[ k ][ 1 ] * D[ j ][ 1 ] > SLIP ) ) continue;
 				const [ W, we, N ] = R.width > P.width ? [ R, e, P ] : [ P, pe, R ];
 				const o = we * 4;
 				if ( W.tp[ o ] ) continue;

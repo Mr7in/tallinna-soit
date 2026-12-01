@@ -79,6 +79,7 @@ function widthAt( w, s ) {
 
 }
 
+const through = new Map(); // node key a street passes through -> the widest such street
 const ends = new Map(); // node key -> [ { w, dx, dz, width, lanes, oneway, kind, type } ]
 let pieces = 0;
 for ( const f of readdirSync( DIR ).filter( f => /^pk_o_.*\.txt$/.test( f ) ) ) {
@@ -112,6 +113,8 @@ for ( const f of readdirSync( DIR ).filter( f => /^pk_o_.*\.txt$/.test( f ) ) ) 
 			};
 
 			add( 0, 1, s0 ); add( n - 1, n - 2, s1 );
+			// a street that runs on through a node (no end there) makes it a junction too
+			for ( let k = 1; k < n - 1; k ++ ) { const key = Math.round( flat[ k * 2 ] * 5 ) + ',' + Math.round( flat[ k * 2 + 1 ] * 5 ); through.set( key, Math.max( through.get( key ) || 0, width ) ); }
 
 		}
 
@@ -121,9 +124,10 @@ for ( const f of readdirSync( DIR ).filter( f => /^pk_o_.*\.txt$/.test( f ) ) ) 
 
 // ---------- compare the pieces that continue each other ----------
 const found = [];
-for ( const e of ends.values() ) {
+for ( const [ key, e ] of ends ) {
 
 	if ( e.length < 2 ) continue;
+	const passes = through.get( key ) || 0;
 	// outgoing directions point away from the node: a straight continuation has them opposite. Each piece is paired only
 	// with its straightest continuation, and only when that is mutual (at a slip road the mainline pairs with the mainline)
 	const bend = ( a, b ) => Math.acos( Math.max( - 1, Math.min( 1, - ( a.dx * b.dx + a.dz * b.dz ) ) ) );
@@ -137,15 +141,27 @@ for ( const e of ends.values() ) {
 		const split = others.length && ( a.oneway !== b.oneway ) && others.some( o => o.oneway && Math.acos( Math.max( - 1, Math.min( 1, ( o.dx * ( a.oneway ? a.dx : b.dx ) + o.dz * ( a.oneway ? a.dz : b.dz ) ) ) ) ) < ANGLE );
 		const dw = Math.abs( a.width - b.width );
 		let kindOf = null;
-		if ( split ) { if ( dw > LIMIT * 2 ) kindOf = 'split'; }
+		if ( split ) {
+
+			// the two one-way carriageways together should be about as wide as the two-way road
+			const two = a.oneway ? b : a, one = a.oneway ? a : b;
+			const twin = others.filter( o => o.oneway && o.dx * one.dx + o.dz * one.dz > 0 );
+			const sum = one.width + ( twin.length ? Math.max( ...twin.map( o => o.width ) ) : 0 );
+			if ( dw > LIMIT && Math.abs( two.width - sum ) > LIMIT * 2 ) kindOf = 'split';
+
+		}
 		else if ( dw > LIMIT ) kindOf = 'jump';
 		// lane lines that run on from the neighbour (the build matched them) are fine
-		else if ( a.lanes !== b.lanes && ( a.mark || b.mark ) && a.oneway === b.oneway && ! a.matched && ! b.matched ) kindOf = 'lanes';
+		else if ( a.lanes !== b.lanes && a.mark && b.mark && a.oneway === b.oneway && ! a.matched && ! b.matched ) kindOf = 'lanes';
 		if ( ! kindOf ) continue;
 		// where it is: in the middle of a road (only these two pieces meet), where a ramp leaves or joins (a third piece
 		// leaves at a shallow angle, so the mainline loses or gains the ramp's lane), or at a junction of cross streets
 		const shallow = o => [ a, b ].some( p => Math.acos( Math.max( - 1, Math.min( 1, o.dx * p.dx + o.dz * p.dz ) ) ) < 40 * Math.PI / 180 );
-		const where = ! others.length ? 'mid' : others.every( shallow ) ? 'ramp' : 'junction';
+		const cross = Math.max( passes, ...others.filter( o => ! shallow( o ) ).map( o => o.width ) );
+		// a junction hides the step only if the cross street is wide enough to cover it (a 3 m drive across a road that
+		// narrows from 14 to 7 m leaves the step in plain view)
+		const hidden = cross >= Math.min( 6, Math.abs( a.width - b.width ) * 1.5 );
+		const where = cross > 0 ? ( hidden ? 'junction' : 'drive' ) : ! others.length ? 'mid' : others.every( shallow ) ? 'ramp' : 'junction';
 		// at a ramp a mainline that loses (or gains) exactly the ramp's lanes is a lane drop as built; still a square step on
 		// screen, but a smaller one than a lane count that is simply wrong
 		const rampLanes = where === 'ramp' ? others.reduce( ( t, o ) => t + o.lanes, 0 ) : 0;
@@ -182,7 +198,7 @@ console.log( 'streets with most findings (major roads, not at junctions):' );
 for ( const [ s, n ] of by( f => f.street, found.filter( f => f.major && f.where !== 'junction' ) ).slice( 0, 30 ) ) console.log( `  ${ String( n ).padStart( 4 ) }  ${ s }` );
 
 // ---------- data for the findings page (scripts/road-glitches-page.html reads it) ----------
-const T = [ 'jump', 'split', 'lanes' ], Wh = [ 'mid', 'ramp', 'junction' ], names = [], nIdx = new Map();
+const T = [ 'jump', 'split', 'lanes' ], Wh = [ 'mid', 'ramp', 'junction', 'drive' ], names = [], nIdx = new Map();
 const nameId = n => { if ( ! nIdx.has( n ) ) { nIdx.set( n, names.length ); names.push( n ); } return nIdx.get( n ); };
 const rows = found.map( f => [ T.indexOf( f.type ), Wh.indexOf( f.where ), f.major ? 1 : 0, Math.round( f.x ), Math.round( f.z ), f.widths[ 0 ], f.widths[ 1 ], f.lanes[ 0 ], f.lanes[ 1 ], nameId( f.street ), f.lat, f.lon, f.bridge ? 1 : 0, f.drop ? 1 : 0 ] );
 mkdirSync( '.cache/road-glitches', { recursive: true } );
