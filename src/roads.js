@@ -131,6 +131,15 @@ export function textures() {
 
 }
 
+// every point of a way (flat x, z[, y] list) lies where the predicate says another builder draws the surface
+function hiddenWay( hidden, flat, stride ) {
+
+	if ( ! flat || flat.length < stride ) return false;
+	for ( let k = 0; k < flat.length; k += stride ) if ( ! hidden( flat[ k ], flat[ k + 1 ] ) ) return false;
+	return true;
+
+}
+
 function surfaceMat( tex, factor, units ) {
 
 	return new THREE.MeshLambertMaterial( { map: tex, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: factor, polygonOffsetUnits: units } );
@@ -887,6 +896,9 @@ export class Roads {
 
 			const [ kind, width, lanes, oneway, type, side, surf, flat ] = w, lanesF = w[ 8 ] || 0, X = w[ 11 ];
 			const hw = width / 2;
+			// a way that a place draws itself (the Tabasalu kart track's raceway under its own resurfaced ribbon) is left out of the
+			// picture; its raster stays, so the physics and the map are unchanged
+			if ( this.hidden && hiddenWay( this.hidden, flat, 2 ) ) continue;
 			if ( kind >= 4 ) {
 
 				// footways, cycleways, paths, tracks

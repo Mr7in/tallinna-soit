@@ -306,6 +306,7 @@ roads.parked.skip = isMeetLot;
 const tabasalu = new Tabasalu( world, scene, c => setEnv( c, envTex, 0.9 ) );
 airport.vehicle = vehicle;
 tabasalu.vehicle = vehicle;
+roads.hidden = ( x, z ) => tabasalu.covers( x, z ); // the kart track draws its own surface over the map's raceway road
 let car = null;
 
 function makeCar( id ) {
@@ -2200,9 +2201,9 @@ const audio = {
 // ---------- spawning ----------
 function spawnAt( v ) {
 
-	spawning = { at: v.clone(), t: 0 };
+	spawning = { at: v.clone(), t: 0, p: 0 };
 	skids.clear();
-	showStatus( t( 'Laen linna' ), t( 'Maa-ameti 3D-majad ja ortofoto' ) );
+	if ( booted ) travelShow(); else showStatus( t( 'Laen linna' ), t( 'Maa-ameti 3D-majad ja ortofoto' ) );
 
 }
 
@@ -2216,7 +2217,9 @@ function trySpawn( dt ) {
 	structures.update( spawning.at.x, spawning.at.z );
 	carMeet.update( spawning.at.x, spawning.at.z );
 	tabasalu.update( 0, spawning.at.x, spawning.at.z );
-	if ( ( ready < 1 || ! roads.rasterAt( spawning.at.x, spawning.at.z ) || airport.pending( spawning.at.x, spawning.at.z ) || tabasalu.pending( spawning.at.x, spawning.at.z ) ) && spawning.t < 20 ) return;
+	const raster = roads.rasterAt( spawning.at.x, spawning.at.z ), places = ! airport.pending( spawning.at.x, spawning.at.z ) && ! tabasalu.pending( spawning.at.x, spawning.at.z );
+	if ( booted ) travelProgress( ready, raster, places );
+	if ( ( ready < 1 || ! raster || ! places ) && spawning.t < 20 ) return;
 
 	// prefer a spot on asphalt, clear of buildings and trees
 	const a = spawning.at;
@@ -2271,8 +2274,54 @@ function trySpawn( dt ) {
 	camLook.copy( pick );
 	camYaw = yaw;
 	hideStatus();
+	travelHide();
 	hist.length = 0;
 	if ( ! booted ) { booted = true; finishLoading(); }
+
+}
+
+// ---------- the trip screen ----------
+// A trip after boot (a race start, the map) used to show the half-built city spinning under the camera while it loaded,
+// which stuttered and looked broken. Now a still screen with a progress bar covers it; the city renders behind it only
+// now and then (so its shaders still compile before the drive), and the rest of each frame goes to building it.
+let travelT = 0, travelFrame = 0;
+function travelShow() {
+
+	const el = $( 'travel' );
+	clearTimeout( travelT );
+	el.style.display = 'grid';
+	const r = game.run, d = r && ( r.T || r.S );
+	$( 'travelto' ).textContent = d && d.name ? t( d.name ) : t( 'Laen linna' );
+	$( 'travelmsg' ).textContent = t( 'Maa-ameti 3D-majad ja ortofoto' );
+	$( 'travelbar' ).style.width = '0%';
+	$( 'travelpct' ).textContent = '0 %';
+	requestAnimationFrame( () => el.classList.add( 'on' ) );
+
+}
+
+function travelProgress( ready, raster, places ) {
+
+	// the ground and houses round the spot are most of the work, then the streets, then a place like the kart track;
+	// a slow creep with time keeps the bar alive while one big piece builds, and it never goes back
+	const real = 0.62 * ready + ( raster ? 0.18 : 0 ) + ( places ? 0.15 : 0 );
+	const creep = 0.9 * ( 1 - Math.exp( - spawning.t / 8 ) );
+	spawning.p = Math.max( spawning.p + 0.0015, Math.min( 0.97, Math.max( real, creep * 0.6 ) ) ); // a touch forward every frame too
+	spawning.p = Math.min( spawning.p, 0.97 );
+	const pc = Math.round( spawning.p * 100 );
+	$( 'travelbar' ).style.width = pc + '%';
+	$( 'travelpct' ).textContent = pc + ' %';
+	$( 'travelmsg' ).textContent = ready < 1 ? t( 'Maa-ameti 3D-majad ja ortofoto' ) : ! raster ? t( 'Tänavad' ) : ! places ? t( 'Rada ja paddock' ) : t( 'Valmis' );
+
+}
+
+function travelHide() {
+
+	const el = $( 'travel' );
+	if ( el.style.display !== 'grid' ) return;
+	$( 'travelbar' ).style.width = '100%';
+	$( 'travelpct' ).textContent = '100 %';
+	clearTimeout( travelT );
+	travelT = setTimeout( () => { el.classList.remove( 'on' ); travelT = setTimeout( () => { el.style.display = 'none'; }, 380 ); }, 120 );
 
 }
 
@@ -2417,7 +2466,7 @@ function updateCamera( dt ) {
 
 	if ( spawning ) {
 
-		const a = spawning.at, t = performance.now() * 0.0001;
+		const a = spawning.at, t = booted ? 0.7 : performance.now() * 0.0001; // behind the trip screen the camera stands still
 		camera.position.set( a.x + Math.sin( t ) * 220, world.height( a.x, a.z ) + 170, a.z + Math.cos( t ) * 220 );
 		camera.lookAt( a.x, world.height( a.x, a.z ), a.z );
 		return;
@@ -3337,7 +3386,8 @@ function loop( now ) {
 	sky.material.uniforms.uTime.value += dt;
 	placeSun();
 
-	present( scene, camera );
+	// behind the trip screen: a frame every so often is enough to compile the new shaders, the rest of the time builds the city
+	if ( ! ( spawning && booted && ( ++ travelFrame % 8 ) ) ) present( scene, camera );
 	if ( ! spawning && ! inMenu ) { renderMinimap( dt ); updateStreet( dt ); }
 	if ( ! inMenu || menuView === 'settings' ) drawTacho(); // settings: the rev counter shows as a live preview
 

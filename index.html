@@ -165,6 +165,15 @@
   #loading.gate .bar { display:none; }
   #loading.gate small { color:var(--txt); letter-spacing:.3em; text-transform:uppercase; animation:gateblink 1.6s ease-in-out infinite; }
   @keyframes gateblink { 50% { opacity:.35; } }
+  /* a trip somewhere far (a race, the map): a calm screen with a progress bar instead of the half-built city spinning behind */
+  #travel { position:fixed; inset:0; z-index:39; background:#0b0d12; display:none; place-content:center; justify-items:center; gap:22px; opacity:0; transition:opacity .35s; }
+  #travel.on { opacity:1; }
+  #travel img { display:block; width:min(760px,90vw); height:auto; opacity:.85; }
+  #travel h1 { margin:0; font:400 clamp(18px,2.8vw,28px)/1.1 'Michroma',sans-serif; text-transform:uppercase; transform:skewX(-10deg); color:#eef0f2; text-align:center; }
+  #travel .bar { width:min(360px,72vw); height:3px; background:rgba(255,255,255,.12); }
+  #travel .bar i { display:block; height:100%; width:0; background:var(--acc); transition:width .25s linear; }
+  #travel small { font:500 12px 'Barlow',sans-serif; color:var(--dim); letter-spacing:.04em; text-align:center; }
+  #travel b { font:600 13px 'Barlow Condensed',sans-serif; letter-spacing:.2em; color:var(--txt); }
   #loading small { font:500 12px 'Barlow',sans-serif; color:var(--dim); }
   /* ---------- mode HUD ---------- */
   #mode { position:absolute; left:50%; top:12px; transform:translateX(-50%); display:none; background:var(--bg); border:1px solid var(--line); border-top:3px solid var(--acc2); padding:6px 20px 8px; text-align:center; min-width:220px; }
@@ -384,6 +393,7 @@
   </div>
 </div>
 
+<div id="travel"><img src="/loading-cars.jpg" alt="" width="1200" height="234" decoding="async"><h1 id="travelto"></h1><div class="bar"><i id="travelbar"></i></div><b id="travelpct">0 %</b><small id="travelmsg"></small></div>
 <div id="status" style="display:none">Laen linna<small>Maa-ameti 3D-majad ja ortofoto</small></div>
 
 <div id="hud">

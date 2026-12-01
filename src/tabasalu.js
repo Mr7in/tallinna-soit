@@ -14,7 +14,9 @@ import { layout, at, headingAt, STEP, HALF, PAVED, ISLANDS } from './tabasalu-la
 // Physics hooks as in the airport: world.ground / surface / treesNear are wrapped (the paddock asphalt, cars, tents, tyres, cones).
 
 const BUILD_R = 650, SHOW_R = 900;
-const RIB = 0.13; // the resurfaced track lies this far over the ground (the map's own raceway road is 8 m of plain asphalt with angular corners)
+const RIB = 0.08; // the resurfaced track lies this far over the terrain. The map's own raceway road (8 m, angular, light kerbs) is not drawn
+// under it (roads.hidden), so nothing else shares this layer, and the cars drive on exactly this height (W.ground hook)
+const ACROSS = 8; // ribbon columns across the track, so the terrain cannot poke up between the edges
 const idle = () => new Promise( r => setTimeout( r, 0 ) );
 const ONE = new THREE.Vector3( 1, 1, 1 );
 
@@ -102,6 +104,7 @@ export class Tabasalu {
 		this.cones = []; this.flying = [];
 		this.coneMesh = null;
 		this.vehicle = null;
+		this.buildGrid();
 		this.hook();
 
 	}
@@ -142,9 +145,15 @@ export class Tabasalu {
 
 	}
 
-	onTrack( x, z ) {
+	// the map's own raceway road lies inside this band: roads.js leaves it out (the hidden predicate)
+	covers( x, z ) { return this.onTrack( x, z, HALF + 1.5 ); }
 
-		const a = Math.floor( x / 8 ), b = Math.floor( z / 8 ), R2 = ( HALF - 0.05 ) ** 2;
+	// the top of the resurfaced track, the same for the picture and the physics
+	trackY( x, z ) { return this.world.height( x, z ) + RIB; }
+
+	onTrack( x, z, r = HALF - 0.05 ) {
+
+		const a = Math.floor( x / 8 ), b = Math.floor( z / 8 ), R2 = r ** 2;
 		for ( let i = a - 1; i <= a + 1; i ++ ) for ( let j = b - 1; j <= b + 1; j ++ ) { const c = this.grid.get( i + ',' + j ); if ( c ) for ( const p of c ) if ( ( p[ 0 ] - x ) ** 2 + ( p[ 1 ] - z ) ** 2 < R2 ) return true; }
 		return false;
 
@@ -160,13 +169,13 @@ export class Tabasalu {
 		const near = ( x, z ) => Math.abs( x - me.cx ) < 260 && Math.abs( z - me.cz ) < 240;
 		W.ground = ( x, z, yRef ) => {
 
+			// on the circuit the car drives on the resurfaced top, whatever the hidden raceway road under it says
+			if ( me.state === 2 && near( x, z ) && me.onTrack( x, z ) ) return me.trackY( x, z );
 			if ( me.state === 2 && near( x, z ) && ( ! W.roads || W.roads.driveY( x, z, yRef ) === null ) ) {
 
-				if ( me.inPaved( x, z ) ) return W.height( x, z ) + ( me.inIsland( x, z ) ? 0.11 : 0.065 );
-				if ( me.onTrack( x, z ) ) return W.height( x, z ) + 0.065;
+				if ( me.inPaved( x, z ) ) return W.height( x, z ) + ( me.inIsland( x, z ) ? 0.11 : 0.05 );
 
 			}
-
 
 			return ground( x, z, yRef );
 
@@ -242,7 +251,6 @@ export class Tabasalu {
 			vcs: new THREE.MeshStandardMaterial( { vertexColors: true, roughness: 0.85, metalness: 0.05 } ),
 			decal: new THREE.MeshLambertMaterial( { vertexColors: true, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 2 } ),
 		};
-		this.buildGrid();
 		this.buildPaving(); this.buildRibbon(); await idle();
 		this.buildKerbs(); this.buildMarkings(); await idle();
 		this.buildTyres(); this.buildCones(); await idle();
@@ -276,7 +284,7 @@ export class Tabasalu {
 			const C = Q.map( p => new THREE.Vector2( p[ 0 ], p[ 1 ] ) );
 			const tri = THREE.ShapeUtils.triangulateShape( C, [] ), out = [];
 			for ( const [ i, j, k ] of tri ) split( Q[ i ], Q[ j ], Q[ k ], out );
-			for ( const p of out ) { pos.push( p[ 0 ], W.height( p[ 0 ], p[ 1 ] ) + 0.07, p[ 1 ] ); uv.push( p[ 0 ] / 7, p[ 1 ] / 7 ); }
+			for ( const p of out ) { pos.push( p[ 0 ], W.height( p[ 0 ], p[ 1 ] ) + 0.05, p[ 1 ] ); uv.push( p[ 0 ] / 7, p[ 1 ] / 7 ); }
 
 		}
 
@@ -297,15 +305,20 @@ export class Tabasalu {
 	// ---------- the resurfaced track ----------
 	buildRibbon() {
 
-		const T = this.L.T, n = T.n, pos = [], uv = [], idx = [];
+		const T = this.L.T, n = T.n, pos = [], uv = [], idx = [], C = ACROSS + 1;
 		let d = 0;
 		for ( let i = 0; i <= n; i ++ ) {
 
-			const a = at( T, i, HALF ), b = at( T, i, - HALF );
-			pos.push( a[ 0 ], this.ground( a[ 0 ], a[ 1 ] ) + RIB, a[ 1 ], b[ 0 ], this.ground( b[ 0 ], b[ 1 ] ) + RIB, b[ 1 ] );
-			uv.push( 0, d / 8, 1, d / 8 );
+			for ( let k = 0; k < C; k ++ ) {
+
+				const f = k / ACROSS, p = at( T, i, HALF - f * 2 * HALF );
+				pos.push( p[ 0 ], this.trackY( p[ 0 ], p[ 1 ] ), p[ 1 ] );
+				uv.push( f, d / 8 );
+
+			}
+
 			d += STEP;
-			if ( i < n ) { const k = i * 2; idx.push( k, k + 1, k + 3, k, k + 3, k + 2 ); }
+			if ( i < n ) for ( let k = 0; k < ACROSS; k ++ ) { const a = i * C + k, b = a + 1, c = a + C, e = c + 1; idx.push( a, b, e, a, e, c ); }
 
 		}
 
@@ -317,7 +330,7 @@ export class Tabasalu {
 		const nrm = g.attributes.normal; // a ribbon built the other way round faces down: flip
 		if ( nrm.getY( 0 ) < 0 ) { const ix = g.index.array; for ( let i = 0; i < ix.length; i += 3 ) { const t = ix[ i + 1 ]; ix[ i + 1 ] = ix[ i + 2 ]; ix[ i + 2 ] = t; } g.computeVertexNormals(); }
 		const tex = trackTex();
-		const m = this.add( g, new THREE.MeshLambertMaterial( { map: tex, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 2 } ), false, 1 );
+		const m = this.add( g, new THREE.MeshLambertMaterial( { map: tex, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 6 } ), false, 1 );
 		m.frustumCulled = false;
 
 	}
@@ -326,7 +339,7 @@ export class Tabasalu {
 	buildKerbs() {
 
 		const L = this.L, T = L.T, W = this.world, pos = [], col = [], idx = [];
-		const RED = new THREE.Color( 0xd8281e ), WHITE = new THREE.Color( 0xf3f3ef ), H = RIB + 0.045;
+		const RED = new THREE.Color( 0xd8281e ), WHITE = new THREE.Color( 0xf3f3ef ), H = 0.045;
 		const push = ( p, c ) => { pos.push( p[ 0 ], p[ 1 ], p[ 2 ] ); col.push( c.r, c.g, c.b ); return pos.length / 3 - 1; };
 		for ( const k of L.kerbs ) {
 
@@ -335,7 +348,7 @@ export class Tabasalu {
 
 				const c = b % 2 ? WHITE : RED, ia = k.a + b * 0.5, ib = ia + 0.5;
 				const A = [ at( T, ia, k.side * k.o0 ), at( T, ia, k.side * k.o1 ), at( T, ib, k.side * k.o1 ), at( T, ib, k.side * k.o0 ) ];
-				const top = A.map( p => [ p[ 0 ], this.ground( p[ 0 ], p[ 1 ] ) + H, p[ 1 ] ] ), low = A.map( p => [ p[ 0 ], this.ground( p[ 0 ], p[ 1 ] ) + 0.005, p[ 1 ] ] );
+				const top = A.map( p => [ p[ 0 ], this.trackY( p[ 0 ], p[ 1 ] ) + H, p[ 1 ] ] ), low = A.map( p => [ p[ 0 ], this.world.height( p[ 0 ], p[ 1 ] ) + 0.005, p[ 1 ] ] );
 				const t = top.map( p => push( p, c ) ), l = low.map( p => push( p, c.clone().multiplyScalar( 0.8 ) ) );
 				idx.push( t[ 0 ], t[ 1 ], t[ 2 ], t[ 0 ], t[ 2 ], t[ 3 ] );
 				idx.push( t[ 0 ], t[ 3 ], l[ 3 ], t[ 0 ], l[ 3 ], l[ 0 ] ); // the edge towards the track
@@ -360,21 +373,21 @@ export class Tabasalu {
 	buildMarkings() {
 
 		const L = this.L, T = L.T, pos = [], col = [], idx = [];
-		const quad = ( P, c, lift ) => { const k = pos.length / 3; for ( const p of P ) { pos.push( p[ 0 ], this.ground( p[ 0 ], p[ 1 ] ) + lift, p[ 1 ] ); col.push( c.r, c.g, c.b ); } idx.push( k, k + 1, k + 2, k, k + 2, k + 3 ); };
+		const quad = ( P, c, lift ) => { const k = pos.length / 3; for ( const p of P ) { pos.push( p[ 0 ], this.trackY( p[ 0 ], p[ 1 ] ) + lift, p[ 1 ] ); col.push( c.r, c.g, c.b ); } idx.push( k, k + 1, k + 2, k, k + 2, k + 3 ); };
 		const BLACK = new THREE.Color( 0x151515 ), WHITE = new THREE.Color( 0xf6f6f2 );
 		// the chequered line: 2 rows of 0.6 m squares across the whole road (half a metre each side of the start point)
 		const cells = Math.round( HALF * 2 / 0.6 ), w = HALF * 2 / cells;
 		for ( let r = 0; r < 2; r ++ ) for ( let c = 0; c < cells; c ++ ) {
 
 			const i0 = ( r - 1 ) * 0.3 / STEP * 2, i1 = i0 + 0.3 / STEP * 2, o0 = - HALF + c * w, o1 = o0 + w;
-			quad( [ at( T, i0, o0 ), at( T, i0, o1 ), at( T, i1, o1 ), at( T, i1, o0 ) ], ( r + c ) % 2 ? WHITE : BLACK, RIB + 0.25 );
+			quad( [ at( T, i0, o0 ), at( T, i0, o1 ), at( T, i1, o1 ), at( T, i1, o0 ) ], ( r + c ) % 2 ? WHITE : BLACK, 0.01 );
 
 		}
 
 		// the grid: a white box per slot, open at the back, 2 columns
 		const line = ( x, z, yaw, w, l, ox, oz ) => { // a bar of width w and length l centred at ( ox, oz ) in the slot's frame
 			const s = Math.sin( yaw ), c = Math.cos( yaw ), P = [ [ ox - w / 2, oz - l / 2 ], [ ox + w / 2, oz - l / 2 ], [ ox + w / 2, oz + l / 2 ], [ ox - w / 2, oz + l / 2 ] ];
-			quad( P.map( ( [ a, b ] ) => [ x + c * a + s * b, z - s * a + c * b ] ), WHITE, RIB + 0.25 );
+			quad( P.map( ( [ a, b ] ) => [ x + c * a + s * b, z - s * a + c * b ] ), WHITE, 0.01 );
 		};
 		for ( const g of L.grid ) { line( g.x, g.z, g.yaw, 0.1, 3.2, 0.8, 0 ); line( g.x, g.z, g.yaw, 0.1, 3.2, - 0.8, 0 ); line( g.x, g.z, g.yaw, 1.7, 0.1, 0, 1.6 ); }
 		const geo = new THREE.BufferGeometry();
