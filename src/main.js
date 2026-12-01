@@ -1768,9 +1768,9 @@ addEventListener( 'pointermove', e => {
 } );
 
 // ---------- audio: MP3 sprites in public/audio (engines per car, CC0 effects from Openverse), synth fallback ----------
-const MUSIC = [ 'tln447-1.mp3', 'tln447-2.mp3', 'tln447-3.mp3', 'tln447-4.mp3', 'tln447-5.mp3', 'tln-racing-1.mp3', 'tln-racing-2.mp3', 'tln-racing-3.mp3', 'tln-racing-4.mp3', 'tln-racing-5.mp3', 'tln-racing-6.mp3' ];
+const MUSIC = [ 'tln447-1.mp3', 'tln447-2.mp3', 'tln447-3.mp3', 'tln447-4.mp3', 'tln447-5.mp3', 'tln-racing-1.mp3', 'tln-racing-2.mp3', 'tln-racing-3.mp3', 'tln-racing-4.mp3', 'tln-racing-5.mp3', 'tln-racing-6.mp3', 'tln-racing-7.mp3', 'tln-racing-8.mp3', 'tln-racing-9.mp3', 'tln-racing-10.mp3', 'tln-racing-11.mp3', 'tln-racing-12.mp3' ];
 const ARTIST = 'Ace Riker';
-const TRACK_NAMES = { 'tln447-1.mp3': 'Ülemiste Overdrive', 'tln447-2.mp3': 'Kristiine Sunset', 'tln447-3.mp3': 'Mustamäe Static', 'tln447-4.mp3': 'Kesklinna Cruise', 'tln447-5.mp3': 'Kalamaja Neon', 'tln-racing-1.mp3': 'Lasnamäe Midnight', 'tln-racing-2.mp3': 'Pirita Afterglow', 'tln-racing-3.mp3': 'Viru Rush', 'tln-racing-4.mp3': 'Kadriorg Chrome', 'tln-racing-5.mp3': 'Old Town Redline', 'tln-racing-6.mp3': 'Noblessner Wave' };
+const TRACK_NAMES = { 'tln447-1.mp3': 'Ülemiste Overdrive', 'tln447-2.mp3': 'Kristiine Sunset', 'tln447-3.mp3': 'Mustamäe Static', 'tln447-4.mp3': 'Kesklinna Cruise', 'tln447-5.mp3': 'Kalamaja Neon', 'tln-racing-1.mp3': 'Lasnamäe Midnight', 'tln-racing-2.mp3': 'Pirita Afterglow', 'tln-racing-3.mp3': 'Viru Rush', 'tln-racing-4.mp3': 'Kadriorg Chrome', 'tln-racing-5.mp3': 'Old Town Redline', 'tln-racing-6.mp3': 'Noblessner Wave', 'tln-racing-7.mp3': 'Olympia Skyline', 'tln-racing-8.mp3': 'Laagri Exit', 'tln-racing-9.mp3': 'Sõpruse Boulevard', 'tln-racing-10.mp3': 'Järvevana Tunnel', 'tln-racing-11.mp3': 'Lilleküla After Hours', 'tln-racing-12.mp3': 'Õismäe Ring' };
 const trackArt = f => './music/art/' + f.replace( '.mp3', '.jpg' );
 let npT = 0;
 // now-playing card: slides in, stays ~5 s, then fades out slowly

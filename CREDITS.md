@@ -7,7 +7,7 @@
 - Engine and exhaust pop sounds: cut from YouTube clips supplied by the project owner
   ("Volvo 850 T-5R straight pipe exhaust", "Volvo 850 T5R Straight exhaust sound / Lots of bangs", "Volvo 850 T5 cold start Maximizer",
   "1987 BMW M3 E30 0-100km/h engine sound", "Subaru Impreza STi - Prodrive vs. Blitz Nur Spec R Exhaust"), prepared with scripts/audio/build.py and packed with scripts/audio/pack.py
-- Music: tracks by Ace Riker (Martin; made and licensed with Suno): Ülemiste Overdrive, Kristiine Sunset, Mustamäe Static, Kesklinna Cruise, Kalamaja Neon, Lasnamäe Midnight, Pirita Afterglow, Viru Rush, Kadriorg Chrome, Old Town Redline, Noblessner Wave
+- Music: tracks by Ace Riker (Martin; made and licensed with Suno): Ülemiste Overdrive, Kristiine Sunset, Mustamäe Static, Kesklinna Cruise, Kalamaja Neon, Lasnamäe Midnight, Pirita Afterglow, Viru Rush, Kadriorg Chrome, Old Town Redline, Noblessner Wave, Olympia Skyline, Laagri Exit, Sõpruse Boulevard, Järvevana Tunnel, Lilleküla After Hours, Õismäe Ring
 - Cars (Sketchfab):
   - "1998 Subaru Impreza 22B STi" by ddiaz-design, https://sketchfab.com/3d-models/1998-subaru-impreza-22b-sti-69fcc7e96cc74acc90daa03b0c133ea4
   - "Volvo 850 T5 R Estate 1995" by szymonpasterczyk, https://sketchfab.com/3d-models/volvo-850-t5-r-estate-1995-d9f04691f9a94d9daa3d35fdf65ca8b4
