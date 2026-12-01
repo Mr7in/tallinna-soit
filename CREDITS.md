@@ -14,6 +14,8 @@
   - "1998 Subaru Impreza 22B STi" by ddiaz-design, https://sketchfab.com/3d-models/1998-subaru-impreza-22b-sti-69fcc7e96cc74acc90daa03b0c133ea4
   - "Volvo 850 T5 R Estate 1995" by szymonpasterczyk, https://sketchfab.com/3d-models/volvo-850-t5-r-estate-1995-d9f04691f9a94d9daa3d35fdf65ca8b4
   - "BMW M3 Coupe (E30) 1986" by Lexyc16, https://sketchfab.com/3d-models/bmw-m3-coupe-e30-1986-8fa21fe97a6042a2a09e0b09fd546b91
+  - "Mitsubishi Lancer Evolution 6 | www.vecarz.com" by heynic (CC BY 4.0; ddiaz-design's "1999 Mitsubishi Lancer Evolution 6 Tommi Makinen"), https://sketchfab.com/3d-models/mitsubishi-lancer-evolution-6-wwwvecarzcom-c3d5dcd8ff724bc88c46760d92fc5188
+  - "Nissan Fairlady 300ZX (Z32) 1989" by Lexyc16 (CC BY-NC 4.0, repainted), https://sketchfab.com/3d-models/nissan-fairlady-300zx-z32-1989-8c04336a4ed84f6f836760db8256f9f0
 - Parked cars (Sketchfab, all CC BY 4.0, simplified and recoloured):
   - "Audi A4 B8", "Opel Astra G", "Volkswagen Passat B5", "Volkswagen Passat B6", "Skoda Octavia 2000", "Volvo S60 R" by Ruletă (romanian_guy_0069), https://sketchfab.com/romanian_guy_0069
   - "BMW E39 Free" by Black Snow (BlackSnow02), https://sketchfab.com/3d-models/bmw-e39-free-531a5a93da5d493d9918eb36f011c20d
@@ -33,13 +35,19 @@ The models in public/models were prepared with scripts/models/build-cars.mjs, bu
   - "Car Crash" by squareal (Creative Commons 0), https://freesound.org/people/squareal/sounds/237375/
   - "Tires on Gravel Road 1" by OBXJohn (Creative Commons 0), https://freesound.org/people/OBXJohn/sounds/251661/
   - "Fast Collision" by qubodup (Creative Commons 0), https://freesound.org/people/qubodup/sounds/332056/
+  - "idle_mitsubishi_lancer_exhaust_rear_side.wav" by gladkiy (Creative Commons 0), https://freesound.org/people/gladkiy/sounds/332387/
+  - "MitsubishiLancer_servicearea.wav" by jaromarsalek (Creative Commons 0), https://freesound.org/people/jaromarsalek/sounds/414250/
   - "Big Water Splash" by qubodup (Creative Commons 0), https://freesound.org/people/qubodup/sounds/442773/
   - "Big Tree Fall in Forest" by Kinoton (Creative Commons 0), https://freesound.org/people/Kinoton/sounds/494071/
   - "Porsche 911 GT3 Cup Car Engine Ticking Over" by FritzSounds (Attribution NonCommercial), https://freesound.org/people/FritzSounds/sounds/570258/
   - "Car Crash (with Glass)" by magnuswaker (Creative Commons 0), https://freesound.org/people/magnuswaker/sounds/592388/
   - "gear select.wav" by greatsoundstube (Creative Commons 0), https://freesound.org/people/greatsoundstube/sounds/629324/
+  - "Nissan Maxima burnout (04-25-2009).wav" by audible-edge (Creative Commons 0), https://freesound.org/people/audible-edge/sounds/71740/
+  - "Nissan Maxima handbrake turn (04-25-2009).wav" by audible-edge (Creative Commons 0), https://freesound.org/people/audible-edge/sounds/71741/
   - "AE0090 Volvo 740 GLE handbrake turn 01.flac" by audible-edge (Creative Commons 0), https://freesound.org/people/audible-edge/sounds/76804/
   - "vehicle car porsche 911 revving engine motor boxer" by jerry.berumen (Attribution), https://freesound.org/people/jerry.berumen/sounds/772802/
+  - "Nissan 300ZX with modified exhaust - engine and exhaust sound (YouTube 7K9V2Wqq1WA)" by coor_custom (YouTube) (BY 3.0), https://commons.wikimedia.org/wiki/Special:Redirect/page/203177702
+  - "Mitsubishi Lancer Evolution VI - engine and exhaust sound (YouTube p2UANOqploM)" by prone (YouTube) (BY 3.0), https://commons.wikimedia.org/w/index.php?curid=202119109
 <!-- sounds:end -->
 - Drivable cars: "Ford Sierra Cosworth RS500" by TheTallOne, https://sketchfab.com/3d-models/ford-sierra-cosworth-rs500-4ce93fca01c2461fa27a6dcab7b01aaf
   and "Porsche 911 (930) Turbo 1975" by Lexyc16, https://sketchfab.com/3d-models/porsche-911-930-turbo-1975-de1ffd344c41481892511f7fd332c136

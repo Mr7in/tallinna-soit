@@ -1,5 +1,5 @@
 {
- "_note": "Engine sound search per car (id as in CAR_SPECS). q = search terms, most specific first; cyl = cylinders (sets the expected firing frequency); like = car whose engine to reuse when nothing usable is found. find_sounds.py adds an entry for every new car it sees.",
+ "_note": "Engine sound search per car (id as in CAR_SPECS). q = search terms, most specific first; cyl = cylinders (sets the expected firing frequency); like = car whose engine to reuse when nothing usable is found. find_sounds.py adds an entry for every new car it sees. skip = recording keys to leave out (picked by ear).",
  "rally": {
   "q": [
    "subaru impreza 22b",
@@ -57,5 +57,40 @@
   ],
   "cyl": 6,
   "source": "Openverse: freesound:148780, freesound:772802, freesound:570258"
+ },
+ "evo": {
+  "q": [
+   "mitsubishi lancer evolution",
+   "lancer evo",
+   "mitsubishi evo",
+   "4g63",
+   "mitsubishi lancer",
+   "eclipse gsx turbo",
+   "turbo 4 cylinder rally"
+  ],
+  "cyl": 4,
+  "source": "Openverse: openverse:ca6dc720-98ed-467e-a821-19ba328cfb8f, freesound:332387, freesound:414250"
+ },
+ "zx": {
+  "q": [
+   "nissan 300zx",
+   "300zx twin turbo",
+   "nissan 300zx exhaust",
+   "fairlady z",
+   "nissan fairlady",
+   "300zx",
+   "z32",
+   "vg30dett",
+   "nissan z",
+   "nissan skyline",
+   "nissan v6",
+   "v6 twin turbo",
+   "v6 engine"
+  ],
+  "cyl": 6,
+  "source": "Openverse: openverse:03cc226b-e4c9-455e-9a9f-aea42ad8e6aa, freesound:71740, freesound:71741",
+  "skip": [
+   "freesound:540019"
+  ]
  }
 }

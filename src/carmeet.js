@@ -14,13 +14,15 @@ const inLot = ( x, z ) => { let c = false; for ( let i = 0, j = LOT.length - 1; 
 // a parking lot polygon (flat x, z list) is this one when its middle is inside
 export const isMeetLot = P => { let x = 0, z = 0; for ( let i = 0; i < P.length; i += 2 ) { x += P[ i ]; z += P[ i + 1 ]; } return inLot( x / ( P.length / 2 ), z / ( P.length / 2 ) ); };
 
-// what comes to the meet: car id and the colours seen there
+// what comes to the meet: car id and the colours seen there (a number is a factory colour index, 0 = the car's own livery)
 const LINEUP = [
 	[ 'coupe', [ '#b51420', '#f1f1ee', '#111214', '#1b3d8f', '#2f6b3c', '#e3c21a' ] ],
 	[ 'rally', [ '#16389a', '#16389a', '#f1f1ee', '#111214', '#c8102e' ] ],
 	[ 'touring', [ '#e6b31c', '#f1f1ee', '#111214', '#7c8a96', '#0f2a5c' ] ],
 	[ 'sierra', [ '#0b0b0d', '#f1f1ee', '#2c4f7c', '#a8101a', '#5e6266' ] ],
 	[ 'porsche', [ '#b3121a', '#f1f1ee', '#0b0b0d', '#d8c27a', '#1c3f8c' ] ],
+	[ 'evo', [ 0, 0, '#f1f1ee', '#0b0b0d', '#1b3d8f' ] ], // 0 = its own Tommi Makinen Edition livery
+	[ 'zx', [ '#a8101a', '#f1f1ee', '#0b0b0d', '#8a8d91', '#1c3f8c' ] ],
 ];
 
 const hash = ( a, b ) => { const h = Math.sin( a * 12.9898 + b * 78.233 ) * 43758.5453; return h - Math.floor( h ); };

@@ -39,6 +39,12 @@ export const IDLE = 850, REDLINE = 7200, LIMIT = 7500;
 //             viscous limited-slip, Borg-Warner T5 5MT, wheelbase 2609 mm, track 1450/1470 mm, 0-100 km/h 6.2 s
 //   porsche - Porsche 911 Turbo (930, 1975): 3.0 flat-six turbo, 260 PS @ 5500, 343 Nm @ 4000, 1140 kg, rear engine,
 //             RWD, 4-speed 930/30, wheelbase 2272 mm, track 1432/1501 mm, 0-100 km/h 5.5 s
+//   evo     - Mitsubishi Lancer Evolution VI Tommi Makinen Edition (1999/2000): 4G63T 2.0 four turbo, 280 PS @ 6500,
+//             373 Nm @ 3000, 1360 kg (GSR), AWD (viscous centre diff 50:50, AYC rear), 5MT 2.785/1.950/1.407/1.031/0.761,
+//             final 4.529, wheelbase 2510 mm, track 1495/1490 mm (TME, lowered), 225/45 R17, 0-100 km/h 4.4..5.0 s
+//   zx      - Nissan 300ZX / Fairlady Z Twin Turbo (Z32, 1989): VG30DETT 3.0 V6 twin turbo, 280 PS @ 6400, 388 Nm @ 3600,
+//             RWD with viscous LSD, 5MT RS5R30A 3.214/1.925/1.302/1.000/0.752, R230 final 3.692, 2-seater (the model):
+//             wheelbase 2450 mm, ~1510 kg, track 1495/1535 mm, 225/50 R16 (245/45 rear), 0-60 mph 5.0..5.5 s
 // axle = distance of the front / rear axle from the centre of mass (front-heavy cars sit closer to the front axle)
 export const CAR_SPECS = [
 	{ id: 'rally', name: 'Subaru Impreza 22B', drive: 'awd', split: 0.36, mass: 1270, axle: [ 1.06, - 1.46 ], track: 0.753, r: 0.3, turbo: true, redline: 7900, limit: 8100, final: 4.444, gears: [ 3.083, 2.062, 1.545, 1.151, 0.825 ],
@@ -51,6 +57,10 @@ export const CAR_SPECS = [
 		curve: [ [ 800, 120 ], [ 2000, 170 ], [ 3000, 240 ], [ 4500, 278 ], [ 5500, 270 ], [ 6000, 262 ], [ 6800, 220 ] ], hp: 224, grip: 0.99, lsd: 0.4, cda: 0.4, arb: [ 14000, 19000 ], arc: { aGrip: 16.4, aDrift: 10.5, b0: 24, b1: 19, power: 1.4, powerDrift: 1 } },
 	{ id: 'porsche', name: 'Porsche 911 Turbo', drive: 'rwd', split: 0, mass: 1140, axle: [ 1.41, - 0.86 ], track: 0.72, r: 0.317, turbo: true, redline: 6800, limit: 7000, final: 4.222, gears: [ 2.25, 1.304, 0.893, 0.656 ],
 		curve: [ [ 800, 130 ], [ 2500, 200 ], [ 3200, 290 ], [ 4000, 343 ], [ 5000, 335 ], [ 5500, 332 ], [ 6200, 300 ], [ 7000, 255 ] ], hp: 260, grip: 1.03, lsd: 0.3, cda: 0.39, arb: [ 20000, 12000 ], arc: { aGrip: 17, aDrift: 10.5, b0: 25, b1: 20, power: 1.8, powerDrift: 1 } },
+	{ id: 'evo', name: 'Lancer Evo VI TME', drive: 'awd', split: 0.42, mass: 1360, axle: [ 1.03, - 1.48 ], track: 0.75, r: 0.317, turbo: true, redline: 7000, limit: 7500, final: 4.529, gears: [ 2.785, 1.95, 1.407, 1.031, 0.761 ],
+		curve: [ [ 800, 140 ], [ 2000, 245 ], [ 2600, 340 ], [ 3000, 373 ], [ 4500, 365 ], [ 5500, 340 ], [ 6500, 303 ], [ 7000, 278 ], [ 7500, 235 ] ], hp: 280, grip: 1.05, lsd: 0.5, cda: 0.41, arb: [ 15000, 18500 ], arc: { aGrip: 17, aDrift: 11.5, b0: 20, b1: 14, power: 1.5, powerDrift: 0 } },
+	{ id: 'zx', name: 'Nissan 300ZX Twin Turbo', drive: 'rwd', split: 0, mass: 1510, axle: [ 1.08, - 1.37 ], track: 0.757, r: 0.316, turbo: true, redline: 7000, limit: 7200, final: 3.692, gears: [ 3.214, 1.925, 1.302, 1.0, 0.752 ],
+		curve: [ [ 800, 150 ], [ 2000, 270 ], [ 3000, 365 ], [ 3600, 388 ], [ 4500, 380 ], [ 5500, 352 ], [ 6400, 308 ], [ 7200, 250 ] ], hp: 280, grip: 1.0, lsd: 0.35, cda: 0.4, arb: [ 18000, 15000 ], arc: { aGrip: 16.6, aDrift: 10.5, b0: 25, b1: 20, power: 1.45, powerDrift: 1 } },
 ];
 // Handling in the spirit of DiRT 2 / DiRT 3: half arcade, half sim. Every tyre makes its own force from a combined
 // slip curve (grip builds to a peak and falls off to ~80 % in a slide, so a slide is alive but catchable), the body

@@ -192,8 +192,8 @@ export function layout() {
 	// ---- the paddock: two rows of team tents facing each other across a 14 m aisle, a car under each ----
 	const TEAMS = [ 'RED APEX', 'NORTH STAR', 'KALEV GARAGE', 'DRIFT CLUB', 'TLN 447', 'BALTIC TUNING', 'OLD TOWN', 'LAABI MOTORSPORT', 'HARJU SPEED' ];
 	const COL = [ '#c8102e', '#1b3d8f', '#f1f1ee', '#111214', '#e3c21a', '#2f6b3c', '#e8601c', '#6a3fa0', '#17a2b8' ];
-	const CAR_IDS = [ 'coupe', 'rally', 'touring', 'sierra', 'porsche' ];
-	const CAR_COL = { coupe: [ '#b51420', '#f1f1ee', '#111214', '#1b3d8f' ], rally: [ '#16389a', '#f1f1ee', '#c8102e' ], touring: [ '#e6b31c', '#f1f1ee', '#0f2a5c' ], sierra: [ '#0b0b0d', '#f1f1ee', '#a8101a' ], porsche: [ '#b3121a', '#f1f1ee', '#1c3f8c' ] };
+	const CAR_IDS = [ 'coupe', 'rally', 'touring', 'sierra', 'porsche', 'evo', 'zx' ];
+	const CAR_COL = { coupe: [ '#b51420', '#f1f1ee', '#111214', '#1b3d8f' ], rally: [ '#16389a', '#f1f1ee', '#c8102e' ], touring: [ '#e6b31c', '#f1f1ee', '#0f2a5c' ], sierra: [ '#0b0b0d', '#f1f1ee', '#a8101a' ], porsche: [ '#b3121a', '#f1f1ee', '#1c3f8c' ], evo: [ 0, '#f1f1ee', '#0b0b0d' ], zx: [ '#a8101a', '#f1f1ee', '#0b0b0d' ] };
 	let t = 0;
 	for ( const [ row, e0, face ] of [ [ 'A', 531011, 1 ], [ 'B', 531033.5, - 1 ] ] ) {
 

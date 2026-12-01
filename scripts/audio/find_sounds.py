@@ -120,7 +120,7 @@ def do_car(cid, name, cfg, engines, sources, list_only=False):
     cyl = cfg.get('cyl', 4)
     print(f'{cid} ({name}, {cyl} cyl): searching', ', '.join(cfg['q']))
     found = sorted(((relevance(r, cfg['q']), r) for r in search(cfg['q'])), key=lambda t: -t[0])
-    found = [(s, r) for s, r in found if s > 0.3][:8]
+    found = [(s, r) for s, r in found if s > 0.3 and r['key'] not in cfg.get('skip', ())][:8]  # skip: recordings judged wrong by ear
     for s, r in found: print(f"  {s:.2f} {r['dur']:6.1f}s {r['license'][:22]:22} {r['key']:18} {r['title'][:60]}")
     if list_only: return
     scored = []

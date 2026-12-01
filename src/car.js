@@ -81,6 +81,28 @@ const DEFS = {
 		stripe: null, rim: 0x1a1a1a, spokes: 5, extras: [ 'lip' ], exhaust: [ [ 0.55, 0.28 ], [ - 0.55, 0.22 ] ],
 		lights: { front: 'round', rear: 'wide' },
 	},
+	// colour 0 of the Evo is its own Tommi Makinen Edition livery (the model's texture); the rest repaint it
+	evo: {
+		name: 'Lancer Evo VI', colors: [ 0xb5121b, 0xf1f1ee, 0x0b0b0d, 0x1b3d8f, 0xb5b9be ], accent: 0x111111,
+		zR: - 2.43, zF: 1.92, axle: [ 1.03, - 1.48 ], track: 0.75, tyreR: 0.32, archR: 0.4, sill: 0.17,
+		belt: [ [ - 2.43, 0.82 ], [ - 2.3, 0.95 ], [ - 1.6, 0.97 ], [ 0.8, 0.92 ], [ 1.5, 0.82 ], [ 1.85, 0.74 ], [ 1.92, 0.6 ] ],
+		hw: [ [ - 2.43, 0.76 ], [ - 2.3, 0.84 ], [ - 1.4, 0.89 ], [ 0.7, 0.87 ], [ 1.4, 0.89 ], [ 1.85, 0.84 ], [ 1.92, 0.74 ] ],
+		gh: [ - 1.7, 0.74 ], roof: [ [ - 1.7, 1.02 ], [ - 1.1, 1.4 ], [ 0.1, 1.42 ], [ 0.75, 0.97 ] ], hwR: [ [ - 1.7, 0.68 ], [ - 1.1, 0.64 ], [ 0.1, 0.64 ], [ 0.75, 0.7 ] ],
+		topGlass: [ [ - 1.7, - 1.1 ], [ 0.1, 0.75 ] ], sideGlass: [ [ - 1.3, - 0.6 ], [ - 0.55, 0.65 ] ],
+		stripe: null, rim: 0xeeeeee, spokes: 8, extras: [ 'wing', 'lip', 'scoop' ], exhaust: [ [ 0.497, 0.351 ] ],
+		lights: { front: 'rect', rear: 'wide' },
+	},
+	// 300ZX Twin Turbo: Super Red, four tailpipes (two each side)
+	zx: {
+		name: '300ZX Twin Turbo', colors: [ 0xa8101a, 0xf1f1ee, 0x0b0b0d, 0x8a8d91, 0x1c3f8c ], accent: 0x111111,
+		zR: - 2.31, zF: 2.02, axle: [ 1.08, - 1.37 ], track: 0.757, tyreR: 0.32, archR: 0.41, sill: 0.15,
+		belt: [ [ - 2.31, 0.8 ], [ - 2.15, 0.9 ], [ - 1.4, 0.9 ], [ 0.6, 0.82 ], [ 1.5, 0.7 ], [ 2.02, 0.5 ] ],
+		hw: [ [ - 2.31, 0.76 ], [ - 2.15, 0.88 ], [ - 1.37, 0.9 ], [ 0.6, 0.86 ], [ 1.08, 0.9 ], [ 1.9, 0.82 ], [ 2.02, 0.72 ] ],
+		gh: [ - 1.9, 0.82 ], roof: [ [ - 1.9, 0.95 ], [ - 0.9, 1.2 ], [ - 0.1, 1.22 ], [ 0.6, 0.86 ] ], hwR: [ [ - 1.9, 0.7 ], [ - 0.9, 0.6 ], [ - 0.1, 0.6 ], [ 0.6, 0.72 ] ],
+		topGlass: [ [ - 1.9, - 0.9 ], [ - 0.1, 0.6 ] ], sideGlass: [ [ - 1.1, - 0.4 ], [ - 0.35, 0.5 ] ],
+		stripe: null, rim: 0xb5b9be, spokes: 5, extras: [ 'lip' ], exhaust: [ [ 0.513, 0.281 ], [ 0.415, 0.281 ], [ - 0.415, 0.281 ], [ - 0.513, 0.281 ] ],
+		lights: { front: 'rect', rear: 'wide' },
+	},
 
 };
 
@@ -94,10 +116,14 @@ export const carColors = id => ( DEFS[ id ] || DEFS.rally ).colors; // the facto
 //   coupe   - "BMW M3 Coupe (E30) 1986" by Lexyc16
 //   sierra  - "Ford Sierra Cosworth RS500" by TheTallOne
 //   porsche - "Porsche 911 (930) Turbo 1975" by Lexyc16
+//   evo     - "Mitsubishi Lancer Evolution 6 | www.vecarz.com" by heynic (ddiaz-design's 1999 Tommi Makinen Edition)
+//   zx      - "Nissan Fairlady 300ZX (Z32) 1989" by Lexyc16
 const MODELS = {};
 
 // Estonian number plates: front and rear plate centre (height, z) in the body frame of each model
-const PLATES = { rally: { f: [ 0.47, 1.975 ], r: [ 0.66, - 2.345 ] }, touring: { f: [ 0.396, 2.003 ], r: [ 0.73, - 2.598 ] }, coupe: { f: [ 0.4, 2.021 ], r: [ 0.605, - 2.19 ] }, sierra: { f: [ 0.42, 2.11 ], r: [ 0.7, - 2.43 ] }, porsche: { f: [ 0.42, 2.345 ], r: [ 0.45, - 1.905 ] } };
+const PLATES = { rally: { f: [ 0.47, 1.975 ], r: [ 0.66, - 2.345 ] }, touring: { f: [ 0.396, 2.003 ], r: [ 0.73, - 2.598 ] }, coupe: { f: [ 0.4, 2.021 ], r: [ 0.605, - 2.19 ] }, sierra: { f: [ 0.42, 2.11 ], r: [ 0.7, - 2.43 ] }, porsche: { f: [ 0.42, 2.345 ], r: [ 0.45, - 1.905 ] },
+	// the Tommi Makinen Edition carries its front plate on a pad off to the left of the bumper (third number: x)
+	evo: { f: [ 0.368, 1.888, 0.407 ], r: [ 0.55, - 2.428 ] }, zx: { f: [ 0.36, 2.012 ], r: [ 0.42, - 2.308 ] } }; // the 300ZX's rear recess is cut for a short US plate: the EU plate sits over it
 // the player's Volvo is Martin's own car (white 1996 850 T-5 estate): it wears its real plate
 const OWN_PLATE = { touring: '676 BHX' };
 const plateText = id => {
@@ -560,10 +586,10 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 
 			const mat = new THREE.MeshStandardMaterial( { map: plateTexture( own && OWN_PLATE[ id ] || plateText( id ) ), roughness: 0.45, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 4 } );
 			const geo = new THREE.PlaneGeometry( 0.52, 0.112 );
-			for ( const [ y, z, back ] of [ [ ...P.f, false ], [ ...P.r, true ] ] ) {
+			for ( const [ y, z, back, x = 0 ] of [ [ P.f[ 0 ], P.f[ 1 ], false, P.f[ 2 ] ], [ P.r[ 0 ], P.r[ 1 ], true, P.r[ 2 ] ] ] ) {
 
 				const m = new THREE.Mesh( geo, mat );
-				m.position.set( 0, y, z );
+				m.position.set( x, y, z );
 				if ( back ) m.rotation.y = Math.PI;
 				m.userData.y0 = y;
 				body.add( m ); plates.push( m );
@@ -591,7 +617,7 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 	// brake glows sit on the tail lamps themselves. Lamp boxes are measured from the models (the red lens of each
 	// car, body frame): centre x, centre y, width, height. The Subaru's lamps are low, level with the number
 	// plate (y 0.62 to 0.78); its glow used to be drawn 23 cm higher, on the boot lid, where the body hid it.
-	const LAMPS = { rally: [ 0.57, 0.7, 0.42, 0.18 ], touring: [ 0.65, 0.92, 0.22, 0.46 ], coupe: [ 0.52, 0.65, 0.42, 0.17 ], sierra: [ 0.6, 0.7, 0.4, 0.17 ], porsche: [ 0.56, 0.5, 0.36, 0.14 ] }[ id ] || [ 0.56, 0.9, 0.46, 0.26 ];
+	const LAMPS = { rally: [ 0.57, 0.7, 0.42, 0.18 ], touring: [ 0.65, 0.92, 0.22, 0.46 ], coupe: [ 0.52, 0.65, 0.42, 0.17 ], sierra: [ 0.6, 0.7, 0.4, 0.17 ], porsche: [ 0.56, 0.5, 0.36, 0.14 ], evo: [ 0.56, 0.83, 0.34, 0.11 ], zx: [ 0.512, 0.813, 0.39, 0.05 ] }[ id ] || [ 0.56, 0.9, 0.46, 0.26 ];
 	// Each glow is a small grid that follows the lamp: a ray from behind finds the body under every point of the
 	// grid, so the glow wraps round the corner with the lens and floats 3 cm clear of it, never inside the body.
 	body.updateMatrixWorld( true );
@@ -607,7 +633,9 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 	};
 	// reversing lamps (white): the inner end of each tail lamp cluster, as on the real cars; the Volvo estate
 	// carries them low, under its tall lamps
-	const REV = id === 'touring' ? [ LAMPS[ 0 ] - 0.02, LAMPS[ 1 ] - LAMPS[ 3 ] / 2 - 0.07, 0.16, 0.1 ] : [ LAMPS[ 0 ] - LAMPS[ 2 ] / 2 - 0.05, LAMPS[ 1 ], 0.13, Math.min( 0.12, LAMPS[ 3 ] ) ];
+	// measured on the models: the Evo's clear strip sits above its red lamp, the 300ZX has its reversing lamps in the
+	// centre panel beside the 300ZX lettering
+	const REV = { evo: [ 0.52, 0.92, 0.2, 0.05 ], zx: [ 0.222, 0.784, 0.12, 0.1 ] }[ id ] || ( id === 'touring' ? [ LAMPS[ 0 ] - 0.02, LAMPS[ 1 ] - LAMPS[ 3 ] / 2 - 0.07, 0.16, 0.1 ] : [ LAMPS[ 0 ] - LAMPS[ 2 ] / 2 - 0.05, LAMPS[ 1 ], 0.13, Math.min( 0.12, LAMPS[ 3 ] ) ] );
 	const revMat = brakeMat.clone(); revMat.color.set( 0xfff4e0 );
 	const glow = ( LAMPS, mat ) => { for ( const sx of [ - 1, 1 ] ) {
 

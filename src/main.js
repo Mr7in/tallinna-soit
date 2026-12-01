@@ -590,13 +590,15 @@ for ( const spec of CAR_SPECS ) {
 
 }
 const DRIVE = { awd: '4WD', fwd: 'FWD', rwd: 'RWD' };
-const TAGS = { rally: '4WD · Turbo · Boxer 2.2', touring: 'Esivedu · Turbo · 5 silindrit', coupe: 'Tagavedu · S14 2.3', sierra: 'Tagavedu · Turbo · Cosworth YB 2.0', porsche: 'Tagavedu · Turbo · Bokser-6 3.0' };
+const TAGS = { rally: '4WD · Turbo · Boxer 2.2', touring: 'Esivedu · Turbo · 5 silindrit', coupe: 'Tagavedu · S14 2.3', sierra: 'Tagavedu · Turbo · Cosworth YB 2.0', porsche: 'Tagavedu · Turbo · Bokser-6 3.0', evo: '4WD · Turbo · 4G63 2.0', zx: 'Tagavedu · Biturbo · V6 3.0' };
 const DESCS = {
 	rally: 'Ralli MM-i tiitlite auks tehtud piiratud seeria 1998. aastast. Lai WRC-kere, kuldsed veljed ja 2,2-liitrine turbo-boxer. Nelikvedu haarab igal pinnal, kõige kodusem kitsastel vanalinna tänavatel.',
 	touring: 'Tolle aja kõige kiirem Volvo universaal (1995), mille arendusse panustas ka Porsche. 2,3-liitrine viiesilindriline turbo. Esivedu ja suur pöördemoment teevad temast sirgete kuninga, aga kurvi tuleb sõita ettevaatlikult.',
 	coupe: 'Ringrajasõidu jaoks sündinud homologatsiooniauto: kastilised poritiivad ja kõrgete pööretega neljasilindriline S14. Kerge, täpne ja tagaveoline, ehk loodud driftimiseks.',
 	sierra: 'Grupp A ringrajasõidu homologatsiooniauto 1987. aastast, tehti vaid 500 tükki. Cosworthi kahe-liitrine turbo, suur tagatiib ja tagavedu: kui turbo ärkab, tahab tagumine ots küljele minna.',
 	porsche: 'Esimene Porsche 911 Turbo (930) aastast 1975, oma aja kiireim auto Saksamaal. Mootor on taga, turbo tuleb hilja ja järsult ning vaid neli käiku. Kiire ja metsik, sõida austusega.',
+	evo: 'Tommi Mäkineni neljanda järjestikuse ralli MM-tiitli auks tehtud eriseeria (1999). Kahe-liitrine 4G63 turbo, nelikvedu ja aktiivne tagadiferentsiaal, mis aitab ninal kurvi keerata. Madalam, teravam ja kiirem kui tavaline Evo, kitsastel tänavatel raske kinni püüda.',
+	zx: 'Nissani 1989. aasta superauto: kolmeliitrine kaksikturboga V6, 280 hj ja tagavedu. Raske ja stabiilne suurel kiirusel, aga kui mõlemad turbod puhuvad, tahab tagumine ots ise kurvi keerata.',
 };
 const hex6 = n => '#' + n.toString( 16 ).padStart( 6, '0' );
 function refreshUI() {

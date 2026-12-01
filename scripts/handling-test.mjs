@@ -8,7 +8,7 @@ const kb = ( c, gas, brk, steer ) => { const rate = ( a, t, u, d ) => a + Math.m
 const sig = v => Math.abs( v.slide ) * 180 / Math.PI, yaw = v => Math.abs( v.angVel.y ) * 180 / Math.PI, kmh = v => v.vel.length() * 3.6;
 const upTo = ( v, c, k ) => { let t = 0; while ( v.speed * 3.6 < k && t < 40 ) { kb( c, 1, 0, 0 ); v.update( DT, c ); t += DT; } return t; };
 const ctl = () => ( { throttle: 0, brake: 0, steer: 0, handbrake: false } );
-const TARGET = { rally: 4.7, touring: 6.2, coupe: 6.0, sierra: 6.2, porsche: 5.6 }; // close to the real cars (factory 0-100: 4.7, 6.9, 6.7, 6.2, 5.5)
+const TARGET = { rally: 4.7, touring: 6.2, coupe: 6.0, sierra: 6.2, porsche: 5.6, evo: 4.7, zx: 5.6 }; // close to the real cars (factory 0-100: 4.7, 6.9, 6.7, 6.2, 5.5, 4.4..5.0, 0-60 mph 5.0..5.5)
 // a handbrake drift held on the power: how long (of 4 s) it should stay in the window, by drive layout
 const HOLD = { awd: 1.5, fwd: 1.0, rwd: 1.6 };
 // stick let go in a held drift on full power: rear drive takes a moment longer to catch
@@ -176,11 +176,12 @@ for ( const spec of CAR_SPECS ) {
 
 	}
 
-	// handbrake entry, then a power drift on full throttle with the stick half into the corner: the box keeps the gear and the revs
+	// handbrake entry at 55 km/h (a first-gear corner for every car: the 300ZX's box goes into 2nd at 59), then a power drift
+	// on full throttle with the stick half into the corner: the box keeps the gear and the revs
 	// stay up (no upshift right after the clutch dump, which used to drop the revs and pull the car straight)
 	if ( spec.drive === 'rwd' ) {
 
-		const w = mk( id, P ), q = ctl(); upTo( w, q, 60 ); const g0 = w.gear; let lo = 1e9, sl = 0, up = false, prev = 0;
+		const w = mk( id, P ), q = ctl(); upTo( w, q, 55 ); const g0 = w.gear; let lo = 1e9, sl = 0, up = false, prev = 0;
 		for ( let t = 0; t < 2.5; t += DT ) {
 
 			q.handbrake = t < 0.35; q.throttle = Math.min( 1, q.throttle + 4 * DT );

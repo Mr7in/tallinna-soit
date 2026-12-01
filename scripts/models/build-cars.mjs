@@ -3,7 +3,8 @@
 //   - body-local frame of car.js: ground at y = 0, front axle at z = axle[0], rear axle at z = axle[1]
 //   - nodes "body" and "wheel_0..3" (FL, FR, RL, RR), each wheel centred on its hub, axle along X
 //   - simplified meshes, webp textures, meshopt compression
-// Usage: node build-cars.mjs  (reads raw/*.glb, writes out/*.glb and out/cars.json)
+// Usage: node build-cars.mjs  (reads raw/*.glb, writes out/*.glb and out/cars.json; CARS=id,id builds only those)
+// Measuring lamps and tailpipes: MEASURE=regex prints matching parts in the body frame, TIPS=0.008 the tailpipe ends
 import { NodeIO, getBounds, Document } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { weld, simplify, prune, dedup, join, textureCompress, meshopt, transformMesh, flatten, clearNodeTransform, unpartition } from '@gltf-transform/functions';
@@ -31,6 +32,21 @@ const CARS = [
 	// untextured model, its body paint (Material.001) came almost black and rough: Guards Red
 	{ id: 'porsche', src: 'raw/porsche930.glb', wheelbase: 2.272, axle: [ 1.41, - 0.86 ], tris: 60000,
 		wheel: n => /Object_(28|29|30|32|33|34|36|37|38|42|43|44)\b/.test( n ), paint: [ 'Material.001' ], paintColor: [ 0.45, 0.01, 0.02 ], paintPBR: [ 0.25, 0.32 ] },
+	// "Mitsubishi Lancer Evolution 6 | www.vecarz.com" (ddiaz-design's 1999 Tommi Makinen Edition, a Real Racing 3 model,
+	// laid out like the 22B). Its exterior atlas (material "material") IS the TME livery: colour 0 keeps it as it came.
+	{ id: 'evo', src: 'raw/evo6.glb', wheelbase: 2.51, axle: [ 1.03, - 1.48 ], tris: 60000,
+		drop: /INT_|BONNETCAM|CALIPER|ROTOR|BRAKES_|LOD_B|LOD_C/i,
+		wheel: n => /TYRE|WHEEL_mm_wheel/i.test( n ), paint: [ 'material' ],
+		// the glass came bottle green, and the same glass covers the tail lamps: a neutral grey tint
+		matFix: { windows: m => m.setBaseColorFactor( [ 0.04, 0.05, 0.05, 0.42 ] ) } },
+	// "Nissan Fairlady 300ZX (Z32) 1989" by Lexyc16: the 2-seater (length/wheelbase 4310/2450). The export merged
+	// all four wheels into one mesh per material (tyres, rims, discs, calipers): splitWheels cuts them by corner.
+	// Untextured, white paint: Super Red like the linked car.
+	{ id: 'zx', src: 'raw/z32.glb', wheelbase: 2.45, axle: [ 1.08, - 1.37 ], tris: 50000,
+		dropMat: /numberplate|plastic\.003/, splitWheels: /rubber|Material\.004$|brake_disc|nothing\./,
+		paint: [ 'Material.001' ], paintColor: [ 0.42, 0.012, 0.018 ], paintPBR: [ 0.3, 0.3 ],
+		// rims came flat white: the silver alloys of the Twin Turbo
+		matFix: { 'Material.004': m => { m.setBaseColorFactor( [ 0.62, 0.63, 0.65, 1 ] ); m.setMetallicFactor( 0.9 ); m.setRoughnessFactor( 0.32 ); } } },
 ];
 const ONLY = process.env.CARS ? process.env.CARS.split( ',' ) : null;
 
@@ -70,6 +86,40 @@ for ( const C of CARS ) {
 
 	} );
 	await doc.transform( weld() );
+
+	// merged wheels (one mesh holds all four): cut each into four corner meshes by the side and end of every triangle
+	if ( C.splitWheels ) for ( const n of root.listNodes().filter( n => n.getMesh() ) ) {
+
+		const mat = n.getMesh().listPrimitives()[ 0 ].getMaterial()?.getName() || '';
+		if ( ! C.splitWheels.test( mat ) ) continue;
+		const b = getBounds( n ), xm = ( b.min[ 0 ] + b.max[ 0 ] ) / 2, zm = ( b.min[ 2 ] + b.max[ 2 ] ) / 2;
+		for ( let k = 0; k < 4; k ++ ) {
+
+			const m = doc.createMesh( 'wsplit' ), keep0 = [];
+			for ( const p of n.getMesh().listPrimitives() ) {
+
+				const q = p.clone(), pos = p.getAttribute( 'POSITION' ), idx = p.getIndices().getArray(), keep = [], v = [];
+				for ( let t = 0; t < idx.length; t += 3 ) {
+
+					let x = 0, z = 0;
+					for ( let j = 0; j < 3; j ++ ) { pos.getElement( idx[ t + j ], v ); x += v[ 0 ]; z += v[ 2 ]; }
+					const c = ( z / 3 > zm ? 0 : 2 ) + ( x / 3 > xm ? 0 : 1 );
+					if ( c === k ) keep.push( idx[ t ], idx[ t + 1 ], idx[ t + 2 ] );
+
+				}
+
+				q.setIndices( doc.createAccessor().setType( 'SCALAR' ).setArray( new Uint32Array( keep ) ) );
+				m.addPrimitive( q ); keep0.push( keep.length );
+
+			}
+
+			const tn = doc.createNode( 'wheelpart_' + k ).setMesh( m ); scene.addChild( tn );
+
+		}
+
+		n.dispose();
+
+	}
 
 	const meshNodes = root.listNodes().filter( n => n.getMesh() );
 	const label = n => ( parentName.get( n ) || '' ) + ' / ' + nameOf( n );
@@ -115,8 +165,9 @@ for ( const C of CARS ) {
 		}
 
 		if ( C.bmw && /brake_disc/.test( n.getMesh().listPrimitives()[ 0 ].getMaterial()?.getName() || '' ) && Math.abs( nc[ 0 ] ) < 0.3 ) { drop.push( n ); continue; }
-		if ( C.drop && C.drop.test( l ) ) drop.push( n );
-		else if ( C.wheel && C.wheel( l ) ) wheelParts.push( n );
+		const mname = n.getMesh().listPrimitives()[ 0 ].getMaterial()?.getName() || '';
+		if ( C.drop && C.drop.test( l ) || C.dropMat && C.dropMat.test( mname ) ) drop.push( n );
+		else if ( C.wheel && C.wheel( l ) || /wheelpart_/.test( l ) ) wheelParts.push( n );
 		else body.push( n );
 
 	}
@@ -192,6 +243,32 @@ for ( const C of CARS ) {
 	const T = [ - xModel * s, R - yModel * s, C.axle[ 0 ] - fzModel * s ];
 	const G = mat( [ s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, T[ 0 ], T[ 1 ], T[ 2 ], 1 ] );
 
+	// measuring aid: MEASURE=regex prints the bounds of matching parts (label or material) in the game's body frame
+	if ( process.env.MEASURE ) {
+
+		const re = new RegExp( process.env.MEASURE, 'i' );
+		for ( const n of body ) {
+
+			const mn = n.getMesh().listPrimitives().map( p => p.getMaterial()?.getName() ).join( ',' );
+			if ( ! re.test( label( n ) + ' ' + mn ) ) continue;
+			const b = bounds( n ), f = ( v, k ) => ( v * s + T[ k ] ).toFixed( 3 );
+			if ( process.env.TIPS ) {
+
+				// rear-most vertices (the tailpipe ends), grouped by x in 4 cm bins: centre x and y of each group
+				const pts = [];
+				for ( const p of n.getMesh().listPrimitives() ) { const a = p.getAttribute( 'POSITION' ), v = []; for ( let i = 0; i < a.getCount(); i ++ ) { a.getElement( i, v ); pts.push( [ v[ 0 ] * s + T[ 0 ], v[ 1 ] * s + T[ 1 ], v[ 2 ] * s + T[ 2 ] ] ); } }
+				const zmin = Math.min( ...pts.map( q => q[ 2 ] ) ), tip = pts.filter( q => q[ 2 ] < zmin + 0.04 ).sort( ( a, b ) => a[ 0 ] - b[ 0 ] );
+				const groups = []; for ( const q of tip ) { const g = groups[ groups.length - 1 ]; if ( g && q[ 0 ] - g[ g.length - 1 ][ 0 ] < ( +process.env.TIPS || 0.04 ) ) g.push( q ); else groups.push( [ q ] ); }
+				console.log( 'TIPS', groups.map( g => { const xs = g.map( q => q[ 0 ] ), ys = g.map( q => q[ 1 ] ); return `x ${( ( Math.min( ...xs ) + Math.max( ...xs ) ) / 2 ).toFixed( 3 )} y ${( ( Math.min( ...ys ) + Math.max( ...ys ) ) / 2 ).toFixed( 3 )} d ${( Math.max( ...ys ) - Math.min( ...ys ) ).toFixed( 3 )}`; } ).join( ' | ' ) );
+
+			}
+
+			console.log( 'M', label( n ), mn, 'x', f( b.min[ 0 ], 0 ), f( b.max[ 0 ], 0 ), 'y', f( b.min[ 1 ], 1 ), f( b.max[ 1 ], 1 ), 'z', f( b.min[ 2 ], 2 ), f( b.max[ 2 ], 2 ) );
+
+		}
+
+	}
+
 	// ---- output document ----
 	// strays below the ground (the Volvo export keeps a spare rim prototype at the origin)
 	for ( const n of body.slice() ) if ( getBounds( n ).min[ 1 ] < - 0.08 && C.volvo ) { body.splice( body.indexOf( n ), 1 ); drop.push( n ); }
@@ -257,6 +334,7 @@ for ( const C of CARS ) {
 		const tr = m.getExtension( 'KHR_materials_transmission' );
 		if ( tr ) { m.setExtension( 'KHR_materials_transmission', null ); m.setAlphaMode( 'BLEND' ); const c = m.getBaseColorFactor(); m.setBaseColorFactor( [ c[ 0 ] * 0.15, c[ 0 ] * 0.17, c[ 0 ] * 0.2, 0.45 ] ); m.setRoughnessFactor( 0.05 ); m.setMetallicFactor( 0.3 ); }
 		if ( C.volvo ) volvoMaterial( m, C.paint.includes( n ) ? 'paint' : n );
+		if ( C.matFix && C.matFix[ n ] ) C.matFix[ n ]( m );
 		if ( C.paint.includes( n ) ) {
 
 			if ( C.paintMask === n ) await paintMask( m );
