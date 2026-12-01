@@ -212,11 +212,16 @@ export class Facades {
 		this.chunks.delete( key );
 		for ( const mesh of c.meshes ) {
 
+			// out of the scene at once; textures and buffers are freed through the job queue, a mesh a frame
 			this.group.remove( mesh );
-			mesh.geometry.dispose();
-			if ( mesh.material.map.image && mesh.material.map.image.close ) mesh.material.map.image.close();
-			mesh.material.map.dispose();
-			mesh.material.dispose();
+			this.world.defer( () => {
+
+				mesh.geometry.dispose();
+				if ( mesh.material.map.image && mesh.material.map.image.close ) mesh.material.map.image.close();
+				mesh.material.map.dispose();
+				mesh.material.dispose();
+
+			} );
 
 		}
 

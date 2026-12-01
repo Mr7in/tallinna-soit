@@ -81,6 +81,7 @@ const EN = {
 	// controls
 	'/ nooled ·': '/ arrows ·', 'käsipidur (drift) ·': 'handbrake (drift) ·', 'käigud ·': 'gears ·', 'kaamera · parem hiireklahv + hiir vaatab ringi ·': 'camera · hold the right mouse button and move to look around ·',
 	'Tahhomeetrit ja minikaarti saab hiirega lohistada, minikaarti nurgast suurendada. Topeltklikk viib tagasi algsesse kohta.': 'Drag the rev counter and the minimap with the mouse, resize the minimap from its corner. Double click puts them back.',
+	'Kaadrilimiit': 'Frame limit', 'Piiramata': 'Unlimited',
 	'Tahhomeeter': 'Rev counter', 'Analoog': 'Analogue', 'Digiriba': 'Digital strip',
 	'See koht on mängualast väljas. Vali koht kaardi värvilisel osal.': 'That place is outside the game area. Pick a spot on the coloured part of the map.', 'kaart ·': 'map ·', '3 sekundit tagasi ·': '3 seconds back ·', 'järgmine lugu ·': 'next track ·', 'fotorežiim ·': 'photo mode ·', 'FPS ·': 'FPS ·', 'paus': 'pause',
 	'Pult:': 'Controller:', 'gaas ·': 'throttle ·', 'pidur ·': 'brake ·', 'käsipidur · parem kang vaatab ringi ·': 'handbrake · right stick looks around ·', 'kaamera ·': 'camera ·', 'tagasi ·': 'back ·', 'tagasi teele ·': 'back on the road ·', 'signaal ·': 'horn ·', 'TÜHIK': 'SPACE',

@@ -251,7 +251,7 @@ export class Builder {
 		const P = pts.map( p => [ p.x, p.y ] ), key = new Map(), idx = [];
 		const vid = ( a ) => {
 
-			const k = a[ 0 ].toFixed( 2 ) + ',' + a[ 1 ].toFixed( 2 );
+			const k = ( Math.round( a[ 0 ] * 100 ) + 2097152 ) * 4194304 + Math.round( a[ 1 ] * 100 ) + 2097152; // centimetre grid, as a number
 			let i = key.get( k );
 			if ( i === undefined ) { i = this.v( a[ 0 ], a[ 1 ], lift ); key.set( k, i ); }
 			return i;
@@ -467,6 +467,8 @@ export class Roads {
 		this.falling = [];
 		this.t = 0;
 		this.radius = 2;
+		this.asked = new Set(); // chunks waiting in the job queue to be started
+		this.keep = new Set();
 		this.onPropFall = null;
 		this.parked = new ParkedCars( this );
 		this.names = new StreetNames( this );
@@ -511,21 +513,38 @@ export class Roads {
 		if ( ! man || ! man.osmChunks ) return;
 		const has = this.has || ( this.has = new Set( man.osmChunks.map( c => c[ 0 ] + '_' + c[ 1 ] ) ) );
 		const [ cx, cy ] = this.world.chunkOf( x, z );
-		const keep = new Set();
+		const keep = new Set(), fresh = [];
 		const R = this.radius;
 		for ( let dy = - R; dy <= R; dy ++ ) for ( let dx = - R; dx <= R; dx ++ ) {
 
 			const key = ( cx + dx ) + '_' + ( cy + dy );
 			if ( ! has.has( key ) ) continue;
 			keep.add( key );
-			if ( ! this.chunks.has( key ) ) this.load( key );
+			if ( ! this.chunks.has( key ) && ! this.asked.has( key ) ) fresh.push( [ dx * dx + dy * dy, key ] );
 
 		}
 
-		for ( const [ key, c ] of this.chunks ) if ( ! keep.has( key ) ) {
+		// New chunks are started and old ones let go through the world's job queue, nearest first:
+		// a whole row of them at a district border is spread over several frames.
+		this.keep = keep; this.cx = cx; this.cy = cy;
+		fresh.sort( ( a, b ) => a[ 0 ] - b[ 0 ] );
+		for ( const [ , key ] of fresh ) {
 
-			const [ a, b ] = key.split( '_' ).map( Number );
-			if ( Math.max( Math.abs( a - cx ), Math.abs( b - cy ) ) > R + 1 ) this.unload( key, c );
+			this.asked.add( key );
+			this.world.defer( () => { this.asked.delete( key ); if ( this.keep.has( key ) && ! this.chunks.has( key ) ) this.load( key ); } );
+
+		}
+
+		for ( const [ key, c ] of this.chunks ) if ( ! keep.has( key ) && ! c.leaving ) {
+
+			if ( Math.max( Math.abs( c.kx - cx ), Math.abs( c.ky - cy ) ) <= R + 1 ) continue;
+			c.leaving = true;
+			this.world.defer( () => {
+
+				c.leaving = false;
+				if ( this.chunks.get( key ) === c && Math.max( Math.abs( c.kx - this.cx ), Math.abs( c.ky - this.cy ) ) > this.radius + 1 ) this.unload( key, c );
+
+			} );
 
 		}
 
@@ -620,17 +639,26 @@ export class Roads {
 			let i0 = N, i1 = 0, j0 = N, j1 = 0;
 			const P = [];
 			for ( let k = 0; k < flat.length; k += 2 ) { const q = cell( flat[ k ], flat[ k + 1 ] ); P.push( q ); i0 = Math.min( i0, q[ 0 ] ); i1 = Math.max( i1, q[ 0 ] ); j0 = Math.min( j0, q[ 1 ] ); j1 = Math.max( j1, q[ 1 ] ); }
-			for ( let j = Math.max( 0, Math.floor( j0 ) ); j <= Math.min( N - 1, Math.ceil( j1 ) ); j ++ ) for ( let i = Math.max( 0, Math.floor( i0 ) ); i <= Math.min( N - 1, Math.ceil( i1 ) ); i ++ ) {
+			// scanline fill: the edges that cross a row are found once per row, not once per cell
+			const ia = Math.max( 0, Math.floor( i0 ) ), ib = Math.min( N - 1, Math.ceil( i1 ) ), xs = [];
+			for ( let j = Math.max( 0, Math.floor( j0 ) ); j <= Math.min( N - 1, Math.ceil( j1 ) ); j ++ ) {
 
-				const px = i + 0.5, py = j + 0.5;
-				let inside = false;
+				const py = j + 0.5;
+				xs.length = 0;
 				for ( let a = 0, b = P.length - 1; a < P.length; b = a ++ ) {
 
-					if ( ( P[ a ][ 1 ] > py ) !== ( P[ b ][ 1 ] > py ) && px < ( P[ b ][ 0 ] - P[ a ][ 0 ] ) * ( py - P[ a ][ 1 ] ) / ( P[ b ][ 1 ] - P[ a ][ 1 ] ) + P[ a ][ 0 ] ) inside = ! inside;
+					if ( ( P[ a ][ 1 ] > py ) !== ( P[ b ][ 1 ] > py ) ) xs.push( ( P[ b ][ 0 ] - P[ a ][ 0 ] ) * ( py - P[ a ][ 1 ] ) / ( P[ b ][ 1 ] - P[ a ][ 1 ] ) + P[ a ][ 0 ] );
 
 				}
 
-				if ( inside && ( ras[ j * N + i ] === 0 || code === 1 ) ) ras[ j * N + i ] = code;
+				xs.sort( ( p, q ) => p - q );
+				for ( let m = 0; m + 1 < xs.length; m += 2 ) {
+
+					// a cell is inside when its centre lies in [ xs[m], xs[m+1] )
+					const e = Math.min( ib, Math.ceil( xs[ m + 1 ] - 0.5 ) - 1 );
+					for ( let i = Math.max( ia, Math.ceil( xs[ m ] - 0.5 ) ); i <= e; i ++ ) if ( ras[ j * N + i ] === 0 || code === 1 ) ras[ j * N + i ] = code;
+
+				}
 
 			}
 
@@ -685,20 +713,21 @@ export class Roads {
 		if ( LV[ 1 ] ) {
 
 			// one viaduct is often mapped as several parallel ways: close the gaps of up to 6 m between their decks
-			const V = LV[ 1 ];
+			const V = LV[ 1 ], GAP = [ 1, N, N + 1, 1 - N ]; // the four directions as cell offsets
 			for ( let pass = 0; pass < 2; pass ++ ) {
 
 				const add = [];
 				for ( let j = 3; j < N - 3; j ++ ) for ( let i = 3; i < N - 3; i ++ ) {
 
+					if ( i === 3 && ( j & 1 ) === 0 && tick() ) { yield; if ( ! c.alive ) return; }
 					const k = j * N + i;
 					if ( V[ k ] === V[ k ] ) continue;
 					let best = NaN;
-					for ( const [ di, dj ] of [ [ 1, 0 ], [ 0, 1 ], [ 1, 1 ], [ 1, - 1 ] ] ) {
+					for ( const o of GAP ) {
 
 						let a = NaN, b = NaN;
-						for ( let s = 1; s <= 3 && a !== a; s ++ ) a = V[ k + ( dj * N + di ) * s ];
-						for ( let s = 1; s <= 3 && b !== b; s ++ ) b = V[ k - ( dj * N + di ) * s ];
+						for ( let s = 1; s <= 3 && a !== a; s ++ ) a = V[ k + o * s ];
+						for ( let s = 1; s <= 3 && b !== b; s ++ ) b = V[ k - o * s ];
 						if ( a === a && b === b && Math.abs( a - b ) < 1.2 ) { best = ( a + b ) / 2; break; }
 
 					}
@@ -722,7 +751,7 @@ export class Roads {
 			let any = false;
 			for ( let j = 0; j < N; j ++ ) for ( let i = 0; i < N; i ++ ) {
 
-				if ( i === 0 && ( j & 15 ) === 0 && tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
+				if ( i === 0 && ( j & 1 ) === 0 && tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 				const k = j * N + i, v = V[ k ];
 				if ( v !== v ) continue;
 				const dl = v - W.smoothAt( ox + i + 0.5, oz - j - 0.5 );
@@ -738,6 +767,7 @@ export class Roads {
 				const relax = ( k, k2, w ) => { const dd = dist[ k2 ] + w; if ( dd < dist[ k ] ) { dist[ k ] = dd; del[ k ] = del[ k2 ]; } };
 				for ( let j = 0; j < N; j ++ ) for ( let i = 0; i < N; i ++ ) {
 
+					if ( i === 0 && ( j & 1 ) === 0 && tick() ) { yield; if ( ! c.alive ) return; }
 					const k = j * N + i;
 					if ( i > 0 ) relax( k, k - 1, 1 );
 					if ( j > 0 ) { relax( k, k - N, 1 ); if ( i > 0 ) relax( k, k - N - 1, 1.414 ); if ( i < N - 1 ) relax( k, k - N + 1, 1.414 ); }
@@ -747,6 +777,7 @@ export class Roads {
 				yield; if ( ! c.alive ) return;
 				for ( let j = N - 1; j >= 0; j -- ) for ( let i = N - 1; i >= 0; i -- ) {
 
+					if ( i === 0 && ( j & 1 ) === 0 && tick() ) { yield; if ( ! c.alive ) return; }
 					const k = j * N + i;
 					if ( i < N - 1 ) relax( k, k + 1, 1 );
 					if ( j < N - 1 ) { relax( k, k + N, 1 ); if ( i < N - 1 ) relax( k, k + N + 1, 1.414 ); if ( i > 0 ) relax( k, k + N - 1, 1.414 ); }
@@ -755,7 +786,7 @@ export class Roads {
 
 				yield; if ( ! c.alive ) return;
 				const adj = new Float32Array( N * N );
-				for ( let k = 0; k < N * N; k ++ ) { const t = Math.min( 1, dist[ k ] / 12 ); adj[ k ] = del[ k ] * ( 1 - t * t * ( 3 - 2 * t ) ); }
+				for ( let k = 0; k < N * N; k ++ ) { if ( ( k & 8191 ) === 8191 && tick() ) { yield; if ( ! c.alive ) return; } const t = Math.min( 1, dist[ k ] / 12 ); adj[ k ] = del[ k ] * ( 1 - t * t * ( 3 - 2 * t ) ); }
 				c.adj = adj;
 
 			}
@@ -770,6 +801,7 @@ export class Roads {
 			let any = false;
 			for ( let j = 0; j < N; j ++ ) for ( let i = 0; i < N; i ++ ) {
 
+				if ( i === 0 && ( j & 7 ) === 0 && tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 				const k = j * N + i, v = V[ k ];
 				if ( v !== v ) continue;
 				if ( W.height( ox + i + 0.5, oz - j - 0.5 ) < v + 5.4 ) { data[ k * 4 ] = 255; any = true; }
@@ -1045,7 +1077,7 @@ export class Roads {
 		yield; if ( ! c.alive ) return;
 		this.buildProps( c, d.p || [], g, d.b || [] );
 		yield; if ( ! c.alive ) return;
-		this.parked.fill( c );
+		for ( const _ of this.parked.fillSteps( c ) ) if ( tick() ) { yield; if ( ! c.alive ) return; }
 		if ( piers.length ) {
 
 			const n = piers.length / 6, im = new THREE.InstancedMesh( PIER, this.mats.kerb, n ), m = new THREE.Matrix4(), q = new THREE.Quaternion();
@@ -1596,13 +1628,13 @@ export class Roads {
 		if ( c.group ) {
 
 			this.group.remove( c.group );
-			c.group.traverse( o => {
+			this.world.defer( () => c.group.traverse( o => {
 
 				if ( o.userData.water ) { o.material.alphaMap.dispose(); o.material.dispose(); return; }
 				if ( o.isMesh && ! o.isInstancedMesh ) o.geometry.dispose();
 				if ( o.isInstancedMesh ) o.dispose();
 
-			} );
+			} ) );
 
 		}
 

@@ -260,6 +260,9 @@ export class World {
 		// Building a chunk (ground mesh, building mesh, trees) is queued and done a few milliseconds a frame, so
 		// several chunks arriving together never stall one frame. jobBudget is raised while the game is loading.
 		this.jobs = [];
+		this.sinkAt = { mesh: null, i: 0 }; // the ground mesh being re-shaped and how far it is
+		this.making = new Set(); // chunks waiting in the queue to be set up
+		this.want = new Set(); // chunks the last update asked for
 		this.jobBudget = 3;
 		const pump = () => {
 
@@ -477,6 +480,7 @@ export class World {
 		const hit = mesh => { if ( ! mesh ) return; const g = mesh.geometry; if ( ! g.boundingBox ) g.computeBoundingBox(); const b = g.boundingBox; if ( ! ( b.max.x < x0 || b.min.x > x1 || b.max.z < z0 || b.min.z > z1 ) ) Q.add( mesh ); };
 		for ( const c of this.chunks.values() ) hit( c.ground );
 		for ( const p of this.patches.values() ) hit( p.mesh );
+		this.sinkAt.i = 0; // the mesh in work starts over: the heights under it may have changed
 		this.sinkFix = fix;
 
 	}
@@ -485,12 +489,25 @@ export class World {
 
 		const Q = this.sinkQ;
 		if ( ! Q || ! Q.size ) return;
+		// a ground mesh is re-shaped a part per frame; it is handed to the card only when all of it is done
+		const t0 = performance.now(), budget = all ? 1e9 : this.jobBudget * 0.5;
 		for ( const mesh of Q ) {
 
+			if ( ! mesh.geometry || ! mesh.geometry.attributes.position ) { Q.delete( mesh ); continue; }
+			const g = mesh.geometry, p = g.attributes.position, lift = mesh.userData.lift || 0;
+			if ( this.sinkAt.mesh !== mesh ) { this.sinkAt.mesh = mesh; this.sinkAt.i = 0; }
+			let i = this.sinkAt.i;
+			for ( ; i < p.count; i ++ ) {
+
+				if ( ( i & 63 ) === 63 && performance.now() - t0 > budget ) break;
+				p.setY( i, this.visGround( p.getX( i ), p.getZ( i ) ) + lift );
+
+			}
+
+			this.sinkAt.i = i;
+			if ( i < p.count ) return;
 			Q.delete( mesh );
-			if ( ! mesh.geometry || ! mesh.geometry.attributes.position ) continue;
-			const g = mesh.geometry, p = g.attributes.position;
-			for ( let i = 0; i < p.count; i ++ ) p.setY( i, this.visGround( p.getX( i ), p.getZ( i ) ) + ( mesh.userData.lift || 0 ) );
+			this.sinkAt.mesh = null;
 			p.needsUpdate = true;
 			g.computeVertexNormals();
 			if ( ! all ) break;
@@ -521,17 +538,41 @@ export class World {
 		if ( ! this.ready ) return 0;
 		const [ cx, cy ] = this.chunkOf( x, z );
 		const R = this.radius;
-		const want = new Set();
+		const want = new Set(), fresh = [];
 		for ( let dy = - R; dy <= R; dy ++ ) for ( let dx = - R; dx <= R; dx ++ ) {
 
 			if ( dx * dx + dy * dy > ( R + 0.5 ) ** 2 ) continue;
 			const key = ( cx + dx ) + '_' + ( cy + dy );
 			want.add( key );
 			const ring = Math.max( Math.abs( dx ), Math.abs( dy ) );
-			let c = this.chunks.get( key );
-			if ( ! c ) this.chunks.set( key, c = this.loadChunk( cx + dx, cy + dy ) );
+			const c = this.chunks.get( key );
+			if ( ! c ) {
+
+				if ( ! this.making.has( key ) ) fresh.push( [ dx * dx + dy * dy, key, cx + dx, cy + dy ] );
+				continue;
+
+			}
+
 			if ( ! c.texZ ) this.texture( c );
 			if ( c.treesLod < 0 && c.treeData && ! c.treesBusy ) { c.treesBusy = true; this.defer( () => { c.treesBusy = false; if ( c.alive && c.treesLod < 0 ) this.buildTrees( c, 1 ); } ); }
+
+		}
+
+		this.want = want;
+		// new chunks are set up through the job queue, nearest first: a row of them never lands in one frame
+		fresh.sort( ( a, b ) => a[ 0 ] - b[ 0 ] );
+		for ( const [ , key, mx, my ] of fresh ) {
+
+			this.making.add( key );
+			this.defer( () => {
+
+				this.making.delete( key );
+				if ( ! this.want.has( key ) || this.chunks.has( key ) ) return;
+				const n = this.loadChunk( mx, my );
+				this.chunks.set( key, n );
+				this.texture( n );
+
+			} );
 
 		}
 
@@ -971,12 +1012,13 @@ export class World {
 
 		c.alive = false;
 		this.chunks.delete( key );
-		if ( c.ground ) { this.group.remove( c.ground ); c.ground.geometry.dispose(); }
-		if ( c.bld ) { this.group.remove( c.bld ); c.bld.geometry.disposeBoundsTree(); c.bld.geometry.dispose(); }
-		if ( c.trees ) { this.group.remove( c.trees ); c.trees.children.forEach( m => m.dispose() ); }
-		if ( c.material.map && c.material.map !== PLACEHOLDER ) c.material.map.dispose();
-		c.material.dispose();
-		c.bmat.dispose();
+		// out of the scene at once; the memory is handed back through the job queue, a piece a frame
+		if ( c.ground ) this.group.remove( c.ground );
+		if ( c.bld ) this.group.remove( c.bld );
+		if ( c.trees ) this.group.remove( c.trees );
+		this.defer( () => { if ( c.ground ) c.ground.geometry.dispose(); if ( c.material.map && c.material.map !== PLACEHOLDER ) c.material.map.dispose(); c.material.dispose(); } );
+		this.defer( () => { if ( c.bld ) { c.bld.geometry.disposeBoundsTree(); c.bld.geometry.dispose(); } c.bmat.dispose(); } );
+		if ( c.trees ) this.defer( () => c.trees.children.forEach( m => m.dispose() ) );
 
 	}
 

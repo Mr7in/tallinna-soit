@@ -84,6 +84,7 @@ const S = {
 	rims: store.get( 'rims', {} ),
 	exhaust: store.get( 'exhaust', 0 ),
 	tacho: store.get( 'tacho', 0 ),
+	fps: store.get( 'fps', 0 ),
 };
 // the old on/off sound switch became two levels (game sound, music): "off" there means both at zero
 if ( store.get( 'muted', false ) ) { S.sfx = 0; S.music = 0; store.set( 'sfx', 0 ); store.set( 'music', 0 ); store.set( 'muted', false ); }
@@ -432,6 +433,7 @@ const OPTS = {
 	place: { label: 'Koht', values: PLACES.map( ( _, i ) => i ), names: PLACES.map( p => p.name ), get: () => S.place, set: v => { S.place = v; store.set( 'place', v ); if ( ! started ) return; if ( inMenu ) { game.stop(); goPlace( v ); } else pendingPlace = v; } },
 	cam: { label: 'Kaamera', values: CAMS.map( ( _, i ) => i ), names: CAMS.map( c => c.name ), get: () => S.cam, set: v => { S.cam = v; } },
 	tacho: { label: 'Tahhomeeter', values: [ 0, 1 ], names: [ 'Analoog', 'Digiriba' ], get: () => S.tacho, set: v => { S.tacho = v; store.set( 'tacho', v ); applyTacho(); } },
+	fps: { label: 'Kaadrilimiit', values: [ 0, 120, 60 ], names: [ 'Piiramata', '120', '60' ], get: () => S.fps, set: v => { S.fps = v; store.set( 'fps', v ); } },
 	detail: { label: 'Graafika', values: [ 2, 3 ], names: [ 'Kerge', 'Täis' ], get: () => S.detail, set: v => { S.detail = v; store.set( 'detail', v ); applyDetail(); } },
 	sfx: { label: 'Mänguheli', values: [ 0, 0.25, 0.5, 0.75, 1 ], names: [ 'Väljas', '25%', '50%', '75%', '100%' ], get: () => S.sfx, set: v => { S.sfx = v; store.set( 'sfx', v ); audio.unlock(); audio.sfxLevel(); } },
 	music: { label: 'Muusika', values: [ 0, 0.25, 0.5, 0.75, 1 ], names: [ 'Väljas', '25%', '50%', '75%', '100%' ], get: () => S.music, set: v => { S.music = v; store.set( 'music', v ); audio.unlock(); audio.musicLevel(); } },
@@ -495,7 +497,7 @@ function buildOpts( el, keys ) {
 }
 
 const AIDS = [ 'aid', 'abs', 'tc', 'esc', 'steer', 'brake', 'box' ];
-buildOpts( $( 'mopts' ), [ 'cam', 'tacho', 'detail', 'sfx', 'music' ] );
+buildOpts( $( 'mopts' ), [ 'cam', 'tacho', 'detail', 'fps', 'sfx', 'music' ] );
 buildOpts( $( 'maids' ), AIDS );
 buildOpts( $( 'paids' ), AIDS );
 buildOpts( $( 'hopts' ), [ 'place' ] );
@@ -2542,12 +2544,15 @@ $( 'go' ).onclick = startGame;
 // ---------- loop ----------
 let last = performance.now();
 let chunkT = 0, shadowT = 0, lastBang = false;
+let chunkPhase = 0, fastMs = 8; // which streamer updates this frame; the shortest recent frame (about the screen's refresh)
 const _side = new THREE.Vector3();
 const IDLE_IN = { throttle: 0, brake: 0, steer: 0, handbrake: true, park: true }; // parked in the menu: all four wheels held
 function loop( now ) {
 
 	requestAnimationFrame( loop );
 	if ( window.__game.freeze ) { last = now; return; }
+	// frame limit: on a fast screen a steady 120 looks smoother than a frame rate that swings while the city loads
+	if ( S.fps && now - last < 1000 / S.fps - 1.5 ) return;
 	const dt = Math.min( 0.1, ( now - last ) / 1000 );
 	last = now;
 
@@ -2617,14 +2622,22 @@ function loop( now ) {
 		}
 
 		chunkT -= dt;
-		if ( chunkT <= 0 ) { world.update( vehicle.pos.x, vehicle.pos.z ); roads.update( vehicle.pos.x, vehicle.pos.z ); facades.update( vehicle.pos.x, vehicle.pos.z ); chunkT = 0.25; }
+		// the three streamers look for new chunks four times a second, each in its own frame
+		if ( chunkT <= 0 ) { chunkT = 0.25; chunkPhase = 3; }
+		if ( chunkPhase === 3 ) world.update( vehicle.pos.x, vehicle.pos.z ); else if ( chunkPhase === 2 ) roads.update( vehicle.pos.x, vehicle.pos.z ); else if ( chunkPhase === 1 ) facades.update( vehicle.pos.x, vehicle.pos.z );
+		if ( chunkPhase ) chunkPhase --;
 
 	}
 
 	if ( ! inMenu ) game.update( dt, !! spawning );
 	shadowT -= dt;
 	if ( shadowT <= 0 ) { tagShadows(); shadowT = 1; }
-	world.jobBudget = spawning || inMenu ? 14 : 3; // chunks are built faster while nothing is being driven
+	// Loading work gets about a third of a frame: 1.4 ms at 240 frames a second, 3 ms at 60. While nothing is being driven
+	// (menu, spawning) it gets much more.
+	fastMs = Math.min( fastMs * 1.002, Math.max( 2, dt * 1000 ) );
+	const share = Math.max( 1, Math.min( 3, fastMs * 0.33 ) );
+	world.jobBudget = spawning || inMenu ? 14 : share;
+	roads.budget = spawning || inMenu ? 10 : share;
 	world.animate( dt );
 	roads.animate( dt );
 	roads.parked.update( dt, vehicle.pos.x, vehicle.pos.z );

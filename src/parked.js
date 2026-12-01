@@ -162,7 +162,10 @@ export class ParkedCars {
 	}
 
 	// cars for one chunk's big lots, once the models are in
-	fill( c ) {
+	fill( c ) { for ( const _ of this.fillSteps( c ) ) { /* all at once */ } }
+
+	// the same in steps: the road builder runs it a little per frame (a big car park is several milliseconds of work)
+	*fillSteps( c ) {
 
 		if ( ! this.mesh || c.cars || ! c.data ) return;
 		c.cars = [];
@@ -170,8 +173,11 @@ export class ParkedCars {
 		const cap = this.phone ? 25 : 60;
 		const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), col = new THREE.Color(), probe = new THREE.Vector3();
 		const Y = new THREE.Vector3( 0, 1, 0 ), ONE = new THREE.Vector3( 1, 1, 1 );
+		let seen = 0;
 		for ( const [ type, P ] of c.data.a || [] ) {
 
+			yield;
+			if ( ! c.alive || ! c.cars ) return;
 			if ( type === 3 && P.length >= 6 ) { this.kerbside( c, P ); continue; }
 			if ( type !== 0 || P.length < 6 ) continue;
 			// size and the longest edge: stalls run along it
@@ -213,6 +219,7 @@ export class ParkedCars {
 
 				for ( const [ u, vc, row ] of stalls ) {
 
+					if ( ( ++ seen & 7 ) === 0 ) { yield; if ( ! c.alive || ! c.cars ) return; }
 					if ( c.cars.length >= cap || mesh.instanceCount >= mesh.maxInstanceCount ) break;
 					const x = u * ux + vc * vx, z = u * uz + vc * vz;
 					if ( hash( x, z, 2 ) > fill ) continue;
