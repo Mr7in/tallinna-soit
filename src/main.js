@@ -2624,6 +2624,7 @@ function loop( now ) {
 	if ( ! inMenu ) game.update( dt, !! spawning );
 	shadowT -= dt;
 	if ( shadowT <= 0 ) { tagShadows(); shadowT = 1; }
+	world.jobBudget = spawning || inMenu ? 14 : 3; // chunks are built faster while nothing is being driven
 	world.animate( dt );
 	roads.animate( dt );
 	roads.parked.update( dt, vehicle.pos.x, vehicle.pos.z );

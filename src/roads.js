@@ -561,9 +561,9 @@ export class Roads {
 
 	*buildSteps( c, d ) {
 
-		// inside the long loops the builder hands the frame back by the clock, so no slice runs much over 2 ms
-		let sliceT = performance.now();
-		const tick = () => performance.now() - sliceT > 2;
+		// inside the long loops the builder hands the frame back when the frame's share of time (animate: deadline) is used up
+		let sliceT = 0;
+		const tick = () => performance.now() > this.deadline;
 
 		const W = this.world, key = c.key;
 		const g = new THREE.Group();
@@ -668,6 +668,7 @@ export class Roads {
 
 		const G = d.g || [];
 		for ( let k = 0; k < G.length; k += 10 ) {
+			if ( tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 
 			const type = G[ k + 7 ], hw = G[ k + 6 ];
 			fillSeg( G[ k ], G[ k + 1 ], G[ k + 3 ], G[ k + 4 ], hw + 0.25 + ( type ? 0.05 : 0 ), codeOf( G[ k + 8 ], G[ k + 9 ] ), LEVEL[ type ], G[ k + 2 ], G[ k + 5 ] );
@@ -836,6 +837,7 @@ export class Roads {
 
 		let pierK = 0;
 		for ( const [ kind, width, , , flat ] of d.d || [] ) {
+			if ( tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 
 			const pts = [], ys = [];
 			for ( let k = 0; k < flat.length; k += 3 ) { pts.push( [ flat[ k ], flat[ k + 1 ] ] ); ys.push( flat[ k + 2 ] ); }
@@ -923,6 +925,7 @@ export class Roads {
 		yield; if ( ! c.alive ) return;
 				// the closed gaps between decks, one square metre each
 		for ( const k of fillers ) {
+			if ( tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 
 			const i = k % N, j = ( k - i ) / N, y = LV[ 1 ][ k ], x0 = ox + i - 0.05, z1 = oz - j + 0.05, x1 = x0 + 1.1, z0 = z1 - 1.1;
 			B.asphalt.quad( B.asphalt.v( x0, z0, 0.066, y ), B.asphalt.v( x1, z0, 0.066, y ), B.asphalt.v( x1, z1, 0.066, y ), B.asphalt.v( x0, z1, 0.066, y ) );
@@ -938,6 +941,7 @@ export class Roads {
 		// zebra crossings: stripes parallel to the road, across its full width
 		const X = d.x || [];
 		for ( let k = 0; k < X.length; k += 4 ) {
+			if ( tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 
 			const x = X[ k ], z = X[ k + 1 ], yaw = X[ k + 2 ], w = X[ k + 3 ];
 			const ax = Math.sin( yaw ), az = Math.cos( yaw );
@@ -954,6 +958,7 @@ export class Roads {
 		// stop lines at the traffic lights and stop signs: across the lanes that drive up to them
 		const SL = d.sl || [];
 		for ( let k = 0; k < SL.length; k += 5 ) {
+			if ( tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 
 			const x = SL[ k ], z = SL[ k + 1 ], y = SL[ k + 2 ], ax = Math.sin( SL[ k + 3 ] ), az = Math.cos( SL[ k + 3 ] ), hl = SL[ k + 4 ];
 			const q = ( u, v ) => B.mark.v( x + ax * u + az * v, z + az * u - ax * v, 0.1, y );
@@ -964,6 +969,7 @@ export class Roads {
 		// arrows in the turn lanes
 		const AR = d.ar || [];
 		for ( let k = 0; k < AR.length; k += 6 ) {
+			if ( tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 
 			const x = AR[ k ], z = AR[ k + 1 ], y = AR[ k + 2 ], ax = Math.sin( AR[ k + 3 ] ), az = Math.cos( AR[ k + 3 ] ), slope = AR[ k + 5 ];
 			for ( const poly of arrowShape( AR[ k + 4 ] ) ) {
@@ -979,6 +985,7 @@ export class Roads {
 		// ---- railways and tram lines: rails you can see and feel ----
 		const rails = [];
 		for ( const piece of d.r || [] ) {
+			if ( tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 
 			const g = piece[ 0 ], street = piece[ 1 ], pts = [];
 			for ( let k = 2; k + 1 < piece.length; k += 2 ) pts.push( [ piece[ k ], piece[ k + 1 ] ] );
@@ -1028,6 +1035,7 @@ export class Roads {
 		yield; if ( ! c.alive ) return;
 		const order = { parking: 1, gravel: 1, sand: 1, turf: 1, paving: 2, cobble: 2, asphalt: 3, kerb: 4, mark: 5, rail: 5, sleeper: 2, tunnel: 4 };
 		for ( const k in B ) {
+			if ( tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 
 			const m = B[ k ].mesh( this.mats[ k ], order[ k ] );
 			if ( m ) g.add( m );
@@ -1541,6 +1549,7 @@ export class Roads {
 		if ( this.job ) {
 
 			const t0 = performance.now(), budget = dt === 0 ? 1e9 : this.budget || 3.5;
+			this.deadline = t0 + budget; // the builder's loops hand the frame back at this moment
 			do { if ( this.job.next().done ) { this.job = null; break; } } while ( performance.now() - t0 < budget );
 
 		}

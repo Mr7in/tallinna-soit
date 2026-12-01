@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GenerateMeshBVHWorker } from 'three-mesh-bvh/worker';
 import { Foliage, patchHide, hiddenDepth } from './foliage.js';
 import { cutMesh, boxBounds, passageCaps } from './passages.js';
 
@@ -256,6 +257,26 @@ export class World {
 		this.chunks = new Map();
 		this.patches = new Map();
 		this.grounds = new Map();
+		// Building a chunk (ground mesh, building mesh, trees) is queued and done a few milliseconds a frame, so
+		// several chunks arriving together never stall one frame. jobBudget is raised while the game is loading.
+		this.jobs = [];
+		this.jobBudget = 3;
+		const pump = () => {
+
+			const t0 = performance.now();
+			while ( this.jobs.length ) {
+
+				const j = this.jobs.shift();
+				try { j.done( j.fn() ); } catch ( e ) { j.fail( e ); }
+				if ( performance.now() - t0 > this.jobBudget ) break;
+
+			}
+
+			requestAnimationFrame( pump );
+
+		};
+
+		requestAnimationFrame( pump );
 		this.tiles = new Map(); // terrain tiles
 		this.ready = false;
 		this.radius = 3;
@@ -510,7 +531,7 @@ export class World {
 			let c = this.chunks.get( key );
 			if ( ! c ) this.chunks.set( key, c = this.loadChunk( cx + dx, cy + dy ) );
 			if ( ! c.texZ ) this.texture( c );
-			if ( c.treesLod < 0 && c.treeData ) this.buildTrees( c, 1 );
+			if ( c.treesLod < 0 && c.treeData && ! c.treesBusy ) { c.treesBusy = true; this.defer( () => { c.treesBusy = false; if ( c.alive && c.treesLod < 0 ) this.buildTrees( c, 1 ); } ); }
 
 		}
 
@@ -530,6 +551,23 @@ export class World {
 
 	}
 
+	defer( fn ) { return new Promise( ( done, fail ) => this.jobs.push( { fn, done, fail } ) ); }
+
+	// the collision tree of a building chunk is built in a worker (one at a time); on any trouble, here
+	bvh( g ) {
+
+		const run = () => {
+
+			if ( this.bvhOff ) { g.computeBoundsTree(); return; }
+			this.bvhWorker = this.bvhWorker || new GenerateMeshBVHWorker();
+			return this.bvhWorker.generate( g ).then( b => { g.boundsTree = b; }, () => { this.bvhOff = true; g.computeBoundsTree(); } );
+
+		};
+
+		return ( this.bvhChain = ( this.bvhChain || Promise.resolve() ).then( run, run ) );
+
+	}
+
 	loadChunk( cx, cy ) {
 
 		const { gridE, gridN, chunk } = this.manifest;
@@ -541,7 +579,7 @@ export class World {
 		c.bmat = buildingMaterial();
 		const [ tx, ty ] = this.tileKey( e0 + 1, n0 + 1 );
 
-		const jobs = [ this.loadTerrain( tx, ty ).then( () => {
+		const jobs = [ this.loadTerrain( tx, ty ).then( () => this.defer( () => {
 
 			if ( ! c.alive ) return;
 			const n = 51, step = chunk / ( n - 1 );
@@ -561,17 +599,17 @@ export class World {
 			c.ground = new THREE.Mesh( g, c.material );
 			this.group.add( c.ground );
 
-		} ) ];
+		} ) ) ];
 
 		if ( this.hasBuildings.has( key ) ) {
 
-			jobs.push( fetch( `./city/c_${key}.bin` ).then( r => r.arrayBuffer() ).then( buf => {
+			jobs.push( fetch( `./city/c_${key}.bin` ).then( r => r.arrayBuffer() ).then( buf => this.defer( () => c.alive ? this.makeBuildings( buf, c ) : null ) ).then( mesh => mesh && this.bvh( mesh.geometry ).then( () => {
 
-				if ( ! c.alive ) return;
-				c.bld = this.makeBuildings( buf, c );
-				this.group.add( c.bld );
+				if ( ! c.alive ) { mesh.geometry.disposeBoundsTree(); mesh.geometry.dispose(); return; }
+				c.bld = mesh;
+				this.group.add( mesh );
 
-			} ).catch( () => {} ) );
+			} ) ).catch( () => {} ) );
 
 		}
 
@@ -580,7 +618,7 @@ export class World {
 			jobs.push( Promise.all( [ fetch( `./city/t_${key}.bin` ).then( r => r.arrayBuffer() ), jobs[ 0 ] ] ).then( ( [ buf ] ) => {
 
 				if ( ! c.alive ) return;
-				this.parseTrees( buf, c );
+				return this.defer( () => { if ( c.alive ) this.parseTrees( buf, c ); } );
 
 			} ).catch( () => {} ) );
 
@@ -665,8 +703,7 @@ export class World {
 		g.setAttribute( 'aBT', new THREE.BufferAttribute( BT, 2 ) );
 		g.setIndex( new THREE.BufferAttribute( I, 1 ) );
 		g.computeBoundingSphere();
-		g.computeBoundsTree();
-		return new THREE.Mesh( g, c.bmat );
+		return new THREE.Mesh( g, c.bmat ); // the collision tree comes from the worker (bvh)
 
 	}
 
