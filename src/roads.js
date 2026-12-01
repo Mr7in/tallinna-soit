@@ -561,6 +561,10 @@ export class Roads {
 
 	*buildSteps( c, d ) {
 
+		// inside the long loops the builder hands the frame back by the clock, so no slice runs much over 2 ms
+		let T0 = performance.now();
+		const tick = () => performance.now() - T0 > 2;
+
 		const W = this.world, key = c.key;
 		const g = new THREE.Group();
 		const B = {
@@ -640,6 +644,8 @@ export class Roads {
 		// ---- pass 1: heights and surface types (own roads, and the neighbours' roads that reach into this chunk) ----
 		for ( const w of d.w || [] ) {
 
+			if ( tick() ) { yield; if ( ! c.alive ) return; T0 = performance.now(); }
+
 			const [ kind, width, , , type, , surf, flat ] = w, ys = w[ 9 ], wAt = widthFn( w );
 			const code = codeOf( kind, surf );
 			let sAt = w[ 11 ] ? w[ 11 ][ 1 ] : 0;
@@ -715,6 +721,7 @@ export class Roads {
 			let any = false;
 			for ( let j = 0; j < N; j ++ ) for ( let i = 0; i < N; i ++ ) {
 
+				if ( i === 0 && ( j & 15 ) === 0 && tick() ) { yield; if ( ! c.alive ) return; T0 = performance.now(); }
 				const k = j * N + i, v = V[ k ];
 				if ( v !== v ) continue;
 				const dl = v - W.smoothAt( ox + i + 0.5, oz - j - 0.5 );
@@ -725,6 +732,7 @@ export class Roads {
 
 			if ( any ) {
 
+				yield; if ( ! c.alive ) return;
 				// two-pass chamfer distance transform that carries the height offset of the nearest street cell
 				const relax = ( k, k2, w ) => { const dd = dist[ k2 ] + w; if ( dd < dist[ k ] ) { dist[ k ] = dd; del[ k ] = del[ k2 ]; } };
 				for ( let j = 0; j < N; j ++ ) for ( let i = 0; i < N; i ++ ) {
@@ -735,6 +743,7 @@ export class Roads {
 
 				}
 
+				yield; if ( ! c.alive ) return;
 				for ( let j = N - 1; j >= 0; j -- ) for ( let i = N - 1; i >= 0; i -- ) {
 
 					const k = j * N + i;
@@ -743,6 +752,7 @@ export class Roads {
 
 				}
 
+				yield; if ( ! c.alive ) return;
 				const adj = new Float32Array( N * N );
 				for ( let k = 0; k < N * N; k ++ ) { const t = Math.min( 1, dist[ k ] / 12 ); adj[ k ] = del[ k ] * ( 1 - t * t * ( 3 - 2 * t ) ); }
 				c.adj = adj;
@@ -773,6 +783,8 @@ export class Roads {
 		// ---- pass 2: what you see ----
 		// areas (parking, squares, traffic islands)
 		for ( const [ type, flat ] of d.a || [] ) {
+
+			if ( tick() ) { yield; if ( ! c.alive ) return; T0 = performance.now(); }
 
 			if ( type === 0 || type === 3 ) { B.parking.polygon( flat, type === 3 ? 0.074 : 0.05 ); fillPoly( flat, 1 ); }
 			else if ( type === 1 ) { B.paving.polygon( flat, 0.06 ); fillPoly( flat, 2 ); }
@@ -833,6 +845,8 @@ export class Roads {
 		}
 
 		for ( const w of d.w || [] ) {
+
+			if ( tick() ) { yield; if ( ! c.alive ) return; T0 = performance.now(); }
 
 			if ( ++ sliceN % 10 === 0 ) { yield; if ( ! c.alive ) return; }
 
@@ -1045,6 +1059,7 @@ export class Roads {
 		yield; if ( ! c.alive ) return;
 		c.group = g;
 		this.names.build( c );
+		yield; if ( ! c.alive ) return;
 		this.group.add( g );
 		const wc = W.chunks.get( key );
 		if ( wc ) W.cullTrees( wc );
