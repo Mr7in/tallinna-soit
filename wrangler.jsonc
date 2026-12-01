@@ -8,7 +8,7 @@
 	"d1_databases": [ { "binding": "DB", "database_name": "tallinn-racing", "database_id": "ba73ec4c-9fea-49b5-8ac8-edd3e8273211", "migrations_dir": "migrations" } ],
 	"routes": [ { "pattern": "tallinn.racing", "custom_domain": true }, { "pattern": "www.tallinn.racing", "custom_domain": true } ],
 	// big files (photo archive, facade packs) live in R2; /api/r2/<key> reads them, writing needs the upload key
-	"r2_buckets": [ { "binding": "R2", "bucket_name": "tallinn-racing" } ],
+	"r2_buckets": [ { "binding": "R2", "bucket_name": "tallinn-racing-eu" } ],
 	"vars": { "MAIL_FROM": "Tallinn Racing <racing@noclip.ee>", "R2_UPLOAD_SHA": "81a62c8d3f269155d0799925bd0120791592edb82987a8d96a27f4d48d8052c5" },
 	"triggers": { "crons": [ "17 3 * * *" ] },
 	"observability": { "enabled": true }
