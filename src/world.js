@@ -4,68 +4,13 @@ import { cutMesh, boxBounds, passageCaps } from './passages.js';
 
 // World frame: X = east, Y = up, Z = south (metres, L-EST97 shifted to ORIGIN).
 export const ORIGIN_E = 542000, ORIGIN_N = 6589000;
-const TILE = 'https://tiles.maaamet.ee/tm/tms/1.0.0/foto/';
-const GRID_E = 40500, GRID_N = 5993000; // Maa-amet L-EST tile grid origin
-const RES0 = 4000; // m/px at z0
-const NEAR_Z = 14; // 0.244 m/px close to the car
 
 export const toWorld = ( E, N, H = 0 ) => new THREE.Vector3( E - ORIGIN_E, H, - ( N - ORIGIN_N ) );
 
-// ---------- orthophoto tiles ----------
-const tileCache = new Map();
-function loadTile( z, x, y ) {
-
-	const key = z + '/' + x + '/' + y;
-	let p = tileCache.get( key );
-	if ( ! p ) {
-
-		p = new Promise( resolve => {
-
-			const img = new Image();
-			img.crossOrigin = 'anonymous';
-			img.onload = () => { if ( img.decode ) img.decode().then( () => resolve( img ), () => resolve( img ) ); else resolve( img ); };
-			img.onerror = () => resolve( null );
-			img.src = TILE + key + '.jpg';
-
-		} );
-		tileCache.set( key, p );
-		if ( tileCache.size > 1500 ) tileCache.delete( tileCache.keys().next().value );
-
-	}
-
-	return p;
-
-}
-
-async function composeOrtho( z, e0, n0, size, px, isAlive ) {
-
-	const tileM = RES0 / 2 ** z * 256;
-	const canvas = document.createElement( 'canvas' );
-	canvas.width = canvas.height = px;
-	const ctx = canvas.getContext( '2d' );
-	ctx.fillStyle = '#7d8a6b';
-	ctx.fillRect( 0, 0, px, px );
-	const k = px / size;
-	const tx0 = Math.floor( ( e0 - GRID_E ) / tileM ), tx1 = Math.floor( ( e0 + size - 1e-6 - GRID_E ) / tileM );
-	const ty0 = Math.floor( ( n0 - GRID_N ) / tileM ), ty1 = Math.floor( ( n0 + size - 1e-6 - GRID_N ) / tileM );
-	const jobs = [];
-	for ( let tx = tx0; tx <= tx1; tx ++ ) for ( let ty = ty0; ty <= ty1; ty ++ ) {
-
-		jobs.push( loadTile( z, tx, ty ).then( img => {
-
-			if ( ! img || ! isAlive() ) return;
-			const te = GRID_E + tx * tileM, tn = GRID_N + ( ty + 1 ) * tileM;
-			ctx.drawImage( img, ( te - e0 ) * k, ( n0 + size - tn ) * k, tileM * k + 0.5, tileM * k + 0.5 );
-
-		} ) );
-
-	}
-
-	await Promise.all( jobs );
-	return canvas;
-
-}
-
+// ---------- ground images ----------
+// The ground and the roofs are drawn from one small image per 2 km terrain tile (3 m a pixel, made at build time from
+// Maa-amet's aerial photo: public/ground/g_X_Y.webp). Nothing is fetched from the map server while driving.
+const G_PX = 750, G_M = 2250, G_PAD = 125; // pixels, metres across (the tile plus the pad on every side)
 const PLACEHOLDER = new THREE.DataTexture( new Uint8Array( [ 125, 138, 107, 255 ] ), 1, 1 );
 PLACEHOLDER.colorSpace = THREE.SRGBColorSpace;
 PLACEHOLDER.needsUpdate = true;
@@ -123,7 +68,7 @@ function groundMaterial( offset, ox = 0, oz = 0, mask = null ) {
 				#ifdef USE_MAP
 				// Drawn ground instead of the aerial photo: the photo (blurred, so parked cars and painted shadows go)
 				// only says what is where. Green is grass, the rest is paving, light or dark, or bare earth.
-				vec3 ph = texture2D( map, vMapUv, 2.6 ).rgb;
+				vec3 ph = texture2D( map, vMapUv, 0.6 ).rgb;
 				float lum = dot( ph, vec3( 0.3, 0.55, 0.15 ) );
 				float gi = ( ph.g - max( ph.r, ph.b ) ) / ( lum + 0.02 );
 				float olive = ( min( ph.r, ph.g ) - ph.b ) / ( lum + 0.02 ) * step( ph.r * 0.9, ph.g );
@@ -297,6 +242,7 @@ const BUSH = 3.5;
 const TREE_SCALE = 0.8;
 // the ground photo sits a little below the true surface so the vector streets always draw on top of it
 const GROUND_SINK = 0.12;
+const LIN = Float32Array.from( { length: 256 }, ( _, v ) => Math.pow( v / 255, 2.2 ) );
 const CLS = 128; // cells of the grass / hard ground raster across a ground chunk's photo (500 m: about 4 m each)
 
 // ---------- the world ----------
@@ -309,6 +255,7 @@ export class World {
 		scene.add( this.group );
 		this.chunks = new Map();
 		this.patches = new Map();
+		this.grounds = new Map();
 		this.tiles = new Map(); // terrain tiles
 		this.ready = false;
 		this.radius = 3;
@@ -430,26 +377,25 @@ export class World {
 	}
 
 	// grass or hard ground, cell by cell, with the rule the ground shader draws by (so what looks like lawn is slippery)
-	classify( c, canvas ) {
+	classify( c, g ) {
 
-		try {
+		const cls = new Uint8Array( CLS * CLS ), px = g.px, r = c.rect, k3 = G_PX / G_M, lin = LIN;
+		for ( let j = 0; j < CLS; j ++ ) {
 
-			const cv = this._cv || ( this._cv = document.createElement( 'canvas' ) );
-			cv.width = cv.height = CLS;
-			const ctx = cv.getContext( '2d', { willReadFrequently: true } );
-			ctx.drawImage( canvas, 0, 0, CLS, CLS );
-			const px = ctx.getImageData( 0, 0, CLS, CLS ).data, cls = new Uint8Array( CLS * CLS ), lin = v => Math.pow( v / 255, 2.2 );
-			for ( let k = 0; k < CLS * CLS; k ++ ) {
+			// j runs from the north edge down; the image's row 0 is its south edge
+			const row = Math.max( 0, Math.min( G_PX - 1, Math.floor( ( r.n0 + r.size - ( j + 0.5 ) / CLS * r.size - g.n0 ) * k3 ) ) ) * G_PX;
+			for ( let i = 0; i < CLS; i ++ ) {
 
-				const r = lin( px[ k * 4 ] ), g = lin( px[ k * 4 + 1 ] ), b = lin( px[ k * 4 + 2 ] ), lum = r * 0.3 + g * 0.55 + b * 0.15;
-				const gi = ( g - Math.max( r, b ) ) / ( lum + 0.02 ), olive = g >= r * 0.9 ? ( Math.min( r, g ) - b ) / ( lum + 0.02 ) : 0;
-				cls[ k ] = Math.max( gi, olive * 0.45 - 0.03 ) > 0.05 ? 0 : 7;
+				const q = ( row + Math.max( 0, Math.min( G_PX - 1, Math.floor( ( r.e0 + ( i + 0.5 ) / CLS * r.size - g.e0 ) * k3 ) ) ) ) * 4;
+				const R = lin[ px[ q ] ], G = lin[ px[ q + 1 ] ], B = lin[ px[ q + 2 ] ], lum = R * 0.3 + G * 0.55 + B * 0.15;
+				const gi = ( G - Math.max( R, B ) ) / ( lum + 0.02 ), olive = G >= R * 0.9 ? ( Math.min( R, G ) - B ) / ( lum + 0.02 ) : 0;
+				cls[ j * CLS + i ] = Math.max( gi, olive * 0.45 - 0.03 ) > 0.05 ? 0 : 7;
 
 			}
 
-			c.cls = cls;
+		}
 
-		} catch ( e ) { /* photo not readable: everything off the roads counts as grass */ }
+		c.cls = cls;
 
 	}
 
@@ -563,8 +509,7 @@ export class World {
 			const ring = Math.max( Math.abs( dx ), Math.abs( dy ) );
 			let c = this.chunks.get( key );
 			if ( ! c ) this.chunks.set( key, c = this.loadChunk( cx + dx, cy + dy ) );
-			const wantZ = 12; // one photo per chunk for good: the sharp patches cover the ground near the car
-			if ( c.texZ !== wantZ && ! c.texBusy ) this.retexture( c, wantZ );
+			if ( ! c.texZ ) this.texture( c );
 			if ( c.treesLod < 0 && c.treeData ) this.buildTrees( c, 1 );
 
 		}
@@ -933,90 +878,57 @@ export class World {
 
 	}
 
-	// ---------- ortho textures ----------
-	async retexture( c, z ) {
+	// ---------- ground images ----------
+	loadGround( tx, ty ) {
 
-		c.texBusy = true;
-		const px = z >= 13 ? 1024 : z === 12 ? 512 : 256;
-		const canvas = await composeOrtho( z, c.rect.e0, c.rect.n0, c.rect.size, px, () => c.alive );
-		c.texBusy = false;
-		if ( ! c.alive ) return;
-		this.classify( c, canvas );
-		const tex = new THREE.CanvasTexture( canvas );
-		tex.colorSpace = THREE.SRGBColorSpace;
-		tex.anisotropy = 8;
-		const old = c.material.map;
-		c.material.map = tex;
-		c.material.needsUpdate = true;
-		c.bmat.map = tex;
-		c.bmat.needsUpdate = true;
-		if ( old && old !== PLACEHOLDER ) old.dispose();
-		c.texZ = z;
+		const key = tx + '_' + ty;
+		let p = this.grounds.get( key );
+		if ( ! p ) {
 
-	}
+			const t = this.t;
+			p = tx < 0 || ty < 0 || tx >= t.tiles || ty >= t.tiles ? Promise.resolve( null ) : fetch( `./ground/g_${key}.webp` )
+				.then( r => r.ok ? r.blob() : Promise.reject() )
+				.then( b => createImageBitmap( b, { imageOrientation: 'flipY' } ) ) // decoded off the main thread; row 0 is the south edge
+				.then( bmp => {
 
-	// high resolution (0.24 m/px) photo patches right around the car
-	updatePatches( x, z ) {
+					const tex = new THREE.Texture( bmp );
+					tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.needsUpdate = true;
+					// the same pixels for the grass / hard ground raster under the tyres
+					const cv = document.createElement( 'canvas' ); cv.width = cv.height = G_PX;
+					const ctx = cv.getContext( '2d', { willReadFrequently: true } ); ctx.drawImage( bmp, 0, 0 );
+					return { tex, px: ctx.getImageData( 0, 0, G_PX, G_PX ).data, e0: t.e0 + tx * t.tile * t.cell - G_PAD, n0: t.n0 + ty * t.tile * t.cell - G_PAD };
 
-		const tileM = RES0 / 2 ** NEAR_Z * 256;
-		const E = x + ORIGIN_E, N = - z + ORIGIN_N;
-		const tx = Math.floor( ( E - GRID_E ) / tileM ), ty = Math.floor( ( N - GRID_N ) / tileM );
-		const want = new Set();
-		const R = 3;
-		for ( let dy = - R; dy <= R; dy ++ ) for ( let dx = - R; dx <= R; dx ++ ) {
-
-			if ( dx * dx + dy * dy > ( R + 0.5 ) ** 2 ) continue;
-			const key = ( tx + dx ) + '_' + ( ty + dy );
-			want.add( key );
-			if ( this.patches.has( key ) ) continue;
-			const p = { alive: true, mesh: null };
-			this.patches.set( key, p );
-			const ptx = tx + dx, pty = ty + dy;
-			const e0 = GRID_E + ptx * tileM, n0 = GRID_N + pty * tileM;
-			const [ pcx, pcy ] = this.chunkOf( e0 + tileM / 2 - ORIGIN_E, - ( n0 + tileM / 2 - ORIGIN_N ) );
-			p.key = pcx + '_' + pcy;
-			Promise.all( [ loadTile( NEAR_Z, ptx, pty ), this.loadTerrain( ...this.tileKey( e0 + 1, n0 + 1 ) ), this.loadTerrain( ...this.tileKey( e0 + tileM - 1, n0 + tileM - 1 ) ) ] ).then( ( [ img ] ) => {
-
-				if ( ! p.alive || ! img ) return;
-				const n = 17, step = tileM / ( n - 1 );
-				const g = new THREE.PlaneGeometry( 1, 1, n - 1, n - 1 );
-				const pos = g.attributes.position, uv = g.attributes.uv;
-				for ( let j = 0; j < n; j ++ ) for ( let i = 0; i < n; i ++ ) {
-
-					const k = j * n + i;
-					const wx = e0 + i * step - ORIGIN_E, wz = - ( n0 + tileM - j * step - ORIGIN_N );
-					pos.setXYZ( k, wx, this.visGround( wx, wz ) + 0.03, wz );
-					uv.setXY( k, i / ( n - 1 ), 1 - j / ( n - 1 ) );
-
-				}
-
-				const tex = new THREE.Texture( img );
-				tex.colorSpace = THREE.SRGBColorSpace;
-				tex.anisotropy = 8;
-				tex.needsUpdate = true;
-				// no negative polygon offset here: at low camera angles it pulled the ground over the wheels
-				const { gridE, gridN, chunk } = this.manifest;
-				const mat = groundMaterial( 0, gridE + pcx * chunk - ORIGIN_E, - ( gridN + pcy * chunk - ORIGIN_N ), this.masks.get( p.key ) );
-				mat.map = tex;
-				p.mesh = new THREE.Mesh( g, mat );
-				p.mesh.userData.lift = 0.03;
-				p.mesh.renderOrder = 1;
-				this.group.add( p.mesh );
-
-			} );
+				} ).catch( () => null );
+			this.grounds.set( key, p );
 
 		}
 
-		for ( const [ key, p ] of this.patches ) {
-
-			if ( want.has( key ) ) continue;
-			p.alive = false;
-			this.patches.delete( key );
-			if ( p.mesh ) { this.group.remove( p.mesh ); p.mesh.geometry.dispose(); p.mesh.material.map.dispose(); p.mesh.material.dispose(); }
-
-		}
+		return p;
 
 	}
+
+	// a chunk draws its 500 m window of the tile's image: one shared upload per tile, no work per chunk
+	texture( c ) {
+
+		c.texZ = 1;
+		const [ tx, ty ] = this.tileKey( c.e0 + 1, c.n0 + 1 );
+		this.loadGround( tx, ty ).then( g => {
+
+			if ( ! c.alive || ! g ) return;
+			this.classify( c, g );
+			const tex = g.tex.clone();
+			tex.repeat.setScalar( c.rect.size / G_M );
+			tex.offset.set( ( c.rect.e0 - g.e0 ) / G_M, ( c.rect.n0 - g.n0 ) / G_M );
+			tex.needsUpdate = true;
+			c.material.map = tex; c.material.needsUpdate = true;
+			c.bmat.map = tex; c.bmat.needsUpdate = true;
+
+		} );
+
+	}
+
+	// (the sharp photo patches around the car are gone with the photos)
+	updatePatches() {}
 
 	unload( key, c ) {
 
