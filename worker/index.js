@@ -471,11 +471,47 @@ f.onsubmit = async e => {
 
 }
 
+// Files in the R2 bucket. Anyone may read (the answer is kept in the edge cache, so a file costs one R2 read per
+// data centre, not one per player); writing needs the upload key, whose SHA-256 is R2_UPLOAD_SHA.
+async function r2File( request, env, ctx, url ) {
+
+	const key = decodeURIComponent( url.pathname.slice( 8 ) );
+	if ( ! env.R2 || ! key ) return new Response( 'no bucket', { status: 503 } );
+	if ( request.method === 'GET' || request.method === 'HEAD' ) {
+
+		const cache = caches.default, ck = new Request( url.origin + url.pathname );
+		const hit = await cache.match( ck );
+		if ( hit ) return hit;
+		const o = await env.R2.get( key );
+		if ( ! o ) return new Response( 'not found', { status: 404 } );
+		const h = new Headers( { 'Cache-Control': 'public, max-age=31536000, immutable', ETag: o.httpEtag, 'Content-Length': String( o.size ) } );
+		o.writeHttpMetadata( h );
+		const res = new Response( o.body, { headers: h } );
+		ctx.waitUntil( cache.put( ck, res.clone() ) );
+		return res;
+
+	}
+
+	if ( request.method === 'PUT' ) {
+
+		const d = await crypto.subtle.digest( 'SHA-256', new TextEncoder().encode( request.headers.get( 'x-upload-key' ) || '' ) );
+		const hex = [ ...new Uint8Array( d ) ].map( b => b.toString( 16 ).padStart( 2, '0' ) ).join( '' );
+		if ( ! env.R2_UPLOAD_SHA || hex !== env.R2_UPLOAD_SHA ) return new Response( 'forbidden', { status: 403 } );
+		await env.R2.put( key, request.body, { httpMetadata: { contentType: request.headers.get( 'content-type' ) || 'application/octet-stream' } } );
+		return new Response( 'ok' );
+
+	}
+
+	return new Response( 'method', { status: 405 } );
+
+}
+
 export default {
 
 	async fetch( request, env, ctx ) {
 
 		const url = new URL( request.url );
+		if ( url.pathname.startsWith( '/api/r2/' ) ) return r2File( request, env, ctx, url );
 		const handler = routes[ request.method + ' ' + url.pathname ];
 		let lang = url.searchParams.get( 'lang' ) === 'en' ? 'en' : 'et';
 		try {
