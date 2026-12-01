@@ -142,6 +142,7 @@ try {
 	const ways = [];
 	const allWays = new Map(); // way id -> node refs (for multipolygon relations)
 	const rels = [];
+	const parkRels = []; // car parks mapped as multipolygons (the big ones at shopping centres)
 	const turnRels = []; // turn restrictions: [ members [ type, ref, role ], tags ]
 	const routeRels = new Map(); // road route relations by name -> way ids (a historic circuit is mapped as one)
 	let cur = null, curTags = null, curType = 0, curId = 0, members = null;
@@ -200,6 +201,7 @@ try {
 		} else if ( line === '</relation>' ) {
 
 			if ( curTags.type === 'multipolygon' && isWater( curTags ) ) rels.push( [ members, curTags ] );
+			if ( curTags.type === 'multipolygon' && curTags.amenity === 'parking' && ( ! curTags.parking || curTags.parking === 'surface' ) && ! ( + curTags.layer < 0 ) && curTags.location !== 'underground' ) parkRels.push( [ members, curTags ] );
 			if ( curTags.type === 'restriction' && members.all ) turnRels.push( [ members.all, curTags ] );
 			if ( curTags.type === 'route' && curTags.route === 'road' && curTags.name ) routeRels.set( curTags.name, members.map( m => m[ 0 ] ) );
 			curTags = null; members = null; curType = 0;
@@ -461,7 +463,9 @@ try {
 
 		}
 
-		return out;
+		// A structure is a block 2 m thick and the road runs on its TOP face (checked against the ground at the bridge ends:
+		// Võidujooksu sild 43.8 m on top, 41.8 m underneath, the plateau beside it 43.5 m). The underside is not a deck.
+		return out.filter( h => ! out.some( o => o - h > 1.2 && o - h < 3 ) );
 
 	};
 
@@ -779,6 +783,11 @@ try {
 
 	} } );
 	let raisedN = 0, loweredN = 0, tight = 0;
+	// Top of the deck to the road under it: the slab is 0.9 m thick, so 4.6 m leaves 3.7 m of air. (It was 5.0 m, and with the
+	// decks read 2 m too low the roads under real bridges were dug into pits.)
+	const HEAD = 4.6;
+	const dug = new Float32Array( NP ), dug0 = new Float32Array( NP ).fill( NaN ); // how far a road point was cut down, and its height before
+	const dugFrom = ( i, was ) => { if ( dug0[ i ] !== dug0[ i ] ) dug0[ i ] = was; return dug0[ i ]; };
 	const headroom = () => {
 
 		let changed = 0;
@@ -800,11 +809,11 @@ try {
 					const mine = PH[ a ] + ( PH[ b ] - PH[ a ] ) * t;
 					const u = ( () => { const dx = PX[ d ] - PX[ c ], dz = PZ[ d ] - PZ[ c ], l2 = dx * dx + dz * dz || 1; return Math.max( 0, Math.min( 1, ( ( PX[ a ] + ( PX[ b ] - PX[ a ] ) * t - PX[ c ] ) * dx + ( PZ[ a ] + ( PZ[ b ] - PZ[ a ] ) * t - PZ[ c ] ) * dz ) / l2 ) ); } )();
 					const other = PH[ c ] + ( PH[ d ] - PH[ c ] ) * u;
-					if ( r.type === 1 && o.type !== 1 && mine - other < 5.0 ) {
+					if ( r.type === 1 && o.type !== 1 && mine - other < HEAD ) {
 
 						// a measured deck stays where it is: the road under it is cut down instead (the smoothed terrain fills real cuttings)
-						if ( PF[ a ] === 1 || PF[ b ] === 1 ) { for ( const i of [ c, d ] ) if ( PTY[ i ] !== 1 && PF[ i ] !== 1 && PF[ i ] !== 3 ) { PH[ i ] = Math.max( PT[ i ] - 3, Math.min( PH[ i ], mine - 5.2 ) ); PF[ i ] = 2; changed ++; loweredN ++; } }
-						else for ( const i of [ a, b ] ) if ( PTY[ i ] === 1 ) { PH[ i ] = Math.max( PH[ i ], other + 5.2 ); PF[ i ] = 2; changed ++; raisedN ++; }
+						if ( PF[ a ] === 1 || PF[ b ] === 1 ) { for ( const i of [ c, d ] ) if ( PTY[ i ] !== 1 && PF[ i ] !== 1 && PF[ i ] !== 3 ) { const was = PH[ i ]; PH[ i ] = Math.max( PT[ i ] - 3, Math.min( PH[ i ], mine - HEAD - 0.2 ) ); dug[ i ] = Math.max( dug[ i ], dugFrom( i, was ) - PH[ i ] ); PF[ i ] = 2; changed ++; loweredN ++; } }
+						else for ( const i of [ a, b ] ) if ( PTY[ i ] === 1 ) { PH[ i ] = Math.max( PH[ i ], other + HEAD + 0.2 ); PF[ i ] = 2; changed ++; raisedN ++; }
 
 					} else if ( r.type === 2 && other - mine < 5.3 ) {
 
@@ -823,6 +832,39 @@ try {
 	};
 
 	for ( let round = 0; round < 4; round ++ ) { if ( ! headroom() ) break; solve(); }
+	// A road that had to be cut down under a bridge goes down and comes back up over a long, smooth curve (2 % at the
+	// steepest), not over the two points at the crossing: at speed a short pit throws the car into the air.
+	{
+
+		const want = new Float32Array( NP ); // how far each free ground point should come down
+		let eased = 0;
+		for ( let i = 0; i < NP; i ++ ) {
+
+			if ( dug[ i ] < 0.15 ) continue;
+			const L = Math.max( 40, Math.min( 300, dug[ i ] * 80 ) ), dist = new Map( [ [ i, 0 ] ] ), q = [ i ];
+			while ( q.length ) {
+
+				const a = q.shift(), da = dist.get( a ), A = adj[ a ];
+				for ( let k = 0; k < A.length; k += 2 ) {
+
+					const b = A[ k ], db = da + A[ k + 1 ];
+					if ( db >= L || PTY[ b ] !== 0 || ( dist.has( b ) && dist.get( b ) <= db ) ) continue;
+					dist.set( b, db ); q.push( b );
+
+				}
+
+			}
+
+			for ( const [ j, d ] of dist ) if ( j !== i && ! PF[ j ] ) want[ j ] = Math.max( want[ j ], dug[ i ] * ( 0.5 + 0.5 * Math.cos( Math.PI * d / L ) ) );
+
+		}
+
+		const base = Float32Array.from( PH );
+		for ( let i = 0; i < NP; i ++ ) if ( want[ i ] > 0.03 ) { PH[ i ] = base[ i ] - want[ i ]; eased ++; }
+		limitGrade(); // the eased points stay free: next to a fixed point (a deck end, a measured height) they give way, no step is left
+		console.log( 'roads cut down under bridges', dug.reduce( ( a, v ) => a + ( v >= 0.15 ? 1 : 0 ), 0 ), 'points eased around them', eased );
+
+	}
 	// passages under buildings: boxes the client cuts out of the buildings (src/passages.js)
 	try {
 
@@ -1535,7 +1577,9 @@ try {
 
 	}
 
-	// areas: parking lots and pedestrian squares (simple closed ways)
+	// areas: parking lots and pedestrian squares (closed ways here, multipolygons further down). They are cut to the chunks
+	// below, with the water: a car park that lay over a chunk border used to be asphalt only in the chunk of its middle.
+	const areaList = [];
 	for ( const [ refs, t ] of ways ) {
 
 		const isPark = t.amenity === 'parking' && ( ! t.parking || t.parking === 'surface' ) && ! ( + t.layer < 0 ) && t.location !== 'underground';
@@ -1553,7 +1597,8 @@ try {
 		if ( ! inside( cx, cz ) ) continue;
 		const flat = [];
 		for ( const p of pts ) flat.push( r2( nx[ p ] ), r2( nz[ p ] ) );
-		C( cx, cz ).a.push( [ isStreet ? 3 : isPark ? 0 : isPed ? 1 : 2, flat ] );
+		if ( isStreet ) C( cx, cz ).a.push( [ 3, flat ] );
+		else areaList.push( [ isPark ? 0 : isPed ? 1 : 2, pts.map( p => [ nx[ p ], nz[ p ] ] ) ] );
 
 	}
 
@@ -1811,6 +1856,42 @@ try {
 		return pts;
 
 	};
+
+	// car parks and squares, piece by piece into every chunk they reach
+	for ( const [ members ] of parkRels ) {
+
+		const outer = [];
+		for ( const [ id, role ] of members ) { const w = allWays.get( id ); if ( w && role !== 'inner' ) outer.push( w ); }
+		for ( const ring of joinRings( outer ) ) {
+
+			const pts = ring.slice( 0, - 1 ).map( find );
+			if ( pts.length > 2 && ! pts.some( i => i < 0 ) ) areaList.push( [ 0, pts.map( p => [ nx[ p ], nz[ p ] ] ) ] );
+
+		}
+
+	}
+
+	let areaPieces = 0;
+	for ( const [ type, ring ] of areaList ) {
+
+		let x0 = 1e9, z0 = 1e9, x1 = - 1e9, z1 = - 1e9;
+		for ( const [ x, z ] of ring ) { x0 = Math.min( x0, x ); z0 = Math.min( z0, z ); x1 = Math.max( x1, x ); z1 = Math.max( z1, z ); }
+		const [ ca, cb ] = chunkOfEN( x0 + OE, - z1 + ON ), [ cc, cd ] = chunkOfEN( x1 + OE, - z0 + ON );
+		for ( let cx = ca; cx <= cc; cx ++ ) for ( let cy = cb; cy <= cd; cy ++ ) {
+
+			const e0 = GRID_E + cx * CHUNK, n0 = GRID_N + cy * CHUNK;
+			const part = clip( ring, e0 - OE, - ( n0 + CHUNK - ON ), e0 + CHUNK - OE, - ( n0 - ON ) );
+			if ( ! part ) continue;
+			const mx = e0 + CHUNK / 2 - OE, mz = - ( n0 + CHUNK / 2 - ON );
+			if ( ! inside( mx, mz ) ) continue;
+			C( mx, mz ).a.push( [ type, part.flatMap( q => [ r2( q[ 0 ] ), r2( q[ 1 ] ) ] ) ] );
+			areaPieces ++;
+
+		}
+
+	}
+
+	console.log( 'car parks and squares', areaList.length, 'of them multipolygons', parkRels.length, 'pieces', areaPieces );
 
 	let waterPieces = 0;
 	for ( const rings of waterPolys ) {
