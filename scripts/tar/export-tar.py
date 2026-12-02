@@ -2,7 +2,7 @@
 # z = -(N - 6589000)), simplified to 0.15 m:
 #   road:  carriageway polygons with their holes (islands), for measuring where the carriageway really is and how wide
 #   fill:  [ type, flat ring ] hole-free pieces to draw (prepare-extra areaList types: 4 carriageway asphalt, 0 asphalt
-#          yard, 5 asphalt footway, 1 paved, 2 island)
+#          yard, 5 asphalt footway, 6 paved footway, 1 paved yard or square, 2 island)
 #   python3 scripts/tar/export-tar.py $CITY_CACHE/tar $CITY_CACHE/tar.json
 import json, sys
 from shapely.geometry import Polygon, MultiPolygon, LineString, box
@@ -69,7 +69,7 @@ for name, small in ( ( 'walk', 0 ), ( 'yard', 0 ), ( 'square', 1 ) ):
 	for kate, g in load( name ):
 		if kate not in ( 'A', 'B' ): continue
 		g = g.simplify( 0.15 )
-		t = 2 if small and g.area < 150 else asph if kate == 'A' else 1
+		t = 2 if small and g.area < 150 else asph if kate == 'A' else 6 if name == 'walk' else 1
 		for q in ( q for c in grid( g ) for q in nohole( c ) ): res[ 'fill' ].append( [ t, flat( q ) ] ); n[ t ] = n.get( t, 0 ) + 1
 json.dump( res, open( out, 'w' ), separators = ( ',', ':' ) )
 print( 'carriageway polygons', len( res[ 'road' ] ), 'fill pieces by type', n )

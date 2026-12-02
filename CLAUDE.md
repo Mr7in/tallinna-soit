@@ -59,8 +59,9 @@
   and islands, kerb-exact) decides where a car road is and how wide: prepare-extra "carriageways where they really are" moves
   every ground point to the middle of the carriageway across it (two one-way ways on one carriageway split it at the middle,
   junction points by least squares) and gives each way its measured median width. Service roads are left as mapped.
-- The same polygons are drawn as surfaces (areaList types: 4 carriageway, 5 asphalt footway, 0 asphalt yard, 1 paved, 2 island);
-  OSM footways lying on them are not drawn again. Outside Tallinn (no base map) nothing changes.
+- The same polygons are drawn as surfaces (areaList types: 4 carriageway, 5 asphalt footway, 6 paved footway, 0 asphalt yard,
+  1 paved yard or square, 2 island); OSM footways lying on them are not drawn again. build-ground.py raises the base map's footways
+  and islands instead of ETAK's guess (`sw` paved, `swa` asphalt, drawn as light asphalt). Outside Tallinn nothing changes.
 - Data: `python3 scripts/tar/fetch-tar.py $CITY_CACHE/tar` (1 km squares, one request at a time: the server chokes on big
   queries, about 20 min) and `python3 scripts/tar/export-tar.py $CITY_CACHE/tar $CITY_CACHE/tar.json`.
 

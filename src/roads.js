@@ -660,7 +660,7 @@ export class Roads {
 		// 1 m rasters of this chunk: surface type (grip), and the height of the driving surface on three levels:
 		// streets on the ground, bridge decks, tunnels. Where roads overlap, the one whose centre line is nearest wins.
 		const N = 250, ras = new Uint8Array( N * N ), ox = c.e0 - ORIGIN_E, oz = - ( c.n0 - ORIGIN_N );
-		const raisedMask = d.sw ? new Uint8Array( N * N ) : null; // cells of raised pavement (filled further down, with the drawing)
+		const raisedMask = d.sw || d.swa ? new Uint8Array( N * N ) : null; // cells of raised pavement (filled further down, with the drawing)
 		const cell = ( x, z ) => [ x - ox, oz - z ]; // metres east / north inside the chunk
 		const LV = [ null, null, null ], LD = [ null, null, null ];
 		const level = t => LV[ t ] || ( LD[ t ] = new Float32Array( N * N ).fill( 1e9 ), LV[ t ] = new Float32Array( N * N ).fill( NaN ) );
@@ -879,6 +879,7 @@ export class Roads {
 
 			if ( type === 4 ) { B.asphalt.polygon( flat, 0.069 ); fillPoly( flat, 1 ); continue; } // between the two carriageways of one road
 			if ( type === 5 ) { B.walk.polygon( flat, 0.055 ); fillPoly( flat, 1 ); continue; } // asphalt footway (Tallinn base map)
+			if ( type === 6 ) { B.paving.polygon( flat, 0.06 ); fillPoly( flat, 2 ); continue; } // paved footway (Tallinn base map)
 			if ( type === 0 || type === 3 ) { B.parking.polygon( flat, type === 3 ? 0.074 : 0.05 ); fillPoly( flat, 1 ); }
 			else if ( type === 1 ) { B.paving.polygon( flat, 0.06 ); fillPoly( flat, 2 ); }
 			else { B.paving.polygon( flat, 0.06 ); fillPoly( flat, 2 ); } // traffic islands: drawn flat and driveable (they were 16 cm proud with no ground under them, so the car sank into them)
@@ -929,9 +930,11 @@ export class Roads {
 
 		// raised pavements and traffic islands (scripts/ground/build-ground.py): 4.5 cm over the street, with a kerb face
 		// all round; under the tyres they are paving, and the car rides up on them
-		if ( d.sw ) {
+		// (swa: the asphalt ones, from the Tallinn base map's asphalt footways, drawn as light asphalt)
+		for ( const [ SW, P ] of [ [ d.sw, B.paving ], [ d.swa, B.walk ] ] ) {
 
-			const { v: V, i: I, e: EG } = d.sw, P = B.paving, base = P.p.length / 3;
+			if ( ! SW ) continue;
+			const { v: V, i: I, e: EG } = SW, base = P.p.length / 3;
 			for ( let k = 0; k < V.length; k += 2 ) P.v( V[ k ], V[ k + 1 ], RAISE + 0.07 );
 			for ( let k = 0; k < I.length; k += 3 ) {
 

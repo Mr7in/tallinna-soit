@@ -225,10 +225,13 @@ for fi, f in enumerate( files ):
 		pts = [ ( h[ k ], h[ k + 1 ] ) for k in range( 1, len( h ), 2 ) ]
 		if len( pts ) >= 3: cw.append( Polygon( pts ).buffer( 0.3 ) )
 	other = []  # car parks, squares, medians: not raised
+	tarWalk = []; tarAsph = []  # Tallinn base map footways (5 asphalt, 6 paved) and islands (2): raised
 	for typ, fl in c.get( 'a', [] ):
-		if typ in ( 0, 1, 3, 4 ) and len( fl ) >= 6:
-			try: other.append( make_valid( Polygon( [ ( fl[ k ], fl[ k + 1 ] ) for k in range( 0, len( fl ), 2 ) ] ) ) )
-			except Exception: pass
+		if len( fl ) < 6: continue
+		try: g = make_valid( Polygon( [ ( fl[ k ], fl[ k + 1 ] ) for k in range( 0, len( fl ), 2 ) ] ) )
+		except Exception: continue
+		if typ in ( 0, 1, 3, 4 ): other.append( g )
+		elif typ in ( 2, 5, 6 ) and g.area < 20000: tarWalk.append( g ); ( tarAsph.append( g ) if typ == 5 else None )
 
 	def pavements():
 		# raised pavements: ETAK traffic area minus carriageways, car parks and greens; plus traffic islands
@@ -240,8 +243,23 @@ for fi, f in enumerate( files ):
 			cut = unary_union( cw + other + [ greenish[ i ] for i in tGreen.query( B ) ] ) if ( cw or other ) else Polygon()
 			area = area.difference( cut ) if not cut.is_empty else area
 			if iq: area = unary_union( [ area ] + [ i.intersection( B ) for i in iq ] )
+		if tq or iq or tarWalk:
+			if tarWalk:
+				# inside Tallinn the base map's footways and islands are the pavements (ETAK's guess goes, OSM islands stay)
+				tw = unary_union( tarWalk ).buffer( 0 )
+				area = unary_union( [ i.intersection( B ) for i in iq ] ) if iq else Polygon()
+				twc = tw.difference( unary_union( cw ) ) if cw else tw
+				area = unary_union( [ area, twc ] )
 			# no slivers: anything under 0.8 m wide goes
 			area = area.buffer( - 0.4, join_style = 2 ).buffer( 0.4, join_style = 2 ).intersection( B ).simplify( 0.15 )
+			asph = area.intersection( unary_union( tarAsph ).buffer( 0.05 ) ) if tarAsph else Polygon()
+			out = {}
+			for name, part in ( ( 'sw', area.difference( asph ) if not asph.is_empty else area ), ( 'swa', asph ) ):
+				r = mesh( part )
+				if r: out[ name ] = r
+			return out or None
+		return None
+	def mesh( area ):
 			V = []; I = []; Eg = []
 			for p in polys( area ):
 				if p.area < RAISE_MIN_AREA: continue
@@ -253,11 +271,7 @@ for fi, f in enumerate( files ):
 				for q in verts: V += [ r2( q[ 0 ] ), r2( q[ 1 ] ) ]
 				I += [ int( i ) + base for i in idx ]
 				for r in rings: Eg.append( [ v for q in r for v in ( r2( q[ 0 ] ), r2( q[ 1 ] ) ) ] )
-			if I:
-				sw = { 'v': V, 'i': I, 'e': Eg }
-
-
-		return sw
+			return { 'v': V, 'i': I, 'e': Eg } if I else None
 	try: sw = pavements()
 	except Exception as e:
 		print( 'pavement', key, e ); sw = None
@@ -280,8 +294,9 @@ for fi, f in enumerate( files ):
 	buf = io.BytesIO(); img.save( buf, format = 'PNG', optimize = True )
 	c[ 'gc' ] = base64.b64encode( buf.getvalue() ).decode()
 	bytes_gc += len( buf.getvalue() )
-	if sw: c[ 'sw' ] = sw; n_sw += 1; tri += len( sw[ 'i' ] ) // 3
-	elif 'sw' in c: del c[ 'sw' ]
+	for name in ( 'sw', 'swa' ):
+		if sw and sw.get( name ): c[ name ] = sw[ name ]; n_sw += 1; tri += len( sw[ name ][ 'i' ] ) // 3
+		elif name in c: del c[ name ]
 	json.dump( c, open( f, 'w' ), separators = ( ',', ':' ) )
 	if fi % 500 == 0: print( fi, '/', len( files ), round( time.time() - t0 ), 's' )
 
