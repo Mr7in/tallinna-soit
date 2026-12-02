@@ -9,8 +9,7 @@
 	"routes": [ { "pattern": "tallinn.racing", "custom_domain": true }, { "pattern": "www.tallinn.racing", "custom_domain": true } ],
 	// big files (photo archive, facade packs) live in R2; /api/r2/<key> reads them, writing needs the upload key
 	// anonymous game events (src/telemetry.js -> POST /api/ev), queried with the Analytics Engine SQL API
-	// TURN ON after Analytics Engine is enabled in the dashboard (Workers & Pages > Analytics Engine), else the deploy fails:
-	// "analytics_engine_datasets": [ { "binding": "EV", "dataset": "tallinn_racing_events" } ],
+	"analytics_engine_datasets": [ { "binding": "EV", "dataset": "tallinn_racing_events" } ],
 	"r2_buckets": [ { "binding": "R2", "bucket_name": "tallinn-racing-eu" } ],
 	"vars": { "MAIL_FROM": "Tallinn Racing <racing@noclip.ee>", "R2_UPLOAD_SHA": "0969d22e0bd01447202925b1dee7aa2027957dac16038f32d7b5946a4e5195b4" },
 	"triggers": { "crons": [ "17 3 * * *" ] },
