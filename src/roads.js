@@ -521,6 +521,9 @@ export class Roads {
 			mark: new THREE.MeshLambertMaterial( { color: 0xf3f3ee, side: THREE.DoubleSide, emissive: 0x303030, polygonOffset: true, polygonOffsetFactor: - 1, polygonOffsetUnits: - 8 } ),
 		};
 		this.mats.parking.color.setHex( 0xe6e6e6 );
+		// asphalt footways (Tallinn base map): the same asphalt, lighter than the carriageway, as pavements are without the traffic
+		this.mats.walk = surfaceMat( T.asphalt, - 0.25, - 3 );
+		this.mats.walk.emissive.setHex( 0x262626 );
 		this.mats.rail = new THREE.MeshLambertMaterial( { color: 0xc4c8cc, emissive: 0x2a2c2e, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 1, polygonOffsetUnits: - 8 } );
 		this.mats.sleeper = new THREE.MeshLambertMaterial( { color: 0x5b4b3d, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 0.5, polygonOffsetUnits: - 4 } );
 		world.barrier = ( p, n ) => this.barrier( p, n );
@@ -635,7 +638,7 @@ export class Roads {
 		const W = this.world, key = c.key;
 		const g = new THREE.Group();
 		const B = {
-			asphalt: new Builder( W, 4 ), parking: new Builder( W, 4 ), paving: new Builder( W, 2.4 ), cobble: new Builder( W, 2 ),
+			asphalt: new Builder( W, 4 ), parking: new Builder( W, 4 ), walk: new Builder( W, 4 ), paving: new Builder( W, 2.4 ), cobble: new Builder( W, 2 ),
 			gravel: new Builder( W, 3 ), sand: new Builder( W, 3.4 ), turf: new Builder( W, 3 ), kerb: new Builder( W, 1 ), mark: new Builder( W, 1 ),
 			rail: new Builder( W, 1 ), sleeper: new Builder( W, 1 ), tunnel: new Builder( W, 3 ),
 		};
@@ -875,6 +878,7 @@ export class Roads {
 			if ( tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 
 			if ( type === 4 ) { B.asphalt.polygon( flat, 0.069 ); fillPoly( flat, 1 ); continue; } // between the two carriageways of one road
+			if ( type === 5 ) { B.walk.polygon( flat, 0.055 ); fillPoly( flat, 1 ); continue; } // asphalt footway (Tallinn base map)
 			if ( type === 0 || type === 3 ) { B.parking.polygon( flat, type === 3 ? 0.074 : 0.05 ); fillPoly( flat, 1 ); }
 			else if ( type === 1 ) { B.paving.polygon( flat, 0.06 ); fillPoly( flat, 2 ); }
 			else { B.paving.polygon( flat, 0.06 ); fillPoly( flat, 2 ); } // traffic islands: drawn flat and driveable (they were 16 cm proud with no ground under them, so the car sank into them)
@@ -1181,7 +1185,7 @@ export class Roads {
 		}
 
 		yield; if ( ! c.alive ) return;
-		const order = { parking: 1, gravel: 1, sand: 1, turf: 1, paving: 2, cobble: 2, asphalt: 3, kerb: 4, mark: 5, rail: 5, sleeper: 2, tunnel: 4 };
+		const order = { parking: 1, walk: 1, gravel: 1, sand: 1, turf: 1, paving: 2, cobble: 2, asphalt: 3, kerb: 4, mark: 5, rail: 5, sleeper: 2, tunnel: 4 };
 		for ( const k in B ) {
 			if ( tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 

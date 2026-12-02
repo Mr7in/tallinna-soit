@@ -53,6 +53,17 @@
   the aerial photo with the same rule the ground shader draws by (world.js `classify`), so what looks like lawn is slippery.
   Code that asks "is this a street" must use `surface() % 7`.
 
+## Carriageways inside Tallinn: the city's base map (Dec 2026)
+- OSM gives centre lines only; widths used to be guessed (lanes x 3.4 m), half the real width on many streets. Inside Tallinn
+  the city's base map land cover (gis.tallinn.ee `tar_maakate`: 36 carriageway, 35 footways, 47 yards and car parks, 45 squares
+  and islands, kerb-exact) decides where a car road is and how wide: prepare-extra "carriageways where they really are" moves
+  every ground point to the middle of the carriageway across it (two one-way ways on one carriageway split it at the middle,
+  junction points by least squares) and gives each way its measured median width. Service roads are left as mapped.
+- The same polygons are drawn as surfaces (areaList types: 4 carriageway, 5 asphalt footway, 0 asphalt yard, 1 paved, 2 island);
+  OSM footways lying on them are not drawn again. Outside Tallinn (no base map) nothing changes.
+- Data: `python3 scripts/tar/fetch-tar.py $CITY_CACHE/tar` (1 km squares, one request at a time: the server chokes on big
+  queries, about 20 min) and `python3 scripts/tar/export-tar.py $CITY_CACHE/tar $CITY_CACHE/tar.json`.
+
 ## Map: built by hand, not on deploy (Dec 2026)
 - The play area is the polygon in scripts/area.json ([ E, N ] in L-EST97 metres, 523 km2: Tallinn, Viimsi, Maardu, Loo, Jüri, Peetri,
   Kurna, Luige, Männiku, Laagri, Tabasalu to Rannamõisa; the bay is left out). The game reads the same file (src/area.js) for the wall,

@@ -741,6 +741,211 @@ try {
 
 	}
 
+
+	// ---- carriageways where they really are (Tallinn base map) ----
+	// OpenStreetMap gives a centre line and the game guessed the width from the lane count (lanes x 3.4 m). On Järveotsa
+	// tee that made 6.8 m of a 12.7 m road and two 3.4 m strips with ground between them where OSM splits the directions.
+	// Inside Tallinn the city's base map (tar_maakate, scripts/tar) has every carriageway to the kerb. Each ground point
+	// of a car road is moved to the middle of the carriageway across it and the way takes the measured width; where two
+	// one-way ways share one carriageway, it is split between them at the middle. Shared junction points move by what
+	// all their roads ask (least squares). Outside the city (no base map) nothing changes.
+	let tar = null;
+	try { tar = JSON.parse( readFileSync( CACHE + '/tar.json', 'utf8' ) ); } catch ( e ) { console.log( 'no Tallinn base map (scripts/tar), carriageways as in OSM' ); }
+	if ( tar ) {
+
+		// carriageway edges in a grid
+		const EG = new Map(), EC = 25;
+		for ( const rings of tar.road ) for ( const r of rings ) for ( let a = 0, b = r.length - 2; a < r.length; b = a, a += 2 ) {
+
+			const x0 = r[ b ], z0 = r[ b + 1 ], x1 = r[ a ], z1 = r[ a + 1 ];
+			for ( let i = Math.floor( Math.min( x0, x1 ) / EC ); i <= Math.floor( Math.max( x0, x1 ) / EC ); i ++ ) for ( let j = Math.floor( Math.min( z0, z1 ) / EC ); j <= Math.floor( Math.max( z0, z1 ) / EC ); j ++ ) {
+
+				const key = i * 100003 + j; let c = EG.get( key ); if ( ! c ) EG.set( key, c = [] ); c.push( x0, z0, x1, z1 );
+
+			}
+
+		}
+
+		// the carriageway across (px,pz) along the unit normal (ux,uz): [ left, right ] offsets, or null
+		const R = 26;
+		const across = ( px, pz, ux, uz ) => {
+
+			const ts = [], seen = new Set();
+			const ex = px + ux * R, ez = pz + uz * R, sx = px - ux * R, sz = pz - uz * R;
+			for ( let i = Math.floor( Math.min( sx, ex ) / EC ); i <= Math.floor( Math.max( sx, ex ) / EC ); i ++ ) for ( let j = Math.floor( Math.min( sz, ez ) / EC ); j <= Math.floor( Math.max( sz, ez ) / EC ); j ++ ) {
+
+				const c = EG.get( i * 100003 + j );
+				if ( ! c ) continue;
+				for ( let k = 0; k < c.length; k += 4 ) {
+
+					const ax = c[ k ], az = c[ k + 1 ], bx = c[ k + 2 ], bz = c[ k + 3 ];
+					const key = ax + ',' + az + ',' + bx + ',' + bz;
+					if ( seen.has( key ) ) continue; seen.add( key );
+					const dx = bx - ax, dz = bz - az, den = ux * dz - uz * dx;
+					if ( Math.abs( den ) < 1e-9 ) continue;
+					const qx = ax - px, qz = az - pz;
+					const t = ( qx * dz - qz * dx ) / den, s = ( qx * uz - qz * ux ) / den;
+					if ( s < 0 || s >= 1 || t < - R || t > R ) continue;
+					ts.push( t );
+
+				}
+
+			}
+
+			if ( ts.length < 2 || ts.length % 2 ) return null;
+			ts.sort( ( a, b ) => a - b );
+			let best = null, bd = 2.5;
+			for ( let k = 0; k < ts.length; k += 2 ) {
+
+				const a = ts[ k ], b = ts[ k + 1 ], d = a > 0 ? a : b < 0 ? - b : 0;
+				if ( d < bd ) { bd = d; best = [ a, b ]; }
+
+			}
+
+			return best;
+
+		};
+
+		// one-way ground ways, chain segments in a grid (to find the other direction of the same road)
+		const OG = new Map(), OC = 20;
+		const ow = car.filter( r => r.oneway && r.type === 0 && r.kind <= 2 );
+		ow.forEach( ( r, ri ) => { for ( let k = 0; k + 1 < r.chain.length; k ++ ) {
+
+			const a = r.chain[ k ], b = r.chain[ k + 1 ];
+			for ( let i = Math.floor( Math.min( PX[ a ], PX[ b ] ) / OC ); i <= Math.floor( Math.max( PX[ a ], PX[ b ] ) / OC ); i ++ ) for ( let j = Math.floor( Math.min( PZ[ a ], PZ[ b ] ) / OC ); j <= Math.floor( Math.max( PZ[ a ], PZ[ b ] ) / OC ); j ++ ) {
+
+				const key = i * 100003 + j; let c = OG.get( key ); if ( ! c ) OG.set( key, c = [] ); c.push( ri, k );
+
+			}
+
+		} } );
+		const owIndex = new Map( ow.map( ( r, i ) => [ r, i ] ) );
+		// lateral offset (along u) of another one-way way running the other way inside [ a, b ], or null
+		const partner = ( r, px, pz, tx, tz, ux, uz, a, b ) => {
+
+			const me = owIndex.get( r );
+			let best = null;
+			for ( let i = Math.floor( ( px - R ) / OC ); i <= Math.floor( ( px + R ) / OC ); i ++ ) for ( let j = Math.floor( ( pz - R ) / OC ); j <= Math.floor( ( pz + R ) / OC ); j ++ ) {
+
+				const c = OG.get( i * 100003 + j );
+				if ( ! c ) continue;
+				for ( let m = 0; m < c.length; m += 2 ) {
+
+					if ( c[ m ] === me ) continue;
+					const B = ow[ c[ m ] ], q0 = B.chain[ c[ m + 1 ] ], q1 = B.chain[ c[ m + 1 ] + 1 ];
+					const ex = PX[ q1 ] - PX[ q0 ], ez = PZ[ q1 ] - PZ[ q0 ], el = Math.hypot( ex, ez );
+					if ( el < 0.01 || ( ex * tx + ez * tz ) / el > - 0.8 ) continue;
+					// where the normal line crosses this segment
+					const den = ux * ez - uz * ex;
+					if ( Math.abs( den ) < 1e-9 ) continue;
+					const qx = PX[ q0 ] - px, qz = PZ[ q0 ] - pz;
+					const t = ( qx * ez - qz * ex ) / den, s = ( qx * uz - qz * ux ) / den;
+					if ( s < 0 || s > 1 || t < a - 0.5 || t > b + 0.5 || Math.abs( t ) < 0.8 ) continue;
+					if ( best === null || Math.abs( t ) < Math.abs( best ) ) best = t;
+
+				}
+
+			}
+
+			return best;
+
+		};
+
+		// every ground point of every car road: wanted offset along its normal, and width
+		const want = new Map(); // point -> [ [ ux, uz, offset ], ... ]
+		let moved = 0, widened = 0, measured = 0;
+		const widths = [];
+		for ( const r of car ) {
+
+			if ( r.type !== 0 || r.kind > 2 || r.hw === 'service' || r.tram ) continue;
+			const ch = r.chain, n = ch.length;
+			if ( n < 2 ) continue;
+			const S = [];
+			for ( let k = 0; k < n; k ++ ) {
+
+				const i = ch[ k ];
+				if ( PTY[ i ] !== 0 ) { S.push( null ); continue; }
+				const a = ch[ Math.max( 0, k - 1 ) ], b = ch[ Math.min( n - 1, k + 1 ) ];
+				let tx = PX[ b ] - PX[ a ], tz = PZ[ b ] - PZ[ a ];
+				const tl = Math.hypot( tx, tz ); if ( tl < 0.01 ) { S.push( null ); continue; }
+				tx /= tl; tz /= tl;
+				const ux = - tz, uz = tx;
+				let sec = across( PX[ i ], PZ[ i ], ux, uz );
+				if ( sec && r.oneway ) {
+
+					const p = partner( r, PX[ i ], PZ[ i ], tx, tz, ux, uz, sec[ 0 ], sec[ 1 ] );
+					if ( p !== null ) sec = p > 0 ? [ sec[ 0 ], p / 2 ] : [ p / 2, sec[ 1 ] ];
+
+				}
+
+				S.push( sec ? { ux, uz, off: ( sec[ 0 ] + sec[ 1 ] ) / 2, w: sec[ 1 ] - sec[ 0 ] } : null );
+
+			}
+
+			const ok = S.filter( Boolean );
+			if ( ok.length < Math.max( 2, n * 0.4 ) ) continue;
+			measured ++;
+			const ws = ok.map( s => s.w ).sort( ( a, b ) => a - b ), med = ws[ Math.floor( ws.length / 2 ) ];
+			// junction mouths, bus bays and other roads across: far from the way's usual width
+			for ( let k = 0; k < n; k ++ ) if ( S[ k ] && ( S[ k ].w > med * 1.3 + 0.5 || S[ k ].w < med * 0.7 - 0.5 || Math.abs( S[ k ].off ) > 4.5 ) ) S[ k ] = null;
+			const good = S.filter( Boolean );
+			if ( good.length < Math.max( 2, n * 0.3 ) ) continue;
+			const w = good.map( s => s.w ).sort( ( a, b ) => a - b )[ Math.floor( good.length / 2 ) ];
+			if ( w >= 2.4 && w <= 32 && ! r.wt ) { if ( Math.abs( w - r.width ) > 0.3 ) widened ++; widths.push( [ r.width, w ] ); r.width = Math.round( w * 10 ) / 10; r.wt = 1; r.tarW = 1; }
+			// offsets: median of five, gaps bridged from the nearest measured points
+			const off = S.map( ( s, k ) => {
+
+				const L = [];
+				for ( let q = Math.max( 0, k - 2 ); q <= Math.min( n - 1, k + 2 ); q ++ ) if ( S[ q ] ) L.push( S[ q ].off );
+				if ( ! L.length ) return null;
+				L.sort( ( a, b ) => a - b ); return L[ Math.floor( L.length / 2 ) ];
+
+			} );
+			for ( let k = 0; k < n; k ++ ) {
+
+				if ( off[ k ] === null ) {
+
+					let a = k - 1, b = k + 1;
+					while ( a >= 0 && off[ a ] === null ) a --;
+					while ( b < n && off[ b ] === null ) b ++;
+					const oa = a >= 0 ? off[ a ] : null, ob = b < n ? off[ b ] : null;
+					if ( oa === null && ob === null ) continue;
+					off[ k ] = oa === null ? ob : ob === null ? oa : oa + ( ob - oa ) * ( k - a ) / ( b - a );
+
+				}
+
+				const i = ch[ k ];
+				if ( PTY[ i ] !== 0 ) continue;
+				const a = ch[ Math.max( 0, k - 1 ) ], b = ch[ Math.min( n - 1, k + 1 ) ];
+				let tx = PX[ b ] - PX[ a ], tz = PZ[ b ] - PZ[ a ];
+				const tl = Math.hypot( tx, tz ) || 1;
+				let L = want.get( i ); if ( ! L ) want.set( i, L = [] );
+				L.push( [ - tz / tl, tx / tl, off[ k ] ] );
+
+			}
+
+		}
+
+		// each point moves by d with d.u = offset for every road through it (least squares, a little damped), at most 4.5 m
+		const D = [];
+		for ( const [ i, L ] of want ) {
+
+			let a = 0.05, b = 0, c = 0.05, e = 0, f = 0;
+			for ( const [ ux, uz, o ] of L ) { a += ux * ux; b += ux * uz; c += uz * uz; e += ux * o; f += uz * o; }
+			const det = a * c - b * b;
+			let dx = ( c * e - b * f ) / det, dz = ( a * f - b * e ) / det;
+			const dl = Math.hypot( dx, dz ); if ( dl > 4.5 ) { dx *= 4.5 / dl; dz *= 4.5 / dl; }
+			D.push( [ i, dx, dz ] );
+
+		}
+
+		for ( const [ i, dx, dz ] of D ) { if ( Math.hypot( dx, dz ) > 0.2 ) moved ++; PX[ i ] += dx; PZ[ i ] += dz; PT[ i ] = terrain( PX[ i ], PZ[ i ] ); }
+		const big = widths.filter( ( [ o, w ] ) => w > o * 1.25 ).length;
+		console.log( 'base map: ways measured', measured, 'width changed', widened, '(wider by over 25 %:', big + ')', 'points moved', moved, 'of', want.size );
+
+
+	}
+
 		const NP = PX.length;
 	for ( let i = 0; i < NP; i ++ ) PH[ i ] = PT[ i ];
 	// tunnel mouths stay where the terrain is: the street outside is never dug down to meet a tunnel
@@ -1604,16 +1809,40 @@ try {
 
 	}
 
-	// other ways (paths, tracks, cycleways): draped on the ground as before
+	// other ways (paths, tracks, cycleways): draped on the ground as before. Inside Tallinn a footway that lies on the
+	// base map's footway or square surface is drawn by that surface (its real width and material), not as a 2.4 m strip.
+	const onTarSurface = ( () => {
+
+		if ( ! tar ) return () => false;
+		const G = new Map(), CELL = 40;
+		for ( const [ type, flat ] of tar.fill ) {
+
+			let x0 = 1e9, z0 = 1e9, x1 = - 1e9, z1 = - 1e9;
+			for ( let k = 0; k < flat.length; k += 2 ) { x0 = Math.min( x0, flat[ k ] ); x1 = Math.max( x1, flat[ k ] ); z0 = Math.min( z0, flat[ k + 1 ] ); z1 = Math.max( z1, flat[ k + 1 ] ); }
+			for ( let i = Math.floor( x0 / CELL ); i <= Math.floor( x1 / CELL ); i ++ ) for ( let j = Math.floor( z0 / CELL ); j <= Math.floor( z1 / CELL ); j ++ ) {
+
+				const key = i * 100003 + j; let c = G.get( key ); if ( ! c ) G.set( key, c = [] ); c.push( flat );
+
+			}
+
+		}
+
+		const inRing = ( r, x, z ) => { let c = false; for ( let a = 0, b = r.length - 2; a < r.length; b = a, a += 2 ) if ( ( r[ a + 1 ] > z ) !== ( r[ b + 1 ] > z ) && x < ( r[ b ] - r[ a ] ) * ( z - r[ a + 1 ] ) / ( r[ b + 1 ] - r[ a + 1 ] ) + r[ a ] ) c = ! c; return c; };
+		return ( x, z ) => { for ( const f of G.get( Math.floor( x / CELL ) * 100003 + Math.floor( z / CELL ) ) || [] ) if ( inRing( f, x, z ) ) return true; return false; };
+
+	} )();
+	let footOnTar = 0;
 	for ( const r of roads ) {
 
 				if ( r.bridge || r.kind <= 3 ) continue;
 		let piece = null, pkey = null;
+		const tarFoot = tar && ( r.kind === 4 || r.kind === 6 ) && r.surf <= 1;
 		for ( let k = 0; k + 1 < r.pts.length; k ++ ) {
 
 			const a = r.pts[ k ], b = r.pts[ k + 1 ];
 			const mx = ( nx[ a ] + nx[ b ] ) / 2, mz = ( nz[ a ] + nz[ b ] ) / 2;
 			if ( ! inside( mx, mz ) ) { piece = null; continue; }
+			if ( tarFoot && [ 0.15, 0.5, 0.85 ].every( f => onTarSurface( nx[ a ] + ( nx[ b ] - nx[ a ] ) * f, nz[ a ] + ( nz[ b ] - nz[ a ] ) * f ) ) ) { piece = null; footOnTar ++; continue; }
 			const c = C( mx, mz );
 			if ( c !== pkey || ! piece ) {
 
@@ -1817,6 +2046,46 @@ try {
 	// areas: parking lots and pedestrian squares (closed ways here, multipolygons further down). They are cut to the chunks
 	// below, with the water: a car park that lay over a chunk border used to be asphalt only in the chunk of its middle.
 	const areaList = [];
+	// the base map's carriageways, footways, yards and islands as surfaces (Tallinn only, see 'carriageways where they really are')
+	if ( tar ) {
+
+		// pieces under a bridge deck are left out (the deck is drawn by the bridge, the ground below is not a road)
+		const BG = new Map(), BC = 30;
+		for ( const r of car ) if ( r.type === 1 ) for ( let k = 0; k + 1 < r.chain.length; k ++ ) {
+
+			const a = r.chain[ k ], b = r.chain[ k + 1 ], key = Math.floor( ( PX[ a ] + PX[ b ] ) / 2 / BC ) * 100003 + Math.floor( ( PZ[ a ] + PZ[ b ] ) / 2 / BC );
+			let c = BG.get( key ); if ( ! c ) BG.set( key, c = [] ); c.push( a, b, r.width / 2 + 1.5 );
+
+		}
+
+		const onBridge = ( x, z ) => {
+
+			for ( let i = - 1; i <= 1; i ++ ) for ( let j = - 1; j <= 1; j ++ ) for ( const c of [ BG.get( ( Math.floor( x / BC ) + i ) * 100003 + Math.floor( z / BC ) + j ) ] ) if ( c ) for ( let m = 0; m < c.length; m += 3 ) {
+
+				const a = c[ m ], b = c[ m + 1 ], dx = PX[ b ] - PX[ a ], dz = PZ[ b ] - PZ[ a ], l2 = dx * dx + dz * dz || 1;
+				const t = Math.max( 0, Math.min( 1, ( ( x - PX[ a ] ) * dx + ( z - PZ[ a ] ) * dz ) / l2 ) );
+				if ( Math.hypot( x - PX[ a ] - dx * t, z - PZ[ a ] - dz * t ) < c[ m + 2 ] ) return true;
+
+			}
+
+			return false;
+
+		};
+
+		let n = 0, under = 0;
+		for ( const [ type, flat ] of tar.fill ) {
+
+			const ring = []; let cx = 0, cz = 0;
+			for ( let k = 0; k < flat.length; k += 2 ) { ring.push( [ flat[ k ], flat[ k + 1 ] ] ); cx += flat[ k ]; cz += flat[ k + 1 ]; }
+			if ( onBridge( cx / ring.length, cz / ring.length ) ) { under ++; continue; }
+			areaList.push( [ type, ring ] ); n ++;
+
+		}
+
+		console.log( 'base map surfaces', n, 'left out under bridges', under );
+
+	}
+
 	for ( const [ refs, t ] of ways ) {
 
 		const isPark = t.amenity === 'parking' && ( ! t.parking || t.parking === 'surface' ) && ! ( + t.layer < 0 ) && t.location !== 'underground';
@@ -2337,7 +2606,7 @@ try {
 
 	}
 
-	console.log( 'osm roads', roads.length, 'props', props, 'crossings', crossings, 'chunks', chunks.size );
+	console.log( 'osm roads', roads.length, 'props', props, 'crossings', crossings, 'chunks', chunks.size, 'footway segments drawn by the base map', footOnTar );
 
 } catch ( e ) { console.log( 'osm skipped:', String( e && e.stack || e ) ); }
 
