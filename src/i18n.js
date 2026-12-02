@@ -7,7 +7,7 @@ const EN = {
 	// main menu
 	'Sõida': 'Drive', 'Režiimid': 'Modes', 'Garaaž': 'Garage', 'Seaded': 'Settings', '‹ Tagasi': '‹ Back', 'Tagasi': 'Back',
 	'Auto': 'Car', 'Seadistus': 'Setup', 'Oma värv': 'Custom colour', 'Numbrimärk': 'Number plate',
-	'hj': 'hp', 'kg': 'kg', 'p/min': 'rpm', 'vedu': 'drive', 'Laen linna': 'Loading the city', 'Tänavad': 'Streets', 'Rada ja paddock': 'Track and paddock', 'Valmis': 'Ready', 'Vajuta suvalist klahvi': 'Press any key',
+	'hj': 'hp', 'kg': 'kg', 'p/min': 'rpm', 'vedu': 'drive', 'Laen linna': 'Loading the city', 'Tänavad': 'Streets', 'Rada ja paddock': 'Track and paddock', 'Valmis': 'Ready', 'Puuduta ekraani': 'Tap the screen',
 	'Maa-ameti 3D-majad ja ortofoto': '3D buildings and terrain from the Estonian Land Board',
 	'Oih! Linna andmeid ei saanud laadida.': 'Oops! The city data could not be loaded.',
 	// options

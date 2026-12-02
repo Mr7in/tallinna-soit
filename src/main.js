@@ -2434,7 +2434,7 @@ function finishLoading() {
 	if ( audio.muted || S.music <= 0 || audio.running() ) { hide(); return; }
 	gating = true;
 	l.classList.add( 'gate' );
-	$( 'loadmsg' ).textContent = t( 'Vajuta suvalist klahvi' );
+	$( 'loadmsg' ).textContent = isTouch ? t( 'Puuduta ekraani' ) : 'Press any key';
 	let pad = 0;
 	const go = () => {
 
