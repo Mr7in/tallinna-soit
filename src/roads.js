@@ -1040,6 +1040,30 @@ export class Roads {
 		// raised pavements and traffic islands (scripts/ground/build-ground.py): 4.5 cm over the street, with a kerb face
 		// all round; under the tyres they are paving, and the car rides up on them
 		// (swa: the asphalt ones, from the Tallinn base map's asphalt footways, drawn as light asphalt)
+		// ... but not in the middle of a painted lane: a grey patch where cars drive is a hole in the base map's carriageway
+		const lanesSeg = [];
+		for ( const w of d.w || [] ) {
+
+			const X = w[ 11 ];
+			if ( ! X || ! X[ 0 ] || w[ 0 ] > 2 || w[ 4 ] || w[ 6 ] || w[ 1 ] < 5 ) continue;
+			const f = w[ 7 ], half = w[ 1 ] / 2 - 0.9;
+			for ( let k = 0; k + 3 < f.length; k += 2 ) lanesSeg.push( f[ k ], f[ k + 1 ], f[ k + 2 ], f[ k + 3 ], half );
+		
+		}
+
+		const inLane = ( x, z ) => {
+
+			for ( let k = 0; k < lanesSeg.length; k += 5 ) {
+
+				const ax = lanesSeg[ k ], az = lanesSeg[ k + 1 ], dx = lanesSeg[ k + 2 ] - ax, dz = lanesSeg[ k + 3 ] - az, l2 = dx * dx + dz * dz;
+				const t = l2 > 0 ? Math.max( 0, Math.min( 1, ( ( x - ax ) * dx + ( z - az ) * dz ) / l2 ) ) : 0;
+				if ( Math.hypot( x - ax - dx * t, z - az - dz * t ) < lanesSeg[ k + 4 ] ) return true;
+
+			}
+
+			return false;
+
+		};
 		for ( const [ SW, P ] of [ [ d.sw, B.paving ], [ d.swa, B.walk ] ] ) {
 
 			if ( ! SW ) continue;
@@ -1048,6 +1072,7 @@ export class Roads {
 			for ( let k = 0; k < I.length; k += 3 ) {
 
 				const a = I[ k ], b = I[ k + 1 ], q = I[ k + 2 ];
+				if ( lanesSeg.length && inLane( ( V[ a * 2 ] + V[ b * 2 ] + V[ q * 2 ] ) / 3, ( V[ a * 2 + 1 ] + V[ b * 2 + 1 ] + V[ q * 2 + 1 ] ) / 3 ) ) continue;
 				const cr = ( V[ b * 2 ] - V[ a * 2 ] ) * ( V[ q * 2 + 1 ] - V[ a * 2 + 1 ] ) - ( V[ b * 2 + 1 ] - V[ a * 2 + 1 ] ) * ( V[ q * 2 ] - V[ a * 2 ] );
 				if ( cr < 0 ) P.i.push( base + a, base + b, base + q ); else P.i.push( base + a, base + q, base + b );
 				// raster: paving, raised (cells a street already holds stay street)
@@ -1059,7 +1084,9 @@ export class Roads {
 			for ( const e of EG ) {
 
 				const pts = [];
-				for ( let k = 0; k < e.length; k += 2 ) pts.push( [ e[ k ], e[ k + 1 ] ] );
+				let mx = 0, mz = 0;
+				for ( let k = 0; k < e.length; k += 2 ) { pts.push( [ e[ k ], e[ k + 1 ] ] ); mx += e[ k ]; mz += e[ k + 1 ]; }
+				if ( lanesSeg.length && pts.length && inLane( mx / pts.length, mz / pts.length ) ) continue;
 				pts.push( pts[ 0 ] );
 				B.kerb.wall( pts, 0, null, 0.055, RAISE + 0.07 );
 
@@ -1149,7 +1176,11 @@ export class Roads {
 			for ( const l of lines ) {
 
 				const o = l.o, a0 = l.m0 === undefined ? 0 : l.m0 - o, a1 = l.m1 === undefined ? 0 : l.m1 - o;
-				const off = a0 || a1 ? p => o + ( a0 ? a0 * ( 1 - ease( p.s / T0 ) ) : 0 ) + ( a1 ? a1 * ( 1 - ease( ( Lw - p.s ) / T1 ) ) : 0 ) : o;
+				// a line that goes on into the neighbouring way shifts to the neighbour's place in a short straight run at the end of
+				// the way (not an S-curve over the whole taper: lines are straight, lanes keep their width, the lane that is added begins
+				// where the road has its full width)
+				const sh0 = a0 ? Math.min( T0 || 12, Math.max( 8, Math.abs( a0 ) * 12 ) ) : 0, sh1 = a1 ? Math.min( T1 || 12, Math.max( 8, Math.abs( a1 ) * 12 ) ) : 0;
+				const off = a0 || a1 ? p => o + ( a0 ? a0 * Math.max( 0, 1 - p.s / sh0 ) : 0 ) + ( a1 ? a1 * Math.max( 0, 1 - ( Lw - p.s ) / sh1 ) : 0 ) : o;
 				const there = s => ( ! T0 || l.m0 !== undefined || s >= T0 ) && ( ! T1 || l.m1 !== undefined || s <= Lw - T1 );
 				// before a junction the lines are solid: lane lines of the lanes that drive towards it, and the centre line
 				const solid = l.t >= 2 ? () => true : l.t === 1 || oneway ? s => nearEnd( s ) || nearStart( s ) : l.d === 1 ? nearEnd : nearStart;
@@ -1223,6 +1254,10 @@ export class Roads {
 			if ( tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 
 			const x = X[ k ], z = X[ k + 1 ], yaw = X[ k + 2 ], w = X[ k + 3 ];
+			// two crossings on top of each other (both carriageways of a road, a crossing on a junction node): one is enough
+			let dup = false;
+			for ( let q = 0; q < k && ! dup; q += 4 ) dup = Math.hypot( X[ q ] - x, X[ q + 1 ] - z ) < 6;
+			if ( dup ) continue;
 			const ax = Math.sin( yaw ), az = Math.cos( yaw );
 			const n = Math.max( 2, Math.floor( ( w - 0.6 ) / 1.0 ) );
 			for ( let s = 0; s < n; s ++ ) {

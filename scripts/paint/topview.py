@@ -40,7 +40,7 @@ async def main():
 	async with async_playwright() as p:
 		b = await p.chromium.launch( executable_path = '/usr/bin/google-chrome', args = [ '--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader' ] )
 		pg = await b.new_page( viewport = { 'width': 900, 'height': 900 } )
-		await pg.goto( 'http://127.0.0.1:5173/?notrack' )
+		await pg.goto( os.environ.get( 'URL', 'http://127.0.0.1:5173/' ) + '?notrack' )
 		for i in range( 180 ):
 			await pg.wait_for_timeout( 1000 )
 			if await pg.evaluate( "() => !!(window.__game && window.__game.world && window.__game.world.ready && !window.__game.spawning)" ): break
