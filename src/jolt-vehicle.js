@@ -25,6 +25,14 @@ const clamp = ( v, a, b ) => Math.max( a, Math.min( b, v ) );
 const OPEN = 3.4e38; // Jolt: an open differential
 const lsdRatio = pct => pct <= 0 ? OPEN : 1.1 + ( 100 - pct ) / 100 * 2.4; // 100 % = locked (ratio 1.1), 50 % = 2.3
 const V3 = THREE.Vector3;
+// full-load engine torque (Nm) at an rpm, from the car's curve
+function curveTorque( C, rpm ) {
+
+	if ( rpm <= C[ 0 ][ 0 ] ) return C[ 0 ][ 1 ];
+	for ( let i = 1; i < C.length; i ++ ) if ( rpm <= C[ i ][ 0 ] ) return C[ i - 1 ][ 1 ] + ( C[ i ][ 1 ] - C[ i - 1 ][ 1 ] ) * ( rpm - C[ i - 1 ][ 0 ] ) / ( C[ i ][ 0 ] - C[ i - 1 ][ 0 ] );
+	return C[ C.length - 1 ][ 1 ];
+
+}
 const DROOP = 0.08; // extra suspension droop over the classic model (m), see build()
 // where tyreGround() samples the street: along the tyre (share of its radius) and across its tread (m)
 // where tyreGround() samples: along the tyre's path every 15 cm out to 90 cm each way, and across its tread
@@ -68,7 +76,7 @@ export class JoltSim {
 
 		this.grip = [ 1, 1, 1, 1 ];
 		this.acc = 0; this.clutch = 1; this.boost = 0; this.built = null;
-		this._t = { up: new V3(), fwd: new V3(), left: new V3(), a: new V3(), b: new V3(), q: new THREE.Quaternion(), q2: new THREE.Quaternion(), Y: new V3( 0, 1, 0 ), n: new V3() };
+		this._t = { F: new V3(), T: new V3(), up: new V3(), fwd: new V3(), left: new V3(), a: new V3(), b: new V3(), q: new THREE.Quaternion(), q2: new THREE.Quaternion(), Y: new V3( 0, 1, 0 ), n: new V3() };
 
 	}
 
@@ -124,7 +132,7 @@ export class JoltSim {
 			// tyres: grip builds to a peak, then falls away in a slide (longitudinal against slip ratio, lateral against degrees)
 			const g = S.grip, sg = S.slideGrip / 100, gl = g * ( 1 + ( front ? 1 : - 1 ) * S.gripBal / 200 );
 			const lo = w.mLongitudinalFriction; lo.Clear();
-			for ( const [ x, y ] of [ [ 0, 0 ], [ 0.1, g ], [ 0.4, g * sg ], [ 1, g * sg * 0.95 ] ] ) lo.AddPoint( x, y );
+			for ( const [ x, y ] of [ [ 0, 0 ], [ 0.1, g ], [ 0.4, g * ( 0.5 + sg / 2 ) ], [ 1, g * ( 0.5 + sg / 2 ) * 0.95 ] ] ) lo.AddPoint( x, y ); // a spinning tyre still pulls (~90 %)
 			const la = w.mLateralFriction; la.Clear();
 			for ( const [ x, y ] of [ [ 0, 0 ], [ S.peakAngle, gl ], [ S.peakAngle + 14, gl * sg ], [ 90, gl * sg * 0.9 ] ] ) la.AddPoint( x, y );
 			vs.mWheels.push_back( w );
@@ -354,7 +362,7 @@ export class JoltSim {
 
 		}
 
-		throttle *= v.escCut;
+		throttle *= v.escCut * v.uCut;
 		const hand = inp.handbrake;
 		v.handT = hand ? Math.min( 1, v.handT + dt / 0.22 ) : Math.max( 0, v.handT - dt / 0.08 );
 
@@ -366,7 +374,7 @@ export class JoltSim {
 			v.sinceShift = ( v.sinceShift || 0 ) + dt;
 			const roadRpm = Math.abs( vF ) / R * GS[ v.gear ] * FIN * 60 / ( 2 * Math.PI );
 			const lowerRpm = v.gear > 1 ? roadRpm * GS[ v.gear - 1 ] / GS[ v.gear ] : Infinity;
-			const upRpm = Math.max( roadRpm, v.rpm ); // up on the engine's revs too (wheelspin on the limiter)
+			const upRpm = v.drift > 0.2 ? roadRpm : Math.max( roadRpm, v.rpm ); // up on the engine's revs too (wheelspin on the limiter), but a power slide holds its gear
 			const upAt = v.redline - 150 - ( 1 - throttle ) * 2600;
 			if ( upRpm > upAt && v.gear < spec.gears.length && v.sinceShift > 0.5 ) { v.gear ++; v.shiftT = 0.12; v.sinceShift = 0; v.events.push( [ 'shift', 1 ] ); }
 			else if ( v.gear > 1 && lowerRpm < v.redline - 1300 - ( 1 - throttle ) * 1800 && roadRpm < 2600 + throttle * 1500 && v.sinceShift > 0.4 ) { v.gear --; v.shiftT = 0.1; v.sinceShift = 0; v.events.push( [ 'shift', 1 ] ); }
@@ -405,7 +413,7 @@ export class JoltSim {
 		// (a smooth loop on the throttle, on how much faster the driven wheels turn than the road: a slip ratio alone
 		// blows up near a standstill)
 		const over = Math.max( 0, ...driven.map( i => W[ i ].contact ? W[ i ].omega * R - Math.abs( vF ) : 0 ) );
-		const allow = 1.8 + Math.abs( vF ) * ( Math.abs( v.slide ) > 0.12 ? 0.3 : 0.15 );
+		const allow = 2.5 + Math.abs( vF ) * ( Math.abs( v.slide ) > 0.12 ? 0.3 : 0.2 );
 		const tcT = AS.tc && v.gear > 0 && over > allow ? clamp( 1 - ( over - allow ) * 0.2, 0.25, 1 ) : 1;
 		this.tcK = ( this.tcK ?? 1 ) + clamp( tcT - ( this.tcK ?? 1 ), - dt * 20, dt * 5 );
 		if ( AS.tc ) { fwdIn *= this.tcK; if ( this.tcK < 0.95 ) v.aids.tc = 1; }
@@ -472,30 +480,24 @@ export class JoltSim {
 		this.tv.Set( v.vel.x * k, v.vel.y * k, v.vel.z * k );
 		this.bi.AddForce( this.body.GetID(), this.tv, J.EActivation_Activate );
 
-		// stability control: lets the car slide up to a limit, then turns it back and eases the power
-		v.escCut = 1; v.aids.esc = 0;
-		const Iy = spec.mass / 12 * ( 1.78 * 1.78 + Math.pow( spec.axle[ 0 ] - spec.axle[ 1 ] + 1.8, 2 ) ) * 1.1;
-		const r = v.angVel.dot( up ), sig = v.slide, a = Math.abs( sig );
-		let Ty = 0;
-		if ( AS.esc && onGround >= 2 && sp > 4 ) {
+		// the classic model's handling layer on top of the simulation (vehicle.js stability()): slide angle and drift state,
+		// stability control, the braking aid, and the arcade half of DiRT / NFSU2 drifting: throttle steer on rear drive,
+		// the drift hold with the steering aid, the stick-and-throttle drift angle in Pro, the keyboard pull into the
+		// corner, and on the power the car is driven where its nose points. Same code, same feel; here its forces and
+		// torques go onto the Jolt body.
+		{
 
-			const lim = AS.esc === 2 ? 0.34 : 0.85, start = lim * 0.6;
-			const ex = a - start, grow = v.slideRate * Math.sign( sig );
-			if ( ex > 0 ) {
-
-				const kk = ex / ( lim - start );
-				Ty += - Math.sign( sig ) * Iy * ( 9 * kk + 5 * Math.max( 0, grow ) * Math.min( 1, kk ) );
-				v.escCut = AS.esc === 2 ? clamp( 1 - 0.8 * kk, 0.15, 1 ) : clamp( 1 - 0.5 * ( kk - 0.6 ), 0.4, 1 );
-				v.aids.esc = Math.min( 1, kk );
-
-			}
-
-			const rMax = 1.3 * 9.81 / Math.max( sp, 5 ) + ( AS.esc === 2 ? 0.1 : 0.6 );
-			if ( Math.abs( r ) > rMax ) Ty += - Math.sign( r ) * Iy * ( Math.abs( r ) - rMax ) * 6;
+			// how hard the power pushes against the grip of the driven axle (0 = cruising, 1 = enough to break it loose)
+			const front = - spec.axle[ 1 ] / ( spec.axle[ 0 ] - spec.axle[ 1 ] );
+			const share = spec.drive === 'fwd' ? front : spec.drive === 'rwd' ? 1 - front : 1;
+			const Tw = curveTorque( spec.curve, v.rpm ) * this.setup.power / 100 * fwdIn * Math.abs( ( GS[ v.gear ] || 0 ) * FIN ) * 0.85 * this.clutch;
+			v.powerRatio = Tw / R / ( spec.mass * 9.81 * share * 1.43 );
+			const F = t.F.set( 0, 0, 0 ), Tq = t.T.set( 0, 0, 0 );
+			v.stability( dt, inp, throttle, up, fwd, left, W.filter( w => w.contact ), F, Tq, true );
+			if ( F.lengthSq() > 0 ) { this.tv.Set( F.x, F.y, F.z ); this.bi.AddForce( this.body.GetID(), this.tv, J.EActivation_Activate ); }
+			if ( Tq.lengthSq() > 0 ) { this.tv.Set( Tq.x, Tq.y, Tq.z ); this.bi.AddTorque( this.body.GetID(), this.tv, J.EActivation_Activate ); }
 
 		}
-
-		if ( Ty ) { this.tv.Set( up.x * Ty, up.y * Ty, up.z * Ty ); this.bi.AddTorque( this.body.GetID(), this.tv, J.EActivation_Activate ); }
 
 		// roll: the body leans in a corner, but a damper on the roll motion keeps it from rocking side to side, and past
 		// ~11 deg (a wheel caught on an edge, a slide off the road) a spring holds it from going over the roof
@@ -510,6 +512,7 @@ export class JoltSim {
 		}
 
 		// in the air: ease the car level so jumps land on the wheels
+		const Iy = v.inertia.y;
 		if ( ! onGround ) {
 
 			const lev = t.b.crossVectors( up, Y ).multiplyScalar( Iy * 1.6 );
@@ -524,8 +527,6 @@ export class JoltSim {
 		this.jolt.Step( dt, 1 );
 		this.read();
 		this.readWheels( fwd, left );
-		this.driftState( dt );
-		for ( const k2 in v.aids ) v.aids[ k2 ] *= 1 - Math.min( 1, dt * 3 );
 
 		// buildings, trees, walls: the classic sphere collision, then back into Jolt if it moved the car
 		const px = v.pos.x, py = v.pos.y, pz = v.pos.z, vx = v.vel.x, vy = v.vel.y, vz = v.vel.z;
@@ -578,22 +579,6 @@ export class JoltSim {
 		}
 
 		return best;
-
-	}
-
-	// slide angle and drift state (skid marks, drift score, the steering aid), as in the classic model
-	driftState( dt ) {
-
-		const v = this.v, t = this._t;
-		const fwd = t.fwd.set( 0, 0, 1 ).applyQuaternion( v.quat ), left = t.left.set( 1, 0, 0 ).applyQuaternion( v.quat );
-		const vF = v.vel.dot( fwd ), vL = v.vel.dot( left ), sp = Math.hypot( vF, vL );
-		const sig = sp > 3 && vF > 0 ? Math.atan2( - vL, vF ) : 0;
-		const dsig = ( sig - v.slide ) / dt;
-		v.slideRate += ( dsig - v.slideRate ) * Math.min( 1, dt * 30 );
-		v.slide = sig;
-		const a = Math.abs( sig );
-		if ( sp > 7 && ( a > 0.16 || v.handT > 0.5 && a > 0.06 ) ) { if ( v.drift === 0 || Math.sign( sig ) !== v.driftDir && a > 0.25 ) v.driftDir = Math.sign( sig ); v.drift = Math.min( 1, v.drift + dt * 8 ); }
-		else if ( a < 0.09 || sp < 5 ) { v.drift = Math.max( 0, v.drift - dt * 4 ); if ( v.drift === 0 ) v.driftDir = 0; }
 
 	}
 

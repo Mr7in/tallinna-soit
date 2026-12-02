@@ -1,9 +1,13 @@
 // Handling acceptance test (DiRT 2/3 style model with driver aids): runs every car on a flat asphalt plane with the
 // game's keyboard input model, under the three aid presets. node scripts/handling-test.mjs  (exits 1 on a miss)
 import { Vehicle, CAR_SPECS, ASSIST_PRESETS } from '../src/vehicle.js';
+// PHYS=jolt runs the same targets on the Jolt simulation (with the classic handling layer on top)
+const JOLT = process.env.PHYS === 'jolt' ? await import( '../src/jolt-vehicle.js' ) : null;
+if ( JOLT ) await JOLT.loadJolt();
+let SIM = null;
 const world = { ground: () => 0, height: () => 0, groundNormal: ( x, z, y, o ) => o.set( 0, 1, 0 ), surface: () => 1, treesNear: ( x, z, r, o ) => { o.length = 0; return o; }, inBush: () => 0, closest: () => null };
 const DT = 1 / 60;
-const mk = ( id, aid ) => { const v = new Vehicle( world ); v.setSpec( CAR_SPECS.find( c => c.id === id ) ); v.setAssist( { ...aid, box: 'auto' } ); v.place( 0, 0, 0 ); for ( let i = 0; i < 60; i ++ ) v.update( DT, { throttle: 0, brake: 0, steer: 0, handbrake: false } ); return v; };
+const mk = ( id, aid ) => { const v = new Vehicle( world ); if ( JOLT ) { SIM ||= new JOLT.JoltSim( v ); SIM.v = v; SIM.built = null; v.sim = SIM; v.physics = 'jolt'; } v.setSpec( CAR_SPECS.find( c => c.id === id ) ); v.setAssist( { ...aid, box: 'auto' } ); v.place( 0, 0, 0 ); for ( let i = 0; i < 60; i ++ ) v.update( DT, { throttle: 0, brake: 0, steer: 0, handbrake: false } ); return v; };
 const kb = ( c, gas, brk, steer ) => { const rate = ( a, t, u, d ) => a + Math.max( - d * DT, Math.min( u * DT, t - a ) ); c.throttle = rate( c.throttle, gas, 4, 8 ); c.brake = rate( c.brake, brk, 5, 10 ); c.steer = rate( c.steer, steer, Math.sign( steer ) && Math.sign( steer ) !== Math.sign( c.steer ) ? 12 : 7, 9 ); };
 const sig = v => Math.abs( v.slide ) * 180 / Math.PI, yaw = v => Math.abs( v.angVel.y ) * 180 / Math.PI, kmh = v => v.vel.length() * 3.6;
 const upTo = ( v, c, k ) => { let t = 0; while ( v.speed * 3.6 < k && t < 40 ) { kb( c, 1, 0, 0 ); v.update( DT, c ); t += DT; } return t; };

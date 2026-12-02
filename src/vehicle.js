@@ -634,7 +634,7 @@ export class Vehicle {
 	}
 
 	// ---------- after the tyres: stability control, the braking aid, drift state, body roll ----------
-	stability( dt, inp, throttle, up, fwd, left, contacts, F, T ) {
+	stability( dt, inp, throttle, up, fwd, left, contacts, F, T, sim = false ) {
 
 		const AS = this.assist, t = this._t;
 		const vF = this.vel.dot( fwd ), vL = this.vel.dot( left ), sp = Math.hypot( vF, vL );
@@ -774,7 +774,8 @@ export class Vehicle {
 		}
 
 		// the body leans in a corner but does not go over: a spring and a damper hold the roll while a wheel is on the ground
-		if ( gnd ) {
+		// (the Jolt model has its own roll damper and keeps its body state, so not there)
+		if ( gnd && ! sim ) {
 
 			const lean = left.y, rate = this.angVel.dot( fwd );
 			this.angVel.addScaledVector( fwd, ( - lean * 30 * Math.max( 1, Math.abs( lean ) / 0.12 ) - rate * 7 ) * dt );

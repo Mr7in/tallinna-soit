@@ -36,8 +36,8 @@ export function baseSetup( spec ) {
 
 	const front = - spec.axle[ 1 ] / ( spec.axle[ 0 ] - spec.axle[ 1 ] ); // weight share on the front axle
 	return {
-		grip: Math.round( 1.1 * ( spec.grip || 1 ) * 100 ) / 100, // 1990s performance road tyres
-		gripBal: 0,
+		grip: Math.round( 1.35 * ( spec.grip || 1 ) * 100 ) / 100, // sporty road tyres with a game's generous grip
+		gripBal: spec.drive === 'rwd' ? -10 : 0,
 		peakAngle: 8,
 		slideGrip: 80,
 		// a stiffer end where the weight sits (rear-engined Porsche: rear), sporty 1990s cars ~1.6-1.9 Hz
@@ -46,7 +46,7 @@ export function baseSetup( spec ) {
 		damp: 0.6, // well damped: one firm movement over a kerb, no floating
 		arbF: spec.arb ? spec.arb[ 0 ] : 15000,
 		arbR: spec.arb ? spec.arb[ 1 ] : 17000,
-		power: 100,
+		power: Math.round( 100 * ( 1 + ( ( spec.arc && spec.arc.power || 1 ) - 1 ) * 0.45 ) ), // the classic model's game power on top of the factory figure
 		final: spec.final,
 		lsdF: spec.drive === 'fwd' ? 0 : spec.drive === 'awd' ? lsdPct( spec.lsd ) * 0.6 : 0,
 		lsdR: spec.drive === 'fwd' ? 0 : lsdPct( spec.lsd ),

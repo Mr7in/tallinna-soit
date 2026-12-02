@@ -51,8 +51,12 @@
   The constraint is rebuilt when the spec, ride height or tune changes.
 - Jolt brakes a wheel by holding it still; the tyre callback (OnTireMaxImpulse) turns that into roll / lock / ABS and adds the
   friction ellipse and the handbrake's side-grip loss. The clutch opens off the throttle below idle (no fight with the brakes).
-- Aids on Jolt: ABS and braking in the tyre callback, TC on wheel spin speed (not slip ratio, it blows up at a standstill),
-  ESC as a yaw torque, the steering rack and aid are the classic `steering()`. No arcade drift forces: it is the sim.
+- Aids on Jolt: ABS and braking in the tyre callback, TC on wheel spin speed (not slip ratio, it blows up at a standstill).
+  The classic handling layer runs on top (Dec 2026, Martin wants NFSU2 / GTA 4 fun, not a pure sim): `steering()` and
+  `stability( ..., sim = true )` (drift state, ESC, braking aid, throttle steer, drift hold, Pro stick-and-throttle angle,
+  keyboard pull, power drives where the nose points); its F and T go onto the Jolt body (`powerRatio` estimated from the
+  torque curve). Game grip 1.35 x spec grip, rear-drive cars 10 % more rear grip (`gripBal`), game power as in the classic
+  model (`arc.power`). `PHYS=jolt node scripts/handling-test.mjs` runs the classic targets on Jolt: 223 of 227 met.
 - Never write the Vehicle state back into Jolt unless the game changed it (`moved()`): rewriting the same state every frame
   made the car bounce at frame rates where some frames take no physics step (144 Hz screens).
 - The wheel pads sit at `tyreGround()`: the highest ground point within 90 cm along the tyre's path, lowered 15 cm per
