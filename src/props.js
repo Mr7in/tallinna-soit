@@ -50,6 +50,24 @@ export const LENS = [ [ 3.32, 0xff2a1a ], [ 3.0, 0xffb000 ], [ 2.68, 0x29e05a ] 
 
 // type: [geometry, height, collision radius]
 let MODELS = null;
+
+// digits for speed limit signs, drawn as blocky segments (no textures): number centred at (0, y) on a face at depth z
+const SEG = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg' };
+function digits( n, y, z, h = 0.3 ) {
+
+	const out = [], str = String( n ), w = h * 0.5, t = h * 0.13, gap = w * 0.45;
+	const total = str.length * w + ( str.length - 1 ) * gap;
+	[ ...str ].forEach( ( ch, i ) => {
+
+		const cx = - total / 2 + w / 2 + i * ( w + gap );
+		const S = { a: [ 0, h / 2, w, t ], g: [ 0, 0, w, t ], d: [ 0, - h / 2, w, t ], f: [ - w / 2, h / 4, t, h / 2 ], b: [ w / 2, h / 4, t, h / 2 ], e: [ - w / 2, - h / 4, t, h / 2 ], c: [ w / 2, - h / 4, t, h / 2 ] };
+		for ( const sg of SEG[ ch ] ) { const [ x, yy, bw, bh ] = S[ sg ]; out.push( face( Box( bw, bh + t * 0.5, 0.004 ), 0x141414, cx + x, y + yy, z ) ); }
+
+	} );
+	return out;
+
+}
+
 export function models() {
 
 	if ( MODELS ) return MODELS;
@@ -149,8 +167,27 @@ export function models() {
 		12: [ mergeGeometries( [
 			part( Box( 0.09, 1.35, 0.09 ), 0x5e4a35, - 0.48, 0.67, 0 ),
 			part( Box( 1, 1.1, 0.03 ), 0x9a7650, 0, 0.66, 0 ),
-		] ), 1.35, 0.5 ],
+		] ), 1.35, 0.5 ],		// pedestrian crossing (Estonian sign 611) at a zebra without lights: blue square, white triangle, walking figure
+		13: [ mergeGeometries( [
+			part( Cyl( 0.04, 0.04, 2.6 ), POLE, 0, 1.3, 0 ),
+			face( Box( 0.6, 0.6, 0.03 ), 0x1f5fbf, 0, 2.35, 0.06 ),
+			face( new THREE.CircleGeometry( 0.26, 3 ), 0xffffff, 0, 2.32, 0.08, 0, 0, Math.PI / 2 ),
+			face( new THREE.CircleGeometry( 0.025, 8 ), 0x141414, 0.005, 2.4, 0.083 ),
+			face( Box( 0.03, 0.1, 0.004 ), 0x141414, 0, 2.32, 0.083, 0, 0, - 0.12 ),
+			face( Box( 0.022, 0.09, 0.004 ), 0x141414, - 0.025, 2.24, 0.083, 0, 0, - 0.45 ),
+			face( Box( 0.022, 0.09, 0.004 ), 0x141414, 0.025, 2.24, 0.083, 0, 0, 0.4 ),
+			part( Box( 0.62, 0.62, 0.02 ), 0x9a9ea2, 0, 2.35, 0.035 ),
+		] ), 2.7, 0.08 ],
 	};
+	// speed limits (Estonian sign 361): 30 to 90 km/h, types 23 to 29
+	for ( let v = 3; v <= 9; v ++ ) MODELS[ 20 + v ] = [ mergeGeometries( [
+		part( Cyl( 0.04, 0.04, 2.4 ), POLE, 0, 1.2, 0 ),
+		face( new THREE.CircleGeometry( 0.35, 24 ), 0xd4151b, 0, 2.15, 0.048 ),
+		face( new THREE.CircleGeometry( 0.27, 24 ), 0xffffff, 0, 2.15, 0.052 ),
+		...digits( v * 10, 2.15, 0.056, 0.24 ),
+		part( new THREE.CircleGeometry( 0.35, 24 ), 0x9a9ea2, 0, 2.15, 0.044, 0, Math.PI ),
+	] ), 2.6, 0.08 ];
+
 	// mast arm parts: taller, thicker pole; arm 1 m long along +X (scaled to the reach); hanging head (same
 	// layout as the pole head, centred at y 3.0, hanger on top up to the arm)
 	MODELS.mast = mergeGeometries( [

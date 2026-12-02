@@ -131,18 +131,17 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.autoClear = false;
 
 const scene = new THREE.Scene();
-// TLN 4:47: a June morning at five, the sun just coming up over the horizon. Clear air, pale horizon, warm low light.
-const HORIZON = new THREE.Color( 0xd3dde6 );
+// A summer day at noon: the sun nearly overhead, deep blue sky, fair-weather clouds, light summer haze over the far city.
+const HORIZON = new THREE.Color( 0xb6cee8 );
 scene.background = HORIZON;
 scene.fog = new THREE.Fog( HORIZON, 450, 1250 );
-const hemi = new THREE.HemisphereLight( 0xcfdcee, 0x5c5850, 1.2 );
+const hemi = new THREE.HemisphereLight( 0xb4cdec, 0x6a6556, 0.95 ); // blue sky above, warm bounce from the ground below
 scene.add( hemi );
-const SUN_DIR = new THREE.Vector3( - 0.62, 0.3, 0.48 ).normalize(); // low morning sun: long, warm light
-// the sun disc in the sky sits right on the horizon (the light comes a little higher so shadows stay usable)
-const SKY_SUN = new THREE.Vector3( SUN_DIR.x, 0.02, SUN_DIR.z ).normalize();
-const sun = new THREE.DirectionalLight( 0xffd9ae, 1.75 );
+const SUN_DIR = new THREE.Vector3( - 0.3, 0.9, 0.32 ).normalize(); // midsummer noon in Tallinn: about 53 deg up, from the south
+const SKY_SUN = SUN_DIR.clone();
+const sun = new THREE.DirectionalLight( 0xfff3e2, 2.5 );
 sun.castShadow = true;
-sun.shadow.intensity = 0.62;
+sun.shadow.intensity = 0.8; // crisp noon shadows: under the car, in the wheel arches, under trees
 sun.shadow.bias = - 0.0006;
 sun.shadow.normalBias = 0.12; // enough to keep acne (dotted walls) off the flat-shaded buildings
 scene.add( sun, sun.target );
@@ -150,7 +149,7 @@ scene.add( sun, sun.target );
 // sky dome: horizon haze, blue zenith, a soft sun glow and drifting fair-weather clouds (all in the shader, no textures)
 const sky = new THREE.Mesh( new THREE.SphereGeometry( 3000, 32, 16 ), new THREE.ShaderMaterial( {
 	side: THREE.BackSide, depthWrite: false, fog: false,
-	uniforms: { uSun: { value: SKY_SUN }, uHor: { value: HORIZON }, uZen: { value: new THREE.Color( 0x3b6fb4 ) }, uTime: { value: 0 } },
+	uniforms: { uSun: { value: SKY_SUN }, uHor: { value: HORIZON }, uZen: { value: new THREE.Color( 0x2563b8 ) }, uTime: { value: 0 } },
 	vertexShader: 'varying vec3 vD; void main(){ vD = normalize( position ); vec4 p = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); gl_Position = p.xyww; }',
 	fragmentShader: `uniform vec3 uSun, uHor, uZen; uniform float uTime; varying vec3 vD;
 		float hash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
@@ -161,10 +160,10 @@ const sky = new THREE.Mesh( new THREE.SphereGeometry( 3000, 32, 16 ), new THREE.
 		float fbm( vec2 p ) { float v = 0.0, a = 0.5; for ( int i = 0; i < 5; i ++ ) { v += a * noise( p ); p = p * 2.03 + vec2( 1.7, 9.2 ); a *= 0.5; } return v; }
 		void main(){
 			float h = max( vD.y, 0.0 );
-			vec3 c = mix( uHor, uZen, pow( h, 0.5 ) );
-			// sunrise: a warm yellow-orange band low on the sun's side only
-			float sh = max( dot( normalize( vec3( vD.x, 0.0001, vD.z ) ), normalize( vec3( uSun.x, 0.0, uSun.z ) ) ), 0.0 );
-			c = mix( c, vec3( 1.0, 0.80, 0.52 ), pow( sh, 6.0 ) * ( 1.0 - smoothstep( 0.0, 0.18, h ) ) * 0.8 );
+			vec3 c = mix( uHor, uZen, pow( h, 0.38 ) );
+			// noon: a bright milky band of haze along the horizon, all round
+			float sh = 0.0;
+			c = mix( c, vec3( 0.88, 0.92, 0.96 ), ( 1.0 - smoothstep( 0.0, 0.05, h ) ) * 0.35 );
 			c = mix( c, uHor * 0.92, smoothstep( 0.0, -0.08, vD.y ) );
 			// the far city: where the loaded streets end the eye still finds roofs and treetops in the haze, and land
 			// (not sky) below the horizon
@@ -182,11 +181,11 @@ const sky = new THREE.Mesh( new THREE.SphereGeometry( 3000, 32, 16 ), new THREE.
 				float n = fbm( uv );
 				float cov = smoothstep( 0.48, 0.72, n );
 				float thick = smoothstep( 0.5, 0.9, n );
-				vec3 cc = mix( vec3( 0.97, 0.96, 0.94 ), vec3( 0.66, 0.70, 0.76 ), thick * 0.7 );
+				vec3 cc = mix( vec3( 1.0, 1.0, 0.99 ), vec3( 0.72, 0.76, 0.82 ), thick * 0.55 ); // sunlit tops, grey-blue bellies
 				cc += vec3( 1.0, 0.78, 0.48 ) * pow( sh, 5.0 ) * 0.4 * ( 1.0 - thick );
 				c = mix( c, cc, cov * smoothstep( 0.02, 0.22, vD.y ) * 0.75 );
 			}
-			c += vec3( 1.0, 0.86, 0.6 ) * ( pow( s, 700.0 ) * 8.0 + pow( s, 24.0 ) * 0.5 + pow( s, 4.0 ) * 0.12 );
+			c += vec3( 1.0, 0.97, 0.9 ) * ( pow( s, 900.0 ) * 10.0 + pow( s, 30.0 ) * 0.45 + pow( s, 5.0 ) * 0.1 );
 			gl_FragColor = vec4( c, 1.0 );
 			#include <tonemapping_fragment>
 			#include <colorspace_fragment>
@@ -201,7 +200,7 @@ const camera = new THREE.PerspectiveCamera( 55, innerWidth / innerHeight, 0.3, 4
 const _cineO = new THREE.Vector3(), _cineD = new THREE.Vector3(); // the viewpoint shot
 camera.layers.enable( 2 );
 
-// ---------- TLN 4:47 look: full resolution, 4x MSAA, filmic tone curve, a light morning grade ----------
+// ---------- the look: full resolution, 4x MSAA, filmic tone curve, a light summer grade ----------
 const lookRT = new THREE.WebGLRenderTarget( 1, 1, { type: THREE.HalfFloatType, samples: 4 } );
 const postScene = new THREE.Scene(), postCam = new THREE.OrthographicCamera( - 1, 1, 1, - 1, 0, 1 );
 const postMat = new THREE.ShaderMaterial( {
@@ -217,10 +216,11 @@ const postMat = new THREE.ShaderMaterial( {
 		}
 		vec3 srgb( vec3 c ) { return mix( c * 12.92, 1.055 * pow( c, vec3( 1.0 / 2.4 ) ) - 0.055, step( 0.0031308, c ) ); }
 		void main(){
-			vec3 c = aces( max( texture2D( tSrc, vUv ).rgb, 0.0 ) * 1.1 );
-			// morning grade: a touch warmer in the light, a touch cooler in the shade, nothing else
+			vec3 c = aces( max( texture2D( tSrc, vUv ).rgb, 0.0 ) * 1.0 );
+			// summer grade: a little more colour, shade a touch cool (sky light), sun a touch warm
 			float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
-			c *= mix( vec3( 0.97, 0.99, 1.03 ), vec3( 1.03, 1.0, 0.96 ), smoothstep( 0.1, 0.7, l ) );
+			c = mix( vec3( l ), c, 1.05 );
+			c *= mix( vec3( 0.97, 0.99, 1.03 ), vec3( 1.02, 1.0, 0.98 ), smoothstep( 0.1, 0.7, l ) );
 			c = srgb( clamp( c, 0.0, 1.0 ) );
 			vec2 q = vUv - 0.5; c *= 1.0 - dot( q, q ) * 0.22;
 			gl_FragColor = vec4( c, 1.0 );

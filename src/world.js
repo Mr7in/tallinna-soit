@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GenerateMeshBVHWorker } from 'three-mesh-bvh/worker';
 import { Foliage, patchHide, hiddenDepth } from './foliage.js';
 import { cutMesh, boxBounds, passageCaps } from './passages.js';
@@ -265,28 +266,51 @@ function buildingMaterial() {
 }
 
 // ---------- trees ----------
-const crownDecid = ( () => {
+// Far trees (the near ones are real models, src/foliage.js). A broadleaf crown is three lumpy blobs (a main one and two
+// lower side lobes) so it reads as a lime or maple, not a ball; a conifer is three stacked cones (spruce tiers).
+const lumpy = ( r, x, y, z, seed, detail = 1 ) => {
 
-	const g = new THREE.IcosahedronGeometry( 1, 1 );
+	const g = new THREE.IcosahedronGeometry( r, detail ).toNonIndexed();
 	const p = g.attributes.position;
 	for ( let i = 0; i < p.count; i ++ ) {
 
-		const k = 0.82 + 0.3 * Math.abs( Math.sin( p.getX( i ) * 5.1 + p.getY( i ) * 3.7 + p.getZ( i ) * 4.3 ) );
-		p.setXYZ( i, p.getX( i ) * k, p.getY( i ) * k, p.getZ( i ) * k );
+		const k = 0.8 + 0.32 * Math.abs( Math.sin( p.getX( i ) * 5.1 + seed + p.getY( i ) * 3.7 + p.getZ( i ) * 4.3 ) );
+		p.setXYZ( i, p.getX( i ) * k + x, p.getY( i ) * k + y, p.getZ( i ) * k + z );
 
 	}
 
+	return g;
+
+};
+const crownDecid = ( () => {
+
+	const g = mergeGeometries( [ lumpy( 0.82, 0, 0.12, 0, 0 ), lumpy( 0.55, 0.42, - 0.3, 0.2, 1.7, 0 ), lumpy( 0.5, - 0.36, - 0.34, - 0.28, 3.1, 0 ) ] );
+	// a little darker underneath: the crown shades its own lower half (baked, costs nothing)
+	const p = g.attributes.position, c = new Float32Array( p.count * 3 );
+	for ( let i = 0; i < p.count; i ++ ) { const v = 0.62 + 0.38 * Math.min( 1, Math.max( 0, ( p.getY( i ) + 0.8 ) / 1.6 ) ); c[ i * 3 ] = c[ i * 3 + 1 ] = c[ i * 3 + 2 ] = v; }
+	g.setAttribute( 'color', new THREE.BufferAttribute( c, 3 ) );
 	g.computeVertexNormals();
 	return g;
 
 } )();
-const crownConif = new THREE.ConeGeometry( 1, 1, 7 ).translate( 0, 0.5, 0 );
+const crownConif = ( () => {
+
+	const g = mergeGeometries( [ 0, 1, 2 ].map( k => new THREE.ConeGeometry( 1 - k * 0.24, 0.5, 7, 1, true ).toNonIndexed().translate( 0, 0.25 + k * 0.27, 0 ) ) );
+	const p = g.attributes.position, c = new Float32Array( p.count * 3 );
+	for ( let i = 0; i < p.count; i ++ ) { const v = 0.6 + 0.4 * Math.min( 1, p.getY( i ) ); c[ i * 3 ] = c[ i * 3 + 1 ] = c[ i * 3 + 2 ] = v; }
+	g.setAttribute( 'color', new THREE.BufferAttribute( c, 3 ) );
+	g.computeVertexNormals();
+	return g;
+
+} )();
 const trunkGeo = new THREE.CylinderGeometry( 0.35, 0.5, 1, 6 ).translate( 0, 0.5, 0 );
 const treeMats = {
 	trunk: new THREE.MeshStandardMaterial( { color: 0x5a4636, roughness: 1, flatShading: true } ),
-	crown: new THREE.MeshStandardMaterial( { color: 0xffffff, roughness: 0.95, flatShading: true } ),
+	crown: new THREE.MeshStandardMaterial( { color: 0xffffff, roughness: 0.95, flatShading: true, vertexColors: true } ),
 };
 patchHide( treeMats.trunk ); patchHide( treeMats.crown );
+// summer crown colours of the far trees, per species picked for the near model (linear RGB, before the per-tree jitter)
+const SUMMER = { birch: [ 0.36, 0.55, 0.17 ], hornbeam: [ 0.25, 0.45, 0.15 ], plane: [ 0.28, 0.47, 0.16 ], oak: [ 0.21, 0.38, 0.13 ], poplar: [ 0.22, 0.41, 0.16 ], hazel: [ 0.27, 0.45, 0.15 ], bush: [ 0.24, 0.42, 0.14 ], thicket: [ 0.22, 0.38, 0.13 ] };
 const BUSH = 3.5;
 // lidar heights are real (median ~17 m); scaled a little so the street reads better next to the car
 const TREE_SCALE = 0.8;
@@ -912,8 +936,11 @@ export class World {
 		decid.forEach( ( i, k ) => {
 
 			crownD.setMatrixAt( k, this.treeMatrices( T, i, m, 'crown', T.fallen[ i ] ? T.fall?.[ i ] : null ) );
-			const s = ( Math.sin( i * 91.7 ) * 0.5 + 0.5 );
-			col.setRGB( 0.24 + s * 0.12, 0.42 + s * 0.12, 0.16 + s * 0.06 );
+			// summer greens by species (the same pick as the near model, foliage.js): birch light and yellowish, lime and
+			// maple mid green, oak and poplar darker
+			const sp = this.foliage.species( T, i ), s = ( Math.sin( i * 91.7 ) * 0.5 + 0.5 );
+			const base = SUMMER[ sp ] || SUMMER.hornbeam;
+			col.setRGB( base[ 0 ] * ( 0.88 + s * 0.24 ), base[ 1 ] * ( 0.9 + s * 0.2 ), base[ 2 ] * ( 0.88 + s * 0.24 ) );
 			if ( T.h[ i ] < BUSH ) col.multiplyScalar( 0.85 );
 			crownD.setColorAt( k, col );
 			T.slot[ i ] = k;
@@ -923,7 +950,7 @@ export class World {
 
 			crownC.setMatrixAt( k, this.treeMatrices( T, i, m, 'crown', T.fallen[ i ] ? T.fall?.[ i ] : null ) );
 			const s = ( Math.sin( i * 37.3 ) * 0.5 + 0.5 );
-			col.setRGB( 0.12 + s * 0.06, 0.27 + s * 0.08, 0.16 + s * 0.05 );
+			col.setRGB( 0.11 + s * 0.05, 0.25 + s * 0.08, 0.13 + s * 0.05 ); // spruce and pine: deep blue-green
 			crownC.setColorAt( k, col );
 			T.slot[ i ] = k;
 

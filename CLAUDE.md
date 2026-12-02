@@ -141,6 +141,18 @@
   box (lights on a junction node: one on every car arm), anything still on a carriageway moves to the nearest free spot within
   12 m. `node scripts/prop-check.mjs` counts what stands on the drawn carriageway (left: lamps on painted medians).
 
+## Look: summer noon (Dec 2026)
+- The game is set on a summer day at noon (no longer 4:47 am): `SUN_DIR` about 53 deg up from the south, white sun 2.5,
+  shadows 0.8, blue-sky hemisphere light, deep blue sky with fair-weather clouds and a thin haze band, summer colour grade
+  in the post pass (main.js). Street lamps have no glow; car headlamps only glint.
+- Wheel wells: every car gets a dark liner over each wheel and a half disc on its inner side (car.js `well`), so arches
+  read dark instead of showing sky or street through the body.
+- Far trees (world.js): broadleaf crowns are three lumps with a darker underside, conifers three stacked cones (spruce),
+  summer greens per species (`SUMMER`, same pick as the near model in foliage.js). Near models follow Tallinn's mix:
+  limes (hornbeam model) and maples (plane model) first, then birch, oak, poplar.
+- Street details: blue crossing signs (prop 13) at zebras without lights, speed limit signs (props 23..29 = 30..90 km/h)
+  where the OSM `maxspeed` changes along a street (untagged = 50), manhole covers and kerb gratings (roads.js, `iron`).
+
 ## Analytics (Dec 2026)
 - Cloudflare Web Analytics: the beacon is in index.html (site token c315...e731b339, manual install, EU visitors included).
 - Game events: src/telemetry.js queues anonymous events (random player id in localStorage, no personal data) and sends them in

@@ -8,7 +8,9 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 // Further away the procedural trees stay: they cost almost nothing.
 
 const SPECIES = {
-	decid: [ 'birch', 'birch', 'birch', 'oak', 'hornbeam', 'hornbeam', 'plane', 'poplar' ],
+	// Tallinn's trees: limes (hornbeam model, the same dense oval crown) and maples (plane model) line most streets, then
+	// birch in the yards, some oak in the parks and poplars in the old windbreaks
+	decid: [ 'hornbeam', 'hornbeam', 'hornbeam', 'plane', 'plane', 'birch', 'birch', 'oak', 'poplar' ],
 	conif: [ 'pine', 'pine2' ],
 	bush: [ 'hazel', 'bush', 'thicket' ],
 };

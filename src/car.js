@@ -334,7 +334,7 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 		black: new THREE.MeshStandardMaterial( { color: 0x0c0d0f, roughness: 0.9, side: THREE.DoubleSide } ),
 		trim: new THREE.MeshStandardMaterial( { color: 0x1d1f23, roughness: 0.6, ...flat } ),
 		chrome: new THREE.MeshStandardMaterial( { color: 0xd6dade, metalness: 1, roughness: 0.18 } ),
-		lamp: new THREE.MeshStandardMaterial( { color: 0xfff4dc, emissive: 0xffd28a, emissiveIntensity: 2.2, roughness: 0.1, metalness: 0.2 } ), // halogens on: it is 4:47
+		lamp: new THREE.MeshStandardMaterial( { color: 0xfff4dc, emissive: 0xffd28a, emissiveIntensity: 0.35, roughness: 0.1, metalness: 0.2 } ), // daytime: lamps only glint
 		tail: new THREE.MeshStandardMaterial( { color: 0x8a0d12, emissive: 0xff2020, emissiveIntensity: 0.45, roughness: 0.2 } ),
 		amber: new THREE.MeshStandardMaterial( { color: 0xff9a1a, emissive: 0xff8000, emissiveIntensity: 0.3, roughness: 0.2 } ),
 		rim: new THREE.MeshStandardMaterial( { color: D.rim, metalness: 0.75, roughness: 0.3, ...flat } ),
@@ -461,6 +461,29 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 	if ( X.has( 'tailspoiler' ) ) box( B.hwR( D.gh[ 0 ] ) * 2 + 0.1, 0.03, 0.26, M.black, 0, B.roof( D.gh[ 0 ] ) + 0.06, D.gh[ 0 ] - 0.08, - 0.18 );
 	if ( X.has( 'lip' ) ) box( 1.1, 0.03, 0.1, M.paint, 0, B.belt( zR + 0.1 ) + 0.07, zR + 0.12, - 0.25 );
 
+	// ---- wheel wells: a dark liner over each wheel and a half disc on its inner side, so the arch reads dark at
+	// noon instead of showing sky or the street through the body (the sun and sky light reach in there otherwise)
+	const wellMat = new THREE.MeshBasicMaterial( { color: 0x060606, side: THREE.DoubleSide } );
+	const wells = [];
+	const well = ( hx, hy, hz, r, w ) => {
+
+		const g = new THREE.BufferGeometry(), P = [], I = [], N = 14, a0 = - 0.25, a1 = Math.PI + 0.25, sx = Math.sign( hx );
+		for ( let k = 0; k <= N; k ++ ) {
+
+			const a = a0 + ( a1 - a0 ) * k / N, y = Math.sin( a ) * r, z = Math.cos( a ) * r;
+			P.push( - w / 2, y, z, w / 2, y, z );
+			if ( k ) I.push( 2 * k - 2, 2 * k - 1, 2 * k, 2 * k - 1, 2 * k + 1, 2 * k );
+
+		}
+
+		g.setAttribute( 'position', new THREE.Float32BufferAttribute( P, 3 ) ); g.setIndex( I );
+		const m = new THREE.Mesh( g, wellMat ); m.position.set( hx, hy, hz );
+		const d = new THREE.Mesh( new THREE.CircleGeometry( r, 14, 0, Math.PI ).rotateY( Math.PI / 2 ), wellMat );
+		d.position.set( - sx * w / 2, 0, 0 ); m.add( d );
+		m.userData.sh = 1;
+		body.add( m ); wells.push( m );
+
+	};
 	// ---- wheels ----
 	const R = D.tyreR;
 	const tyreGeo = new THREE.CylinderGeometry( R, R, 0.24, 16 ).rotateZ( Math.PI / 2 );
@@ -490,6 +513,7 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 		pivot.add( spin );
 		body.add( pivot );
 		wheels.push( { pivot, spin, baseY: R } );
+		well( x - Math.sign( x ) * 0.02, R, z, R + 0.06, 0.3 );
 
 	}
 
@@ -554,6 +578,7 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 				body.add( src );
 		shell = src;
 		wheels.length = 0;
+		for ( const m of wells.splice( 0 ) ) body.remove( m );
 		for ( let i = 0; i < 4; i ++ ) {
 
 			const w = model.children.find( c => c.name === 'wheel_' + i ); // top level only: sub-meshes of a wheel are named wheel_1, wheel_2 too
@@ -576,6 +601,7 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 			} );
 			spin.add( wm ); pivot.add( spin ); body.add( pivot );
 			wheels.push( { pivot, spin, baseY: hub.y } );
+			{ const sz = new THREE.Box3().setFromObject( w ).getSize( new THREE.Vector3() ); well( hub.x - Math.sign( hub.x ) * 0.03, hub.y, hub.z, sz.y / 2 + 0.06, sz.x + 0.04 ); }
 
 		}
 

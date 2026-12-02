@@ -545,6 +545,8 @@ export class Roads {
 		// asphalt footways (Tallinn base map): the same asphalt, lighter than the carriageway, as pavements are without the traffic
 		this.mats.walk = surfaceMat( T.asphalt, - 0.25, - 3 );
 		this.mats.walk.emissive.setHex( 0x262626 );
+		// manhole and drain covers: dark cast iron, a little shine
+		this.mats.iron = new THREE.MeshStandardMaterial( { color: 0x34322f, roughness: 0.55, metalness: 0.55, polygonOffset: true, polygonOffsetFactor: - 3, polygonOffsetUnits: - 6 } );
 		this.mats.rail = new THREE.MeshLambertMaterial( { color: 0xc4c8cc, emissive: 0x2a2c2e, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 1, polygonOffsetUnits: - 8 } );
 		this.mats.sleeper = new THREE.MeshLambertMaterial( { color: 0x5b4b3d, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 0.5, polygonOffsetUnits: - 4 } );
 		world.barrier = ( p, n ) => this.barrier( p, n );
@@ -661,7 +663,7 @@ export class Roads {
 		const g = new THREE.Group();
 		const B = {
 			asphalt: new Builder( W, 4 ), parking: new Builder( W, 4 ), walk: new Builder( W, 4 ), paving: new Builder( W, 2.4 ), cobble: new Builder( W, 2 ),
-			gravel: new Builder( W, 3 ), sand: new Builder( W, 3.4 ), turf: new Builder( W, 3 ), kerb: new Builder( W, 1 ), mark: new Builder( W, 1 ),
+			gravel: new Builder( W, 3 ), sand: new Builder( W, 3.4 ), turf: new Builder( W, 3 ), kerb: new Builder( W, 1 ), mark: new Builder( W, 1 ), iron: new Builder( W, 1 ),
 			rail: new Builder( W, 1 ), sleeper: new Builder( W, 1 ), tunnel: new Builder( W, 3 ), wear: new Builder( W, 2 ),
 		};
 		// junction lookup (this chunk); markings and kerbs stop short of junctions
@@ -1282,6 +1284,33 @@ export class Roads {
 
 		}
 
+		// manhole covers in the carriageway (round, on the lane centre about every 40 m) and drain gratings at the kerb
+		for ( const w of d.w || [] ) {
+
+			const [ kind, wd, , oneway, type, , surf, flat ] = w;
+			if ( kind > 2 || type !== 0 || surf > 1 || ! flat || flat.length < 4 ) continue;
+			let acc = 0;
+			for ( let k = 0; k + 3 < flat.length; k += 2 ) {
+
+				const x0 = flat[ k ], z0 = flat[ k + 1 ], dx = flat[ k + 2 ] - x0, dz = flat[ k + 3 ] - z0, L = Math.hypot( dx, dz );
+				if ( L < 0.01 ) continue;
+				const ux = dx / L, uz = dz / L;
+				for ( let t = ( 40 - acc % 40 ) % 40; t < L; t += 40 ) {
+
+					const x = x0 + ux * t, z = z0 + uz * t, hsh = Math.abs( Math.sin( x * 12.9898 + z * 78.233 ) * 43758.5453 ) % 1;
+					const lane = oneway ? ( hsh - 0.5 ) * wd * 0.4 : ( hsh < 0.5 ? - 1 : 1 ) * wd / 4;
+					if ( hsh < 0.8 ) B.iron.disc( x - uz * lane, z + ux * lane, 0.32, 0.082, 12 );
+					// a gully grating by the kerb, half the time
+					if ( hsh > 0.45 ) { const e = wd / 2 - 0.35, sd = hsh > 0.72 ? 1 : - 1; B.iron.rect( x + ux * 6 - uz * e * sd, z + uz * 6 + ux * e * sd, ux, uz, 0.25, 0.18, 0.082 ); }
+
+				}
+
+				acc += L;
+
+			}
+
+		}
+
 		// stop lines at the traffic lights and stop signs: across the lanes that drive up to them
 		const SL = PT ? [] : d.sl || [];
 		for ( let k = 0; k < SL.length; k += 5 ) {
@@ -1407,7 +1436,7 @@ export class Roads {
 		}
 
 		yield; if ( ! c.alive ) return;
-		const order = { parking: 1, walk: 1, gravel: 1, sand: 1, turf: 1, paving: 2, cobble: 2, asphalt: 3, wear: 4, kerb: 4, mark: 5, rail: 5, sleeper: 2, tunnel: 4 };
+		const order = { parking: 1, walk: 1, iron: 5, gravel: 1, sand: 1, turf: 1, paving: 2, cobble: 2, asphalt: 3, wear: 4, kerb: 4, mark: 5, rail: 5, sleeper: 2, tunnel: 4 };
 		for ( const k in B ) {
 			if ( tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 
@@ -1488,9 +1517,9 @@ export class Roads {
 			} );
 							im.computeBoundingSphere();
 				g.add( im );
-				if ( + type === 1 ) {
+				if ( + type === 1 && false ) {
 
-					// five in the morning: the street lamps are still on
+					// (the game is set at noon now: street lamps are off, no glow)
 					const gl = new THREE.InstancedMesh( GLOW, GLOW_MAT, list.length );
 					gl.userData.sh = 1;
 					list.forEach( ( p, i ) => { p.glow = gl; gl.setMatrixAt( i, this.matrix( p, m4 ) ); } );

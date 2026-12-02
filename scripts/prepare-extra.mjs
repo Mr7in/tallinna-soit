@@ -342,7 +342,7 @@ try {
 		const turns = v => ( v || '' ).split( '|' ).map( l => { let m = 0; for ( const q of l.split( ';' ) ) m |= /left|reverse/.test( q ) && ! /merge/.test( q ) ? 1 : q === 'through' ? 2 : /right/.test( q ) && ! /merge/.test( q ) ? 4 : 0; return m; } );
 		const turnF = oneway ? ( t[ 'turn:lanes' ] ? turns( t[ 'turn:lanes' ] ) : null ) : t[ 'turn:lanes:forward' ] ? turns( t[ 'turn:lanes:forward' ] ) : null;
 		const turnB = ! oneway && t[ 'turn:lanes:backward' ] ? turns( t[ 'turn:lanes:backward' ] ) : null;
-		roads.push( { pts, kind, width, lanes, oneway: oneway ? 1 : 0, back: t.oneway === '-1' ? 1 : 0, bridge: ! tunnel && t.bridge && t.bridge !== 'no' ? 1 : 0, tunnel, side, surf, hw, lanesF, name: t.name || '', id: wid, noCar, passage, mark, turnF, turnB, lt: parseInt( t.lanes ) > 0 || lanesF ? 1 : 0, wt: w > 1 && w < 40 ? 1 : 0, link: link ? 1 : 0, svc: t.service || '' } );
+		roads.push( { pts, kind, width, lanes, oneway: oneway ? 1 : 0, back: t.oneway === '-1' ? 1 : 0, bridge: ! tunnel && t.bridge && t.bridge !== 'no' ? 1 : 0, tunnel, side, surf, hw, lanesF, name: t.name || '', id: wid, noCar, passage, mark, turnF, turnB, lt: parseInt( t.lanes ) > 0 || lanesF ? 1 : 0, wt: w > 1 && w < 40 ? 1 : 0, link: link ? 1 : 0, svc: t.service || '', ms: parseInt( t.maxspeed ) || 0 } );
 		if ( kind <= 3 ) pts.forEach( ( p, k ) => {
 
 			useCount[ p ] = Math.min( 255, useCount[ p ] + ( k === 0 || k === pts.length - 1 ? 1 : 2 ) );
@@ -2094,6 +2094,7 @@ try {
 
 	const yawOf = ( dx, dz ) => r2( Math.atan2( dx, dz ) );
 	let props = 0, crossings = 0;
+	const signs = { cross: 0, speed: 0 };
 	const SPEED_CAMS = [ [ 59.44458723857479, 24.79708873943973 ], [ 59.44265859068342, 24.79388862019304 ], [ 59.44283560291381, 24.792817521716643 ], [ 59.427181984104614, 24.720624787474502 ], [ 59.42719375540255, 24.72011410938542 ] ];
 	const lastStop = [];
 	// one pole at the right kerb, facing traffic travelling along s * (way direction): before the junction box at a
@@ -2239,10 +2240,78 @@ try {
 			const r = roads[ ( L.find( ( [ ri ] ) => roads[ ri ].kind <= 3 ) || L[ 0 ] )[ 0 ] ], q = posOn( p, r );
 			if ( inside( q.x, q.z ) ) { C( q.x, q.z ).x.push( r2( q.x ), r2( q.z ), yawOf( q.dx, q.dz ), r2( q.w ) ); crossings ++; }
 			if ( t.crossing === 'traffic_signals' || t[ 'crossing:signals' ] === 'yes' ) addEdgeProps( p, 2 );
+			else if ( r.kind <= 2 && ! r.tram && r.type !== 1 ) {
+
+				// no lights: the blue crossing sign (611) at the right kerb for each way traffic comes
+				for ( const sd of r.oneway ? [ r.back ? - 1 : 1 ] : [ 1, - 1 ] ) {
+
+					const rx = - q.dz * sd, rz = q.dx * sd, off = q.w / 2 + 0.7;
+					putProp( 13, q.x + rx * off - q.dx * sd * 1.6, q.z + rz * off - q.dz * sd * 1.6, yawOf( - q.dx * sd, - q.dz * sd ) );
+					signs.cross ++;
+
+				}
+
+			}
 
 		}
 
 	}
+
+	// speed limit signs (361) where the limit changes: on entering a way whose limit differs from the way it continues
+	// (the straightest car road at that end), 12 m in, at the right kerb. Untagged streets count as 50 (built-up area);
+	// a change is only signed when one of the two is tagged.
+	{
+
+		const eff = r => r.ms || 50;
+		for ( const r of roads ) {
+
+			if ( r.kind > 2 || r.tram || r.noCar || r.tunnel || r.bridge || r.hw === 'service' ) continue;
+			const n = r.pts.length;
+			for ( const [ k, s ] of [ [ 0, 1 ], [ n - 1, - 1 ] ] ) {
+
+				if ( ! canGo( r, s ) ) continue;
+				const p = r.pts[ k ], q = posOn( p, r );
+				let best = null, bc = - 2;
+				for ( const [ ri, ko ] of nodeWays.get( p ) || [] ) {
+
+					const o = roads[ ri ];
+					if ( o === r || o.kind > 2 || o.tram || o.noCar ) continue;
+					const qo = posOn( p, o ), so = ko === 0 ? - 1 : 1; // direction pointing out of o, back towards where o comes from
+					const c = - ( q.dx * s ) * ( qo.dx * so ) - ( q.dz * s ) * ( qo.dz * so );
+					if ( c > bc ) { bc = c; best = o; }
+
+				}
+
+				if ( ! best || bc < 0.85 ) continue;
+				const v = eff( r );
+				if ( v === eff( best ) || ! ( r.ms || best.ms ) || v % 10 || v < 30 || v > 90 ) continue;
+				// 12 m along the way from the joint
+				let d = 0, x = q.x, z = q.z, dx = q.dx * s, dz = q.dz * s;
+				for ( let i = k; i + s >= 0 && i + s < n && d < 12; i += s ) {
+
+					const a = r.pts[ i ], b = r.pts[ i + s ], L = Math.hypot( nx[ b ] - nx[ a ], nz[ b ] - nz[ a ] );
+					if ( L < 0.01 ) continue;
+					dx = ( nx[ b ] - nx[ a ] ) / L; dz = ( nz[ b ] - nz[ a ] ) / L;
+					const t = Math.min( L, 12 - d );
+					x = nx[ a ] + dx * t; z = nz[ a ] + dz * t; d += t;
+
+				}
+
+				if ( d < 11.9 ) continue; // a way shorter than that: no room for a sign
+				// back on the real carriageway (the node positions are OSM's; the carriageway moved, see the base map)
+				const nr = nearestRoad( x, z, 8 );
+				if ( nr ) { x = nr.px; z = nr.pz; }
+				const off = ( r.width || 6 ) / 2 + 0.8;
+				putProp( 20 + v / 10, x - dz * off, z + dx * off, yawOf( - dx, - dz ) );
+				signs.speed ++;
+
+			}
+
+		}
+
+	}
+
+	console.log( 'crossing signs', signs.cross, 'speed limit signs', signs.speed );
 
 	for ( const [ lat, lon ] of SPEED_CAMS ) {
 
