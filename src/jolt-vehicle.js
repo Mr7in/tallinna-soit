@@ -27,7 +27,10 @@ const lsdRatio = pct => pct <= 0 ? OPEN : 1.1 + ( 100 - pct ) / 100 * 2.4; // 10
 const V3 = THREE.Vector3;
 const DROOP = 0.08; // extra suspension droop over the classic model (m), see build()
 // where tyreGround() samples the street: along the tyre (share of its radius) and across its tread (m)
-const TYRE_PTS = [ [ 0.35, 0 ], [ - 0.35, 0 ], [ 0.65, 0 ], [ - 0.65, 0 ], [ 0, 0.1 ], [ 0, - 0.1 ] ];
+// where tyreGround() samples: along the tyre's path every 15 cm out to 90 cm each way, and across its tread
+const RAMP = [ [ 0, 0.1 ], [ 0, - 0.1 ] ];
+for ( let a = - 0.9; a < 0.91; a += 0.15 ) RAMP.push( [ Math.round( a * 100 ) / 100, 0 ] );
+const RAMP_K = 0.15; // ramp slope: 15 cm rise per metre
 
 export class JoltSim {
 
@@ -431,13 +434,13 @@ export class JoltSim {
 
 			const w = W[ i ];
 			const m = t.a.copy( w.local ).applyQuaternion( v.quat ).add( v.pos );
-			const gy = this.tyreGround( m, fwd, left, w.radius || spec.r || 0.31 );
+			w.surf = world.surface( m.x, m.z );
+			const gy = this.tyreGround( m, fwd, left );
 			const n = world.groundNormal( m.x, m.z, m.y, t.n );
 			t.q.setFromUnitVectors( Y, n ).multiply( yawQ );
 			this.tr.Set( m.x - n.x * 0.1, gy - n.y * 0.1, m.z - n.z * 0.1 );
 			this.tq.Set( t.q.x, t.q.y, t.q.z, t.q.w );
 			this.bi.SetPositionAndRotation( this.pads[ i ].GetID(), this.tr, this.tq, J.EActivation_DontActivate );
-			w.surf = world.surface( m.x, m.z );
 			this.grip[ i ] = ( GRIP[ w.surf ] ?? GRIP[ 0 ] );
 			if ( w.contact ) {
 
@@ -546,18 +549,17 @@ export class JoltSim {
 
 	}
 
-	// The ground a round tyre stands on: the highest of the street under its footprint, each point lowered by how far
-	// the tyre's curve is above the ground there. A kerb or a step then lifts the wheel over ~15 cm of travel, like a
-	// real tyre rolling up it, instead of all at once (an instant step of a few cm is a hammer blow to the suspension).
-	tyreGround( m, fwd, left, r ) {
+	// The ground a tyre stands on, smoothed the way a tyre and its suspension bushes smooth it: the highest point near
+	// the tyre, each point lowered with its distance along the tyre's path (a ramp of RAMP_K). A kerb, the edge of the
+	// road or a lump in a lawn then lifts the wheel over a ramp of up to a metre instead of in one hammer blow, and the
+	// terrain model's little steps and dips are not felt at all.
+	tyreGround( m, fwd, left ) {
 
-		const world = this.v.world;
-		let best = world.ground( m.x, m.z, m.y );
-		for ( const [ a, b ] of TYRE_PTS ) {
+		const world = this.v.world, K = RAMP_K;
+		let best = - Infinity;
+		for ( const [ a, b ] of RAMP ) {
 
-			const s = a * r, drop = r - Math.sqrt( r * r - s * s );
-			const x = m.x + fwd.x * s + left.x * b, z = m.z + fwd.z * s + left.z * b;
-			const g = world.ground( x, z, m.y ) - drop;
+			const g = world.ground( m.x + fwd.x * a + left.x * b, m.z + fwd.z * a + left.z * b, m.y ) - K * Math.abs( a );
 			if ( g > best ) best = g;
 
 		}

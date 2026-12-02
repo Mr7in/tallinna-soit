@@ -43,7 +43,7 @@ export function baseSetup( spec ) {
 		// a stiffer end where the weight sits (rear-engined Porsche: rear), sporty 1990s cars ~1.6-1.9 Hz
 		freqF: Math.round( ( 1.55 + 0.4 * ( front - 0.5 ) ) * 100 ) / 100,
 		freqR: Math.round( ( 1.75 - 0.4 * ( front - 0.5 ) ) * 100 ) / 100,
-		damp: 0.4,
+		damp: 0.6, // well damped: one firm movement over a kerb, no floating
 		arbF: spec.arb ? spec.arb[ 0 ] : 15000,
 		arbR: spec.arb ? spec.arb[ 1 ] : 17000,
 		power: 100,

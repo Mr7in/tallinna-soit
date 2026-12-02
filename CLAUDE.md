@@ -55,8 +55,11 @@
   ESC as a yaw torque, the steering rack and aid are the classic `steering()`. No arcade drift forces: it is the sim.
 - Never write the Vehicle state back into Jolt unless the game changed it (`moved()`): rewriting the same state every frame
   made the car bounce at frame rates where some frames take no physics step (144 Hz screens).
-- The wheel pads sit at `tyreGround()`: the highest street point under the tyre's footprint minus the tyre's curve, so a
-  kerb lifts the wheel over ~15 cm instead of in one step. Wheels are mounted DROOP (8 cm) higher with 8 cm more travel
+- The wheel pads sit at `tyreGround()`: the highest ground point within 90 cm along the tyre's path, lowered 15 cm per
+  metre of distance (`RAMP_K`), so kerbs, road edges (the road is 13.5 cm above the off-road ground in physics) and lumps
+  in a lawn lift the wheel over a ramp instead of in one blow; dips and the terrain model's little steps are not felt.
+  Dampers are at 0.6 of critical (carsetup `damp`). Test bumps on real ground: sample world.ground() along a line in
+  the browser and drive the profile in Node (a 4 m embankment at 60 km/h is a real jump, not a bug). Wheels are mounted DROOP (8 cm) higher with 8 cm more travel
   (same ride height, wheels stay down over bumps). Tyre forces act at -0.25 m (near the roll centre); roll is damped and
   held past ~11 deg. Building and parapet hits push sideways (`wallNormal`, both models), never up into the air.
 - `node scripts/jolt-test.mjs [carId]` (part of npm test): 0-100, top speed, braking, cornering, handbrake turn, reverse,
