@@ -19,6 +19,7 @@ import { Airport, gymkhanaTracks, ZONES } from './airport.js';
 import { Structures } from './structures.js';
 import { CarMeet, MEET_ZONE, isMeetLot } from './carmeet.js';
 import { Tabasalu } from './tabasalu.js';
+import { telemetry, track } from './telemetry.js';
 
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
@@ -322,6 +323,7 @@ function makeCar( id ) {
 
 function selectCar( id ) {
 
+	if ( S.car !== id ) track( 'car', id );
 	S.car = id;
 	store.set( 'car', id );
 	const spec = specOf( id );
@@ -468,12 +470,21 @@ const OPTS = {
 	sfx: { label: 'Mänguheli', values: [ 0, 0.25, 0.5, 0.75, 1 ], names: [ 'Väljas', '25%', '50%', '75%', '100%' ], get: () => S.sfx, set: v => { S.sfx = v; store.set( 'sfx', v ); audio.unlock(); audio.sfxLevel(); } },
 	music: { label: 'Muusika', values: [ 0, 0.25, 0.5, 0.75, 1 ], names: [ 'Väljas', '25%', '50%', '75%', '100%' ], get: () => S.music, set: v => { S.music = v; store.set( 'music', v ); audio.unlock(); audio.musicLevel(); } },
 };
+// analytics: every settings change by hand (the aids, car and colour report themselves)
+for ( const k of [ 'rim', 'height', 'exhaust', 'place', 'cam', 'tacho', 'fps', 'detail', 'sfx', 'music' ] ) {
+
+	const o = OPTS[ k ], set = o.set;
+	o.set = v => { set( v ); track( 'set', k, k === 'place' ? PLACES[ v ] && PLACES[ v ].name !== 'Kodu' ? PLACES[ v ].name : 'other' : v ); };
+
+}
 let pendingPlace = null;
 // the aid preset and every single aid: a change applies at once, the preset row shows "Kohandatud" when it no longer matches
 function setAid( a ) {
 
 	S.aid = { ...S.aid, ...a };
 	store.set( 'aid', S.aid );
+	track( 'set', 'aid', presetOf( S.aid ) );
+	const ks = Object.keys( a ); if ( ks.length === 1 ) track( 'set', 'aid.' + ks[ 0 ], a[ ks[ 0 ] ] ); // one aid switched by hand
 	vehicle.setAssist( S.aid );
 	refreshUI();
 
@@ -482,6 +493,7 @@ function setAid( a ) {
 function setPaint( v ) {
 
 	S.colors[ S.car ] = v; store.set( 'colors', S.colors );
+	track( 'paint', S.car, typeof v === 'string' ? 'own' : v );
 	for ( const c of [ car, showCar ] ) if ( c ) { if ( typeof v === 'string' ) c.setHex( v ); else c.setColor( v ); }
 
 }
@@ -1010,7 +1022,7 @@ function closeDetail() {
 
 $( 'in-back' ).onclick = closeDetail;
 $( 'lb-back' ).onclick = () => menuBack();
-$( 'in-go' ).onclick = () => { const o = intro; if ( ! o ) return; document.body.classList.remove( 'detail-open' ); o.go(); };
+$( 'in-go' ).onclick = () => { const o = intro; if ( ! o ) return; document.body.classList.remove( 'detail-open' ); track( 'mode', o.board || o.title, S.car ); o.go(); };
 {
 
 	// the map in the detail pane can be dragged and zoomed like the big one
@@ -1899,7 +1911,7 @@ const audio = {
 		this.musicGain = this.ctx.createGain(); this.musicGain.gain.value = 0;
 		this.musicLp = this.ctx.createBiquadFilter(); this.musicLp.type = 'lowpass'; this.musicLp.frequency.value = 20000;
 		this.ctx.createMediaElementSource( el ).connect( this.musicLp ).connect( this.musicGain ).connect( this.comp );
-		el.onended = () => this.nextTrack();
+		el.onended = () => { this.ended = true; this.nextTrack(); };
 		el.onplay = el.onpause = () => updateMiniPlayer();
 		el.ontimeupdate = el.ondurationchange = () => updateProgress();
 		this.queue = []; this.hist = [];
@@ -1996,6 +2008,8 @@ const audio = {
 	},
 	loadTrack() {
 
+		if ( this.logged && this.logged !== this.track ) track( 'song', this.logged.replace( /\.\w+$/, '' ), this.ended ? 'end' : 'skip', Math.round( this.mel.currentTime || 0 ), this.shuffle ? 1 : 0 );
+		this.logged = this.track; this.ended = false;
 		this.mel.src = './music/' + this.track;
 		this.seekFor = null;
 		if ( this.blobUrl ) { URL.revokeObjectURL( this.blobUrl ); this.blobUrl = null; }
@@ -2355,8 +2369,24 @@ function travelHide() {
 // the loading screen leaves when the city is ready; if the browser still blocks sound it waits for a key, click, tap or pad
 // button first, so the menu music is playing the moment the menu appears
 let gating = false;
+// analytics: the session start, and once a day what a player plays with (settings as they stand)
+function trackStart() {
+
+	telemetry.setLang( getLang() );
+	telemetry.setInput( isTouch ? 'touch' : 'keys' );
+	track( 'start', S.car, presetOf( S.aid ), Math.round( performance.now() / 100 ) / 10, S.detail );
+	const day = new Date().toISOString().slice( 0, 10 );
+	if ( store.get( 'evday', '' ) === day ) return;
+	store.set( 'evday', day );
+	const snap = { car: S.car, aid: presetOf( S.aid ), box: S.aid.box, cam: S.cam, tacho: S.tacho, fps: S.fps, detail: S.detail, sfx: S.sfx, music: S.music, shuffle: audio.shuffle, exhaust: S.exhaust, height: S.height, signedin: !! account.user };
+	for ( const k in snap ) track( 'daily', k, snap[ k ] );
+
+}
+addEventListener( 'gamepadconnected', () => telemetry.setInput( 'pad' ) );
+
 function finishLoading() {
 
+	trackStart();
 	const l = $( 'loading' );
 	const hide = () => { l.style.opacity = 0; setTimeout( () => { l.style.display = 'none'; }, 700 ); };
 	if ( audio.muted || S.music <= 0 || audio.running() ) { hide(); return; }
@@ -2777,8 +2807,8 @@ const game = new Game( { scene, world, roads, vehicle, store, audio, mini, big,
 	toast: t => toast( t ),
 	goTo: ( x, z, yaw ) => { keepYaw = yaw === undefined ? null : yaw; spawnAt( new THREE.Vector3( x, 0, z ) ); },
 		onMap: () => { miniFW = 0; },
-	onTime: ( track, secs, car ) => { account.submit( track, secs, car, presetOf( S.aid ) ); },
-	onScore: ( board, v, car ) => { account.score( board, v, car, presetOf( S.aid ) ); },
+	onTime: ( id, secs, car ) => { track( 'finish', id, car, secs, presetOf( S.aid ) === 'pro' ? 1 : 0 ); account.submit( id, secs, car, presetOf( S.aid ) ); },
+	onScore: ( board, v, car ) => { if ( ! /^(speed|drift)$/.test( board ) ) track( 'record', board, car, v ); account.score( board, v, car, presetOf( S.aid ) ); },
 	el: { mode: $( 'mode' ), pop: $( 'pop' ), count: $( 'count' ), card: $( 'card' ), flash: $( 'flash' ) } } );
 // The minimap is drawn north-up onto an oversized canvas only when the car has moved far enough or new tiles
 // arrived; every frame just shifts and rotates that canvas with a CSS transform (compositor only, no repaint).
@@ -3246,6 +3276,7 @@ function startGame() {
 	if ( ! started ) return;
 	audio.unlock();
 	audio.nextTrack( true ); // a new song every time the drive starts
+	track( 'drive', S.car, presetOf( S.aid ), S.place );
 	inMenu = false;
 	document.body.classList.remove( 'sub', 'detail-open', 'st-drive', ...VIEWS.map( n => 'view-' + n ) );
 	menuView = 'home'; intro = null;
@@ -3308,6 +3339,7 @@ function loop( now ) {
 	let input = IDLE_IN;
 	if ( inMenu ) pollPad( dt ); else input = readInput( dt );
 	frameStats( dt, ! paused && ! spawning && ! inMenu );
+	if ( ! paused && ! spawning && ! inMenu ) telemetry.frame( dt );
 	if ( paused ) {
 
 		if ( audio.ctx ) audio.update( vehicle.rpm, 0, 0, 0, 0, true );

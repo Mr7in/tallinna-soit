@@ -66,3 +66,13 @@
   upload under a NEW version name (never overwrite, responses are cached for a year), update city.json, push.
 - Ground images public/ground/g_<tx>_<ty>.webp (750 px, tile index in the terrain frame) are made from the orthophoto archive in R2
   (ortho/2026-z12, named by the old frame: old tx = tx - 2, with m1 / m2 for -1 / -2).
+
+## Analytics (Dec 2026)
+- Cloudflare Web Analytics: the beacon is in index.html (site token c315...e731b339, manual install, EU visitors included).
+- Game events: src/telemetry.js queues anonymous events (random player id in localStorage, no personal data) and sends them in
+  batches every 3 minutes and when the tab is hidden to POST /api/ev, which writes them to Workers Analytics Engine
+  (dataset `tallinn_racing_events`, binding EV). Blobs: event, a, b, country, city, device, input, lang, session; doubles: n, v.
+- Events: start, daily (settings snapshot once a day), car, paint, set, drive, mode, finish, record, song (track, end/skip,
+  seconds played), fps (one a minute while driving: avg FPS, % of frames over 33 ms), input, error, end (session secs, drive secs).
+- Keep events few: free plan is 100 000 data points and 100 000 Worker requests a day. Never send an event per frame or per second.
+- `?notrack` in the URL and localhost send nothing.

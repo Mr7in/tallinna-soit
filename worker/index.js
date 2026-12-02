@@ -16,6 +16,7 @@
 //   GET  /api/board?id=...                                  (Bearer optional) -> { rows: [ { rank, username, v, car } ], n, me }
 //   GET  /api/leaders                                       (Bearer optional) -> { boards, me, overall, myOverall }
 //   GET  /api/player?u=...                                  -> { username, rows: [ { board, v, car, rank, n } ], overall }
+//   POST /api/ev       { pid, sid, device, input, lang, ev: [ [ name, a, b, n, v ] ] }  -> 204   anonymous game events
 
 import { sendMail } from './email.js';
 
@@ -188,7 +189,33 @@ const UPSERT_SCORE = 'insert into scores (user_id, board, car, v, assist, set_at
 const session = async ( env, user ) => ( { token: await issue( env, user.id, 'session', SESSION_TTL ), username: user.username, email: user.email } );
 
 // ---------- routes ----------
+// Anonymous game events (src/telemetry.js) into Workers Analytics Engine, dataset tallinn_racing_events.
+// One data point per event: index = random player id; blobs = event, a, b, country, city, device, input, lang, session;
+// doubles = n, v. Free plan: 100 000 data points a day; past that writes are dropped, nothing is billed.
+const clip = ( x, n = 60 ) => String( x ?? '' ).slice( 0, n );
+async function events( request, env ) {
+
+	let j;
+	try { j = await request.json(); } catch { return new Response( null, { status: 400 } ); }
+	if ( ! env.EV || ! j || ! Array.isArray( j.ev ) ) return new Response( null, { status: 204 } );
+	const cf = request.cf || {};
+	const pid = clip( j.pid, 16 ) || 'anon';
+	const base = [ clip( cf.country, 4 ), clip( cf.city, 40 ), clip( j.device, 10 ), clip( j.input, 10 ), clip( j.lang, 4 ), clip( j.sid, 12 ) ];
+	for ( const e of j.ev.slice( 0, 60 ) ) {
+
+		if ( ! Array.isArray( e ) || typeof e[ 0 ] !== 'string' ) continue;
+		const n = + e[ 3 ], v = + e[ 4 ];
+		env.EV.writeDataPoint( { indexes: [ pid ], blobs: [ clip( e[ 0 ], 20 ), clip( e[ 1 ] ), clip( e[ 2 ] ), ...base ], doubles: [ Number.isFinite( n ) ? n : 0, Number.isFinite( v ) ? v : 0 ] } );
+
+	}
+
+	return new Response( null, { status: 204 } );
+
+}
+
 const routes = {
+
+	'POST /api/ev': events,
 
 	async 'POST /api/signup'( request, env, ctx, ip, origin ) {
 
