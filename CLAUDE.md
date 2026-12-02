@@ -62,8 +62,15 @@
   the browser and drive the profile in Node (a 4 m embankment at 60 km/h is a real jump, not a bug). Wheels are mounted DROOP (8 cm) higher with 8 cm more travel
   (same ride height, wheels stay down over bumps). Tyre forces act at -0.25 m (near the roll centre); roll is damped and
   held past ~11 deg. Building and parapet hits push sideways (`wallNormal`, both models), never up into the air.
+- Anti-roll bars are ours, not Jolt's (`arbF` / `arbR`, forces in step() only while both wheels of the axle touch): Jolt's
+  bar kept pulling with one wheel hanging off a road edge and rocked the car off the ground and over the roof at 90 km/h.
+- Real-road check: `python3 scripts/jolt-route/sample-band.py 2000` (vite preview on :4173 and the city in public/city)
+  samples world.ground() and surface() in a 24 m band along Sõpruse pst (scripts/jolt-route/sopruse.json) into
+  .cache/band.json (~20 min); `node scripts/jolt-route/drive-band.mjs car=evo aid=medium` then drives it in Node with an
+  autopilot, flicks and handbrake drifts, and prints wheels off the ground, roll and vertical speed (classic: phys=classic).
 - `node scripts/jolt-test.mjs [carId]` (part of npm test): 0-100, top speed, braking, cornering, handbrake turn, reverse,
-  full lock across a 4.5 cm kerb and off a 15 cm road edge at 50 / 90 / 130 km/h without going over.
+  full lock across a 4.5 cm kerb and off a 15 cm road edge at 50 / 90 / 130 km/h without going over, two wheels
+  off a 14 cm road edge at 90 km/h without rocking.
 
 ## Streets: lanes, paint, surfaces (Nov 2026)
 - Everything comes from the OpenStreetMap tags of each way (scripts/prepare-extra.mjs): `lanes`, `lanes:forward/backward`,

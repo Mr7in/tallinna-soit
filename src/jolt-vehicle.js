@@ -131,14 +131,9 @@ export class JoltSim {
 
 		}
 
+		// anti-roll bars are ours (step()), not Jolt's: Jolt's bar keeps pulling when one wheel of the pair hangs in the
+		// air (a wheel off the road edge), and that yanked the body over; ours works only with both wheels on the ground
 		vs.mAntiRollBars.clear();
-		for ( const [ a, k ] of [ [ 0, S.arbF ], [ 2, S.arbR ] ] ) {
-
-			const r = new J.VehicleAntiRollBar();
-			r.mLeftWheel = a; r.mRightWheel = a + 1; r.mStiffness = k;
-			vs.mAntiRollBars.push_back( r );
-
-		}
 
 		const c = new J.WheeledVehicleControllerSettings();
 		const peak = Math.max( ...spec.curve.map( p => p[ 1 ] ) );
@@ -448,6 +443,24 @@ export class JoltSim {
 				// sand, grass and gravel drag on the wheels
 				const d = DRAG[ w.surf ];
 				if ( d && Math.abs( vF ) > 0.3 ) { const F = Math.min( Math.abs( vF ) * 400, spec.mass * 9.81 / 4 * d ); this.tv.Set( - fwd.x * F * Math.sign( vF ), - fwd.y * F * Math.sign( vF ), - fwd.z * F * Math.sign( vF ) ); this.bi.AddForce( this.body.GetID(), this.tv, J.EActivation_Activate ); }
+
+			}
+
+		}
+
+		// anti-roll bars: with both wheels of an axle on the ground, the more compressed one is pushed up and the other
+		// pulled down (N per metre of difference), so the body leans less and the load shift splits by the bars' ratio
+		for ( const [ a, k ] of [ [ 0, this.setup.arbF ], [ 2, this.setup.arbR ] ] ) {
+
+			const A = W[ a ], B = W[ a + 1 ];
+			if ( ! A.contact || ! B.contact || ! k ) continue;
+			const d = clamp( ( B.len - A.len ) * k, - 6000, 6000 ); // + when the left wheel is more compressed
+			for ( const [ wh, f ] of [ [ A, d ], [ B, - d ] ] ) {
+
+				const pt = t.a.copy( wh.local ).applyQuaternion( v.quat ).add( v.pos );
+				this.tv.Set( up.x * f, up.y * f, up.z * f );
+				this.tr.Set( pt.x, pt.y, pt.z );
+				this.bi.AddForce( this.body.GetID(), this.tv, this.tr, J.EActivation_Activate );
 
 			}
 

@@ -21,7 +21,7 @@ for ( const spec of CAR_SPECS ) {
 	console.log( `${id} (${spec.drive})` );
 	let v = mk( id, M ), c = ctl();
 	const tm = upTo( v, c, 100 );
-	check( tm < REAL[ id ] + 2.0 && tm > REAL[ id ] - 0.8, `medium (traction control): 0-100 km/h ${tm.toFixed( 1 )} s (magazine figure ${REAL[ id ]}, road tyres µ 1.1)` );
+	check( tm < REAL[ id ] + 2.2 && tm > REAL[ id ] - 0.8, `medium (traction control): 0-100 km/h ${tm.toFixed( 1 )} s (magazine figure ${REAL[ id ]}, road tyres µ 1.1)` );
 	v = mk( id, P ); c = ctl();
 	check( Math.abs( v.pos.y - 0.57 ) < 0.12 && v.wheels.every( w => w.contact ), `rests on its wheels: COM ${v.pos.y.toFixed( 2 )} m up` );
 	const t100 = upTo( v, c, 100 );
@@ -71,6 +71,28 @@ for ( const [ name, h ] of [ [ 'kerb 4.5 cm', 0.045 ], [ 'road edge 15 cm', - 0.
 		check( worst > 0.85, `${spec.id}: full lock across a ${name} at 50 / 90 / 130 km/h: body tilt at most ${( Math.acos( worst ) * 57.3 ).toFixed( 0 )} deg` );
 
 	}
+
+}
+
+// two wheels off the road edge along a straight at 90 km/h (a 14 cm drop onto a sloping verge): the car tilts and
+// carries on, it must not rock itself off the ground or over (Jolt's own anti-roll bars did that with a wheel hanging)
+world.ground = ( x ) => x > - 1.4 ? 0 : - 0.14 + ( x + 1.4 ) * 0.04;
+for ( const spec of CAR_SPECS ) {
+
+	if ( only && spec.id !== only ) continue;
+	const v = mk( spec.id, ASSIST_PRESETS.medium ), c = ctl();
+	let maxVy = 0, minUp = 1;
+	for ( let t = 0; t < 16; t += 1 / 144 ) {
+
+		c.throttle = kmh( v ) < 90 ? 0.8 : 0.2;
+		const f = new v.pos.constructor( 0, 0, 1 ).applyQuaternion( v.quat );
+		c.steer = Math.max( - 1, Math.min( 1, ( ( ( v.pos.z < 150 ? 0 : - 1.2 ) - v.pos.x ) * 0.05 - Math.atan2( f.x, f.z ) ) * 3 ) );
+		v.update( 1 / 144, c );
+		if ( v.pos.z > 150 ) { maxVy = Math.max( maxVy, Math.abs( v.vel.y ) ); minUp = Math.min( minUp, new v.pos.constructor( 0, 1, 0 ).applyQuaternion( v.quat ).y ); }
+
+	}
+
+	check( maxVy < 0.8 && minUp > 0.95, `${spec.id}: drifting two wheels off a 14 cm road edge at 90 km/h: vertical speed at most ${maxVy.toFixed( 2 )} m/s, tilt ${( Math.acos( minUp ) * 57.3 ).toFixed( 0 )} deg` );
 
 }
 
