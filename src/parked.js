@@ -174,6 +174,33 @@ export class ParkedCars {
 		const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), col = new THREE.Color(), probe = new THREE.Vector3();
 		const Y = new THREE.Vector3( 0, 1, 0 ), ONE = new THREE.Vector3( 1, 1, 1 );
 		let seen = 0;
+		// traced from the orthophoto (src/paint.js): the cars that really stand there, the way they stand
+		if ( c.paint ) {
+
+			for ( let k = 0; k < c.paint.c.length; k ++ ) {
+
+				if ( ( k & 7 ) === 7 ) { yield; if ( ! c.alive || ! c.cars ) return; }
+				if ( c.cars.length >= cap || mesh.instanceCount >= mesh.maxInstanceCount ) break;
+				const [ cx, cz, cy ] = c.paint.c[ k ], x = cx / 100, z = cz / 100, yaw = cy / 1000;
+				if ( this.skip && this.skip( [ x, z, x + 1, z, x, z + 1 ] ) ) continue;
+				if ( this.clear && Math.hypot( x - this.clear.x, z - this.clear.z ) < 10 ) continue;
+				const y = W.height( x, z );
+				if ( W.closest( probe.set( x, y + 1, z ), 2.2 ) ) continue; // buildings
+				const model = pick( this.table, hash( x, z, 3 ) );
+				const id = mesh.addInstance( model.loId );
+				mesh.setMatrixAt( id, m4.compose( pos.set( x, y + 0.02, z ), q.setFromAxisAngle( Y, yaw ), ONE ) );
+				mesh.setColorAt( id, col.setRGB( ...pick( PAINTS, hash( x, z, 6 ) ) ) );
+				c.cars.push( { id, model, x, z, y, yaw, hi: false } );
+				this.dirty = true;
+				const fx = Math.sin( yaw ), fz = Math.cos( yaw );
+				for ( const s of [ - 1.45, - 0.5, 0.5, 1.45 ] ) c.props.push( { type: - 1, solid: true, x: x + fx * s, z: z + fz * s, y, h: 1.5, r: 0.42, fallen: false, fell() {} } );
+
+			}
+
+			return;
+
+		}
+
 		for ( const [ type, P ] of c.data.a || [] ) {
 
 			yield;

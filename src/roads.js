@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ParkedCars } from './parked.js';
 import { StreetNames } from './streetnames.js';
 import { chunkJson } from './packs.js';
+import { paintFor } from './paint.js';
 import { models, LENS, LENS_Z } from './props.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ORIGIN_E, ORIGIN_N } from './world.js';
@@ -524,6 +525,8 @@ export class Roads {
 			turf: surfaceMat( T.turf, - 0.25, - 2 ),
 			kerb: new THREE.MeshLambertMaterial( { color: 0xb9b7b0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 0.5, polygonOffsetUnits: - 4 } ),
 			mark: new THREE.MeshLambertMaterial( { color: 0xf3f3ee, side: THREE.DoubleSide, emissive: 0x303030, polygonOffset: true, polygonOffsetFactor: - 1, polygonOffsetUnits: - 8 } ),
+			// the darker bands where the tyres run (traced paint only): a thin dark film, soft enough to read as worn asphalt
+			wear: new THREE.MeshBasicMaterial( { color: 0x000000, transparent: true, opacity: 0.09, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 0.8, polygonOffsetUnits: - 6 } ),
 		};
 		this.mats.parking.color.setHex( 0xe6e6e6 );
 		// asphalt footways (Tallinn base map): the same asphalt, lighter than the carriageway, as pavements are without the traffic
@@ -613,9 +616,9 @@ export class Roads {
 		};
 
 		this.names.load( c );
-		chunkJson( 'o', kx, ky ).then( d => {
+		Promise.all( [ chunkJson( 'o', kx, ky ), paintFor( c.e0, c.n0, man.chunk ) ] ).then( ( [ d, paint ] ) => {
 
-			c.data = d; tryBuild();
+			c.data = d; c.paint = paint; tryBuild();
 			if ( d.gc ) decodeClass( d.gc ).then( arr => {
 
 				if ( ! c.alive || ! arr ) return;
@@ -641,11 +644,12 @@ export class Roads {
 		const tick = () => performance.now() > this.deadline;
 
 		const W = this.world, key = c.key;
+		const PT = c.paint || null; // paint traced from the orthophoto (src/paint.js): replaces the computed lane lines, zebras, stop lines and arrows
 		const g = new THREE.Group();
 		const B = {
 			asphalt: new Builder( W, 4 ), parking: new Builder( W, 4 ), walk: new Builder( W, 4 ), paving: new Builder( W, 2.4 ), cobble: new Builder( W, 2 ),
 			gravel: new Builder( W, 3 ), sand: new Builder( W, 3.4 ), turf: new Builder( W, 3 ), kerb: new Builder( W, 1 ), mark: new Builder( W, 1 ),
-			rail: new Builder( W, 1 ), sleeper: new Builder( W, 1 ), tunnel: new Builder( W, 3 ),
+			rail: new Builder( W, 1 ), sleeper: new Builder( W, 1 ), tunnel: new Builder( W, 3 ), wear: new Builder( W, 2 ),
 		};
 		// junction lookup (this chunk); markings and kerbs stop short of junctions
 		const J = d.j || [], JS = 5;
@@ -1132,7 +1136,7 @@ export class Roads {
 
 			// ---- paint, as on the street: only where the street is painted (the small streets are bare asphalt) ----
 			const mark = X ? X[ 0 ] : 0;
-			if ( ! mark || surf || width < 4.6 ) continue;
+			if ( ! mark || surf || width < 4.6 || PT ) continue;
 			const n = Math.max( 1, lanes ), Lw = X[ 2 ], T0 = X[ 3 ], T1 = X[ 7 ], flags = X[ 11 ] || 0;
 			const lines = laneLines( n, oneway, lanesF, width );
 			// where the way narrows to its neighbour, its lines run on from the neighbour's lines; a line the neighbour
@@ -1196,7 +1200,7 @@ export class Roads {
 
 		} else for ( let k = 0; k < J.length; k += JS ) B.asphalt.disc( J[ k ], J[ k + 1 ], J[ k + 2 ] + 0.4, 0.071, 14, J[ k + 3 ] );
 		// one road drawn as two carriageways: a double line between them, or a solid line along each where they are further apart
-		for ( const [ wide, A, Bq ] of d.ml || [] ) {
+		for ( const [ wide, A, Bq ] of PT ? [] : d.ml || [] ) {
 
 			const n = A.length / 2;
 			if ( n < 2 ) continue;
@@ -1214,7 +1218,7 @@ export class Roads {
 		const JC = d.jc || [];
 		for ( let k = 0; k < JC.length; k += 5 ) ( [ B.asphalt, B.cobble, B.gravel, B.sand, B.turf ][ JC[ k + 4 ] ] || B.asphalt ).disc( JC[ k ], JC[ k + 1 ], JC[ k + 2 ], 0.07, 12, JC[ k + 3 ] );
 		// zebra crossings: stripes parallel to the road, across its full width
-		const X = d.x || [];
+		const X = PT ? [] : d.x || [];
 		for ( let k = 0; k < X.length; k += 4 ) {
 			if ( tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 
@@ -1231,7 +1235,7 @@ export class Roads {
 		}
 
 		// stop lines at the traffic lights and stop signs: across the lanes that drive up to them
-		const SL = d.sl || [];
+		const SL = PT ? [] : d.sl || [];
 		for ( let k = 0; k < SL.length; k += 5 ) {
 			if ( tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 
@@ -1242,7 +1246,7 @@ export class Roads {
 		}
 
 		// arrows in the turn lanes
-		const AR = d.ar || [];
+		const AR = PT ? [] : d.ar || [];
 		for ( let k = 0; k < AR.length; k += 6 ) {
 			if ( tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 
@@ -1253,6 +1257,53 @@ export class Roads {
 				for ( let i = 1; i + 1 < id.length; i ++ ) B.mark.i.push( id[ 0 ], id[ i ], id[ i + 1 ] );
 
 			}
+
+		}
+
+		// ---- paint traced from the orthophoto: lines, zebra stripes and stop lines, arrows, and the darker wheel tracks ----
+		if ( PT ) {
+
+			const RY = LV[ 0 ], DY = LV[ 1 ];
+			// the street's own height under the paint (1 m raster of the drawn carriageway), the ground where there is none
+			const yAt = ( x, z ) => {
+
+				const fi = x - ox - 0.5, fj = oz - z - 0.5, i = Math.max( 0, Math.min( N - 2, Math.floor( fi ) ) ), j = Math.max( 0, Math.min( N - 2, Math.floor( fj ) ) );
+				for ( const V of [ RY, DY ] ) {
+
+					if ( ! V ) continue;
+					const a = V[ j * N + i ], b = V[ j * N + i + 1 ], c2 = V[ ( j + 1 ) * N + i ], e = V[ ( j + 1 ) * N + i + 1 ];
+					if ( a === a && b === b && c2 === c2 && e === e ) { const u = Math.min( 1, Math.max( 0, fi - i ) ), v = Math.min( 1, Math.max( 0, fj - j ) ); return ( a * ( 1 - u ) + b * u ) * ( 1 - v ) + ( c2 * ( 1 - u ) + e * u ) * v; }
+					const k = Math.round( fj ) * N + Math.round( fi ), w = V[ Math.max( 0, Math.min( N * N - 1, k ) ) ];
+					if ( w === w ) return w;
+
+				}
+
+				return W.heightSmooth( x, z );
+
+			};
+			const poly = ( Bd, F, lift ) => {
+
+				const pts = [];
+				for ( let k = 0; k + 1 < F.length; k += 2 ) pts.push( new THREE.Vector2( F[ k ] / 100, F[ k + 1 ] / 100 ) );
+				if ( pts.length < 3 ) return;
+				const id = pts.map( p => Bd.v( p.x, p.y, lift, yAt ) );
+				for ( const t of THREE.ShapeUtils.triangulateShape( pts, [] ) ) Bd.i.push( id[ t[ 0 ] ], id[ t[ 2 ] ], id[ t[ 1 ] ] );
+
+			};
+			for ( const L of PT.l ) {
+
+				if ( tick() ) { yield; if ( ! c.alive ) return; }
+				const pts = [];
+				for ( let k = 1; k + 1 < L.length; k += 2 ) pts.push( [ L[ k ] / 100, L[ k + 1 ] / 100 ] );
+				const hw = L[ 0 ] / 200;
+				// along the line in 1.5 m steps so it lies on the street, not through it
+				B.mark.strip( pts, - hw, hw, 0.078, 1.5, yAt );
+
+			}
+
+			for ( const R of PT.r ) poly( B.mark, R, 0.079 );
+			for ( const S of PT.s ) poly( B.mark, S, 0.08 );
+			for ( const Q of PT.w ) { if ( tick() ) { yield; if ( ! c.alive ) return; } poly( B.wear, Q, 0.073 ); }
 
 		}
 
@@ -1308,7 +1359,7 @@ export class Roads {
 		}
 
 		yield; if ( ! c.alive ) return;
-		const order = { parking: 1, walk: 1, gravel: 1, sand: 1, turf: 1, paving: 2, cobble: 2, asphalt: 3, kerb: 4, mark: 5, rail: 5, sleeper: 2, tunnel: 4 };
+		const order = { parking: 1, walk: 1, gravel: 1, sand: 1, turf: 1, paving: 2, cobble: 2, asphalt: 3, wear: 4, kerb: 4, mark: 5, rail: 5, sleeper: 2, tunnel: 4 };
 		for ( const k in B ) {
 			if ( tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 

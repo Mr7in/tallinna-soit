@@ -150,3 +150,19 @@
   seconds played), fps (one a minute while driving: avg FPS, % of frames over 33 ms), input, error, end (session secs, drive secs).
 - Keep events few: free plan is 100 000 data points and 100 000 Worker requests a day. Never send an event per frame or per second.
 - `?notrack` in the URL and localhost send nothing.
+
+## Paint traced from the orthophoto (Dec 2026, pilot: Mustamäe tee, E 537..541 km, N 6584..6589 km)
+- Martin wants road paint 1:1 from the aerial photo, never computed. The public WMS (kaart.maaamet.ee EESTIFOTO) is too soft for it
+  (~20 cm, tyre-track bands look like lines); the geoportal's urban orthophoto is 10 cm GeoTIFF per 1 km sheet (NNNEEE = N km - 6000,
+  E km), free, no login: `scripts/paint/fetch-ortho.sh OUT E0km N0km E1km N1km` (newest year, 2023 for Tallinn, 26 MB a sheet).
+- `python3 scripts/paint/fetch-tar-box.py TAR E0 N0 E1 N1` (TAR land cover for the box), then
+  `OF=<sheets> python3 scripts/paint/extract-paint.py TAR OUT E0 N0 E1 N1` (96 m tiles, ~25 min for 20 km2 on 2 cores):
+  oriented line filter -> skeleton -> straight segments (lines, dashes); broad paint -> rectangles (zebras, stop lines);
+  car-sized blobs masked out (and, in yards, kept as parked cars with their heading); wheel tracks 0.95 m either side of every line.
+  Arrows are not traced yet (car glints look the same). Debug: DEBUG=1 ONE=e,n ..., then scripts/paint/show-tile.py.
+- `python3 scripts/paint/pack-paint.py OUT/tiles E0 N0 E1 N1` -> public/paint/p_<Ekm>_<Nkm>.json + index.json (covered boxes).
+  src/paint.js loads them; roads.js draws them instead of lane lines, `ml`, zebras, stop lines and arrows inside the boxes
+  (wear: thin dark film, material `wear`), parked.js places the photo's cars there instead of the made-up stalls.
+- Check: `npx vite --port 5173 --host 127.0.0.1` and `python3 scripts/paint/topview.py /tmp/tv/x "E,N,size"` (game from above
+  next to the photo). Do not edit src/ while it runs (vite reloads the page).
+- 25 MB for the 20 km2 pilot: before all of Tallinn, move the packs to R2 (like the facades) instead of public/.
