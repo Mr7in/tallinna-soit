@@ -65,7 +65,20 @@
   city/<version>/part-NN from the R2 bucket through /api/r2/. After a rebuild: tar + gzip public/city, split into parts of at most 90 MB,
   upload under a NEW version name (never overwrite, responses are cached for a year), update city.json, push.
 - Ground images public/ground/g_<tx>_<ty>.webp (750 px, tile index in the terrain frame) are made from the orthophoto archive in R2
-  (ortho/2026-z12, named by the old frame: old tx = tx - 2, with m1 / m2 for -1 / -2).
+  (ortho/2026-z12, named by the old frame: old tx = tx - 2, with m1 / m2 for -1 / -2). Since Dec 2026 only the roofs use them.
+
+## Drawn ground, pavements, fuel stations (Dec 2026)
+- The ground is not the photo any more: scripts/ground/build-ground.py (after prepare-extra, before pack-city) writes into every
+  o_X_Y.json `gc`, a class map (500 x 500 cells of 0.5 m, RGB PNG: main class, other class, main share; drawn 4 x finer and
+  counted) from ETAK land cover (CITY_CACHE/etak.json, scripts/etak/export-etak.py) and OSM areas. src/world.js draws each class as
+  a pattern in the ground shader (GROUND_GLSL, edges where the shares meet) and reads grip from it (CLASS_GRIP).
+- Raised pavements and traffic islands, 4.5 cm (`RAISE`): `sw` in the chunk = ETAK traffic area minus the carriageways, car parks
+  and greens. roads.js draws them with a kerb face and rasterises them (code 2, `c.up`); world.ground adds RAISE there.
+- One road mapped as two one-way carriageways: asphalt and paint between them (area type 4, `ml`) where ETAK says road area.
+  Junction caps are hulls of the arms (`jp`), not discs.
+- Fuel station canopies: scripts/ground/fuel.py -> src/fuel-data.json, src/fuel.js (roof 4.8 m up, pillars, islands, pumps; solid).
+- Short covered streets (Tatari) are passages: the building is cut, the street stays on the ground.
+- Map build order: prepare-extra, build-ground.py, pack-city (rm public/city/pk_o_* first). Road checks: `npm run roads:check`.
 
 ## Analytics (Dec 2026)
 - Cloudflare Web Analytics: the beacon is in index.html (site token c315...e731b339, manual install, EU visitors included).

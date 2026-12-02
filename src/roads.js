@@ -351,6 +351,31 @@ function widthFn( w ) {
 }
 
 // the points of a piece with their height and distance along the way (p.s); finer inside a taper so it curves
+// pavements stand this much over the street (Martin, 2.12.2026: a low kerb, felt but no fall)
+export const RAISE = 0.045;
+
+// the ground class map of a chunk: a base64 PNG (RGB, north row first, 0.5 m cells) -> main class per cell (south row first), plus the RGBA pixels
+async function decodeClass( b64 ) {
+
+	try {
+
+		const bin = Uint8Array.from( atob( b64 ), ch => ch.charCodeAt( 0 ) );
+		const bmp = await createImageBitmap( new Blob( [ bin ], { type: 'image/png' } ), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'flipY' } );
+		const S = bmp.width;
+		const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas( S, S ) : Object.assign( document.createElement( 'canvas' ), { width: S, height: S } );
+		const x = cv.getContext( '2d', { willReadFrequently: true } );
+		x.drawImage( bmp, 0, 0 );
+		const px = x.getImageData( 0, 0, S, S ).data, out = new Uint8Array( S * S );
+		out.size = S;
+		for ( let k = 0; k < out.length; k ++ ) out[ k ] = px[ k * 4 ];
+		out.rgba = new Uint8Array( px.buffer ); // R main class, G other class, B the main one's share: the shader's edges
+		bmp.close && bmp.close();
+		return out;
+
+	} catch ( e ) { return null; }
+
+}
+
 function roadPoints( w ) {
 
 	const flat = w[ 7 ], ys = w[ 9 ], X = w[ 11 ], pts = [];
@@ -580,7 +605,20 @@ export class Roads {
 		};
 
 		this.names.load( c );
-		chunkJson( 'o', kx, ky ).then( d => { c.data = d; tryBuild(); } ).catch( () => {} );
+		chunkJson( 'o', kx, ky ).then( d => {
+
+			c.data = d; tryBuild();
+			if ( d.gc ) decodeClass( d.gc ).then( arr => {
+
+				if ( ! c.alive || ! arr ) return;
+				const tex = new THREE.DataTexture( arr.rgba, arr.size, arr.size, THREE.RGBAFormat );
+				tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.needsUpdate = true;
+				c.gcTex = tex; c.gcls = arr;
+				this.world.setGroundClass( key, { tex, arr, size: arr.size } );
+
+			} );
+
+		} ).catch( () => {} );
 		return c;
 
 	}
@@ -619,6 +657,7 @@ export class Roads {
 		// 1 m rasters of this chunk: surface type (grip), and the height of the driving surface on three levels:
 		// streets on the ground, bridge decks, tunnels. Where roads overlap, the one whose centre line is nearest wins.
 		const N = 250, ras = new Uint8Array( N * N ), ox = c.e0 - ORIGIN_E, oz = - ( c.n0 - ORIGIN_N );
+		const raisedMask = d.sw ? new Uint8Array( N * N ) : null; // cells of raised pavement (filled further down, with the drawing)
 		const cell = ( x, z ) => [ x - ox, oz - z ]; // metres east / north inside the chunk
 		const LV = [ null, null, null ], LD = [ null, null, null ];
 		const level = t => LV[ t ] || ( LD[ t ] = new Float32Array( N * N ).fill( 1e9 ), LV[ t ] = new Float32Array( N * N ).fill( NaN ) );
@@ -644,7 +683,7 @@ export class Roads {
 
 		};
 
-		const fillPoly = ( flat, code ) => {
+		const fillPoly = ( flat, code, mark = null ) => {
 
 			let i0 = N, i1 = 0, j0 = N, j1 = 0;
 			const P = [];
@@ -666,7 +705,13 @@ export class Roads {
 
 					// a cell is inside when its centre lies in [ xs[m], xs[m+1] )
 					const e = Math.min( ib, Math.ceil( xs[ m + 1 ] - 0.5 ) - 1 );
-					for ( let i = Math.max( ia, Math.ceil( xs[ m ] - 0.5 ) ); i <= e; i ++ ) if ( ras[ j * N + i ] === 0 || code === 1 ) ras[ j * N + i ] = code;
+					for ( let i = Math.max( ia, Math.ceil( xs[ m ] - 0.5 ) ); i <= e; i ++ ) {
+
+						const q = j * N + i;
+						if ( mark ) { if ( ras[ q ] === 0 || ras[ q ] === code ) { ras[ q ] = code; mark[ q ] = 1; } continue; }
+						if ( ras[ q ] === 0 || code === 1 ) ras[ q ] = code;
+
+					}
 
 				}
 
@@ -752,7 +797,7 @@ export class Roads {
 
 		}
 
-		c.surf = ras; c.roadY = LV[ 0 ]; c.deck = LV[ 1 ]; c.tun = LV[ 2 ]; c.walls = walls.length ? walls : null;
+		c.surf = ras; c.up = raisedMask; c.roadY = LV[ 0 ]; c.deck = LV[ 1 ]; c.tun = LV[ 2 ]; c.walls = walls.length ? walls : null;
 		yield; if ( ! c.alive ) return;
 		// ---- the ground takes the shape of the streets: raised or cut to the road, blending out over 12 m ----
 		if ( LV[ 0 ] ) {
@@ -877,6 +922,36 @@ export class Roads {
 			}
 
 		};
+
+		// raised pavements and traffic islands (scripts/ground/build-ground.py): 4.5 cm over the street, with a kerb face
+		// all round; under the tyres they are paving, and the car rides up on them
+		if ( d.sw ) {
+
+			const { v: V, i: I, e: EG } = d.sw, P = B.paving, base = P.p.length / 3;
+			for ( let k = 0; k < V.length; k += 2 ) P.v( V[ k ], V[ k + 1 ], RAISE + 0.07 );
+			for ( let k = 0; k < I.length; k += 3 ) {
+
+				const a = I[ k ], b = I[ k + 1 ], q = I[ k + 2 ];
+				const cr = ( V[ b * 2 ] - V[ a * 2 ] ) * ( V[ q * 2 + 1 ] - V[ a * 2 + 1 ] ) - ( V[ b * 2 + 1 ] - V[ a * 2 + 1 ] ) * ( V[ q * 2 ] - V[ a * 2 ] );
+				if ( cr < 0 ) P.i.push( base + a, base + b, base + q ); else P.i.push( base + a, base + q, base + b );
+				// raster: paving, raised (cells a street already holds stay street)
+				const tri = [ V[ a * 2 ], V[ a * 2 + 1 ], V[ b * 2 ], V[ b * 2 + 1 ], V[ q * 2 ], V[ q * 2 + 1 ] ];
+				fillPoly( tri, 2, raisedMask );
+
+			}
+
+			for ( const e of EG ) {
+
+				const pts = [];
+				for ( let k = 0; k < e.length; k += 2 ) pts.push( [ e[ k ], e[ k + 1 ] ] );
+				pts.push( pts[ 0 ] );
+				B.kerb.wall( pts, 0, null, 0.055, RAISE + 0.07 );
+
+			}
+
+			if ( tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
+
+		}
 
 		let pierK = 0;
 		for ( const [ kind, width, , , flat ] of d.d || [] ) {
@@ -1489,6 +1564,14 @@ export class Roads {
 
 	}
 
+	// a raised pavement or traffic island under (x, z)
+	raised( x, z ) {
+
+		const c = this.at( x, z );
+		return c && c.up ? c.up[ Math.min( 249, Math.floor( this._fy ) ) * 250 + Math.min( 249, Math.floor( this._fx ) ) ] === 1 : false;
+
+	}
+
 	surfaceIn( c, x, z ) {
 
 		const i = Math.floor( x + ORIGIN_E - c.e0 ), j = Math.floor( - z + ORIGIN_N - c.n0 );
@@ -1682,6 +1765,7 @@ export class Roads {
 		this.falling = this.falling.filter( p => ! c.props.includes( p ) );
 		if ( this._lc === c ) this._lc = null;
 		if ( c.mask ) { this.world.setMask( key, null ); c.mask.dispose(); }
+		if ( c.gcTex ) { this.world.setGroundClass( key, null ); c.gcTex.dispose(); }
 		if ( c.adj || c.roadY ) this.world.resinkGround( c.e0 - ORIGIN_E - 5, - ( c.n0 - ORIGIN_N ) - 255, c.e0 - ORIGIN_E + 255, - ( c.n0 - ORIGIN_N ) + 5 );
 
 	}

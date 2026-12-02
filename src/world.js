@@ -3,6 +3,7 @@ import { GenerateMeshBVHWorker } from 'three-mesh-bvh/worker';
 import { Foliage, patchHide, hiddenDepth } from './foliage.js';
 import { cutMesh, boxBounds, passageCaps } from './passages.js';
 import { chunkBin } from './packs.js';
+const RAISE = 0.045; // raised pavements (src/roads.js RAISE)
 
 // World frame: X = east, Y = up, Z = south (metres, L-EST97 shifted to ORIGIN).
 export const ORIGIN_E = 542000, ORIGIN_N = 6589000;
@@ -47,43 +48,90 @@ const DETAIL = ( () => {
 export const GROUND_TINT = new THREE.Color().setRGB( 1.3, 1.33, 1.4, THREE.LinearSRGBColorSpace );
 const NOMASK = new THREE.DataTexture( new Uint8Array( [ 0, 0, 0, 0 ] ), 1, 1 );
 NOMASK.needsUpdate = true;
-function groundMaterial( offset, ox = 0, oz = 0, mask = null ) {
+// no class map yet (or none for this chunk): lawn everywhere
+const NOCLASS = new THREE.DataTexture( new Uint8Array( [ 0, 0, 255, 255 ] ), 1, 1 );
+NOCLASS.needsUpdate = true;
 
-	// lit so it takes shadows; the tint cancels the sky+sun light so the photo keeps its own brightness
-	const m = new THREE.MeshLambertMaterial( { color: GROUND_TINT, map: PLACEHOLDER, polygonOffset: !! offset, polygonOffsetFactor: offset || 0, polygonOffsetUnits: offset || 0 } );
+// ---------- drawn ground ----------
+// The ground is drawn from a class map per 250 m chunk (1 m cells, built from ETAK land cover and OpenStreetMap,
+// scripts/ground/build-ground.py): lawn, meadow, forest floor, field, sand, gravel, asphalt, paving, setts, marsh,
+// bare earth, scrub, concrete. Each class is a pattern made in the shader, so there is nothing to download and the
+// whole ground is still one material per chunk. The class lookup is jittered by a fraction of a metre, so the edges
+// of a lawn or a yard are not rows of square metres.
+// Grip of each class (codes of vehicle.js GRIP): 0 grass, 1 asphalt, 2 paving, 3 gravel, 4 setts, 5 sand / earth, 7 hard ground
+export const CLASS_GRIP = Uint8Array.from( [ 0, 0, 0, 5, 5, 3, 1, 2, 4, 0, 5, 0, 7 ] );
+const GROUND_GLSL = `
+	vec3 groundColour( float cl, vec2 p, float dn, float big ) {
+
+		vec3 grass = mix( vec3( 0.075, 0.17, 0.034 ), vec3( 0.15, 0.26, 0.055 ), big ) * ( 0.82 + dn * 0.4 );
+		if ( cl < 0.5 ) return grass;
+		if ( cl < 1.5 ) return mix( vec3( 0.16, 0.2, 0.06 ), vec3( 0.24, 0.26, 0.09 ), big ) * ( 0.8 + dn * 0.45 ); // meadow
+		if ( cl < 2.5 ) return mix( vec3( 0.06, 0.08, 0.03 ), vec3( 0.11, 0.1, 0.045 ), big ) * ( 0.75 + dn * 0.5 ); // forest floor
+		if ( cl < 3.5 ) { float row = 0.85 + 0.15 * sin( p.x * 2.1 + p.y * 0.4 ); return vec3( 0.2, 0.15, 0.085 ) * row * ( 0.85 + dn * 0.3 ); } // field
+		if ( cl < 4.5 ) return vec3( 0.42, 0.36, 0.24 ) * ( 0.9 + dn * 0.2 ); // sand
+		if ( cl < 5.5 ) return vec3( 0.26, 0.245, 0.215 ) * ( 0.7 + dn * 0.6 ); // gravel
+		if ( cl < 6.5 ) return vec3( 0.085, 0.087, 0.092 ) * ( 0.85 + dn * 0.3 ); // asphalt
+		if ( cl < 7.5 ) { // pavement slabs, 0.5 m
+			vec2 f = abs( fract( p * 2.0 ) - 0.5 ); float j = smoothstep( 0.47, 0.5, max( f.x, f.y ) );
+			return vec3( 0.3, 0.295, 0.285 ) * ( 0.92 + dn * 0.16 ) * ( 1.0 - j * 0.25 ); }
+		if ( cl < 8.5 ) { // setts
+			vec2 q = p * vec2( 7.0, 9.0 ); q.x += floor( q.y ) * 0.5; vec2 f = abs( fract( q ) - 0.5 );
+			return vec3( 0.2, 0.18, 0.16 ) * ( 0.8 + dn * 0.4 ) * ( 1.0 - smoothstep( 0.38, 0.5, max( f.x, f.y ) ) * 0.45 ); }
+		if ( cl < 9.5 ) return mix( vec3( 0.06, 0.1, 0.04 ), vec3( 0.12, 0.14, 0.06 ), big ) * ( 0.8 + dn * 0.4 ); // marsh
+		if ( cl < 10.5 ) return vec3( 0.19, 0.155, 0.1 ) * ( 0.8 + dn * 0.4 ); // bare earth
+		if ( cl < 11.5 ) return mix( vec3( 0.05, 0.11, 0.03 ), vec3( 0.09, 0.15, 0.04 ), big ) * ( 0.75 + dn * 0.5 ); // scrub
+		vec2 f = abs( fract( p / 3.0 ) - 0.5 ); // concrete yard, 3 m slabs
+		return vec3( 0.2, 0.198, 0.19 ) * ( 0.88 + dn * 0.24 ) * ( 1.0 - smoothstep( 0.493, 0.5, max( f.x, f.y ) ) * 0.3 );
+
+	}`;
+function groundMaterial( offset, ox = 0, oz = 0, mask = null, cls = null ) {
+
+	// lit so it takes shadows; the tint cancels the sky+sun light so the ground keeps its own brightness
+	const m = new THREE.MeshLambertMaterial( { color: GROUND_TINT, polygonOffset: !! offset, polygonOffsetFactor: offset || 0, polygonOffsetUnits: offset || 0 } );
 	m.userData.mask = { value: mask || NOMASK };
+	m.userData.cls = { value: cls || NOCLASS };
+	m.userData.cres = { value: cls ? cls.image.width : 1 };
 	m.userData.mo = { value: new THREE.Vector2( ox, oz ) };
 	m.onBeforeCompile = s => {
 
 		s.uniforms.uDetail = { value: DETAIL };
 		s.uniforms.uMask = m.userData.mask;
+		s.uniforms.uCls = m.userData.cls;
+		s.uniforms.uCRes = m.userData.cres;
 		s.uniforms.uMO = m.userData.mo;
 		s.vertexShader = s.vertexShader
 			.replace( '#include <common>', '#include <common>\nvarying vec3 vGW;' )
 			.replace( '#include <worldpos_vertex>', '#include <worldpos_vertex>\nvGW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;' )
 			.replace( '#include <fog_vertex>', '#include <fog_vertex>\nvGW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;' );
 		s.fragmentShader = s.fragmentShader
-			.replace( '#include <common>', '#include <common>\nvarying vec3 vGW;\nuniform sampler2D uDetail;\nuniform sampler2D uMask;\nuniform vec2 uMO;' )
+			.replace( '#include <common>', '#include <common>\nvarying vec3 vGW;\nuniform sampler2D uDetail;\nuniform sampler2D uMask;\nuniform sampler2D uCls;\nuniform float uCRes;\nuniform vec2 uMO;\n' + GROUND_GLSL )
 			.replace( '#include <map_fragment>', `#include <map_fragment>
-				if ( texture2D( uMask, vec2( vGW.x - uMO.x, uMO.y - vGW.z ) / 250.0 ).r > 0.5 ) discard;
+				vec2 cuv = vec2( vGW.x - uMO.x, uMO.y - vGW.z ) / 250.0;
+				if ( texture2D( uMask, cuv ).r > 0.5 ) discard;
 				float dn = texture2D( uDetail, vGW.xz * 0.45 ).r * 0.65 + texture2D( uDetail, vGW.xz * 0.07 ).r * 0.35;
-				#ifdef USE_MAP
-				// Drawn ground instead of the aerial photo: the photo (blurred, so parked cars and painted shadows go)
-				// only says what is where. Green is grass, the rest is paving, light or dark, or bare earth.
-				vec3 ph = texture2D( map, vMapUv, 0.6 ).rgb;
-				float lum = dot( ph, vec3( 0.3, 0.55, 0.15 ) );
-				float gi = ( ph.g - max( ph.r, ph.b ) ) / ( lum + 0.02 );
-				float olive = ( min( ph.r, ph.g ) - ph.b ) / ( lum + 0.02 ) * step( ph.r * 0.9, ph.g );
-				float veg = smoothstep( 0.02, 0.08, max( gi, olive * 0.45 - 0.03 ) );
 				float big = texture2D( uDetail, vGW.xz * 0.011 ).r;
-				vec3 grass = mix( vec3( 0.075, 0.17, 0.034 ), vec3( 0.15, 0.26, 0.055 ), big ) * ( 0.82 + dn * 0.4 );
-				float warm = smoothstep( 0.1, 0.35, ( ph.r - ph.b ) / ( lum + 0.02 ) );
-				vec3 hard = mix( vec3( 0.13, 0.135, 0.145 ), vec3( 0.3, 0.295, 0.275 ), smoothstep( 0.05, 0.3, lum ) );
-				hard = mix( hard, vec3( 0.17, 0.165, 0.085 ), warm * 0.7 ) * ( 0.9 + dn * 0.2 ); // bare earth and last year's grass: olive, close to the lawn
-				diffuseColor.rgb = diffuse * mix( hard, grass, veg );
-				#else
-				diffuseColor.rgb *= 0.8 + dn * 0.42;
-				#endif` );
+				// Each cell holds its main class, the other class in it and the main one's share. Over the four cells around
+				// the point every candidate class gets the nearness-weighted share it has; the edge between two classes is
+				// where their shares meet, so it runs straight through the cells (as drawn at build time), not as a staircase.
+				vec2 jit = ( vec2( texture2D( uDetail, vGW.xz * 2.3 ).r, texture2D( uDetail, vGW.zx * 2.1 + 0.37 ).r ) - 0.5 ) * 0.06;
+				vec2 g = clamp( cuv * uCRes + jit * uCRes / 250.0, 0.5, uCRes - 0.5 ) - 0.5, g0 = floor( g ), fw = g - g0;
+				vec3 t0 = texture2D( uCls, ( g0 + vec2( 0.5, 0.5 ) ) / uCRes ).rgb, t1 = texture2D( uCls, ( g0 + vec2( 1.5, 0.5 ) ) / uCRes ).rgb;
+				vec3 t2 = texture2D( uCls, ( g0 + vec2( 0.5, 1.5 ) ) / uCRes ).rgb, t3 = texture2D( uCls, ( g0 + vec2( 1.5, 1.5 ) ) / uCRes ).rgb;
+				vec4 A = floor( vec4( t0.r, t1.r, t2.r, t3.r ) * 255.0 + 0.5 ), Bc = floor( vec4( t0.g, t1.g, t2.g, t3.g ) * 255.0 + 0.5 ), cov = vec4( t0.b, t1.b, t2.b, t3.b );
+				vec4 w = vec4( ( 1.0 - fw.x ) * ( 1.0 - fw.y ), fw.x * ( 1.0 - fw.y ), ( 1.0 - fw.x ) * fw.y, fw.x * fw.y );
+				vec4 share = w * cov, other = w * ( 1.0 - cov );
+				#define SCORE( X ) ( dot( share, vec4( equal( A, vec4( X ) ) ) ) + dot( other, vec4( equal( Bc, vec4( X ) ) ) ) )
+				float s0 = SCORE( A.x ), s1 = SCORE( A.y ), s2 = SCORE( A.z ), s3 = SCORE( A.w ), s4 = SCORE( Bc.x ), s5 = SCORE( Bc.y ), s6 = SCORE( Bc.z ), s7 = SCORE( Bc.w );
+				float cl = A.x, best = s0;
+				if ( s1 > best ) { best = s1; cl = A.y; } if ( s2 > best ) { best = s2; cl = A.z; } if ( s3 > best ) { best = s3; cl = A.w; }
+				if ( s4 > best ) { best = s4; cl = Bc.x; } if ( s5 > best ) { best = s5; cl = Bc.y; } if ( s6 > best ) { best = s6; cl = Bc.z; } if ( s7 > best ) { best = s7; cl = Bc.w; }
+				float c2 = cl, sec = 0.0;
+				if ( A.x != cl && s0 > sec ) { sec = s0; c2 = A.x; } if ( A.y != cl && s1 > sec ) { sec = s1; c2 = A.y; } if ( A.z != cl && s2 > sec ) { sec = s2; c2 = A.z; } if ( A.w != cl && s3 > sec ) { sec = s3; c2 = A.w; }
+				if ( Bc.x != cl && s4 > sec ) { sec = s4; c2 = Bc.x; } if ( Bc.y != cl && s5 > sec ) { sec = s5; c2 = Bc.y; } if ( Bc.z != cl && s6 > sec ) { sec = s6; c2 = Bc.z; } if ( Bc.w != cl && s7 > sec ) { sec = s7; c2 = Bc.w; }
+				vec3 gcol = groundColour( cl, vGW.xz, dn, big );
+				// a narrow soft seam where the two shares are close
+				if ( c2 != cl ) gcol = mix( groundColour( c2, vGW.xz, dn, big ), gcol, smoothstep( 0.0, 0.12, best - sec ) * 0.5 + 0.5 );
+				diffuseColor.rgb = diffuse * gcol;` );
 
 	};
 
@@ -288,6 +336,7 @@ export class World {
 		this.onTreeFall = null;
 		this.foliage = new Foliage( this );
 		this.masks = new Map();
+		this.gclass = new Map(); // chunk key -> { tex, arr } the drawn ground's class map (from the road chunk)
 
 	}
 
@@ -352,6 +401,15 @@ export class World {
 	smoothAt( x, z ) { return this.sample( x, z, true ); }
 
 	// tunnel mouths: a mask per chunk, where the ground is not drawn
+	// the class map of a chunk's ground (src/roads.js decodes it from the road chunk): size x size cells, row 0 at the south edge
+	setGroundClass( key, g ) {
+
+		if ( g ) this.gclass.set( key, g ); else this.gclass.delete( key );
+		const c = this.chunks.get( key );
+		if ( c ) { c.material.userData.cls.value = g ? g.tex : NOCLASS; c.material.userData.cres.value = g ? g.size : 1; }
+
+	}
+
 	setMask( key, tex ) {
 
 		if ( tex ) this.masks.set( key, tex ); else this.masks.delete( key );
@@ -394,7 +452,17 @@ export class World {
 
 	groundClass( x, z ) {
 
-		const [ cx, cy ] = this.chunkOf( x, z ), c = this.chunks.get( cx + '_' + cy );
+		const [ cx, cy ] = this.chunkOf( x, z ), key = cx + '_' + cy, g = this.gclass.get( key );
+		if ( g ) {
+
+			const { gridE, gridN, chunk } = this.manifest;
+			const i = x + ORIGIN_E - gridE - cx * chunk, j = - z + ORIGIN_N - gridN - cy * chunk;
+			const k = g.size / chunk, a = Math.floor( i * k ), b = Math.floor( j * k );
+			return a < 0 || b < 0 || a >= g.size || b >= g.size ? 0 : CLASS_GRIP[ g.arr[ b * g.size + a ] ] || 0;
+
+		}
+
+		const c = this.chunks.get( key );
 		if ( ! c || ! c.cls ) return 0;
 		const r = c.rect, i = Math.floor( ( x + ORIGIN_E - r.e0 ) / r.size * CLS ), j = Math.floor( ( r.n0 + r.size + z - ORIGIN_N ) / r.size * CLS );
 		return i < 0 || j < 0 || i >= CLS || j >= CLS ? 0 : c.cls[ j * CLS + i ];
@@ -445,7 +513,7 @@ export class World {
 
 			const d = this.roads.driveY( x, z, yRef );
 			if ( d !== null ) return d;
-			if ( this.roads.surface( x, z ) ) return this.height( x, z ) + 0.065 + this.roads.railBump( x, z );
+			if ( this.roads.surface( x, z ) ) return this.height( x, z ) + 0.065 + ( this.roads.raised( x, z ) ? RAISE : 0 ) + this.roads.railBump( x, z );
 			const wl = this.roads.waterLevel( x, z );
 			if ( wl !== null ) return Math.min( this.height( x, z ), wl - 4 ); // deep enough to drown in
 
@@ -617,7 +685,7 @@ export class World {
 		const c = { cx, cy, e0, n0, alive: true, loaded: false, texZ: 0, texBusy: false, ground: null, bld: null, trees: null, treesLod: - 1 };
 		c.rect = { e0: e0 - 125, n0: n0 - 125, size: chunk + 250 };
 		const key = cx + '_' + cy;
-		c.material = groundMaterial( 1, e0 - ORIGIN_E, - ( n0 - ORIGIN_N ), this.masks.get( key ) ); // pushed back a little: the sharp photo patches win over it
+		c.material = groundMaterial( 1, e0 - ORIGIN_E, - ( n0 - ORIGIN_N ), this.masks.get( key ), this.gclass.get( key )?.tex ); // pushed back a little: the streets win over it
 		c.bmat = buildingMaterial();
 		const [ tx, ty ] = this.tileKey( e0 + 1, n0 + 1 );
 
@@ -1001,8 +1069,7 @@ export class World {
 			// The clone shares the tile's pixels. needsUpdate would mark the pixels themselves as changed and send the
 			// whole tile to the card again for every chunk; raising the version alone only binds the texture already there.
 			tex.version = 1;
-			c.material.map = tex; c.material.needsUpdate = true;
-			c.bmat.map = tex; c.bmat.needsUpdate = true;
+			c.bmat.map = tex; c.bmat.needsUpdate = true; // roofs keep their photo colour; the ground is drawn from the class map
 
 		} );
 
@@ -1019,7 +1086,7 @@ export class World {
 		if ( c.ground ) this.group.remove( c.ground );
 		if ( c.bld ) this.group.remove( c.bld );
 		if ( c.trees ) this.group.remove( c.trees );
-		this.defer( () => { if ( c.ground ) c.ground.geometry.dispose(); if ( c.material.map && c.material.map !== PLACEHOLDER ) c.material.map.dispose(); c.material.dispose(); } );
+		this.defer( () => { if ( c.ground ) c.ground.geometry.dispose(); if ( c.bmat.map && c.bmat.map !== PLACEHOLDER ) c.bmat.map.dispose(); c.material.dispose(); } );
 		this.defer( () => { if ( c.bld ) { c.bld.geometry.disposeBoundsTree(); c.bld.geometry.dispose(); } c.bmat.dispose(); } );
 		if ( c.trees ) this.defer( () => c.trees.children.forEach( m => m.dispose() ) );
 

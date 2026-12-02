@@ -703,7 +703,8 @@ try {
 
 	// a short street underpass stays a street on the ground (better than a dead end); garage ramps go
 	let flat = 0;
-	for ( const r of roads ) if ( r.tunnel && r.kind <= 2 && ( r.runLen || 0 ) < 130 ) { r.tunnel = 0; flat ++; }
+	// (it runs under a building, as Tatari does at no. 64: the building gets a passage cut through it, not a wall across the street)
+	for ( const r of roads ) if ( r.tunnel && r.kind <= 2 && ( r.runLen || 0 ) < 130 ) { r.tunnel = 0; r.passage = 1; flat ++; }
 	console.log( 'short underpasses kept at ground level', flat );
 	const car = roads.filter( r => r.kind <= 3 && ! r.tunnel || r.tunnel && r.kind <= 2 );
 	console.log( 'tunnel ways kept', car.filter( r => r.tunnel ).length, 'of', roads.filter( r => r.tunnel ).length );
