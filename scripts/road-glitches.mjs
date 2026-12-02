@@ -102,7 +102,10 @@ for ( const f of readdirSync( DIR ).filter( f => /^pk_o_.*\.txt$/.test( f ) ) ) 
 			const L = X ? X[ 2 ] : len, tpOf = s => ! X ? null : s < 0.5 ? [ X[ 3 ], X[ 5 ] ] : s > L - 0.5 ? [ X[ 7 ], X[ 9 ] ] : null;
 			const add = ( i, j, s ) => {
 
-				const x = flat[ i * 2 ], z = flat[ i * 2 + 1 ], dx = flat[ j * 2 ] - x, dz = flat[ j * 2 + 1 ] - z, dl = Math.hypot( dx, dz ) || 1;
+				// direction towards a point at least 6 m along, as the map build pairs ways (prepare-extra outDir)
+				const x = flat[ i * 2 ], z = flat[ i * 2 + 1 ], st = j > i ? 1 : - 1;
+				while ( Math.hypot( flat[ j * 2 ] - x, flat[ j * 2 + 1 ] - z ) < 6 && j + st >= 0 && j + st < n ) j += st;
+				const dx = flat[ j * 2 ] - x, dz = flat[ j * 2 + 1 ] - z, dl = Math.hypot( dx, dz ) || 1;
 				const key = Math.round( x * 5 ) + ',' + Math.round( z * 5 );
 				let e = ends.get( key ); if ( ! e ) ends.set( key, e = [] );
 				// one way piece split at a chunk border shows up twice at the same point with the same direction: keep one
@@ -161,7 +164,11 @@ for ( const [ key, e ] of ends ) {
 		// a junction hides the step only if the cross street is wide enough to cover it (a 3 m drive across a road that
 		// narrows from 14 to 7 m leaves the step in plain view)
 		const hidden = cross >= Math.min( 6, Math.abs( a.width - b.width ) * 1.5 );
-		const where = cross > 0 ? ( hidden ? 'junction' : 'drive' ) : ! others.length ? 'mid' : others.every( shallow ) ? 'ramp' : 'junction';
+		let where = cross > 0 ? ( hidden ? 'junction' : 'drive' ) : ! others.length ? 'mid' : others.every( shallow ) ? 'ramp' : 'junction';
+		// a fork: the wide road splits into the narrow one and another branch, and the two branches together are at least as
+		// wide (or two roads join into one). The wide end then sits between both branches, nothing sticks out.
+		const wide = a.width > b.width ? a : b, narrow = wide === a ? b : a;
+		if ( where !== 'junction' && others.some( o => o.dx * narrow.dx + o.dz * narrow.dz > Math.cos( 70 * Math.PI / 180 ) && o.width + narrow.width >= wide.width - LIMIT ) ) where = 'junction';
 		// at a ramp a mainline that loses (or gains) exactly the ramp's lanes is a lane drop as built; still a square step on
 		// screen, but a smaller one than a lane count that is simply wrong
 		const rampLanes = where === 'ramp' ? others.reduce( ( t, o ) => t + o.lanes, 0 ) : 0;
