@@ -3,6 +3,7 @@ import { computeBoundsTree, disposeBoundsTree, acceleratedRaycast } from 'three-
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { World, toWorld } from './world.js';
 import { Vehicle, CAR_SPECS, IDLE, ASSIST_PRESETS, presetOf } from './vehicle.js';
+import { loadJolt, JoltSim } from './jolt-vehicle.js';
 import { buildCar, rumble, carModelsReady, carColors } from './car.js';
 import './menu.css';
 import { toLest } from './lest.js';
@@ -90,7 +91,10 @@ const S = {
 	exhaust: store.get( 'exhaust', 0 ),
 	tacho: store.get( 'tacho', 0 ),
 	fps: store.get( 'fps', 0 ),
+	phys: store.get( 'phys', 'classic' ), // 'classic' or 'jolt' (full simulation)
+	tune: store.get( 'tune', {} ), // the player's car setups for the Jolt model, per car id (carsetup.js)
 };
+if ( ! [ 'classic', 'jolt' ].includes( S.phys ) ) S.phys = 'classic';
 // the old on/off sound switch became two levels (game sound, music): "off" there means both at zero
 if ( store.get( 'muted', false ) ) { S.sfx = 0; S.music = 0; store.set( 'sfx', 0 ); store.set( 'music', 0 ); store.set( 'muted', false ); }
 if ( ! CAR_SPECS.find( c => c.id === S.car ) ) S.car = 'rally';
@@ -292,6 +296,7 @@ scene.add( wall );
 const world = new World( scene );
 const vehicle = new Vehicle( world );
 vehicle.setAssist( S.aid );
+vehicle.tune = S.tune[ S.car ] || {};
 world.onTreeFall = h => audio.play( 'treefall', Math.min( 1, 0.4 + h / 25 ) );
 const roads = new Roads( world );
 roads.env = envTex;
@@ -331,6 +336,7 @@ function selectCar( id ) {
 	const spec = specOf( id );
 	vehicle.setSpec( spec );
 	vehicle.setAssist( S.aid );
+	vehicle.tune = S.tune[ id ] || {};
 	audio.setCar( id );
 	makeCar( id );
 	if ( started && ! spawning ) vehicle.place( vehicle.pos.x, vehicle.pos.z, vehicle.yaw );
@@ -458,6 +464,7 @@ const OPTS = {
 	esc: { label: 'Stabiilsuskontroll', values: [ 2, 1, 0 ], names: [ 'Täis', 'Sport', 'Väljas' ], get: () => S.aid.esc, set: v => setAid( { esc: v } ) },
 	steer: { label: 'Roolimisabi', values: [ 2, 1, 0 ], names: [ 'Täis', 'Osaline', 'Väljas' ], get: () => S.aid.steer, set: v => setAid( { steer: v } ) },
 	brake: { label: 'Pidurdusabi', values: [ true, false ], names: [ 'Sees', 'Väljas' ], get: () => S.aid.brake, set: v => setAid( { brake: v } ) },
+	phys: { label: 'Füüsika', values: [ 'classic', 'jolt' ], names: [ 'Klassikaline', 'Jolt (simulatsioon)' ], get: () => S.phys, set: v => setPhys( v ) },
 	box: { label: 'Käigukast', values: [ 'auto', 'semi', 'manual' ], names: [ 'Automaat', 'Poolautomaat', 'Manuaal' ], get: () => S.aid.box, set: v => setAid( { box: v } ) },
 	car: { label: 'Auto', values: CAR_SPECS.map( c => c.id ), names: CAR_SPECS.map( c => c.name ), get: () => S.car, set: v => selectCar( v ) },
 	color: { label: 'Värv', values: [ 0, 1, 2, 3, 4, 'x' ], names: [ 'Tehase', 'Värv 2', 'Värv 3', 'Värv 4', 'Värv 5', 'Oma' ], get: () => typeof S.colors[ S.car ] === 'string' ? 'x' : S.colors[ S.car ] || 0, set: v => { setPaint( v === 'x' ? $( 'g-color' ).value : v ); } },
@@ -492,6 +499,37 @@ function setAid( a ) {
 
 }
 
+// which physics drives the car: the classic model, or the full Jolt simulation (its WASM is loaded the first time)
+function setPhys( v, quiet ) {
+
+	S.phys = v; store.set( 'phys', v );
+	if ( ! quiet ) track( 'set', 'phys', v );
+	if ( v === 'classic' ) {
+
+		if ( vehicle.physics === 'jolt' ) {
+
+			// carry on from where the simulation left the car: wheels rolling at road speed
+			const roll = vehicle.speed / vehicle.radius;
+			for ( const w of vehicle.wheels ) { w.omega = roll; w.kappa = 0; w.comp = 0; }
+
+		}
+
+		vehicle.physics = 'classic';
+		return;
+
+	}
+
+	loadJolt().then( () => {
+
+		if ( S.phys !== 'jolt' ) return;
+		if ( ! vehicle.sim ) vehicle.sim = new JoltSim( vehicle );
+		vehicle.physics = 'jolt';
+		if ( ! quiet ) toast( t( 'Füüsika: Jolt (simulatsioon)' ) );
+
+	} ).catch( e => { console.error( e ); toast( t( 'Jolti ei saanud laadida' ) ); S.phys = 'classic'; refreshUI(); } );
+
+}
+
 function setPaint( v ) {
 
 	S.colors[ S.car ] = v; store.set( 'colors', S.colors );
@@ -515,7 +553,7 @@ function applyTune() {
 }
 
 // How each option is drawn: cyc = value with arrows, seg = every value as a button, sw = colour chips, slider = a volume slider.
-const UI = { aid: 'seg', abs: 'seg', tc: 'seg', esc: 'seg', steer: 'seg', brake: 'seg', box: 'seg', car: 'cyc', color: 'sw', rim: 'sw', height: 'seg', exhaust: 'seg', place: 'cyc', cam: 'seg', tacho: 'seg', fps: 'seg', detail: 'seg', sfx: 'slider', music: 'slider' };
+const UI = { phys: 'seg', aid: 'seg', abs: 'seg', tc: 'seg', esc: 'seg', steer: 'seg', brake: 'seg', box: 'seg', car: 'cyc', color: 'sw', rim: 'sw', height: 'seg', exhaust: 'seg', place: 'cyc', cam: 'seg', tacho: 'seg', fps: 'seg', detail: 'seg', sfx: 'slider', music: 'slider' };
 const muteMem = {};
 const pctText = v => v <= 0 ? t( 'Väljas' ) : Math.round( v * 100 ) + '%';
 
@@ -577,12 +615,13 @@ function buildOpts( el, keys ) {
 
 }
 
-const AIDS = [ 'aid', 'abs', 'tc', 'esc', 'steer', 'brake', 'box' ];
+const AIDS = [ 'phys', 'aid', 'abs', 'tc', 'esc', 'steer', 'brake', 'box' ];
 buildOpts( $( 'maids' ), AIDS );
 buildOpts( $( 'mopts' ), [ 'cam', 'tacho' ] );
 buildOpts( $( 'msound' ), [ 'music', 'sfx' ] );
 buildOpts( $( 'mgfx' ), [ 'detail', 'fps' ] );
 buildOpts( $( 'paids' ), AIDS );
+if ( S.phys === 'jolt' ) setPhys( 'jolt', true );
 buildOpts( $( 'pdrive' ), [ 'cam', 'tacho' ] );
 buildOpts( $( 'popts' ), [ 'car', 'color', 'rim', 'height', 'exhaust' ] );
 buildOpts( $( 'pgfx' ), [ 'detail', 'fps' ] );
@@ -2381,7 +2420,7 @@ function trackStart() {
 	const day = new Date().toISOString().slice( 0, 10 );
 	if ( store.get( 'evday', '' ) === day ) return;
 	store.set( 'evday', day );
-	const snap = { car: S.car, aid: presetOf( S.aid ), box: S.aid.box, cam: S.cam, tacho: S.tacho, fps: S.fps, detail: S.detail, sfx: S.sfx, music: S.music, shuffle: audio.shuffle, exhaust: S.exhaust, height: S.height, signedin: !! account.user };
+	const snap = { car: S.car, phys: S.phys, aid: presetOf( S.aid ), box: S.aid.box, cam: S.cam, tacho: S.tacho, fps: S.fps, detail: S.detail, sfx: S.sfx, music: S.music, shuffle: audio.shuffle, exhaust: S.exhaust, height: S.height, signedin: !! account.user };
 	for ( const k in snap ) track( 'daily', k, snap[ k ] );
 
 }

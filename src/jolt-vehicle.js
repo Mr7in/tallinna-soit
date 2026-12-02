@@ -1,0 +1,520 @@
+import * as THREE from 'three';
+import { IDLE, GRIP, DRAG } from './vehicle.js';
+import { setupOf } from './carsetup.js';
+
+// Full car simulation on Jolt Physics (WASM, MIT): a rigid body with a wheeled-vehicle constraint (suspension
+// springs and dampers, anti-roll bars, engine torque curve, clutch, gearbox, limited-slip differentials, tyre
+// friction curves against slip ratio and slip angle). It drives the same Vehicle object as the classic model
+// (pos, quat, vel, wheels, rpm, gear ...), so the rest of the game does not know which one is running.
+//
+// The streets are not Jolt bodies: under each wheel a small box is laid on world.ground() every step (the same
+// ground the classic model reads, bridges and kerbs included), and the wheel rays hit that. Buildings, trees and
+// walls still use the classic sphere collision (vehicle.collide()) on the state Jolt hands back.
+
+let J = null, loading = null;
+export function loadJolt() {
+
+	if ( J ) return Promise.resolve( J );
+	return loading || ( loading = import( 'jolt-physics/wasm' ).then( m => m.default() ).then( j => ( J = j ) ) );
+
+}
+
+const L_GROUND = 0, L_CAR = 1;
+const H = 1 / 120; // physics step (a fixed rate: the same car at any frame rate)
+const clamp = ( v, a, b ) => Math.max( a, Math.min( b, v ) );
+const OPEN = 3.4e38; // Jolt: an open differential
+const lsdRatio = pct => pct <= 0 ? OPEN : 1.1 + ( 100 - pct ) / 100 * 2.4; // 100 % = locked (ratio 1.1), 50 % = 2.3
+const V3 = THREE.Vector3;
+
+export class JoltSim {
+
+	constructor( vehicle ) {
+
+		this.v = vehicle;
+		const s = new J.JoltSettings();
+		const pairs = new J.ObjectLayerPairFilterTable( 2 );
+		pairs.EnableCollision( L_GROUND, L_CAR );
+		const bp = new J.BroadPhaseLayerInterfaceTable( 2, 2 );
+		bp.MapObjectToBroadPhaseLayer( L_GROUND, new J.BroadPhaseLayer( 0 ) );
+		bp.MapObjectToBroadPhaseLayer( L_CAR, new J.BroadPhaseLayer( 1 ) );
+		s.mObjectLayerPairFilter = pairs;
+		s.mBroadPhaseLayerInterface = bp;
+		s.mObjectVsBroadPhaseLayerFilter = new J.ObjectVsBroadPhaseLayerFilterTable( bp, 2, pairs, 2 );
+		this.jolt = new J.JoltInterface( s );
+		J.destroy( s );
+		this.ps = this.jolt.GetPhysicsSystem();
+		this.bi = this.ps.GetBodyInterface();
+		this.tv = new J.Vec3( 0, 0, 0 ); this.tv2 = new J.Vec3( 0, 0, 0 ); this.tr = new J.RVec3( 0, 0, 0 ); this.tq = new J.Quat( 0, 0, 0, 1 );
+		this.right = new J.Vec3( 1, 0, 0 ); this.upV = new J.Vec3( 0, 1, 0 );
+
+		// the road under each wheel: a 1.4 m square laid on the ground every step
+		const pad = new J.BoxShapeSettings( new J.Vec3( 0.7, 0.1, 0.7 ), 0.02 ).Create().Get();
+		this.pads = [ 0, 1, 2, 3 ].map( () => {
+
+			const b = new J.BodyCreationSettings( pad, new J.RVec3( 0, - 1000, 0 ), new J.Quat( 0, 0, 0, 1 ), J.EMotionType_Static, L_GROUND );
+			b.mFriction = 1;
+			const body = this.bi.CreateBody( b );
+			this.bi.AddBody( body.GetID(), J.EActivation_DontActivate );
+			J.destroy( b );
+			return body; // (keep the Body: a BodyID returned by value is a shared temporary in the JS binding)
+
+		} );
+
+		this.grip = [ 1, 1, 1, 1 ];
+		this.acc = 0; this.clutch = 1; this.boost = 0; this.built = null;
+		this._t = { up: new V3(), fwd: new V3(), left: new V3(), a: new V3(), b: new V3(), q: new THREE.Quaternion(), q2: new THREE.Quaternion(), Y: new V3( 0, 1, 0 ), n: new V3() };
+
+	}
+
+	// (re)build the car body and its vehicle constraint from the car's setup
+	build() {
+
+		const v = this.v, spec = v.spec, S = this.setup = setupOf( spec, v.tune || {} );
+		this.built = { spec, rest: v.rest, tune: JSON.stringify( v.tune || {} ) };
+		this.dispose();
+
+		const zc = ( spec.axle[ 0 ] + spec.axle[ 1 ] ) / 2, l = spec.axle[ 0 ] - spec.axle[ 1 ] + 1.8;
+		// body: a box the size of the car, centre of mass at the body origin (the classic model's origin)
+		const box = new J.BoxShapeSettings( new J.Vec3( 0.89, 0.62, l / 2 ), 0.05 );
+		const moved = new J.RotatedTranslatedShapeSettings( new J.Vec3( 0, 0.25, zc ), new J.Quat( 0, 0, 0, 1 ), box );
+		const shape = new J.OffsetCenterOfMassShapeSettings( new J.Vec3( 0, - 0.25, - zc ), moved ).Create().Get();
+		const b = new J.BodyCreationSettings( shape, new J.RVec3( v.pos.x, v.pos.y, v.pos.z ), new J.Quat( v.quat.x, v.quat.y, v.quat.z, v.quat.w ), J.EMotionType_Dynamic, L_CAR );
+		b.mOverrideMassProperties = J.EOverrideMassProperties_CalculateInertia;
+		b.mMassPropertiesOverride.mMass = spec.mass;
+		b.mInertiaMultiplier = 1.1;
+		b.mAllowSleeping = false;
+		b.mLinearDamping = 0; b.mAngularDamping = 0.15;
+		b.mFriction = 0.3;
+		this.body = this.bi.CreateBody( b );
+		this.bi.AddBody( this.body.GetID(), J.EActivation_Activate );
+		J.destroy( b );
+
+		const vs = new J.VehicleConstraintSettings();
+		vs.mMaxPitchRollAngle = Math.PI;
+		vs.mWheels.clear();
+		const lock = S.lock * Math.PI / 180;
+		this.lock = lock;
+		for ( let i = 0; i < 4; i ++ ) {
+
+			const w = new J.WheelSettingsWV(), front = i < 2;
+			w.mPosition = new J.Vec3( ( i % 2 ? - 1 : 1 ) * spec.track, - 0.05, spec.axle[ front ? 0 : 1 ] );
+			w.mSuspensionMinLength = 0.05;
+			w.mSuspensionMaxLength = v.rest;
+			w.mSuspensionSpring.mFrequency = front ? S.freqF : S.freqR;
+			w.mSuspensionSpring.mDamping = S.damp;
+			w.mRadius = spec.r || 0.31;
+			w.mWidth = 0.22;
+			w.mInertia = 1.0; w.mAngularDamping = 0.2;
+			w.mMaxSteerAngle = front ? lock : 0;
+			w.mMaxBrakeTorque = front ? S.brake : S.brake * ( 100 - S.brakeBal ) / S.brakeBal;
+			w.mMaxHandBrakeTorque = front ? 0 : S.hand;
+			// tyres: grip builds to a peak, then falls away in a slide (longitudinal against slip ratio, lateral against degrees)
+			const g = S.grip, sg = S.slideGrip / 100, gl = g * ( 1 + ( front ? 1 : - 1 ) * S.gripBal / 200 );
+			const lo = w.mLongitudinalFriction; lo.Clear();
+			for ( const [ x, y ] of [ [ 0, 0 ], [ 0.1, g ], [ 0.4, g * sg ], [ 1, g * sg * 0.95 ] ] ) lo.AddPoint( x, y );
+			const la = w.mLateralFriction; la.Clear();
+			for ( const [ x, y ] of [ [ 0, 0 ], [ S.peakAngle, gl ], [ S.peakAngle + 14, gl * sg ], [ 90, gl * sg * 0.9 ] ] ) la.AddPoint( x, y );
+			vs.mWheels.push_back( w );
+
+		}
+
+		vs.mAntiRollBars.clear();
+		for ( const [ a, k ] of [ [ 0, S.arbF ], [ 2, S.arbR ] ] ) {
+
+			const r = new J.VehicleAntiRollBar();
+			r.mLeftWheel = a; r.mRightWheel = a + 1; r.mStiffness = k;
+			vs.mAntiRollBars.push_back( r );
+
+		}
+
+		const c = new J.WheeledVehicleControllerSettings();
+		const peak = Math.max( ...spec.curve.map( p => p[ 1 ] ) );
+		c.mEngine.mMaxTorque = peak * S.power / 100;
+		c.mEngine.mMinRPM = IDLE;
+		c.mEngine.mMaxRPM = spec.limit;
+		c.mEngine.mInertia = 0.2;
+		c.mEngine.mAngularDamping = 0.15;
+		const nt = c.mEngine.mNormalizedTorque; nt.Clear();
+		nt.AddPoint( 0, spec.curve[ 0 ][ 1 ] / peak );
+		for ( const [ r, t ] of spec.curve ) nt.AddPoint( r / spec.limit, t / peak );
+		const tr = c.mTransmission;
+		tr.mMode = J.ETransmissionMode_Manual;
+		tr.mGearRatios.clear(); for ( const g of spec.gears ) tr.mGearRatios.push_back( g );
+		tr.mReverseGearRatios.clear(); tr.mReverseGearRatios.push_back( - 3.3 );
+		tr.mClutchStrength = 10;
+		tr.mSwitchTime = 0.1;
+		c.mDifferentials.clear();
+		const share = spec.drive === 'awd' ? S.split / 100 : spec.drive === 'fwd' ? 1 : 0;
+		for ( const [ a, sh, lsd ] of [ [ 0, share, S.lsdF ], [ 2, 1 - share, S.lsdR ] ] ) {
+
+			if ( sh <= 0 ) continue;
+			const d = new J.VehicleDifferentialSettings();
+			d.mLeftWheel = a; d.mRightWheel = a + 1;
+			d.mDifferentialRatio = S.final;
+			d.mLeftRightSplit = 0.5;
+			d.mLimitedSlipRatio = lsdRatio( lsd );
+			d.mEngineTorqueRatio = sh;
+			c.mDifferentials.push_back( d );
+
+		}
+
+		c.mDifferentialLimitedSlipRatio = spec.drive === 'awd' ? 1.6 : OPEN;
+		vs.mController = c;
+
+		this.con = new J.VehicleConstraint( this.body, vs );
+		this.tester = new J.VehicleCollisionTesterRay( L_CAR, new J.Vec3( 0, 1, 0 ), 80 * Math.PI / 180 );
+		this.con.SetVehicleCollisionTester( this.tester );
+		// grip by what the tyre stands on (asphalt, paving, gravel, sand, grass ...)
+		const cb = this.cb = new J.VehicleConstraintCallbacksJS();
+		cb.GetCombinedFriction = ( i, dir, f ) => f * this.grip[ i ];
+		cb.OnPreStepCallback = () => {};
+		cb.OnPostCollideCallback = () => {};
+		cb.OnPostStepCallback = () => {};
+		cb.SetVehicleConstraint( this.con );
+		this.ps.AddConstraint( this.con );
+		this.listener = new J.VehicleConstraintStepListener( this.con );
+		this.ps.AddStepListener( this.listener );
+		this.ctl = J.castObject( this.con.GetController(), J.WheeledVehicleController );
+		// Tyre forces, per wheel and step. Jolt brakes a wheel by stopping it and letting the body slide on it up to the
+		// tyre's friction at that slip, and it reads the two friction curves on their own. Here:
+		//  - braking: below the tyre's peak the wheel still rolls (full side grip, peak braking force); past it the wheel
+		//    locks (sliding force, little side grip). ABS keeps it at the peak: full braking and the car still steers.
+		//  - a wheel spinning or dragging along its length gives up side grip (friction ellipse)
+		//  - the handbrake takes the rear tyres' side grip progressively (tap = a nudge, hold = the tail comes round)
+		const tc = this.tcb = new J.WheeledVehicleControllerCallbacksJS();
+		this.bd = [ 0, 0, 0, 0 ]; this.locked = [ 0, 0, 0, 0 ];
+		tc.OnTireMaxImpulseCallback = ( i, res, susp, lonF, latF, lonS, latS, dt ) => {
+
+			res = J.wrapPointer( res, J.TireMaxImpulseCallbackResult );
+			const peak = this.setup.grip * this.grip[ i ];
+			let lon = lonF, lat = latF;
+			if ( this.bd[ i ] > 0 ) {
+
+				const u = this.bd[ i ] * dt / ( spec.r || 0.31 ) / Math.max( 1e-6, peak * susp ); // brake asked / tyre can give
+				const abs = this.v.assist.abs && ! ( i > 1 && this.v.handT > 0 );
+				if ( u > 1 && ! abs ) { this.locked[ i ] = 1; lat *= 0.35; } // locked: slides on, barely steers
+				else { this.locked[ i ] = abs && u > 1 ? 2 : 0; lon = peak; lat *= Math.sqrt( 1 - 0.45 * Math.min( 1, u ) ** 2 ); }
+
+			} else {
+
+				this.locked[ i ] = 0;
+				const gx = Math.min( 1, lonS / 0.1 );
+				lat *= Math.sqrt( 1 - 0.6 * gx * gx );
+
+			}
+
+			if ( i > 1 ) lat *= 1 - 0.55 * this.v.handT;
+			res.mLongitudinalImpulse = lon * susp;
+			res.mLateralImpulse = lat * susp;
+
+		};
+		tc.SetWheeledVehicleController( this.ctl );
+		this.engine = this.ctl.GetEngine();
+		this.box = this.ctl.GetTransmission();
+		this.jw = [ 0, 1, 2, 3 ].map( i => this.con.GetWheel( i ) );
+		this.jww = this.jw.map( w => J.castObject( w, J.WheelWV ) );
+		this.box.Set( Math.max( - 1, v.gear ), 1 );
+		this.engine.SetCurrentRPM( Math.max( IDLE, v.rpm ) );
+		// switched over while driving: the wheels already roll at road speed
+		const roll = v.vel.dot( new V3( 0, 0, 1 ).applyQuaternion( v.quat ) ) / ( spec.r || 0.31 );
+		for ( const w of this.jw ) w.SetAngularVelocity( roll );
+		this.write();
+
+	}
+
+	dispose() {
+
+		if ( ! this.con ) return;
+		this.ps.RemoveStepListener( this.listener );
+		this.ps.RemoveConstraint( this.con );
+		this.bi.RemoveBody( this.body.GetID() );
+		this.bi.DestroyBody( this.body.GetID() );
+		this.con = null;
+
+	}
+
+	stale() {
+
+		const v = this.v, b = this.built;
+		return ! b || b.spec !== v.spec || b.rest !== v.rest || b.tune !== JSON.stringify( v.tune || {} );
+
+	}
+
+	// the game moved the car (spawn, reset, teleport): put the Jolt body there, everything at rest
+	reset() {
+
+		if ( ! this.con ) return;
+		this.write();
+		for ( const w of this.jw ) w.SetAngularVelocity( 0 );
+		this.engine.SetCurrentRPM( IDLE );
+		this.box.Set( 1, 1 );
+		this.clutch = 1; this.acc = 0; this.boost = 0;
+
+	}
+
+	// the Vehicle's state into the Jolt body (the game may have moved or slowed the car since the last step)
+	write() {
+
+		const v = this.v;
+		this.tr.Set( v.pos.x, v.pos.y, v.pos.z );
+		this.tq.Set( v.quat.x, v.quat.y, v.quat.z, v.quat.w );
+		this.bi.SetPositionAndRotation( this.body.GetID(), this.tr, this.tq, J.EActivation_Activate );
+		this.tv.Set( v.vel.x, v.vel.y, v.vel.z );
+		this.tv2.Set( v.angVel.x, v.angVel.y, v.angVel.z );
+		this.bi.SetLinearAndAngularVelocity( this.body.GetID(), this.tv, this.tv2 );
+
+	}
+
+	read() {
+
+		const v = this.v, b = this.body;
+		let p = b.GetPosition(); v.pos.set( p.GetX(), p.GetY(), p.GetZ() );
+		const q = b.GetRotation(); v.quat.set( q.GetX(), q.GetY(), q.GetZ(), q.GetW() );
+		p = b.GetLinearVelocity(); v.vel.set( p.GetX(), p.GetY(), p.GetZ() );
+		p = b.GetAngularVelocity(); v.angVel.set( p.GetX(), p.GetY(), p.GetZ() );
+
+	}
+
+	update( dt, inp ) {
+
+		const v = this.v;
+		if ( this.stale() ) this.build();
+		v.trees = v.world.treesNear( v.pos.x, v.pos.z, 7, v.trees || [] );
+		if ( v.world.inBush( v.pos.x, v.pos.z ) ) v.vel.multiplyScalar( 1 - Math.min( 0.5, 1.2 * dt ) );
+		this.write();
+		this.acc = Math.min( this.acc + dt, H * 8 );
+		while ( this.acc >= H ) { this.step( H, inp ); this.acc -= H; }
+		v.acc = this.acc;
+		v.vpos.copy( v.pos ).addScaledVector( v.vel, this.acc );
+
+	}
+
+	step( dt, inp ) {
+
+		const v = this.v, t = this._t, spec = v.spec, AS = v.assist, world = v.world;
+		const up = t.up.set( 0, 1, 0 ).applyQuaternion( v.quat );
+		const fwd = t.fwd.set( 0, 0, 1 ).applyQuaternion( v.quat );
+		const left = t.left.set( 1, 0, 0 ).applyQuaternion( v.quat );
+		const vF = v.vel.dot( fwd );
+
+		// ---------- pedals (same rules as the classic model: the brake reverses at a standstill in auto / semi) ----------
+		let throttle = inp.throttle, brake = inp.brake;
+		if ( AS.box !== 'manual' ) {
+
+			if ( v.gear === - 1 ) { throttle = inp.brake; brake = inp.throttle; }
+			if ( v.gear >= 1 && inp.brake > 0.1 && inp.throttle < 0.1 && vF < 0.6 ) v.gear = - 1;
+			else if ( v.gear === - 1 && inp.throttle > 0.1 && vF > - 0.6 ) v.gear = 1;
+
+		}
+
+		if ( inp.park ) { throttle = 0; brake = 1; }
+		if ( v.throttle > 0.5 && throttle < 0.15 ) {
+
+			if ( this.boost > 0.45 ) v.events.push( [ 'bov', this.boost ] );
+			if ( v.rpm > 3600 ) v.popT = 0.5 + Math.random() * 0.8;
+
+		}
+
+		if ( v.popT > 0 ) {
+
+			v.popT -= dt;
+			if ( throttle > 0.3 ) v.popT = 0;
+			else if ( Math.random() < dt * 14 * ( v.popK || 1 ) ) v.events.push( [ 'pop', Math.min( 1, v.rpm / 6500 ) ] );
+
+		}
+
+		throttle *= v.escCut;
+		const hand = inp.handbrake;
+		v.handT = hand ? Math.min( 1, v.handT + dt / 0.22 ) : Math.max( 0, v.handT - dt / 0.08 );
+
+		// ---------- gearbox: our own automatic / semi logic, Jolt's box in manual ----------
+		v.shiftT = Math.max( 0, v.shiftT - dt );
+		const GS = v.gearSet, FIN = this.setup.final, R = spec.r || 0.31;
+		if ( v.auto && v.shiftT <= 0 && v.gear >= 1 && this.clutch > 0.95 ) {
+
+			v.sinceShift = ( v.sinceShift || 0 ) + dt;
+			const roadRpm = Math.abs( vF ) / R * GS[ v.gear ] * FIN * 60 / ( 2 * Math.PI );
+			const lowerRpm = v.gear > 1 ? roadRpm * GS[ v.gear - 1 ] / GS[ v.gear ] : Infinity;
+			const upRpm = Math.max( roadRpm, v.rpm ); // up on the engine's revs too (wheelspin on the limiter)
+			const upAt = v.redline - 150 - ( 1 - throttle ) * 2600;
+			if ( upRpm > upAt && v.gear < spec.gears.length && v.sinceShift > 0.5 ) { v.gear ++; v.shiftT = 0.12; v.sinceShift = 0; v.events.push( [ 'shift', 1 ] ); }
+			else if ( v.gear > 1 && lowerRpm < v.redline - 1300 - ( 1 - throttle ) * 1800 && roadRpm < 2600 + throttle * 1500 && v.sinceShift > 0.4 ) { v.gear --; v.shiftT = 0.1; v.sinceShift = 0; v.events.push( [ 'shift', 1 ] ); }
+
+		}
+
+		if ( AS.box === 'semi' && v.shiftT <= 0 && v.gear > 1 ) {
+
+			const roadRpm = Math.abs( vF ) / R * GS[ v.gear ] * FIN * 60 / ( 2 * Math.PI );
+			if ( roadRpm < 1300 && roadRpm * GS[ v.gear - 1 ] / GS[ v.gear ] < v.redline - 1200 ) { v.gear --; v.shiftT = 0.1; v.events.push( [ 'shift', 1 ] ); }
+
+		}
+
+		// automatic clutch: out while shifting, and pressed by the handbrake on front / rear drive (the engine revs
+		// freely and bites when the handbrake is let go: a clutch kick). AWD keeps driving.
+		// and it opens off the throttle when the driven wheels turn slower than idle (no stalling, and the engine does
+		// not push against the brakes: Jolt holds a braking wheel still)
+		const stall = throttle < 0.1 && Math.abs( this.ctl.GetWheelSpeedAtClutch() ) < IDLE * 1.1;
+		const clutchIn = v.shiftT > 0 || hand && spec.drive !== 'awd' || stall;
+		this.clutch = clutchIn ? Math.max( 0, this.clutch - dt / 0.06 ) : Math.min( 1, this.clutch + dt / 0.15 );
+		this.box.Set( v.gear, this.clutch );
+
+		// turbo: boost builds with revs and throttle, with a little lag
+		v.rpm = this.engine.GetCurrentRPM();
+		const want = spec.turbo && throttle > 0.25 && v.rpm > 2000 ? Math.min( 1, ( v.rpm - 2000 ) / 1800 ) * throttle : 0;
+		this.boost += ( want - this.boost ) * Math.min( 1, dt * ( want > this.boost ? 3.2 * v.rpm / 4000 : 5 ) );
+		v.boost = this.boost;
+
+		// ---------- driver aids on the real car ----------
+		const W = v.wheels;
+		let brakeIn = brake, fwdIn = throttle * ( spec.turbo ? 0.7 + 0.3 * this.boost : 1 );
+		// ABS: let the brake off while a wheel is locking (the handbrake's rear wheels do not count)
+		if ( this.locked.includes( 2 ) ) v.aids.abs = 1;
+		// traction control: ease the power while a driven wheel spins up past the peak
+		const driven = spec.drive === 'fwd' ? [ 0, 1 ] : spec.drive === 'rwd' ? [ 2, 3 ] : [ 0, 1, 2, 3 ];
+		// (a smooth loop on the throttle, on how much faster the driven wheels turn than the road: a slip ratio alone
+		// blows up near a standstill)
+		const over = Math.max( 0, ...driven.map( i => W[ i ].contact ? W[ i ].omega * R - Math.abs( vF ) : 0 ) );
+		const allow = 1.8 + Math.abs( vF ) * ( Math.abs( v.slide ) > 0.12 ? 0.3 : 0.15 );
+		const tcT = AS.tc && v.gear > 0 && over > allow ? clamp( 1 - ( over - allow ) * 0.2, 0.25, 1 ) : 1;
+		this.tcK = ( this.tcK ?? 1 ) + clamp( tcT - ( this.tcK ?? 1 ), - dt * 20, dt * 5 );
+		if ( AS.tc ) { fwdIn *= this.tcK; if ( this.tcK < 0.95 ) v.aids.tc = 1; }
+		// hold the car on a hill at a standstill (auto and semi)
+		if ( AS.box !== 'manual' && throttle < 0.05 && Math.abs( vF ) < 0.4 && v.gear !== 0 ) brakeIn = Math.max( brakeIn, 0.15 );
+		v.throttle = throttle;
+
+		// ---------- steering: the classic rack (caster in a slide, counter-steer limits, the steering aid) ----------
+		v.steering( dt, inp, up, fwd, left );
+		const right = clamp( - v.steer / this.lock, - 1, 1 );
+		this.ctl.SetDriverInput( fwdIn, right, brakeIn, v.handT );
+		// brake torque asked of each wheel (Nm): the tyre callback compares it with the grip
+		const S = this.setup, rearB = S.brake * ( 100 - S.brakeBal ) / S.brakeBal;
+		for ( let i = 0; i < 4; i ++ ) this.bd[ i ] = i < 2 ? S.brake * brakeIn : rearB * brakeIn + S.hand * v.handT;
+
+		// ---------- the ground under each wheel, and its grip ----------
+		const Y = t.Y;
+		const yawQ = t.q2.setFromAxisAngle( Y, v.yaw );
+		let onGround = 0;
+		for ( let i = 0; i < 4; i ++ ) {
+
+			const w = W[ i ];
+			const m = t.a.copy( w.local ).applyQuaternion( v.quat ).add( v.pos );
+			const gy = world.ground( m.x, m.z, m.y );
+			const n = world.groundNormal( m.x, m.z, m.y, t.n );
+			t.q.setFromUnitVectors( Y, n ).multiply( yawQ );
+			this.tr.Set( m.x - n.x * 0.1, gy - n.y * 0.1, m.z - n.z * 0.1 );
+			this.tq.Set( t.q.x, t.q.y, t.q.z, t.q.w );
+			this.bi.SetPositionAndRotation( this.pads[ i ].GetID(), this.tr, this.tq, J.EActivation_DontActivate );
+			w.surf = world.surface( m.x, m.z );
+			this.grip[ i ] = ( GRIP[ w.surf ] ?? GRIP[ 0 ] );
+			if ( w.contact ) {
+
+				onGround ++;
+				// sand, grass and gravel drag on the wheels
+				const d = DRAG[ w.surf ];
+				if ( d && Math.abs( vF ) > 0.3 ) { const F = Math.min( Math.abs( vF ) * 400, spec.mass * 9.81 / 4 * d ); this.tv.Set( - fwd.x * F * Math.sign( vF ), - fwd.y * F * Math.sign( vF ), - fwd.z * F * Math.sign( vF ) ); this.bi.AddForce( this.body.GetID(), this.tv, J.EActivation_Activate ); }
+
+			}
+
+		}
+
+		// aero drag and rolling resistance
+		const sp = v.vel.length();
+		const k = - ( spec.cda || 0.4 ) * sp - ( onGround ? 0.012 * spec.mass * 9.81 / Math.max( 1, sp ) * Math.min( 1, sp ) : 0 );
+		this.tv.Set( v.vel.x * k, v.vel.y * k, v.vel.z * k );
+		this.bi.AddForce( this.body.GetID(), this.tv, J.EActivation_Activate );
+
+		// stability control: lets the car slide up to a limit, then turns it back and eases the power
+		v.escCut = 1; v.aids.esc = 0;
+		const Iy = spec.mass / 12 * ( 1.78 * 1.78 + Math.pow( spec.axle[ 0 ] - spec.axle[ 1 ] + 1.8, 2 ) ) * 1.1;
+		const r = v.angVel.dot( up ), sig = v.slide, a = Math.abs( sig );
+		let Ty = 0;
+		if ( AS.esc && onGround >= 2 && sp > 4 ) {
+
+			const lim = AS.esc === 2 ? 0.34 : 0.85, start = lim * 0.6;
+			const ex = a - start, grow = v.slideRate * Math.sign( sig );
+			if ( ex > 0 ) {
+
+				const kk = ex / ( lim - start );
+				Ty += - Math.sign( sig ) * Iy * ( 9 * kk + 5 * Math.max( 0, grow ) * Math.min( 1, kk ) );
+				v.escCut = AS.esc === 2 ? clamp( 1 - 0.8 * kk, 0.15, 1 ) : clamp( 1 - 0.5 * ( kk - 0.6 ), 0.4, 1 );
+				v.aids.esc = Math.min( 1, kk );
+
+			}
+
+			const rMax = 1.3 * 9.81 / Math.max( sp, 5 ) + ( AS.esc === 2 ? 0.1 : 0.6 );
+			if ( Math.abs( r ) > rMax ) Ty += - Math.sign( r ) * Iy * ( Math.abs( r ) - rMax ) * 6;
+
+		}
+
+		if ( Ty ) { this.tv.Set( up.x * Ty, up.y * Ty, up.z * Ty ); this.bi.AddTorque( this.body.GetID(), this.tv, J.EActivation_Activate ); }
+
+		// in the air: ease the car level so jumps land on the wheels
+		if ( ! onGround ) {
+
+			const lev = t.b.crossVectors( up, Y ).multiplyScalar( Iy * 1.6 );
+			const av = t.a.copy( v.angVel ).addScaledVector( up, - v.angVel.dot( up ) ).multiplyScalar( - Iy * 0.5 );
+			lev.add( av );
+			this.tv.Set( lev.x, lev.y, lev.z );
+			this.bi.AddTorque( this.body.GetID(), this.tv, J.EActivation_Activate );
+
+		}
+
+		// ---------- step ----------
+		this.jolt.Step( dt, 1 );
+		this.read();
+		this.readWheels( fwd, left );
+		this.driftState( dt );
+		for ( const k2 in v.aids ) v.aids[ k2 ] *= 1 - Math.min( 1, dt * 3 );
+
+		// buildings, trees, walls: the classic sphere collision, then back into Jolt if it moved the car
+		const px = v.pos.x, py = v.pos.y, pz = v.pos.z, vx = v.vel.x, vy = v.vel.y, vz = v.vel.z;
+		v.collide();
+		if ( px !== v.pos.x || py !== v.pos.y || pz !== v.pos.z || vx !== v.vel.x || vy !== v.vel.y || vz !== v.vel.z ) this.write();
+
+	}
+
+	readWheels() {
+
+		const v = this.v, t = this._t;
+		const fwd = t.fwd.set( 0, 0, 1 ).applyQuaternion( v.quat ), left = t.left.set( 1, 0, 0 ).applyQuaternion( v.quat );
+		v.rpm = this.engine.GetCurrentRPM();
+		const R = v.spec.r || 0.31;
+		for ( let i = 0; i < 4; i ++ ) {
+
+			const w = v.wheels[ i ], j = this.jw[ i ];
+			w.contact = j.HasContact();
+			w.len = j.GetSuspensionLength();
+			w.comp = v.rest - w.len;
+			w.omega = j.GetAngularVelocity();
+			if ( ! w.contact ) { w.slide = 0; w.kappa = 0; w.alpha = 0; continue; }
+			const c = j.GetContactPosition();
+			w.cp = ( w.cp || new V3() ).set( c.GetX(), c.GetY(), c.GetZ() );
+			// slip of this tyre as Jolt sees it: ratio along the wheel (+ driving, - braking), angle across it
+			const ww = this.jww[ i ];
+			w.kappa = this.bd[ i ] > 0 ? ( this.locked[ i ] === 1 ? - 1 : - 0.08 ) : clamp( ww.mLongitudinalSlip * Math.sign( j.GetLongitudinalLambda() ), - 1.5, 1.5 );
+			w.alpha = ww.mLateralSlip;
+			const rho = Math.hypot( w.kappa / 0.1, w.alpha / 0.14 );
+			w.slide = Math.min( 1, Math.max( 0, rho - 1.6 ) * 0.4 );
+			w.mu = GRIP[ w.surf ] ?? GRIP[ 0 ];
+
+		}
+
+	}
+
+	// slide angle and drift state (skid marks, drift score, the steering aid), as in the classic model
+	driftState( dt ) {
+
+		const v = this.v, t = this._t;
+		const fwd = t.fwd.set( 0, 0, 1 ).applyQuaternion( v.quat ), left = t.left.set( 1, 0, 0 ).applyQuaternion( v.quat );
+		const vF = v.vel.dot( fwd ), vL = v.vel.dot( left ), sp = Math.hypot( vF, vL );
+		const sig = sp > 3 && vF > 0 ? Math.atan2( - vL, vF ) : 0;
+		const dsig = ( sig - v.slide ) / dt;
+		v.slideRate += ( dsig - v.slideRate ) * Math.min( 1, dt * 30 );
+		v.slide = sig;
+		const a = Math.abs( sig );
+		if ( sp > 7 && ( a > 0.16 || v.handT > 0.5 && a > 0.06 ) ) { if ( v.drift === 0 || Math.sign( sig ) !== v.driftDir && a > 0.25 ) v.driftDir = Math.sign( sig ); v.drift = Math.min( 1, v.drift + dt * 8 ); }
+		else if ( a < 0.09 || sp < 5 ) { v.drift = Math.max( 0, v.drift - dt * 4 ); if ( v.drift === 0 ) v.driftDir = 0; }
+
+	}
+
+}

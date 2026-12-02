@@ -40,6 +40,21 @@
 - Automatic clutch: the handbrake presses it on rear/front drive (`clutch`, `slipT` in vehicle.js), so the engine
   revs freely and the turbo stays spooled; letting go dumps it. AWD keeps front drive instead.
 
+## Jolt physics (Dec 2026): a full simulation next to the classic model
+- Settings > Juhiabid > Füüsika switches `vehicle.physics` between 'classic' (src/vehicle.js) and 'jolt' (src/jolt-vehicle.js,
+  Jolt Physics WASM, MIT, loaded on first use as a lazy chunk). Both write the same Vehicle fields, so HUD, sound, skids, modes
+  and cameras do not care which one runs. Stored in `tsoit2.phys`; reported in the daily telemetry snapshot.
+- Jolt has no streets: under each wheel a 1.4 m static box is laid on world.ground() every step and the wheel rays hit it.
+  Buildings, trees and walls stay the classic sphere collision (vehicle.collide()) on the state Jolt hands back.
+- Every number comes from src/carsetup.js: `baseSetup( spec )` from the factory data, `setupOf( spec, user )` lays the player's
+  changes over it (S.tune[carId], store key `tune`; PARAMS has labels, units and ranges for a future garage screen).
+  The constraint is rebuilt when the spec, ride height or tune changes.
+- Jolt brakes a wheel by holding it still; the tyre callback (OnTireMaxImpulse) turns that into roll / lock / ABS and adds the
+  friction ellipse and the handbrake's side-grip loss. The clutch opens off the throttle below idle (no fight with the brakes).
+- Aids on Jolt: ABS and braking in the tyre callback, TC on wheel spin speed (not slip ratio, it blows up at a standstill),
+  ESC as a yaw torque, the steering rack and aid are the classic `steering()`. No arcade drift forces: it is the sim.
+- `node scripts/jolt-test.mjs [carId]` (part of npm test): 0-100, top speed, braking, cornering, handbrake turn, reverse.
+
 ## Streets: lanes, paint, surfaces (Nov 2026)
 - Everything comes from the OpenStreetMap tags of each way (scripts/prepare-extra.mjs): `lanes`, `lanes:forward/backward`,
   `turn:lanes`, `lane_markings`, `surface`, traffic signal and crossing nodes. Do not invent paint: a street is painted

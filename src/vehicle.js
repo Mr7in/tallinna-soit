@@ -76,9 +76,9 @@ export const CAR_SPECS = [
 const TYRE = { kp: 0.1, ap: 0.14, c: 1.4, b: 2.07, mu: 1.43, ls: 0.15, lsd: 0.5, lsdF: 0.35 };
 // grip by what the tyre stands on: grass (off the roads, very slippery), asphalt, paving, gravel road, setts,
 // sand or bare earth road, a grass track, hard ground off the roads (yards, bare earth)
-const GRIP = [ 0.44, 1.0, 0.93, 0.68, 0.86, 0.58, 0.44, 0.8 ];
+export const GRIP = [ 0.44, 1.0, 0.93, 0.68, 0.86, 0.58, 0.44, 0.8 ];
 // loose ground also drags on the wheels (share of the wheel load): sand most, then grass and gravel
-const DRAG = [ 0.04, 0, 0, 0.035, 0, 0.09, 0.04, 0.012 ];
+export const DRAG = [ 0.04, 0, 0, 0.035, 0, 0.09, 0.04, 0.012 ];
 // front / rear grip balance by drive layout: rear-drive cars are set up a touch loose, front-drive ones stable
 const BAL = { rwd: [ 1.04, 0.95 ], awd: [ 1.02, 0.98 ], fwd: [ 1, 1 ] };
 const POWER_STEER = { rwd: 0.55, awd: 0.2, fwd: 0 }; // largest throttle-steer slide angle, rad (~32 / ~11 deg)
@@ -125,6 +125,9 @@ export class Vehicle {
 		this.handT = 0; this.clutch = 1; this.slipT = 0; this.dumpT = 0; this.escCut = 1; this.uCut = 1; this.aids = { abs: 0, tc: 0, esc: 0 }; // aids: how hard each one works right now (for the HUD)
 		this.setSpec( CAR_SPECS[ 0 ] );
 		this.boost = 0;
+		// which physics drives the car: 'classic' (this file) or 'jolt' (jolt-vehicle.js, a full simulation that writes
+		// the same fields); tune = the player's setup changes per car (carsetup.js), used by the Jolt model
+		this.physics = 'classic'; this.sim = null; this.tune = {};
 		this.events = [];
 		this.popT = 0;
 		this._t = { up: new V3(), fwd: new V3(), left: new V3(), F: new V3(), T: new V3(), a: new V3(), b: new V3(), c: new V3(), d: new V3(), e: new V3(), q: new THREE.Quaternion() };
@@ -157,6 +160,7 @@ export class Vehicle {
 		for ( const w of this.wheels ) { w.omega = 0; w.comp = 0; w.kappa = 0; }
 		this.drift = 0; this.slide = 0; this.slideRate = 0; this.handT = 0; this.acc = 0; this.vpos.copy( this.pos );
 		this.gear = 1;
+		if ( this.sim ) this.sim.reset();
 
 	}
 
@@ -193,6 +197,7 @@ export class Vehicle {
 
 	update( dt, input ) {
 
+		if ( this.physics === 'jolt' && this.sim ) { this.sim.update( dt, input ); return; }
 		this.trees = this.world.treesNear( this.pos.x, this.pos.z, 7, this.trees || [] );
 		if ( this.world.inBush( this.pos.x, this.pos.z ) ) this.vel.multiplyScalar( 1 - Math.min( 0.5, 1.2 * dt ) );
 

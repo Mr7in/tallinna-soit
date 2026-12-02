@@ -1,0 +1,56 @@
+// Jolt car simulation check: every car on a flat asphalt plane. node scripts/jolt-test.mjs  (exits 1 on a miss)
+import { Vehicle, CAR_SPECS, ASSIST_PRESETS } from '../src/vehicle.js';
+import { loadJolt, JoltSim } from '../src/jolt-vehicle.js';
+await loadJolt();
+const world = { ground: () => 0, height: () => 0, groundNormal: ( x, z, y, o ) => o.set( 0, 1, 0 ), surface: () => 1, treesNear: ( x, z, r, o ) => { o.length = 0; return o; }, inBush: () => 0, closest: () => null };
+const DT = 1 / 60;
+const sim = new JoltSim( null );
+const mk = ( id, aid ) => { const v = new Vehicle( world ); sim.v = v; sim.built = null; v.sim = sim; v.physics = 'jolt'; v.setSpec( CAR_SPECS.find( c => c.id === id ) ); v.setAssist( { ...aid, box: 'auto' } ); v.place( 0, 0, 0 ); for ( let i = 0; i < 90; i ++ ) v.update( DT, ctl() ); return v; };
+const ctl = () => ( { throttle: 0, brake: 0, steer: 0, handbrake: false, analog: true } );
+const kmh = v => v.speed * 3.6, sig = v => Math.abs( v.slide ) * 180 / Math.PI, yawd = v => v.angVel.y * 180 / Math.PI;
+const finite = v => [ v.pos.x, v.pos.y, v.pos.z, v.vel.x, v.angVel.y ].every( Number.isFinite );
+const upTo = ( v, c, k ) => { let t = 0; c.throttle = 1; while ( kmh( v ) < k && t < 40 ) { v.update( DT, c ); t += DT; } c.throttle = 0; return t; };
+const REAL = { rally: 4.7, touring: 6.9, coupe: 6.7, sierra: 6.2, porsche: 5.5, evo: 4.7, zx: 5.6 };
+let fail = 0;
+const check = ( ok, msg ) => { console.log( ( ok ? '  ok   ' : '  FAIL ' ) + msg ); if ( ! ok ) fail ++; };
+const only = process.argv[ 2 ];
+for ( const spec of CAR_SPECS ) {
+
+	if ( only && spec.id !== only ) continue;
+	const id = spec.id, P = ASSIST_PRESETS.pro, M = ASSIST_PRESETS.medium;
+	console.log( `${id} (${spec.drive})` );
+	let v = mk( id, M ), c = ctl();
+	const tm = upTo( v, c, 100 );
+	check( tm < REAL[ id ] + 2.0 && tm > REAL[ id ] - 0.8, `medium (traction control): 0-100 km/h ${tm.toFixed( 1 )} s (magazine figure ${REAL[ id ]}, road tyres µ 1.1)` );
+	v = mk( id, P ); c = ctl();
+	check( Math.abs( v.pos.y - 0.57 ) < 0.12 && v.wheels.every( w => w.contact ), `rests on its wheels: COM ${v.pos.y.toFixed( 2 )} m up` );
+	const t100 = upTo( v, c, 100 );
+	check( t100 < REAL[ id ] + 2, `pro (no aids, flat out from a standstill, wheelspin): 0-100 km/h ${t100.toFixed( 1 )} s` );
+	c.throttle = 1; let tt = 0; while ( tt < 25 ) { v.update( DT, c ); tt += DT; } c.throttle = 0;
+	check( kmh( v ) > 180, `  after 25 s flat out: ${kmh( v ).toFixed( 0 )} km/h in gear ${v.gear}, ${v.rpm.toFixed( 0 )} rpm` );
+	v = mk( id, M ); c = ctl(); upTo( v, c, 100 );
+	const p0 = v.pos.clone(); let tb = 0; c.brake = 1; while ( v.speed > 0.3 && tb < 10 ) { v.update( DT, c ); tb += DT; } c.brake = 0;
+	check( v.pos.distanceTo( p0 ) < 45 && v.pos.distanceTo( p0 ) > 32, `medium (ABS): 100-0 in ${v.pos.distanceTo( p0 ).toFixed( 0 )} m` );
+	// steady corner: 50 % stick at 60 km/h holding speed
+	for ( const [ aid, name ] of [ [ M, 'medium' ], [ P, 'pro' ] ] ) {
+
+		v = mk( id, aid ); c = ctl(); upTo( v, c, 60 );
+		let peak = 0, maxS = 0, lat = 0;
+		for ( let t = 0; t < 3; t += DT ) { c.steer = 0.35; c.throttle = kmh( v ) < 60 ? 0.35 : 0.15; v.update( DT, c ); peak = Math.max( peak, yawd( v ) ); maxS = Math.max( maxS, sig( v ) ); lat = Math.max( lat, Math.abs( v.angVel.y * v.speed ) / 9.81 ); }
+		check( peak > 12 && maxS < 15 && finite( v ), `${name}: stick 0.35 left at 60 km/h: turns left at ${peak.toFixed( 0 )} deg/s, ${lat.toFixed( 2 )} g, slide ${maxS.toFixed( 0 )} deg` );
+
+	}
+
+	// handbrake turn at 50 km/h
+	v = mk( id, P ); c = ctl(); upTo( v, c, 50 ); let mx = 0, turned = 0; const y0 = v.yaw;
+	for ( let t = 0; t < 2.5; t += DT ) { c.handbrake = t < 0.6; c.steer = t < 1.2 ? 1 : 0; c.throttle = t > 0.6 ? 0.6 : 0; v.update( DT, c ); mx = Math.max( mx, sig( v ) ); }
+	turned = Math.abs( ( ( v.yaw - y0 + 3 * Math.PI ) % ( 2 * Math.PI ) ) - Math.PI ) * 180 / Math.PI;
+	check( mx > ( spec.drive === 'fwd' ? 10 : 20 ) && finite( v ), `pro: handbrake turn from 50 km/h: peak slide ${mx.toFixed( 0 )} deg, turned ${turned.toFixed( 0 )} deg` );
+	// reverse
+	v = mk( id, M ); c = ctl(); c.brake = 1; for ( let t = 0; t < 2; t += DT ) v.update( DT, c );
+	check( v.gear === - 1 && v.speed < - 1, `reverse: gear ${v.gear}, ${kmh( v ).toFixed( 0 )} km/h` );
+
+}
+
+console.log( fail ? `\n${fail} FAILED` : '\nall ok' );
+process.exit( fail ? 1 : 0 );
