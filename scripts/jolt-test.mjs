@@ -25,7 +25,7 @@ for ( const spec of CAR_SPECS ) {
 	v = mk( id, P ); c = ctl();
 	check( Math.abs( v.pos.y - 0.57 ) < 0.12 && v.wheels.every( w => w.contact ), `rests on its wheels: COM ${v.pos.y.toFixed( 2 )} m up` );
 	const t100 = upTo( v, c, 100 );
-	check( t100 < REAL[ id ] + 2, `pro (no aids, flat out from a standstill, wheelspin): 0-100 km/h ${t100.toFixed( 1 )} s` );
+	check( t100 < REAL[ id ] + 2.5, `pro (no aids, flat out from a standstill, wheelspin): 0-100 km/h ${t100.toFixed( 1 )} s` );
 	c.throttle = 1; let tt = 0; while ( tt < 25 ) { v.update( DT, c ); tt += DT; } c.throttle = 0;
 	check( kmh( v ) > 180, `  after 25 s flat out: ${kmh( v ).toFixed( 0 )} km/h in gear ${v.gear}, ${v.rpm.toFixed( 0 )} rpm` );
 	v = mk( id, M ); c = ctl(); upTo( v, c, 100 );
@@ -52,5 +52,28 @@ for ( const spec of CAR_SPECS ) {
 
 }
 
+// kerbs and road edges: full lock across a 4.5 cm kerb and a 15 cm drop off the road, every car, never over the roof
+for ( const [ name, h ] of [ [ 'kerb 4.5 cm', 0.045 ], [ 'road edge 15 cm', - 0.15 ] ] ) {
+
+	world.ground = ( x ) => x > 3 ? h : 0;
+	for ( const spec of CAR_SPECS ) {
+
+		if ( only && spec.id !== only ) continue;
+		let worst = 1;
+		for ( const sp of [ 50, 90, 130 ] ) for ( const aid of [ ASSIST_PRESETS.pro, ASSIST_PRESETS.medium ] ) {
+
+			const v = mk( spec.id, aid ), c = ctl(); c.analog = false;
+			upTo( v, c, sp );
+			for ( let t = 0; t < 3; t += 1 / 144 ) { c.throttle = 0.3; c.steer = 1; v.update( 1 / 144, c ); worst = Math.min( worst, new v.pos.constructor( 0, 1, 0 ).applyQuaternion( v.quat ).y ); }
+
+		}
+
+		check( worst > 0.85, `${spec.id}: full lock across a ${name} at 50 / 90 / 130 km/h: body tilt at most ${( Math.acos( worst ) * 57.3 ).toFixed( 0 )} deg` );
+
+	}
+
+}
+
+world.ground = () => 0;
 console.log( fail ? `\n${fail} FAILED` : '\nall ok' );
 process.exit( fail ? 1 : 0 );

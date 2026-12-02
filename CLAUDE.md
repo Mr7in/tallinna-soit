@@ -53,7 +53,14 @@
   friction ellipse and the handbrake's side-grip loss. The clutch opens off the throttle below idle (no fight with the brakes).
 - Aids on Jolt: ABS and braking in the tyre callback, TC on wheel spin speed (not slip ratio, it blows up at a standstill),
   ESC as a yaw torque, the steering rack and aid are the classic `steering()`. No arcade drift forces: it is the sim.
-- `node scripts/jolt-test.mjs [carId]` (part of npm test): 0-100, top speed, braking, cornering, handbrake turn, reverse.
+- Never write the Vehicle state back into Jolt unless the game changed it (`moved()`): rewriting the same state every frame
+  made the car bounce at frame rates where some frames take no physics step (144 Hz screens).
+- The wheel pads sit at `tyreGround()`: the highest street point under the tyre's footprint minus the tyre's curve, so a
+  kerb lifts the wheel over ~15 cm instead of in one step. Wheels are mounted DROOP (8 cm) higher with 8 cm more travel
+  (same ride height, wheels stay down over bumps). Tyre forces act at -0.25 m (near the roll centre); roll is damped and
+  held past ~11 deg. Building and parapet hits push sideways (`wallNormal`, both models), never up into the air.
+- `node scripts/jolt-test.mjs [carId]` (part of npm test): 0-100, top speed, braking, cornering, handbrake turn, reverse,
+  full lock across a 4.5 cm kerb and off a 15 cm road edge at 50 / 90 / 130 km/h without going over.
 
 ## Streets: lanes, paint, surfaces (Nov 2026)
 - Everything comes from the OpenStreetMap tags of each way (scripts/prepare-extra.mjs): `lanes`, `lanes:forward/backward`,

@@ -90,6 +90,17 @@ export const ASSIST_PRESETS = {
 };
 export const presetOf = a => Object.keys( ASSIST_PRESETS ).find( k => [ 'abs', 'tc', 'esc', 'steer', 'brake', 'box' ].every( f => ASSIST_PRESETS[ k ][ f ] === a[ f ] ) ) || 'custom';
 const clamp = ( v, a, b ) => Math.max( a, Math.min( b, v ) );
+// a wall or parapet pushes the car sideways, never up into the air: a hit low on its edge gets a normal that is at
+// most a little upward (floors and roofs, n.y >= 0.9, stay as they are)
+function wallNormal( n ) {
+
+	if ( n.y >= 0.9 ) return n;
+	const h = Math.hypot( n.x, n.z );
+	if ( h < 1e-6 ) return n.set( 1, 0, 0 );
+	const y = Math.min( n.y, 0.2 ), k = Math.sqrt( 1 - y * y ) / h;
+	return n.set( n.x * k, y, n.z * k );
+
+}
 // the tyre curve against normalised slip (1 = peak): a firm build-up, then it falls away to ~70 % in a full slide
 const TPK = Math.sin( TYRE.c * Math.atan( TYRE.b ) );
 const tyreG = rho => rho <= 1 ? Math.sin( TYRE.c * Math.atan( TYRE.b * rho ) ) / TPK : 1 - 0.17 * ( 1 - Math.exp( - 1.5 * ( rho - 1 ) ) );
@@ -787,12 +798,14 @@ export class Vehicle {
 			if ( hit && hit.distance > 1e-4 ) {
 
 				const n = c.clone().sub( cp ).divideScalar( hit.distance );
+				// a building is a wall: a hit low on its edge must not throw the car up into the air
+				wallNormal( n );
 				this.resolve( c, n, 0.62 - hit.distance, 0.08, 0.06, true );
 
 			}
 
 			// bridge parapets and tunnel walls
-			if ( world.barrier ) { const pen = world.barrier( c, cp ); if ( pen > 0 ) this.resolve( c, cp.clone(), pen, 0.08, 0.06, true ); }
+			if ( world.barrier ) { const pen = world.barrier( c, cp ); if ( pen > 0 ) { const n = wallNormal( cp.clone() ); this.resolve( c, n, pen, 0.08, 0.06, true ); } }
 
 			// trees: big enough hit knocks them over, otherwise they act like a post
 			for ( const tr of this.trees || [] ) {
@@ -827,6 +840,7 @@ export class Vehicle {
 	}
 
 	resolve( point, n, pen, e, fr, wall ) {
+
 
 		this.pos.addScaledVector( n, Math.min( pen, 0.4 ) );
 		const r = point.clone().sub( this.pos );

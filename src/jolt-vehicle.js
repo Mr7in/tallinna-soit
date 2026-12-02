@@ -25,6 +25,9 @@ const clamp = ( v, a, b ) => Math.max( a, Math.min( b, v ) );
 const OPEN = 3.4e38; // Jolt: an open differential
 const lsdRatio = pct => pct <= 0 ? OPEN : 1.1 + ( 100 - pct ) / 100 * 2.4; // 100 % = locked (ratio 1.1), 50 % = 2.3
 const V3 = THREE.Vector3;
+const DROOP = 0.08; // extra suspension droop over the classic model (m), see build()
+// where tyreGround() samples the street: along the tyre (share of its radius) and across its tread (m)
+const TYRE_PTS = [ [ 0.35, 0 ], [ - 0.35, 0 ], [ 0.65, 0 ], [ - 0.65, 0 ], [ 0, 0.1 ], [ 0, - 0.1 ] ];
 
 export class JoltSim {
 
@@ -97,9 +100,16 @@ export class JoltSim {
 		for ( let i = 0; i < 4; i ++ ) {
 
 			const w = new J.WheelSettingsWV(), front = i < 2;
-			w.mPosition = new J.Vec3( ( i % 2 ? - 1 : 1 ) * spec.track, - 0.05, spec.axle[ front ? 0 : 1 ] );
-			w.mSuspensionMinLength = 0.05;
-			w.mSuspensionMaxLength = v.rest;
+			// mounted DROOP higher than the classic model's wheels, with that much more travel: the car stands at the same
+			// height, but a wheel can hang 14 cm below its resting place instead of 6 cm, so it stays on the road when the
+			// body lifts over a bump or leans (readWheels reports lengths on the classic scale for the wheel visuals)
+			w.mPosition = new J.Vec3( ( i % 2 ? - 1 : 1 ) * spec.track, - 0.05 + DROOP, spec.axle[ front ? 0 : 1 ] );
+			// tyre forces act near the roll centre (~35 cm up), not at the road: the body leans in a corner but a car on
+			// road tyres does not trip over its own side grip (the classic model does the same with LAT_H)
+			w.mEnableSuspensionForcePoint = true;
+			w.mSuspensionForcePoint = new J.Vec3( ( i % 2 ? - 1 : 1 ) * spec.track, - 0.25, spec.axle[ front ? 0 : 1 ] );
+			w.mSuspensionMinLength = 0.05 + DROOP;
+			w.mSuspensionMaxLength = v.rest + DROOP;
 			w.mSuspensionSpring.mFrequency = front ? S.freqF : S.freqR;
 			w.mSuspensionSpring.mDamping = S.damp;
 			w.mRadius = spec.r || 0.31;
@@ -262,6 +272,25 @@ export class JoltSim {
 		this.tv.Set( v.vel.x, v.vel.y, v.vel.z );
 		this.tv2.Set( v.angVel.x, v.angVel.y, v.angVel.z );
 		this.bi.SetLinearAndAngularVelocity( this.body.GetID(), this.tv, this.tv2 );
+		this.remember();
+
+	}
+
+	// the Vehicle's state differs from what Jolt last had
+	moved() {
+
+		const v = this.v, l = this.last;
+		if ( ! l ) return true;
+		const a = [ v.pos.x, v.pos.y, v.pos.z, v.quat.x, v.quat.y, v.quat.z, v.quat.w, v.vel.x, v.vel.y, v.vel.z, v.angVel.x, v.angVel.y, v.angVel.z ];
+		for ( let i = 0; i < 13; i ++ ) if ( a[ i ] !== l[ i ] ) return true;
+		return false;
+
+	}
+
+	remember() {
+
+		const v = this.v;
+		this.last = [ v.pos.x, v.pos.y, v.pos.z, v.quat.x, v.quat.y, v.quat.z, v.quat.w, v.vel.x, v.vel.y, v.vel.z, v.angVel.x, v.angVel.y, v.angVel.z ];
 
 	}
 
@@ -272,6 +301,7 @@ export class JoltSim {
 		const q = b.GetRotation(); v.quat.set( q.GetX(), q.GetY(), q.GetZ(), q.GetW() );
 		p = b.GetLinearVelocity(); v.vel.set( p.GetX(), p.GetY(), p.GetZ() );
 		p = b.GetAngularVelocity(); v.angVel.set( p.GetX(), p.GetY(), p.GetZ() );
+		this.remember();
 
 	}
 
@@ -281,7 +311,10 @@ export class JoltSim {
 		if ( this.stale() ) this.build();
 		v.trees = v.world.treesNear( v.pos.x, v.pos.z, 7, v.trees || [] );
 		if ( v.world.inBush( v.pos.x, v.pos.z ) ) v.vel.multiplyScalar( 1 - Math.min( 0.5, 1.2 * dt ) );
-		this.write();
+		// the game moved or slowed the car since the last step (spawn, reset, water, the area wall, bushes): only then
+		// hand that to Jolt. Writing the same state back every frame is not harmless: it upsets the vehicle constraint
+		// and the car starts to bounce at frame rates where some frames take no physics step.
+		if ( this.moved() ) this.write();
 		this.acc = Math.min( this.acc + dt, H * 8 );
 		while ( this.acc >= H ) { this.step( H, inp ); this.acc -= H; }
 		v.acc = this.acc;
@@ -398,7 +431,7 @@ export class JoltSim {
 
 			const w = W[ i ];
 			const m = t.a.copy( w.local ).applyQuaternion( v.quat ).add( v.pos );
-			const gy = world.ground( m.x, m.z, m.y );
+			const gy = this.tyreGround( m, fwd, left, w.radius || spec.r || 0.31 );
 			const n = world.groundNormal( m.x, m.z, m.y, t.n );
 			t.q.setFromUnitVectors( Y, n ).multiply( yawQ );
 			this.tr.Set( m.x - n.x * 0.1, gy - n.y * 0.1, m.z - n.z * 0.1 );
@@ -448,6 +481,18 @@ export class JoltSim {
 
 		if ( Ty ) { this.tv.Set( up.x * Ty, up.y * Ty, up.z * Ty ); this.bi.AddTorque( this.body.GetID(), this.tv, J.EActivation_Activate ); }
 
+		// roll: the body leans in a corner, but a damper on the roll motion keeps it from rocking side to side, and past
+		// ~11 deg (a wheel caught on an edge, a slide off the road) a spring holds it from going over the roof
+		if ( onGround ) {
+
+			const roll = Math.asin( clamp( left.y, - 1, 1 ) ), lim = 0.2;
+			const Ix = spec.mass / 12 * ( 1.78 * 1.78 + 1.25 * 1.25 ) * 1.1, rr = v.angVel.dot( fwd );
+			const T = Ix * ( ( Math.abs( roll ) > lim ? 20 * ( Math.abs( roll ) - lim ) * Math.sign( roll ) : 0 ) - 4 * rr );
+			this.tv.Set( fwd.x * T, fwd.y * T, fwd.z * T );
+			this.bi.AddTorque( this.body.GetID(), this.tv, J.EActivation_Activate );
+
+		}
+
 		// in the air: ease the car level so jumps land on the wheels
 		if ( ! onGround ) {
 
@@ -483,7 +528,7 @@ export class JoltSim {
 
 			const w = v.wheels[ i ], j = this.jw[ i ];
 			w.contact = j.HasContact();
-			w.len = j.GetSuspensionLength();
+			w.len = j.GetSuspensionLength() - DROOP;
 			w.comp = v.rest - w.len;
 			w.omega = j.GetAngularVelocity();
 			if ( ! w.contact ) { w.slide = 0; w.kappa = 0; w.alpha = 0; continue; }
@@ -498,6 +543,26 @@ export class JoltSim {
 			w.mu = GRIP[ w.surf ] ?? GRIP[ 0 ];
 
 		}
+
+	}
+
+	// The ground a round tyre stands on: the highest of the street under its footprint, each point lowered by how far
+	// the tyre's curve is above the ground there. A kerb or a step then lifts the wheel over ~15 cm of travel, like a
+	// real tyre rolling up it, instead of all at once (an instant step of a few cm is a hammer blow to the suspension).
+	tyreGround( m, fwd, left, r ) {
+
+		const world = this.v.world;
+		let best = world.ground( m.x, m.z, m.y );
+		for ( const [ a, b ] of TYRE_PTS ) {
+
+			const s = a * r, drop = r - Math.sqrt( r * r - s * s );
+			const x = m.x + fwd.x * s + left.x * b, z = m.z + fwd.z * s + left.z * b;
+			const g = world.ground( x, z, m.y ) - drop;
+			if ( g > best ) best = g;
+
+		}
+
+		return best;
 
 	}
 
