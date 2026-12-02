@@ -156,6 +156,9 @@ try {
 	};
 
 	const RAIL = /^(rail|tram|light_rail|narrow_gauge)$/;
+	// grass, beds, scrub and woods: a strip of these between the two carriageways of a road is a real median
+	const isGreen = t => /^(grass|flowerbed|meadow|village_green|forest|plant_nursery)$/.test( t.landuse || '' ) || /^(grassland|scrub|wood|heath)$/.test( t.natural || '' ) || /^(garden|park)$/.test( t.leisure || '' );
+	const greenWays = [];
 	const isWater = t => ( t.natural === 'water' || t.waterway === 'riverbank' || t.landuse === 'reservoir' || t.landuse === 'basin' || t.water ) && t.intermittent !== 'yes' && ! t.covered && ! t.tunnel && t.water !== 'wastewater';
 	const unesc = s => s.replace( /&quot;/g, '"' ).replace( /&apos;/g, "'" ).replace( /&lt;/g, '<' ).replace( /&gt;/g, '>' ).replace( /&amp;/g, '&' );
 	let pos = 0;
@@ -222,6 +225,7 @@ try {
 		} else if ( line === '</way>' ) {
 
 			if ( curTags.highway || curTags[ 'area:highway' ] || curTags.amenity === 'parking' || /^(fence|hedge|wall)$/.test( curTags.barrier || '' ) || RAIL.test( curTags.railway || '' ) || isWater( curTags ) ) ways.push( [ cur, curTags, curId ] );
+			else if ( isGreen( curTags ) && cur.length > 3 && cur[ 0 ] === cur[ cur.length - 1 ] ) greenWays.push( cur );
 			allWays.set( curId, cur );
 			curTags = null; curType = 0;
 
@@ -258,6 +262,17 @@ try {
 	};
 
 	console.log( 'nodes', nn, 'tagged', nodeTags.length, 'ways', ways.length, 'water relations', rels.length );
+
+	// convex hull of [ x, z ] points (monotone chain)
+	const convexHull = P => {
+
+		const pts = P.slice().sort( ( a, b ) => a[ 0 ] - b[ 0 ] || a[ 1 ] - b[ 1 ] ), cr = ( o, a, b ) => ( a[ 0 ] - o[ 0 ] ) * ( b[ 1 ] - o[ 1 ] ) - ( a[ 1 ] - o[ 1 ] ) * ( b[ 0 ] - o[ 0 ] );
+		const lo = [], hi = [];
+		for ( const q of pts ) { while ( lo.length >= 2 && cr( lo[ lo.length - 2 ], lo[ lo.length - 1 ], q ) <= 0 ) lo.pop(); lo.push( q ); }
+		for ( let i = pts.length - 1; i >= 0; i -- ) { const q = pts[ i ]; while ( hi.length >= 2 && cr( hi[ hi.length - 2 ], hi[ hi.length - 1 ], q ) <= 0 ) hi.pop(); hi.push( q ); }
+		return lo.slice( 0, - 1 ).concat( hi.slice( 0, - 1 ) );
+
+	};
 
 	// ---- classify roads ----
 	const CAR = { motorway: [ 4, 3.6 ], trunk: [ 4, 3.5 ], primary: [ 4, 3.4 ], secondary: [ 2, 3.4 ], tertiary: [ 2, 3.3 ], unclassified: [ 2, 3.0 ], residential: [ 2, 3.0 ], living_street: [ 2, 2.8 ], service: [ 1, 4.0 ], road: [ 2, 3.0 ], busway: [ 2, 3.4 ], raceway: [ 2, 4.0 ] }; // raceway: kart and race tracks, 8 m of bare asphalt
@@ -1620,7 +1635,37 @@ try {
 		let w = 0;
 		for ( const [ ri ] of L ) w = Math.max( w, roads[ ri ].width );
 		const pid = nodePid.get( p );
-		C( nx[ p ], nz[ p ] ).j.push( r2( nx[ p ] ), r2( nz[ p ] ), r2( w / 2 ), r2( pid === undefined ? terrain( nx[ p ], nz[ p ] ) : PH[ pid ] ), pid === undefined ? 0 : PTY[ pid ] );
+		const y = pid === undefined ? terrain( nx[ p ], nz[ p ] ) : PH[ pid ], ty = pid === undefined ? 0 : PTY[ pid ];
+		C( nx[ p ], nz[ p ] ).j.push( r2( nx[ p ] ), r2( nz[ p ] ), r2( w / 2 ), r2( y ), ty );
+		// The corners of the crossing are filled with the convex hull of the arms' edges, each arm as wide as itself and
+		// as long as the widest arm is half wide. A round cap as wide as the widest road stuck out between arms that part
+		// at a narrow angle (where a road splits into its two carriageways), as dark circles.
+		if ( ! ty ) {
+
+			const H = [ [ nx[ p ], nz[ p ] ] ], R = w / 2;
+			for ( const [ ri, k ] of L ) {
+
+				const r = roads[ ri ];
+				if ( r.kind > 3 || r.tunnel ) continue;
+				for ( const st of [ - 1, 1 ] ) {
+
+					if ( ! r.pts[ k + st ] && r.pts[ k + st ] !== 0 ) continue;
+					// a point R along the arm (or its end, if shorter)
+					let q = k, d = 0, ax = nx[ p ], az = nz[ p ];
+					while ( r.pts[ q + st ] !== undefined && d < R ) { const n2 = r.pts[ q + st ]; d += Math.hypot( nx[ n2 ] - ax, nz[ n2 ] - az ); ax = nx[ n2 ]; az = nz[ n2 ]; q += st; }
+					const dx = ax - nx[ p ], dz = az - nz[ p ], l = Math.hypot( dx, dz );
+					if ( l < 0.1 ) continue;
+					const ux = dx / l, uz = dz / l, ex = nx[ p ] + ux * Math.min( l, R ), ez = nz[ p ] + uz * Math.min( l, R ), hw = r.width / 2;
+					H.push( [ ex - uz * hw, ez + ux * hw ], [ ex + uz * hw, ez - ux * hw ], [ nx[ p ] - uz * hw, nz[ p ] + ux * hw ], [ nx[ p ] + uz * hw, nz[ p ] - ux * hw ] );
+
+				}
+
+			}
+
+			const hull = convexHull( H );
+			if ( hull.length >= 3 ) ( C( nx[ p ], nz[ p ] ).jp || ( C( nx[ p ], nz[ p ] ).jp = [] ) ).push( [ r2( y ), ...hull.flatMap( q => [ r2( q[ 0 ] ), r2( q[ 1 ] ) ] ) ] );
+
+		}
 
 	}
 
@@ -2057,6 +2102,171 @@ try {
 
 			const pts = ring.slice( 0, - 1 ).map( find );
 			if ( pts.length > 2 && ! pts.some( i => i < 0 ) ) areaList.push( [ 0, pts.map( p => [ nx[ p ], nz[ p ] ] ) ] );
+
+		}
+
+	}
+
+	// ---- one road, two carriageways ----
+	// OpenStreetMap often draws the two directions of a road as two one-way ways a few metres apart (around an island
+	// at a junction, or a painted median). Drawn as they are, they came out as two narrow roads with grass and kerbs
+	// between them. Where the strip between them is road surface in reality (inside ETAK's traffic area, and not an
+	// OSM island, grass or bed), it is filled with asphalt (area type 4) and painted: a double line, or edge lines with
+	// hatching when it is wider.
+	{
+
+		// polygons with a coarse grid index for point tests
+		const polyIndex = ( list ) => {
+
+			const G = new Map(), CELL = 50;
+			for ( const rings of list ) {
+
+				let x0 = 1e9, z0 = 1e9, x1 = - 1e9, z1 = - 1e9;
+				const o = rings[ 0 ];
+				for ( let k = 0; k < o.length; k += 2 ) { x0 = Math.min( x0, o[ k ] ); x1 = Math.max( x1, o[ k ] ); z0 = Math.min( z0, o[ k + 1 ] ); z1 = Math.max( z1, o[ k + 1 ] ); }
+				for ( let i = Math.floor( x0 / CELL ); i <= Math.floor( x1 / CELL ); i ++ ) for ( let j = Math.floor( z0 / CELL ); j <= Math.floor( z1 / CELL ); j ++ ) {
+
+					const key = i * 100003 + j; let c = G.get( key ); if ( ! c ) G.set( key, c = [] ); c.push( rings );
+
+				}
+
+			}
+
+			const inRing = ( r, x, z ) => { let c = false; for ( let a = 0, b = r.length - 2; a < r.length; b = a, a += 2 ) if ( ( r[ a + 1 ] > z ) !== ( r[ b + 1 ] > z ) && x < ( r[ b ] - r[ a ] ) * ( z - r[ a + 1 ] ) / ( r[ b + 1 ] - r[ a + 1 ] ) + r[ a ] ) c = ! c; return c; };
+			return ( x, z ) => {
+
+				for ( const rings of G.get( Math.floor( x / CELL ) * 100003 + Math.floor( z / CELL ) ) || [] ) if ( inRing( rings[ 0 ], x, z ) && ! rings.slice( 1 ).some( r => inRing( r, x, z ) ) ) return true;
+				return false;
+
+			};
+
+		};
+
+		let etak = null;
+		try { etak = JSON.parse( readFileSync( CACHE + '/etak.json', 'utf8' ) ); } catch ( e ) { console.log( 'no ETAK land cover (scripts/etak/export-etak.py), medians are not filled' ); }
+		if ( etak ) {
+
+			const inRoadArea = polyIndex( [ ...etak.traffic || [], ...etak.otherroad || [], ...etak.parking || [] ] );
+			const greens = [];
+			for ( const refs of greenWays ) { const pts = refs.slice( 0, - 1 ).map( find ); if ( pts.some( i => i < 0 ) ) continue; greens.push( [ pts.flatMap( p => [ nx[ p ], nz[ p ] ] ) ] ); }
+			for ( const [ type, ring ] of areaList ) if ( type === 2 ) greens.push( [ ring.flat() ] );
+			const inGreen = polyIndex( greens );
+
+			// one-way carriageways on the ground, segment grid
+			const ow = car.filter( r => r.oneway && r.kind <= 2 && ! r.type && r.chain && r.chain.length > 1 );
+			const SG = new Map(), SC = 20;
+			ow.forEach( ( r, ri ) => { const ch = r.chain; for ( let k = 0; k + 1 < ch.length; k ++ ) {
+
+				const a = ch[ k ], b = ch[ k + 1 ];
+				for ( let i = Math.floor( Math.min( PX[ a ], PX[ b ] ) / SC ); i <= Math.floor( Math.max( PX[ a ], PX[ b ] ) / SC ); i ++ ) for ( let j = Math.floor( Math.min( PZ[ a ], PZ[ b ] ) / SC ); j <= Math.floor( Math.max( PZ[ a ], PZ[ b ] ) / SC ); j ++ ) {
+
+					const key = i * 100003 + j; let c = SG.get( key ); if ( ! c ) SG.set( key, c = [] ); c.push( ri, k );
+
+				}
+
+			} } );
+
+			const lines = []; // [ kind 0 double centre line | 1 edge lines + hatching, flat x, z, ..., gap per point ]
+			let runs = 0, filled = 0;
+			ow.forEach( ( A, ai ) => {
+
+				const ch = A.chain, wA = A.width / 2;
+				let run = [];
+				const flush = () => {
+
+					if ( run.length >= 3 ) {
+
+						// polygon: A's inner edge forward, B's inner edge back
+						const ring = [ ...run.map( q => q.eA ), ...run.map( q => q.eB ).reverse() ];
+						if ( run.some( q => q.gap > 0.25 ) ) { areaList.push( [ 4, ring ] ); filled ++; }
+						const wide = run.reduce( ( t, q ) => t + q.gap, 0 ) / run.length > 1.4;
+						lines.push( [ wide ? 1 : 0, run ] );
+						runs ++;
+
+					}
+
+					run = [];
+
+				};
+
+				for ( let k = 0; k + 1 < ch.length; k ++ ) {
+
+					const a = ch[ k ], b = ch[ k + 1 ], L = Math.hypot( PX[ b ] - PX[ a ], PZ[ b ] - PZ[ a ] );
+					if ( L < 0.01 ) continue;
+					const tx = ( PX[ b ] - PX[ a ] ) / L, tz = ( PZ[ b ] - PZ[ a ] ) / L, nxv = - tz, nzv = tx;
+					for ( let s = 0; s < L; s += 3 ) {
+
+						const px = PX[ a ] + tx * s, pz = PZ[ a ] + tz * s;
+						let best = null;
+						for ( let i = Math.floor( ( px - 12 ) / SC ); i <= Math.floor( ( px + 12 ) / SC ); i ++ ) for ( let j = Math.floor( ( pz - 12 ) / SC ); j <= Math.floor( ( pz + 12 ) / SC ); j ++ ) {
+
+							const c = SG.get( i * 100003 + j );
+							if ( ! c ) continue;
+							for ( let m = 0; m < c.length; m += 2 ) {
+
+								const bi = c[ m ];
+								if ( bi <= ai ) continue; // each pair once
+								const B = ow[ bi ], q0 = B.chain[ c[ m + 1 ] ], q1 = B.chain[ c[ m + 1 ] + 1 ];
+								const ex = PX[ q1 ] - PX[ q0 ], ez = PZ[ q1 ] - PZ[ q0 ], el = Math.hypot( ex, ez );
+								if ( el < 0.01 || ( ex * tx + ez * tz ) / el > - 0.85 ) continue; // runs the other way, alongside
+								const t = Math.max( 0, Math.min( 1, ( ( px - PX[ q0 ] ) * ex + ( pz - PZ[ q0 ] ) * ez ) / ( el * el ) ) );
+								const qx = PX[ q0 ] + ex * t, qz = PZ[ q0 ] + ez * t, vx = qx - px, vz = qz - pz;
+								if ( Math.abs( vx * tx + vz * tz ) > 2 ) continue;
+								const lat = vx * nxv + vz * nzv, gap = Math.abs( lat ) - wA - B.width / 2;
+								if ( gap < - 0.5 || gap > 4.5 ) continue;
+								if ( ! best || Math.abs( lat ) < Math.abs( best.lat ) ) best = { lat, gap, B, qx, qz, qh: PH[ q0 ] + ( PH[ q1 ] - PH[ q0 ] ) * t };
+
+							}
+
+						}
+
+						let ok = false;
+						if ( best ) {
+
+							const sd = Math.sign( best.lat ), wB = best.B.width / 2;
+							const mx = px + nxv * sd * ( wA + Math.max( 0, best.gap ) / 2 ), mz = pz + nzv * sd * ( wA + Math.max( 0, best.gap ) / 2 );
+							if ( inside( mx, mz ) && inRoadArea( mx, mz ) && ! inGreen( mx, mz ) ) {
+
+								ok = true;
+								run.push( {
+									eA: [ px + nxv * sd * ( wA - 0.2 ), pz + nzv * sd * ( wA - 0.2 ) ],
+									eB: [ best.qx - nxv * sd * ( wB - 0.2 ), best.qz - nzv * sd * ( wB - 0.2 ) ],
+									iA: [ px + nxv * sd * ( wA - 0.25 ), pz + nzv * sd * ( wA - 0.25 ) ],
+									iB: [ best.qx - nxv * sd * ( wB - 0.25 ), best.qz - nzv * sd * ( wB - 0.25 ) ],
+									gap: best.gap,
+								} );
+
+							}
+
+						}
+
+						if ( ! ok ) flush();
+
+					}
+
+				}
+
+				flush();
+
+			} );
+
+			// paint, cut to the chunks by each stretch's middle
+			for ( const [ wide, run ] of lines ) {
+
+				let cur = null, key = null;
+				for ( let k = 0; k + 1 < run.length; k ++ ) {
+
+					const p = run[ k ], q = run[ k + 1 ], mx = ( p.eA[ 0 ] + q.eA[ 0 ] ) / 2, mz = ( p.eA[ 1 ] + q.eA[ 1 ] ) / 2;
+					if ( ! inside( mx, mz ) ) { cur = null; continue; }
+					const c = C( mx, mz );
+					if ( c !== key || ! cur ) { cur = [ wide, [], [] ]; ( c.ml || ( c.ml = [] ) ).push( cur ); key = c; cur[ 1 ].push( r2( p.iA[ 0 ] ), r2( p.iA[ 1 ] ) ); cur[ 2 ].push( r2( p.iB[ 0 ] ), r2( p.iB[ 1 ] ) ); }
+					cur[ 1 ].push( r2( q.iA[ 0 ] ), r2( q.iA[ 1 ] ) ); cur[ 2 ].push( r2( q.iB[ 0 ] ), r2( q.iB[ 1 ] ) );
+
+				}
+
+			}
+
+			console.log( 'two-carriageway stretches', runs, 'filled', filled );
 
 		}
 

@@ -829,6 +829,7 @@ export class Roads {
 
 			if ( tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 
+			if ( type === 4 ) { B.asphalt.polygon( flat, 0.069 ); fillPoly( flat, 1 ); continue; } // between the two carriageways of one road
 			if ( type === 0 || type === 3 ) { B.parking.polygon( flat, type === 3 ? 0.074 : 0.05 ); fillPoly( flat, 1 ); }
 			else if ( type === 1 ) { B.paving.polygon( flat, 0.06 ); fillPoly( flat, 2 ); }
 			else { B.paving.polygon( flat, 0.06 ); fillPoly( flat, 2 ); } // traffic islands: drawn flat and driveable (they were 16 cm proud with no ground under them, so the car sank into them)
@@ -978,8 +979,35 @@ export class Roads {
 
 		}
 
-		// junction caps (fill the corners of crossings)
-		for ( let k = 0; k < J.length; k += JS ) B.asphalt.disc( J[ k ], J[ k + 1 ], J[ k + 2 ] + 0.4, 0.071, 14, J[ k + 3 ] );
+		// junction caps (fill the corners of crossings): the hull of the arms where the map has it, a disc on bridges
+		if ( d.jp ) {
+
+			for ( const h of d.jp ) {
+
+				const y = h[ 0 ], n = ( h.length - 1 ) / 2;
+				let cx = 0, cz = 0;
+				for ( let k = 1; k < h.length; k += 2 ) { cx += h[ k ]; cz += h[ k + 1 ]; }
+				const c = B.asphalt.v( cx / n, cz / n, 0.071, y ), first = B.asphalt.p.length / 3;
+				for ( let k = 1; k < h.length; k += 2 ) B.asphalt.v( h[ k ], h[ k + 1 ], 0.071, y );
+				for ( let k = 0; k < n; k ++ ) B.asphalt.i.push( c, first + ( k + 1 ) % n, first + k );
+
+			}
+
+			for ( let k = 0; k < J.length; k += JS ) if ( J[ k + 4 ] ) B.asphalt.disc( J[ k ], J[ k + 1 ], J[ k + 2 ] + 0.4, 0.071, 14, J[ k + 3 ] );
+
+		} else for ( let k = 0; k < J.length; k += JS ) B.asphalt.disc( J[ k ], J[ k + 1 ], J[ k + 2 ] + 0.4, 0.071, 14, J[ k + 3 ] );
+		// one road drawn as two carriageways: a double line between them, or a solid line along each where they are further apart
+		for ( const [ wide, A, Bq ] of d.ml || [] ) {
+
+			const n = A.length / 2;
+			if ( n < 2 ) continue;
+			const pa = [], pb = [], pm = [];
+			for ( let k = 0; k < A.length; k += 2 ) { pa.push( [ A[ k ], A[ k + 1 ] ] ); pb.push( [ Bq[ k ], Bq[ k + 1 ] ] ); pm.push( [ ( A[ k ] + Bq[ k ] ) / 2, ( A[ k + 1 ] + Bq[ k + 1 ] ) / 2 ] ); }
+			if ( ! wide ) { B.mark.strip( pm, - 0.16, - 0.06, 0.078, 2 ); B.mark.strip( pm, 0.06, 0.16, 0.078, 2 ); continue; }
+			B.mark.strip( pa, - 0.075, 0.075, 0.078, 2 ); B.mark.strip( pb, - 0.075, 0.075, 0.078, 2 );
+
+		}
+
 		// where one way of a street runs into the next: a cap of the same surface, so a bend at the joint leaves no wedge open
 		const JC = d.jc || [];
 		for ( let k = 0; k < JC.length; k += 5 ) ( [ B.asphalt, B.cobble, B.gravel, B.sand, B.turf ][ JC[ k + 4 ] ] || B.asphalt ).disc( JC[ k ], JC[ k + 1 ], JC[ k + 2 ], 0.07, 12, JC[ k + 3 ] );
