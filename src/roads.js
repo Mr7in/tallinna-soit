@@ -317,7 +317,7 @@ function runs( pts, keep, step = 1 ) {
 			const t = i / m, x = ax + ( bx - ax ) * t, z = az + ( bz - az ) * t;
 			const ss = s + len * t;
 			const sw = pts[ k ].s === undefined ? ss : pts[ k ].s + ( pts[ k + 1 ].s - pts[ k ].s ) * t; // distance along the whole way
-			if ( keep( x, z, sw ) ) {
+			if ( keep( x, z, sw, ( bx - ax ) / ( len || 1 ), ( bz - az ) / ( len || 1 ) ) ) {
 
 				if ( ! cur ) { cur = []; out.push( cur ); }
 				const q = pts[ k ].length > 2 ? [ x, z, pts[ k ][ 2 ] + ( pts[ k + 1 ][ 2 ] - pts[ k ][ 2 ] ) * t ] : [ x, z ];
@@ -411,20 +411,23 @@ function roadPoints( w ) {
 // t: 0 lane line, 1 dashed centre line, 2 solid centre line, 3 double solid; d: which direction of travel a lane line belongs to
 function laneLines( n, oneway, f, W ) {
 
-	const out = [], lw = W / n, hw = W / 2;
-	if ( oneway ) { for ( let k = 1; k < n; k ++ ) out.push( { o: - hw + lw * k, t: 0, d: 1 } ); return out; }
+	// A lane is at most about 3.6 m: where the base map's carriageway is much wider than the mapped lanes need (bus bays,
+	// parking along the kerb, turn pockets), the lanes keep their width from the centre line out and the spare room is
+	// left unpainted at the kerb (Peterburi tee: 2 lanes on 19 m were painted as two 9.5 m lanes).
+	const out = [], lw = laneW( W, n ), hw = W / 2;
+	if ( oneway ) { for ( let k = 1; k < n; k ++ ) out.push( { o: hw - lw * k, t: 0, d: 1 } ); return out; }
 	let mid = 0;
 	if ( f > 0 && f < n ) {
 
 		// forward lanes are on the right (right-hand traffic)
-		mid = - hw + lw * f;
-		for ( let k = 1; k < f; k ++ ) out.push( { o: - hw + lw * k, t: 0, d: 1 } );
+		mid = - hw + W / n * f;
+		for ( let k = 1; k < f; k ++ ) out.push( { o: mid - lw * k, t: 0, d: 1 } );
 		for ( let k = 1; k < n - f; k ++ ) out.push( { o: mid + lw * k, t: 0, d: - 1 } );
 
 	} else {
 
-		const per = Math.max( 1, Math.floor( n / 2 ) );
-		for ( let k = 1; k < per; k ++ ) out.push( { o: - hw * k / per, t: 0, d: 1 }, { o: hw * k / per, t: 0, d: - 1 } );
+		const per = Math.max( 1, Math.floor( n / 2 ) ), lh = laneW( hw, per );
+		for ( let k = 1; k < per; k ++ ) out.push( { o: - lh * k, t: 0, d: 1 }, { o: lh * k, t: 0, d: - 1 } );
 
 	}
 
@@ -433,7 +436,9 @@ function laneLines( n, oneway, f, W ) {
 
 }
 
-// which line of this way continues which line of its neighbour (e: 0 at the start, 1 at the end of the way)
+// lane width: the carriageway shared out, but no lane wider than 3.6 m once the share is clearly too wide
+export function laneW( W, n ) { const l = W / Math.max( 1, n ); return l > 3.9 ? 3.6 : l; }
+
 function joinLines( own, nb, e ) {
 
 	const key = e ? 'm1' : 'm0';
@@ -650,6 +655,106 @@ export class Roads {
 
 				const dx = J[ k ] - x, dz = J[ k + 1 ] - z, r = J[ k + 2 ] + pad;
 				if ( dx * dx + dz * dz < r * r ) return true;
+
+			}
+
+			return false;
+
+		};
+
+		// junction boxes (map 2026-12-03 on): where the carriageways of a junction's arms overlap. Lane lines, edge lines and
+		// kerbs stop at the box, tested where the line itself lies (not on the centre line); a road that runs straight
+		// through a T or Y keeps its lane lines. [ axes, ( yaw, way id, way id )..., x, z, ... ]
+		const JB = ( d.jb || [] ).map( b => {
+
+			const na = b[ 0 ], flat = b.slice( 1 + na * 3 ), ax = [];
+			for ( let k = 0; k < na; k ++ ) ax.push( [ b[ 1 + k * 3 ], b[ 2 + k * 3 ], b[ 3 + k * 3 ] ] );
+			let x0 = 1e9, z0 = 1e9, x1 = - 1e9, z1 = - 1e9;
+			for ( let k = 0; k < flat.length; k += 2 ) { x0 = Math.min( x0, flat[ k ] ); x1 = Math.max( x1, flat[ k ] ); z0 = Math.min( z0, flat[ k + 1 ] ); z1 = Math.max( z1, flat[ k + 1 ] ); }
+			return { ax: ax.map( ( [ y, a, c ] ) => [ Math.sin( y ), Math.cos( y ), a, c ] ), flat, x0, z0, x1, z1 };
+
+		} );
+		const inBox = ( x, z, pad, ux = 0, uz = 0, through = - 2 ) => {
+
+			for ( const b of JB ) {
+
+				if ( x < b.x0 - pad || x > b.x1 + pad || z < b.z0 - pad || z > b.z1 + pad ) continue;
+				const F = b.flat;
+				let ins = false, near = false;
+				for ( let a = 0, q = F.length - 2; a < F.length; q = a, a += 2 ) {
+
+					if ( ( F[ a + 1 ] > z ) !== ( F[ q + 1 ] > z ) && x < ( F[ q ] - F[ a ] ) * ( z - F[ a + 1 ] ) / ( F[ q + 1 ] - F[ a + 1 ] ) + F[ a ] ) ins = ! ins;
+					if ( pad && ! near ) {
+
+						const dx = F[ q ] - F[ a ], dz = F[ q + 1 ] - F[ a + 1 ], l2 = dx * dx + dz * dz || 1, t = Math.max( 0, Math.min( 1, ( ( x - F[ a ] ) * dx + ( z - F[ a + 1 ] ) * dz ) / l2 ) );
+						near = ( F[ a ] + dx * t - x ) ** 2 + ( F[ a + 1 ] + dz * t - z ) ** 2 < pad * pad;
+
+					}
+
+				}
+
+				if ( ! ins && ! near ) continue;
+				// through: the id of the way the line belongs to; it runs on if that way is one of the box's single axis
+				const A = b.ax[ 0 ];
+				if ( through > - 2 && b.ax.length === 1 && ( A[ 2 ] === through || A[ 3 ] === through ) && Math.abs( ux * A[ 0 ] + uz * A[ 1 ] ) > 0.9 ) continue;
+				return true;
+
+			}
+
+			return false;
+
+		};
+		const boxed = JB.length > 0;
+		// Paint is not drawn where another car road's carriageway covers the line and that road comes first: a bigger
+		// road over a smaller one, the wider of two of the same kind, and of two alike lying on top of each other the one
+		// listed first. OSM ways that lie on one carriageway (after the base map moved them) used to paint two sets of
+		// lanes over each other (Peterburi tee: eight rows of dashes on six lanes). Ways carry their id (piece index 12,
+		// ghosts in gi); maps without it skip this.
+		const OV = new Map(), OVC = 16;
+		const ovAdd = ( ax, az, bx, bz, hw, kind, id, n = 1 ) => {
+
+			const dx = bx - ax, dz = bz - az, L = Math.hypot( dx, dz );
+			if ( L < 0.05 ) return;
+			const seg = [ ax, az, dx / L, dz / L, L, hw, kind, id, n ];
+			for ( let i = Math.floor( ( Math.min( ax, bx ) - hw ) / OVC ); i <= Math.floor( ( Math.max( ax, bx ) + hw ) / OVC ); i ++ ) for ( let j = Math.floor( ( Math.min( az, bz ) - hw ) / OVC ); j <= Math.floor( ( Math.max( az, bz ) + hw ) / OVC ); j ++ ) {
+
+				const k = i * 100003 + j; let c = OV.get( k ); if ( ! c ) OV.set( k, c = [] ); c.push( seg );
+
+			}
+
+		};
+		for ( const w of d.w || [] ) {
+
+			if ( w[ 12 ] === undefined || w[ 0 ] > 3 || w[ 4 ] || w[ 10 ] ) continue;
+			const f = w[ 7 ], wAt = widthFn( w );
+			let s = w[ 11 ] ? w[ 11 ][ 1 ] : 0;
+			for ( let k = 0; k + 3 < f.length; k += 2 ) {
+
+				const L = Math.hypot( f[ k + 2 ] - f[ k ], f[ k + 3 ] - f[ k + 1 ] );
+				ovAdd( f[ k ], f[ k + 1 ], f[ k + 2 ], f[ k + 3 ], ( wAt ? Math.min( wAt( s ), wAt( s + L ) ) : w[ 1 ] ) / 2, w[ 0 ], w[ 12 ], w[ 2 ] );
+				s += L;
+
+			}
+
+		}
+
+		if ( d.gi ) for ( let k = 0, q = 0; k < ( d.g || [] ).length; k += 10, q ++ ) { const G = d.g; if ( ! G[ k + 7 ] && G[ k + 8 ] <= 3 ) ovAdd( G[ k ], G[ k + 1 ], G[ k + 3 ], G[ k + 4 ], G[ k + 6 ], G[ k + 8 ], d.gi[ q ], d.gn ? d.gn[ q ] : 1 ); }
+		// of two parallel ways of one kind the one with more lanes comes first (a slip road measured on the base map takes in the
+		// main carriageway beside it and comes out wider than it is), then the wider, then the lower id; across, the wider
+		const covered = ( x, z, ux, uz, kind, hw, id, n = 1 ) => {
+
+			if ( id === undefined ) return false;
+			for ( const S of OV.get( Math.floor( x / OVC ) * 100003 + Math.floor( z / OVC ) ) || [] ) {
+
+				if ( S[ 7 ] === id ) continue;
+				const t = ( x - S[ 0 ] ) * S[ 2 ] + ( z - S[ 1 ] ) * S[ 3 ];
+				if ( t < 0 || t > S[ 4 ] ) continue; // flat ends: a road that only touches at its end does not count
+				const e = Math.abs( ( x - S[ 0 ] ) * S[ 3 ] - ( z - S[ 1 ] ) * S[ 2 ] );
+				if ( e > S[ 5 ] - 0.3 ) continue;
+				const par = Math.abs( ux * S[ 2 ] + uz * S[ 3 ] ) > 0.94;
+				if ( S[ 6 ] < kind ) return true;
+				if ( S[ 6 ] > kind ) continue;
+				if ( par ? S[ 8 ] > n || S[ 8 ] === n && ( S[ 5 ] > hw + 0.2 || S[ 5 ] >= hw - 0.2 && S[ 7 ] < id ) : S[ 5 ] > hw + 0.2 ) return true;
 
 			}
 
@@ -1010,13 +1115,18 @@ export class Roads {
 
 			if ( kind === 3 || w[ 10 ] ) continue;
 			// kerbs and tagged pavements, cut back at junctions; a gravel or sand road has neither
-			const free = type || surf >= 2 ? [] : runs( pts, ( x, z ) => ! nearJ( x, z, 1.5 ) );
-			for ( const r of free ) {
+			const hwAt = s => typeof HW === 'function' ? HW( { s } ) : HW;
+			if ( ! ( type || surf >= 2 ) ) for ( const sg of [ 1, - 1 ] ) {
 
-				B.kerb.strip( r, HW, add( HW, 0.25 ), 0.064, 2 );
-				B.kerb.strip( r, add( HW, 0.25, - 1 ), add( HW, 0, - 1 ), 0.064, 2 );
-				if ( side & 1 ) B.paving.strip( r, add( HW, 0.25 ), add( HW, 2.6 ), 0.062, 3 );
-				if ( side & 2 ) B.paving.strip( r, add( HW, 2.6, - 1 ), add( HW, 0.25, - 1 ), 0.062, 3 );
+				// each side on its own: at a T the kerb across from the side street runs on
+				// and no kerb where another carriageway goes on beyond this one (two ways on one carriageway, a side street)
+				const keepK = boxed ? ( x, z, s, ux, uz ) => { const o = sg * ( hwAt( s ) + 0.12 ), o2 = sg * ( hwAt( s ) + 0.45 ); return ! inBox( x + uz * o, z - ux * o, 0.6 ) && ! covered( x + uz * o2, z - ux * o2, ux, uz, 99, 0, w[ 12 ] ); } : ( x, z ) => ! nearJ( x, z, 1.5 );
+				for ( const r of runs( pts, keepK ) ) {
+
+					if ( sg > 0 ) { B.kerb.strip( r, HW, add( HW, 0.25 ), 0.064, 2 ); if ( side & 1 ) B.paving.strip( r, add( HW, 0.25 ), add( HW, 2.6 ), 0.062, 3 ); }
+					else { B.kerb.strip( r, add( HW, 0.25, - 1 ), add( HW, 0, - 1 ), 0.064, 2 ); if ( side & 2 ) B.paving.strip( r, add( HW, 2.6, - 1 ), add( HW, 0.25, - 1 ), 0.062, 3 ); }
+
+				}
 
 			}
 
@@ -1039,14 +1149,21 @@ export class Roads {
 				const there = s => ( ! T0 || l.m0 !== undefined || s >= T0 ) && ( ! T1 || l.m1 !== undefined || s <= Lw - T1 );
 				// before a junction the lines are solid: lane lines of the lanes that drive towards it, and the centre line
 				const solid = l.t >= 2 ? () => true : l.t === 1 || oneway ? s => nearEnd( s ) || nearStart( s ) : l.d === 1 ? nearEnd : nearStart;
-				const keep = ( x, z, s ) => there( s ) && ( solid( s ) || ( s % per ) < on ) && ! nearJ( x, z, 3 );
+				const offAt = typeof off === 'function' ? s => off( { s } ) : () => off;
+				const keep = boxed ? ( x, z, s, ux, uz ) => { if ( ! there( s ) || ! ( solid( s ) || ( s % per ) < on ) ) return false; const o = offAt( s ), lx = x + uz * o, lz = z - ux * o; return ! inBox( lx, lz, 0.4, ux, uz, w[ 12 ] ?? - 1 ) && ! covered( lx, lz, ux, uz, kind, hwAt( s ), w[ 12 ], lanes ); }
+					: ( x, z, s ) => there( s ) && ( solid( s ) || ( s % per ) < on ) && ! nearJ( x, z, 3 );
 				if ( l.t === 3 ) { draw( add( off, - 0.11 ), keep, 0.1 ); draw( add( off, 0.11 ), keep, 0.1 ); }
 				else draw( off, keep, l.t === 1 && width < 5.5 ? 0.1 : lw );
 
 			}
 
 			// edge lines on the highways
-			if ( mark === 2 ) { const edge = ( x, z ) => ! nearJ( x, z, 3 ); draw( add( HW, - 0.3 ), edge ); draw( add( HW, - 0.3, - 1 ), edge ); }
+			if ( mark === 2 ) for ( const sg of [ 1, - 1 ] ) {
+
+				const edge = boxed ? ( x, z, s, ux, uz ) => { const o = sg * ( hwAt( s ) - 0.3 ), lx = x + uz * o, lz = z - ux * o; return ! inBox( lx, lz, 0.4 ) && ! covered( lx, lz, ux, uz, kind, hwAt( s ), w[ 12 ], lanes ); } : ( x, z ) => ! nearJ( x, z, 3 );
+				draw( add( HW, - 0.3, sg ), edge );
+
+			}
 
 		}
 
@@ -1085,8 +1202,11 @@ export class Roads {
 			if ( n < 2 ) continue;
 			const pa = [], pb = [], pm = [];
 			for ( let k = 0; k < A.length; k += 2 ) { pa.push( [ A[ k ], A[ k + 1 ] ] ); pb.push( [ Bq[ k ], Bq[ k + 1 ] ] ); pm.push( [ ( A[ k ] + Bq[ k ] ) / 2, ( A[ k + 1 ] + Bq[ k + 1 ] ) / 2 ] ); }
-			if ( ! wide ) { B.mark.strip( pm, - 0.16, - 0.06, 0.078, 2 ); B.mark.strip( pm, 0.06, 0.16, 0.078, 2 ); continue; }
-			B.mark.strip( pa, - 0.075, 0.075, 0.078, 2 ); B.mark.strip( pb, - 0.075, 0.075, 0.078, 2 );
+			// these lines stop at the junction box too
+			const cut = P => boxed ? runs( P, ( x, z ) => ! inBox( x, z, 0.4 ), 0.5 ) : [ P ];
+			if ( ! wide ) { for ( const r of cut( pm ) ) { B.mark.strip( r, - 0.16, - 0.06, 0.078, 2 ); B.mark.strip( r, 0.06, 0.16, 0.078, 2 ); } continue; }
+			for ( const r of cut( pa ) ) B.mark.strip( r, - 0.075, 0.075, 0.078, 2 );
+			for ( const r of cut( pb ) ) B.mark.strip( r, - 0.075, 0.075, 0.078, 2 );
 
 		}
 

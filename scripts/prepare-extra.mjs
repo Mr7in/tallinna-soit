@@ -1684,6 +1684,8 @@ try {
 
 	};
 
+	// lane width as roads.js laneW draws it
+	const laneW = ( W, n ) => { const l = W / Math.max( 1, n ); return l > 3.9 ? 3.6 : l; };
 	// ---- paint at the junctions: stop lines at the traffic lights and stop signs, arrows in the mapped turn lanes ----
 	{
 
@@ -1706,7 +1708,7 @@ try {
 				const D = s => fwd ? r.len - s : s; // distance before the end of travel -> position along the way
 				const place = ( d, lat ) => { const s = D( d ), [ x, z, y, dx, dz ] = along( r, s ); return [ x + dz * lat, z - dx * lat, y, dx * dir, dz * dir, ( along( r, Math.min( r.len, s + 1.5 ) )[ 2 ] - along( r, Math.max( 0, s - 1.5 ) )[ 2 ] ) / 3 * dir ]; };
 				// lanes of this direction, counted from the driver's left: lateral offsets (left of the way direction positive)
-				const laneAt = ( j, d ) => { const w = widthAt( r, D( d ) ), lw = w / n; if ( r.oneway ) return ( r.back ? - 1 : 1 ) * ( w / 2 - lw * ( j + 0.5 ) ); const mid = - w / 2 + lw * lf; return fwd ? mid - lw * ( j + 0.5 ) : mid + lw * ( j + 0.5 ); };
+				const laneAt = ( j, d ) => { const w = widthAt( r, D( d ) ), lw = laneW( w, n ); if ( r.oneway ) return ( r.back ? - 1 : 1 ) * ( w / 2 - lw * ( j + 0.5 ) ); const mid = - w / 2 + w / n * lf; return fwd ? mid - lw * ( j + 0.5 ) : mid + lw * ( j + 0.5 ); };
 				// stop lines: at the lights (a signal on the approach, a signalled crossing, or the junction itself) and at stop signs
 				let stopsD = [];
 				const endT = tagOf.get( endN );
@@ -1728,7 +1730,7 @@ try {
 				stopsD = stopsD.map( d => { for ( const m of marked ) if ( m + 3.4 > d && m < d + 9 ) d = m + 3.4; return d; } ).sort( ( a, b ) => b - a ).filter( ( d, i, A ) => d < r.len - 1 && ( i === 0 || A[ i - 1 ] - d > 12 ) );
 				for ( const stopD of stopsD ) {
 
-					const a = laneAt( 0, stopD ), b = laneAt( nl - 1, stopD ), lw = widthAt( r, D( stopD ) ) / n;
+					const a = laneAt( 0, stopD ), b = laneAt( nl - 1, stopD ), lw = laneW( widthAt( r, D( stopD ) ), n );
 					const [ x, z, y, dx, dz ] = place( stopD, ( a + b ) / 2 );
 					if ( inside( x, z ) ) { ( C( x, z ).sl || ( C( x, z ).sl = [] ) ).push( r2( x ), r2( z ), r2( y ), yawA( dx, dz ), r2( ( Math.abs( a - b ) + lw ) / 2 - 0.12 ) ); stops ++; }
 
@@ -1783,6 +1785,7 @@ try {
 				piece = [ r.kind, r2( r.width ), r.lanes, r.oneway, r.type, r.side, r.surf, [ r2( PX[ a ] ), r2( PZ[ a ] ) ], r.lanesF, [ r2( PH[ a ] ) ], r.tram ? 1 : 0 ];
 				// paint and tapers: mark, where the piece starts along the way, the way's length, the two tapers, solid lane lines before a junction
 				if ( r.tp ) piece.push( [ r.mark, r2( r.cs[ k ] ), r2( r.len ), ...r.tp.map( r2 ), r.solid || 0 ] );
+				piece[ 11 ] = piece[ 11 ] || 0; piece[ 12 ] = r.uid; // which way the piece belongs to (paint over another way, roads.js)
 				c.w.push( piece );
 				pkey = c;
 
@@ -1802,6 +1805,7 @@ try {
 				let g = chunks.get( key );
 				if ( ! g ) { const ex = GRID_E + cx * CHUNK + 125 - OE, ez = - ( GRID_N + cy * CHUNK + 125 - ON ); if ( ! inside( ex, ez ) ) continue; g = C( ex, ez ); }
 				( g.g || ( g.g = [] ) ).push( r2( PX[ a ] ), r2( PZ[ a ] ), r2( PH[ a ] ), r2( PX[ b ] ), r2( PZ[ b ] ), r2( PH[ b ] ), r2( hw ), r.type, r.kind, r.surf );
+				( g.gi || ( g.gi = [] ) ).push( r.uid ); ( g.gn || ( g.gn = [] ) ).push( r.lanes );
 
 			}
 
@@ -1858,70 +1862,264 @@ try {
 
 	}
 
-	// junctions: nodes shared by car roads -> round caps, markings stop here
-	for ( const [ p, L ] of nodeWays ) {
+	// junctions: nodes shared by car roads -> round caps, the corners filled, and the junction box where the paint stops.
+	// Everything here stands where the carriageways really are (PX/PZ: the base map moved the ways up to 4.5 m), not at
+	// the OpenStreetMap node: discs and hulls at the old node left asphalt blobs beside the junction and cut the lane
+	// lines at the wrong place (Martin, 2.12.2026: "lines break at random places and overlap").
+	car.forEach( ( r, i ) => { r.uid = i; } );
+	const pointArms = new Map(); // road point -> [ road, position in its chain ]
+	for ( const r of car ) if ( r.kind <= 3 && ! r.tram && r.chain ) r.chain.forEach( ( q, k ) => { let L = pointArms.get( q ); if ( ! L ) pointArms.set( q, L = [] ); L.push( [ r, k ] ); } );
+	// the arms of a junction at road point pid on level ty: direction, half width there, how far the arm runs
+	const armsOf = ( pid, ty ) => {
 
-		if ( useCount[ p ] < 3 || ! inside( nx[ p ], nz[ p ] ) ) continue;
-		let w = 0;
-		for ( const [ ri ] of L ) w = Math.max( w, roads[ ri ].width );
-		const pid = nodePid.get( p );
-		const y = pid === undefined ? terrain( nx[ p ], nz[ p ] ) : PH[ pid ], ty = pid === undefined ? 0 : PTY[ pid ];
-		C( nx[ p ], nz[ p ] ).j.push( r2( nx[ p ] ), r2( nz[ p ] ), r2( w / 2 ), r2( y ), ty );
-		// The corners of the crossing are filled with the convex hull of the arms' edges, each arm as wide as itself and
-		// as long as the widest arm is half wide. A round cap as wide as the widest road stuck out between arms that part
-		// at a narrow angle (where a road splits into its two carriageways), as dark circles.
-		if ( ! ty ) {
+		const out = [];
+		for ( const [ r, k ] of pointArms.get( pid ) || [] ) {
 
-			const H = [ [ nx[ p ], nz[ p ] ] ], R = w / 2;
-			for ( const [ ri, k ] of L ) {
+			if ( r.type !== ty ) continue;
+			const ch = r.chain, hw = ( r.cs ? widthAt( r, r.cs[ k ] ) : r.width ) / 2;
+			for ( const st of [ - 1, 1 ] ) {
 
-				const r = roads[ ri ];
-				if ( r.kind > 3 || r.tunnel ) continue;
-				for ( const st of [ - 1, 1 ] ) {
-
-					if ( ! r.pts[ k + st ] && r.pts[ k + st ] !== 0 ) continue;
-					// a point R along the arm (or its end, if shorter)
-					let q = k, d = 0, ax = nx[ p ], az = nz[ p ];
-					while ( r.pts[ q + st ] !== undefined && d < R ) { const n2 = r.pts[ q + st ]; d += Math.hypot( nx[ n2 ] - ax, nz[ n2 ] - az ); ax = nx[ n2 ]; az = nz[ n2 ]; q += st; }
-					const dx = ax - nx[ p ], dz = az - nz[ p ], l = Math.hypot( dx, dz );
-					if ( l < 0.1 ) continue;
-					const ux = dx / l, uz = dz / l, ex = nx[ p ] + ux * Math.min( l, R ), ez = nz[ p ] + uz * Math.min( l, R ), hw = r.width / 2;
-					H.push( [ ex - uz * hw, ez + ux * hw ], [ ex + uz * hw, ez - ux * hw ], [ nx[ p ] - uz * hw, nz[ p ] + ux * hw ], [ nx[ p ] + uz * hw, nz[ p ] - ux * hw ] );
-
-				}
+				if ( ch[ k + st ] === undefined ) continue;
+				let q = k, d = 0, ax = PX[ pid ], az = PZ[ pid ], len = 0;
+				// direction: the point 8 m along the arm (or its end)
+				while ( ch[ q + st ] !== undefined && d < 8 ) { const n2 = ch[ q + st ]; d += Math.hypot( PX[ n2 ] - ax, PZ[ n2 ] - az ); ax = PX[ n2 ]; az = PZ[ n2 ]; q += st; }
+				const dx = ax - PX[ pid ], dz = az - PZ[ pid ], l = Math.hypot( dx, dz );
+				if ( l < 0.1 ) continue;
+				len = r.cs ? ( st > 0 ? r.cs[ ch.length - 1 ] - r.cs[ k ] : r.cs[ k ] ) : d;
+				out.push( { r, ux: dx / l, uz: dz / l, hw, len, a: Math.atan2( dz / l, dx / l ) } );
 
 			}
 
-			const hull = convexHull( H );
-			if ( hull.length >= 3 ) ( C( nx[ p ], nz[ p ] ).jp || ( C( nx[ p ], nz[ p ] ).jp = [] ) ).push( [ r2( y ), ...hull.flatMap( q => [ r2( q[ 0 ] ), r2( q[ 1 ] ) ] ) ] );
+		}
+
+		return out;
+
+	};
+	let boxes = 0;
+	const capHulls = []; // the drawn junction caps, for keeping street furniture off them
+	const addToChunks = ( key, item, flat ) => {
+
+		let x0 = 1e9, z0 = 1e9, x1 = - 1e9, z1 = - 1e9;
+		for ( let k = 0; k < flat.length; k += 2 ) { x0 = Math.min( x0, flat[ k ] ); x1 = Math.max( x1, flat[ k ] ); z0 = Math.min( z0, flat[ k + 1 ] ); z1 = Math.max( z1, flat[ k + 1 ] ); }
+		const [ c0x, c0y ] = chunkOfEN( x0 - 3 + OE, - ( z1 + 3 ) + ON ), [ c1x, c1y ] = chunkOfEN( x1 + 3 + OE, - ( z0 - 3 ) + ON );
+		for ( let cx = c0x; cx <= c1x; cx ++ ) for ( let cy = c0y; cy <= c1y; cy ++ ) {
+
+			const ex = GRID_E + cx * CHUNK + 125 - OE, ez = - ( GRID_N + cy * CHUNK + 125 - ON );
+			if ( ! inside( ex, ez ) ) continue;
+			const g = C( ex, ez );
+			( g[ key ] || ( g[ key ] = [] ) ).push( item );
+
+		}
+
+	};
+	for ( const [ p, L ] of nodeWays ) {
+
+		if ( useCount[ p ] < 3 ) continue;
+		const pid = nodePid.get( p );
+		const X0 = pid === undefined ? nx[ p ] : PX[ pid ], Z0 = pid === undefined ? nz[ p ] : PZ[ pid ];
+		if ( ! inside( X0, Z0 ) ) continue;
+		const ty = pid === undefined ? 0 : PTY[ pid ], y = pid === undefined ? terrain( X0, Z0 ) : PH[ pid ];
+		const arms = pid === undefined ? [] : armsOf( pid, ty );
+		let w = 0;
+		if ( arms.length ) for ( const a of arms ) w = Math.max( w, a.hw * 2 ); else for ( const [ ri ] of L ) w = Math.max( w, roads[ ri ].width );
+		C( X0, Z0 ).j.push( r2( X0 ), r2( Z0 ), r2( w / 2 ), r2( y ), ty );
+		if ( ty || arms.length < 2 ) continue;
+		// The corners of the crossing are filled with the convex hull of the arms' edges, each arm as wide as itself and
+		// as long as the widest arm is half wide. A round cap as wide as the widest road stuck out between arms that part
+		// at a narrow angle (where a road splits into its two carriageways), as dark circles.
+		const H = [ [ X0, Z0 ] ], R = w / 2;
+		for ( const a of arms ) {
+
+			const e = Math.min( a.len, R ), ex = X0 + a.ux * e, ez = Z0 + a.uz * e;
+			H.push( [ ex - a.uz * a.hw, ez + a.ux * a.hw ], [ ex + a.uz * a.hw, ez - a.ux * a.hw ], [ X0 - a.uz * a.hw, Z0 + a.ux * a.hw ], [ X0 + a.uz * a.hw, Z0 - a.ux * a.hw ] );
+
+		}
+
+		const hull = convexHull( H );
+		if ( hull.length >= 3 ) { ( C( X0, Z0 ).jp || ( C( X0, Z0 ).jp = [] ) ).push( [ r2( y ), ...hull.flatMap( q => [ r2( q[ 0 ] ), r2( q[ 1 ] ) ] ) ] ); capHulls.push( hull.flat() ); }
+		// the junction box: where the carriageways of the arms overlap. Lane lines, edge lines and kerbs stop at it.
+		// Corner by corner between neighbouring arms: where the edge of one meets the edge of the next. Arms that run on
+		// straight through each other (a T, a Y) are an axis: a road running straight through keeps its lane lines.
+		arms.sort( ( a, b ) => a.a - b.a );
+		const poly = [], n = arms.length;
+		for ( let i = 0; i < n; i ++ ) {
+
+			const a = arms[ i ], b = arms[ ( i + 1 ) % n ];
+			let g = b.a - a.a; if ( g <= 0 ) g += Math.PI * 2;
+			if ( n === 1 ) g = Math.PI * 2;
+			// a's edge towards b (left normal in the turning sense) and b's edge towards a
+			const ax = X0 - a.uz * a.hw, az = Z0 + a.ux * a.hw, bx = X0 + b.uz * b.hw, bz = Z0 - b.ux * b.hw;
+			const lim = q => Math.max( 0, Math.min( q.len, 45 ) );
+			if ( g > 170 * Math.PI / 180 ) { poly.push( [ ax, az ], [ bx, bz ] ); continue; }
+			// lines ax + t ua and bx + s ub
+			const den = a.ux * b.uz - a.uz * b.ux;
+			let t = Math.abs( den ) < 1e-6 ? Infinity : ( ( bx - ax ) * b.uz - ( bz - az ) * b.ux ) / den;
+			let s = Math.abs( den ) < 1e-6 ? Infinity : ( ( bx - ax ) * a.uz - ( bz - az ) * a.ux ) / den;
+			if ( t >= - 1 && s >= - 1 && t <= lim( a ) && s <= lim( b ) ) poly.push( [ ax + a.ux * t, az + a.uz * t ] );
+			else {
+
+				// the edges meet beyond the arms (a long, narrow split): the box runs out along both arms as far as they go
+				t = Math.max( 0, Math.min( t, lim( a ) ) ); s = Math.max( 0, Math.min( s, lim( b ) ) );
+				poly.push( [ ax + a.ux * t, az + a.uz * t ], [ bx + b.ux * s, bz + b.uz * s ] );
+
+			}
+
+		}
+
+		const axes = [];
+		for ( let i = 0; i < n; i ++ ) for ( let k = i + 1; k < n; k ++ ) {
+
+			const a = arms[ i ], b = arms[ k ];
+			if ( a.ux * b.ux + a.uz * b.uz < - Math.cos( 25 * Math.PI / 180 ) ) axes.push( r2( Math.atan2( a.ux - b.ux, a.uz - b.uz ) ), a.r.uid ?? - 1, b.r.uid ?? - 1 );
+
+		}
+
+		if ( poly.length >= 3 ) {
+
+			const flat = poly.flatMap( q => [ r2( q[ 0 ] ), r2( q[ 1 ] ) ] );
+			addToChunks( 'jb', [ axes.length / 3, ...axes, ...flat ], flat );
+			boxes ++;
 
 		}
 
 	}
 
-	// direction of a road at one of its nodes
-	const dirAt = ( r, k ) => {
+	console.log( 'junction boxes', boxes );
 
-		const a = r.pts[ Math.max( 0, k - 1 ) ], b = r.pts[ Math.min( r.pts.length - 1, k + 1 ) ];
-		const dx = nx[ b ] - nx[ a ], dz = nz[ b ] - nz[ a ], l = Math.hypot( dx, dz ) || 1;
-		return [ dx / l, dz / l ];
+	// ---- street furniture: never on the carriageway ----
+	// Martin, 2.12.2026: traffic lights and signs stood in the middle of the road. Poles were set from the OpenStreetMap
+	// node and the guessed width, 3 m before the node, while the base map had moved and widened the carriageway; a pole
+	// 3 m before a junction node stood inside the crossing street. Now a pole stands at the kerb of the carriageway as it
+	// is drawn, before the junction, and a last check moves anything still on a carriageway or a junction cap (also
+	// lamps, shelters, benches and bins mapped a little off) to the nearest free spot beside it.
+	const RG = new Map(), RGC = 16; // ground carriageway pieces: ax, az, bx, bz, half width
+	const gAdd = ( M, x0, z0, x1, z1, ...v ) => { for ( let i = Math.floor( x0 / RGC ); i <= Math.floor( x1 / RGC ); i ++ ) for ( let j = Math.floor( z0 / RGC ); j <= Math.floor( z1 / RGC ); j ++ ) { const key = i * 100003 + j; let c = M.get( key ); if ( ! c ) M.set( key, c = [] ); c.push( ...v ); } };
+	for ( const r of car ) {
+
+		if ( r.type !== 0 || r.kind > 3 || r.tram || ! r.chain ) continue;
+		for ( let k = 0; k + 1 < r.chain.length; k ++ ) {
+
+			const a = r.chain[ k ], b = r.chain[ k + 1 ], h = ( r.cs ? Math.max( widthAt( r, r.cs[ k ] ), widthAt( r, r.cs[ k + 1 ] ) ) : r.width ) / 2;
+			gAdd( RG, Math.min( PX[ a ], PX[ b ] ) - h - 2, Math.min( PZ[ a ], PZ[ b ] ) - h - 2, Math.max( PX[ a ], PX[ b ] ) + h + 2, Math.max( PZ[ a ], PZ[ b ] ) + h + 2, PX[ a ], PZ[ a ], PX[ b ], PZ[ b ], h );
+
+		}
+
+	}
+
+	// polygons: the base map's carriageways (with their islands as holes) and the junction caps
+	const POLY = [], PG = new Map(), PE = new Map();
+	const addPoly = rings => {
+
+		const id = POLY.length;
+		let x0 = 1e9, z0 = 1e9, x1 = - 1e9, z1 = - 1e9;
+		for ( const r of rings ) for ( let k = 0; k < r.length; k += 2 ) { x0 = Math.min( x0, r[ k ] ); x1 = Math.max( x1, r[ k ] ); z0 = Math.min( z0, r[ k + 1 ] ); z1 = Math.max( z1, r[ k + 1 ] ); }
+		POLY.push( { rings, x0, z0, x1, z1 } );
+		gAdd( PG, x0, z0, x1, z1, id );
+		for ( const r of rings ) for ( let a = 0, b = r.length - 2; a < r.length; b = a, a += 2 ) gAdd( PE, Math.min( r[ a ], r[ b ] ) - 2, Math.min( r[ a + 1 ], r[ b + 1 ] ) - 2, Math.max( r[ a ], r[ b ] ) + 2, Math.max( r[ a + 1 ], r[ b + 1 ] ) + 2, r[ b ], r[ b + 1 ], r[ a ], r[ a + 1 ] );
 
 	};
+	if ( tar ) for ( const rings of tar.road ) addPoly( rings );
+	for ( const h of capHulls ) addPoly( [ h ] );
+	const segD = ( x, z, ax, az, bx, bz ) => { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max( 0, Math.min( 1, ( ( x - ax ) * dx + ( z - az ) * dz ) / l2 ) ); return Math.hypot( ax + dx * t - x, az + dz * t - z ); };
+	// is (x, z) at least c metres clear of every carriageway?
+	const clearOf = ( x, z, c ) => {
+
+		const key = Math.floor( x / RGC ) * 100003 + Math.floor( z / RGC );
+		const S = RG.get( key );
+		if ( S ) for ( let k = 0; k < S.length; k += 5 ) if ( segD( x, z, S[ k ], S[ k + 1 ], S[ k + 2 ], S[ k + 3 ] ) < S[ k + 4 ] + c ) return false;
+		const E = PE.get( key );
+		if ( E ) for ( let k = 0; k < E.length; k += 4 ) if ( segD( x, z, E[ k ], E[ k + 1 ], E[ k + 2 ], E[ k + 3 ] ) < c ) return false;
+		for ( const id of PG.get( key ) || [] ) {
+
+			const P = POLY[ id ];
+			if ( x < P.x0 || x > P.x1 || z < P.z0 || z > P.z1 ) continue;
+			let ins = false;
+			for ( const r of P.rings ) for ( let a = 0, b = r.length - 2; a < r.length; b = a, a += 2 ) if ( ( r[ a + 1 ] > z ) !== ( r[ b + 1 ] > z ) && x < ( r[ b ] - r[ a ] ) * ( z - r[ a + 1 ] ) / ( r[ b + 1 ] - r[ a + 1 ] ) + r[ a ] ) ins = ! ins;
+			if ( ins ) return false;
+
+		}
+
+		return true;
+
+	};
+	// the nearest spot at least c clear of the carriageways, within 12 m; null if there is none
+	const RING = Array.from( { length: 32 }, ( _, i ) => [ Math.cos( i * Math.PI / 16 ), Math.sin( i * Math.PI / 16 ) ] );
+	const clearSpot = ( x, z, c ) => {
+
+		if ( clearOf( x, z, c ) ) return [ x, z ];
+		for ( let d = 0.25; d <= 12; d += 0.25 ) for ( const [ ux, uz ] of RING ) if ( clearOf( x + ux * d, z + uz * d, c ) ) return [ x + ux * d, z + uz * d ];
+		return null;
+
+	};
+	const CLEAR = { 1: 0.45, 2: 0.45, 3: 0.9, 4: 0.5, 5: 0.35, 6: 0.3, 7: 0.4, 8: 0.4 };
+	const propStat = { moved: 0, dropped: 0 };
+	const putProp = ( type, x, z, yaw ) => {
+
+		// a shelter is drawn 1.4 m behind its point (roads.js buildProps): the check is made where it stands
+		const back = type === 3 ? 1.4 : 0, bx = - Math.sin( yaw ) * back, bz = - Math.cos( yaw ) * back;
+		const q = clearSpot( x + bx, z + bz, CLEAR[ type ] || 0.4 );
+		if ( ! q ) { propStat.dropped ++; return; }
+		if ( q[ 0 ] !== x + bx || q[ 1 ] !== z + bz ) propStat.moved ++;
+		x = q[ 0 ] - bx; z = q[ 1 ] - bz;
+		if ( ! inside( x, z ) ) return;
+		C( x, z ).p.push( type, r2( x ), r2( z ), r2( yaw ) );
+		props ++;
+
+	};
+
+	// where a mapped node lies on a car road: its road point (moved to the real carriageway) and the road's direction there
+	const posOn = ( p, r ) => {
+
+		const pid = nodePid.get( p );
+		if ( pid !== undefined && r.chain ) {
+
+			const ch = r.chain, k = ch.indexOf( pid );
+			if ( k >= 0 ) {
+
+				const a = ch[ Math.max( 0, k - 1 ) ], b = ch[ Math.min( ch.length - 1, k + 1 ) ];
+				const dx = PX[ b ] - PX[ a ], dz = PZ[ b ] - PZ[ a ], l = Math.hypot( dx, dz ) || 1;
+				return { x: PX[ pid ], z: PZ[ pid ], dx: dx / l, dz: dz / l, k, pid, w: r.cs ? widthAt( r, r.cs[ k ] ) : r.width };
+
+			}
+
+		}
+
+		const k = r.pts.indexOf( p ), a = r.pts[ Math.max( 0, k - 1 ) ], b = r.pts[ Math.min( r.pts.length - 1, k + 1 ) ];
+		const dx = nx[ b ] - nx[ a ], dz = nz[ b ] - nz[ a ], l = Math.hypot( dx, dz ) || 1;
+		return { x: nx[ p ], z: nz[ p ], dx: dx / l, dz: dz / l, k: - 1, pid, w: r.width };
+
+	};
+	// direction of a road at one of its nodes
+	const dirAt = ( r, k ) => { const q = posOn( r.pts[ k ], r ); return [ q.dx, q.dz ]; };
 
 	const yawOf = ( dx, dz ) => r2( Math.atan2( dx, dz ) );
 	let props = 0, crossings = 0;
 	const SPEED_CAMS = [ [ 59.44458723857479, 24.79708873943973 ], [ 59.44265859068342, 24.79388862019304 ], [ 59.44283560291381, 24.792817521716643 ], [ 59.427181984104614, 24.720624787474502 ], [ 59.42719375540255, 24.72011410938542 ] ];
 	const lastStop = [];
-	// one pole at the right edge of the road, 3 m before the node, facing traffic travelling along s * (way direction)
+	// one pole at the right kerb, facing traffic travelling along s * (way direction): before the junction box at a
+	// junction node (past the widest crossing arm), 3 m before the node elsewhere
 	const edgeProp = ( p, type, r, k, s ) => {
 
-		const [ dx, dz ] = dirAt( r, k );
-		const off = r.width / 2 + 0.9;
+		const q = posOn( p, r ), dx = q.dx, dz = q.dz;
+		let back = 3;
+		if ( useCount[ p ] >= 3 && q.pid !== undefined ) {
+
+			// half width of the crossing arms, measured across this road
+			for ( const [ o, ko ] of pointArms.get( q.pid ) || [] ) {
+
+				if ( o === r || o.type !== 0 ) continue;
+				const qo = posOn( o.pts.find( n => nodePid.get( n ) === q.pid ) ?? p, o );
+				const sin = Math.abs( dx * qo.dz - dz * qo.dx );
+				if ( sin > 0.35 ) back = Math.max( back, ( o.cs ? widthAt( o, o.cs[ ko ] ) : o.width ) / 2 / sin + 1.5 );
+
+			}
+
+		}
+
+		const off = q.w / 2 + 0.8;
 		// travelling along s*(dx,dz): right side is (-dz, dx)*s in our frame (x east, z south)
 		const rx = - dz * s, rz = dx * s;
-		const x = nx[ p ] + rx * off - dx * s * 3, z = nz[ p ] + rz * off - dz * s * 3;
-		C( x, z ).p.push( type, r2( x ), r2( z ), yawOf( - dx * s, - dz * s ) );
-		props ++;
+		putProp( type, q.x + rx * off - dx * s * back, q.z + rz * off - dz * s * back, yawOf( - dx * s, - dz * s ) );
 
 	};
 	const ROAD_RANK = { motorway: 6, trunk: 5, primary: 4, secondary: 3, tertiary: 2, unclassified: 1, residential: 1 };
@@ -1944,6 +2142,7 @@ try {
 		return Infinity;
 
 	};
+	const isCarArm = r => r.kind <= 2 && ! r.tram && ! r.tunnel && ! r.bridge && ! r.noCar;
 	const addEdgeProps = ( p, type, t = {} ) => {
 
 		// a node on the road centre line (signal, give way): poles at the right edge, facing the traffic
@@ -1983,6 +2182,22 @@ try {
 
 		}
 
+		// lights mapped on the junction itself: a pole on every car road that comes into it, at its kerb before the junction
+		if ( useCount[ p ] >= 3 && L.length > 1 ) {
+
+			const arms = L.filter( ( [ ri ] ) => isCarArm( roads[ ri ] ) );
+			for ( const [ ri, k ] of arms.length ? arms : L.slice( 0, 1 ) ) {
+
+				const r = roads[ ri ];
+				if ( k > 0 && canGo( r, 1 ) ) edgeProp( p, type, r, k, 1 );
+				if ( k < r.pts.length - 1 && canGo( r, - 1 ) ) edgeProp( p, type, r, k, - 1 );
+
+			}
+
+			return;
+
+		}
+
 		const [ ri, k ] = L[ 0 ], r = roads[ ri ];
 		for ( const s of r.oneway ? [ r.back ? - 1 : 1 ] : [ 1, - 1 ] ) edgeProp( p, type, r, k, s );
 
@@ -1996,8 +2211,7 @@ try {
 		if ( hw === 'street_lamp' ) {
 
 			const n = nearestRoad( x, z, 20 );
-			C( x, z ).p.push( 1, r2( x ), r2( z ), n ? yawOf( n.px - x, n.pz - z ) : 0 );
-			props ++;
+			putProp( 1, x, z, n ? yawOf( n.px - x, n.pz - z ) : 0 );
 
 		} else if ( hw === 'traffic_signals' ) addEdgeProps( p, 2 );
 		else if ( hw === 'give_way' || hw === 'stop' ) addEdgeProps( p, hw === 'stop' ? 8 : 7, t );
@@ -2007,28 +2221,23 @@ try {
 			lastStop.push( [ x, z ] );
 			const n = nearestRoad( x, z, 30 );
 			// shelter faces the road; place it a little behind the stop point
-			const yaw = n ? yawOf( n.px - x, n.pz - z ) : 0;
-			C( x, z ).p.push( 3, r2( x ), r2( z ), yaw );
-			props ++;
+			putProp( 3, x, z, n ? yawOf( n.px - x, n.pz - z ) : 0 );
 
 		} else if ( hw === 'speed_camera' ) {
 
 			const n = nearestRoad( x, z, 30 );
-			C( x, z ).p.push( 4, r2( x ), r2( z ), n ? yawOf( n.dx, n.dz ) : 0 );
-			props ++;
+			putProp( 4, x, z, n ? yawOf( n.dx, n.dz ) : 0 );
 
-		} else if ( t.amenity === 'bench' ) { C( x, z ).p.push( 5, r2( x ), r2( z ), 0 ); props ++; }
-		else if ( t.amenity === 'waste_basket' ) { C( x, z ).p.push( 6, r2( x ), r2( z ), 0 ); props ++; }
+		} else if ( t.amenity === 'bench' ) putProp( 5, x, z, 0 );
+		else if ( t.amenity === 'waste_basket' ) putProp( 6, x, z, 0 );
 
-		// zebra crossings on car roads
+		// zebra crossings on car roads, where the carriageway really is
 		if ( hw === 'crossing' && t.crossing !== 'unmarked' && t.crossing !== 'no' ) {
 
 			const L = nodeWays.get( p );
 			if ( ! L ) continue;
-			const r = roads[ L[ 0 ][ 0 ] ];
-			const [ dx, dz ] = dirAt( r, L[ 0 ][ 1 ] );
-			C( x, z ).x.push( r2( x ), r2( z ), yawOf( dx, dz ), r2( r.width ) );
-			crossings ++;
+			const r = roads[ ( L.find( ( [ ri ] ) => roads[ ri ].kind <= 3 ) || L[ 0 ] )[ 0 ] ], q = posOn( p, r );
+			if ( inside( q.x, q.z ) ) { C( q.x, q.z ).x.push( r2( q.x ), r2( q.z ), yawOf( q.dx, q.dz ), r2( q.w ) ); crossings ++; }
 			if ( t.crossing === 'traffic_signals' || t[ 'crossing:signals' ] === 'yes' ) addEdgeProps( p, 2 );
 
 		}
@@ -2039,9 +2248,11 @@ try {
 
 		const { E, N } = toLest( lat, lon );
 		const x = E - OE, z = - ( N - ON ), n = nearestRoad( x, z, 30 );
-		C( x, z ).p.push( 4, r2( x ), r2( z ), n ? yawOf( n.dx, n.dz ) : 0 );
+		putProp( 4, x, z, n ? yawOf( n.dx, n.dz ) : 0 );
 
 	}
+
+	console.log( 'street furniture', props, 'moved off the carriageway', propStat.moved, 'left out (no room beside it)', propStat.dropped );
 
 	// areas: parking lots and pedestrian squares (closed ways here, multipolygons further down). They are cut to the chunks
 	// below, with the water: a car park that lay over a chunk border used to be asphalt only in the chunk of its middle.

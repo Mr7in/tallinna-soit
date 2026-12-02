@@ -107,6 +107,19 @@
 - Short covered streets (Tatari) are passages: the building is cut, the street stays on the ground.
 - Map build order: prepare-extra, build-ground.py, pack-city (rm public/city/pk_o_* first). Road checks: `npm run roads:check`.
 
+## Junctions, paint and street furniture (Dec 2026)
+- Junction discs (`j`), corner hulls (`jp`) and zebra crossings stand where the carriageways really are (PX/PZ after the base map
+  moved them), not at the OSM node. Junction boxes `jb` ([ axes, yaw..., x, z, ... ], listed in every chunk they touch): the area
+  where the arms' carriageways overlap, corner by corner. roads.js stops lane lines, edge lines, median lines and kerbs there,
+  tested where the line itself lies; a road running straight through a T or Y (one axis) keeps its lane lines.
+- Pieces carry their way id (index 12, ghosts in `gi`): paint is not drawn where another carriageway that comes first covers it
+  (bigger kind, then wider, then lower id when they lie on top of each other); kerbs not where another carriageway goes on.
+- Lanes are at most 3.6 m (`laneW`, same in prepare-extra for arrows and stop lines) once W / lanes is over 3.9 m: the spare room
+  stays unpainted at the kerb.
+- Street furniture (`putProp` in prepare-extra) is never on a carriageway or junction cap: poles go to the kerb before the junction
+  box (lights on a junction node: one on every car arm), anything still on a carriageway moves to the nearest free spot within
+  12 m. `node scripts/prop-check.mjs` counts what stands on the drawn carriageway (left: lamps on painted medians).
+
 ## Analytics (Dec 2026)
 - Cloudflare Web Analytics: the beacon is in index.html (site token c315...e731b339, manual install, EU visitors included).
 - Game events: src/telemetry.js queues anonymous events (random player id in localStorage, no personal data) and sends them in
