@@ -21,6 +21,7 @@ import { Structures } from './structures.js';
 import { Fuel } from './fuel.js';
 import { CarMeet, MEET_ZONE, isMeetLot } from './carmeet.js';
 import { Tabasalu } from './tabasalu.js';
+import { applyPoi } from './poi.js';
 import { telemetry, track } from './telemetry.js';
 
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
@@ -197,6 +198,7 @@ sky.layers.set( 2 );
 scene.add( sky );
 
 const camera = new THREE.PerspectiveCamera( 55, innerWidth / innerHeight, 0.3, 4000 );
+const _cineO = new THREE.Vector3(), _cineD = new THREE.Vector3(); // the viewpoint shot
 camera.layers.enable( 2 );
 
 // ---------- TLN 4:47 look: full resolution, 4x MSAA, filmic tone curve, a light morning grade ----------
@@ -1094,7 +1096,7 @@ function evCatalog() {
 				const U = rev ? game.reverseOf( T ) : T, bb = game.best( U.id ), ukm = ( U.len / 1000 ).toFixed( 1 ) + ' km';
 				const route = []; for ( let k = 0; k < U.pts.length; k += 3 ) route.push( ...EN_( U.pts[ k ], U.pts[ k + 1 ] ) );
 				route.push( route[ 0 ], route[ 1 ] );
-				openIntro( { kind: t( T.gym ? 'Kümkaana' : 'Ringrada' ), title: t( T.name ), board: U.id, text: T.intro ? t( T.intro ) : T.gym ? t( T.id === 'terminal' ? 'Pikk koonustega rada otse Tallinna lennujaama terminali ees. Slaalom, tagasipööre lennukite sabade taga, siis Eesti lennuki tiiva alt läbi ja kõigi kolme Balti lennuki ninade alt, nina- ja peatelikute vahelt. Põhjaküljel täisring ümber posti ja lõpuks veel üks slaalom. Iga maha sõidetud koonus lisab ajale ühe sekundi.' : 'Koonustega rada Tallinna lennujaama lõunapoolsel betoonplatsil. Sõida läbi väravate: slaalom koonuste vahelt, tagasipööre, täisring ümber posti ja uus tagasipööre. Valged jooned näitavad rada. Iga maha sõidetud koonus lisab ajale ühe sekundi. Käsipidur (tühik) aitab pöördeid driftiga võtta.' ) : t( 'Sõida läbi kollaste väravate nende järjekorras. Punane värav on start ja finiš. Kollane nool ristmiku kohal näitab, kuhu pöörata, ja rada on sinise joonena minikaardil. Ringe võid sõita nii palju kui tahad: iga ringi aeg läheb kirja ja sinu parima ringi kummitus sõidab sinuga kaasa.' ),
+				openIntro( { kind: t( T.gym ? 'Gymkhana' : 'Ringrada' ), title: t( T.name ), board: U.id, text: T.intro ? t( T.intro ) : T.gym ? t( T.id === 'terminal' ? 'Pikk koonustega rada otse Tallinna lennujaama terminali ees. Slaalom, tagasipööre lennukite sabade taga, siis Eesti lennuki tiiva alt läbi ja kõigi kolme Balti lennuki ninade alt, nina- ja peatelikute vahelt. Põhjaküljel täisring ümber posti ja lõpuks veel üks slaalom. Iga maha sõidetud koonus lisab ajale ühe sekundi.' : 'Koonustega rada Tallinna lennujaama lõunapoolsel betoonplatsil. Sõida läbi väravate: slaalom koonuste vahelt, tagasipööre, täisring ümber posti ja uus tagasipööre. Valged jooned näitavad rada. Iga maha sõidetud koonus lisab ajale ühe sekundi. Käsipidur (tühik) aitab pöördeid driftiga võtta.' ) : t( 'Sõida läbi kollaste väravate nende järjekorras. Punane värav on start ja finiš. Kollane nool ristmiku kohal näitab, kuhu pöörata, ja rada on sinise joonena minikaardil. Ringe võid sõita nii palju kui tahad: iga ringi aeg läheb kirja ja sinu parima ringi kummitus sõidab sinuga kaasa.' ),
 					stats: [ [ ukm, t( 'pikkus' ) ], [ String( U.gates.length ), t( 'väravat' ) ], [ bb ? fmtTime( bb.t ) : '-:--', t( 'parim' ) ] ], route,
 					dir: { rev, flip: () => show( ! rev ) },
 					marks: [ mk( U.pts[ 0 ], U.pts[ 1 ], '#e0442e', t( 'START' ) + ' / ' + t( 'FINIŠ' ), 10, true ) ], go: () => { startGame(); game.startCircuit( i, rev ); } } );
@@ -1109,8 +1111,8 @@ function evCatalog() {
 	head();
 	d.sprints.forEach( ( s, i ) => {
 
-		const b = game.best( 'sprint.' + i ), km = ( s.air / 1000 ).toFixed( 1 ) + ' km';
-		row( s.name, b ? fmtTime( b.t ) : '-:--', `${km} ${t( 'linnulennult' )}`, () => openIntro( { kind: t( 'Sprint' ), title: s.name, board: 'sprint.' + i, text: t( 'Sõida stardist finišisse nii kiiresti kui saad. Tee valid ise, väravaid ei ole, aga sõita tuleb mööda tänavaid: murul, hoovis ja platsil jookseb kell kolm korda kiiremini. Finiš on punane märk minikaardil ja punane värav tänaval. Kaardi saad lahti M-klahviga.' ),
+		const sid = s.id || 'sprint.' + i, b = game.best( sid ), km = ( s.air / 1000 ).toFixed( 1 ) + ' km';
+		row( s.name, b ? fmtTime( b.t ) : '-:--', `${km} ${t( 'linnulennult' )}`, () => openIntro( { kind: t( 'Sprint' ), title: s.name, board: sid, text: t( 'Sõida stardist finišisse nii kiiresti kui saad. Tee valid ise, väravaid ei ole, aga sõita tuleb mööda tänavaid: murul, hoovis ja platsil jookseb kell kolm korda kiiremini. Finiš on punane märk minikaardil ja punane värav tänaval. Kaardi saad lahti M-klahviga.' ),
 			stats: [ [ km, t( 'linnulennult' ) ], [ b ? fmtTime( b.t ) : '-:--', t( 'parim' ) ] ],
 			marks: [ mk( s.a[ 0 ], s.a[ 1 ], '#3ecf6a', t( 'START' ), 13, true ), mk( s.b[ 0 ], s.b[ 1 ], '#e0442e', t( 'FINIŠ' ), 13, true ) ], go: () => { startGame(); game.startSprint( i ); } } ) );
 
@@ -1143,11 +1145,11 @@ function evCatalog() {
 	row( t( 'Vaatekohad' ), `${P.views}/${P.viewsAll}`, '', () => {
 
 		const i = Math.max( 0, d.views.findIndex( ( _, k ) => ! game.found.views.has( k ) ) ), v = d.views[ i ];
-		openIntro( { kind: t( 'Avastused' ), title: t( 'Vaatekohad' ), text: t( 'Vaatekohad on linna kõige ilusamad paigad. Sinine valgussammas näitab kohta: sõida sammasse ja jää seisma, siis näitab kaamera sulle vaadet. Vaatekohad on kaardil sinised täpid.' ),
-			stats: [ [ `${P.views}/${P.viewsAll}`, t( 'leitud' ) ] ], marks: d.views.map( ( q, k ) => mk( q[ 1 ], q[ 2 ], game.found.views.has( k ) ? '#8a8f98' : '#6fd6ff', ( k + 1 ) + '. ' + q[ 0 ], k === i ? 10 : 7, k === i ) ), go: () => { game.stop(); startGame(); game.goTo( v[ 1 ], v[ 2 ] ); } } );
+		openIntro( { kind: t( 'Avastused' ), title: t( 'Vaatekohad' ), text: t( 'Sinised valgussambad on vaatekohad: 19 paika üle linna ja selle ümbruse, sambad paistavad kaugele. Sõida ketta sisse ja jää keskele seisma, siis tõuseb kaamera droonina õhku ja näitab vaadet. Koht, kus oled käinud, läheb roheliseks. Kaardil on leitud kohad rohelised ja leidmata sinised.' ),
+			stats: [ [ `${P.views}/${P.viewsAll}`, t( 'leitud' ) ] ], marks: d.views.map( ( q, k ) => mk( q[ 1 ], q[ 2 ], game.found.views.has( k ) ? '#3ecf6a' : '#6fd6ff', ( k + 1 ) + '. ' + q[ 0 ], k === i ? 10 : 7, k === i ) ), go: () => { game.stop(); startGame(); game.goTo( v[ 1 ], v[ 2 ] ); } } );
 
 	} );
-	row( t( 'TLN-märgid' ), `${P.tokens}/${P.tokensAll}`, '', () => openIntro( { kind: t( 'Avastused' ), title: t( 'TLN-märgid' ), text: t( 'Üle linna on peidetud 50 kuldset TLN-märki: hoovidesse, parklatesse ja kõrvaltänavatele. Kaardil neid ei ole, need tuleb ise üles leida. Märk hakkab paistma, kui oled sellest paarisaja meetri kaugusel.' ),
+	row( t( 'TLN-märgid' ), `${P.tokens}/${P.tokensAll}`, '', () => openIntro( { kind: t( 'Avastused' ), title: t( 'TLN-märgid' ), text: t( 'Üle kogu mängualal hõljub 100 Tallinna logo kujulist sinivalget hologrammi, peamiselt suurtel teedel. Kaardil neid ei ole, need tuleb ise üles leida. Märk hakkab paistma, kui oled sellest nelja saja meetri kaugusel; sõida temast läbi, et see kokku korjata.' ),
 		stats: [ [ `${P.tokens}/${P.tokensAll}`, t( 'leitud' ) ] ], marks: [ mk( vehicle.pos.x, vehicle.pos.z, '#ffb400', t( 'START' ), 8 ) ], go: () => { game.stop(); startGame(); } } ) );
 
 	return cats;
@@ -1166,12 +1168,12 @@ function evItems( cat ) {
 		C.forEach( ( it, i ) => {
 
 			const T = d.tracks[ i ], gym = !! T.gym;
-			if ( gym !== lastGym ) { out.push( { head: t( gym ? 'Kümkaana' : 'Ringrajad' ) } ); lastGym = gym; }
+			if ( gym !== lastGym ) { out.push( { head: t( gym ? 'Gymkhana' : 'Ringrajad' ) } ); lastGym = gym; }
 			add( it, i, pathThumb( T.pts ), T.id );
 
 		} );
 
-	} else if ( cat === 'sprint' ) C.forEach( ( it, i ) => add( it, i, sprintThumb( d.sprints[ i ] ), 'sprint.' + i ) );
+	} else if ( cat === 'sprint' ) C.forEach( ( it, i ) => add( it, i, sprintThumb( d.sprints[ i ] ), d.sprints[ i ].id || 'sprint.' + i ) );
 	else if ( cat === 'drift' ) { out.push( { head: `${t( 'Driftitsoonid' )} ${P.zones}/${P.zonesAll}` } ); C.forEach( ( it, i ) => add( it, i, ICON.zone, 'zone.' + d.zones[ i ][ 0 ] ) ); }
 	else if ( cat === 'jump' ) C.forEach( ( it, i ) => add( it, i, ICON.jump, 'jump.dist' ) );
 	else C.forEach( ( it, i ) => add( it, i, [ ICON.cam, ICON.view, ICON.token ][ i ], i === 0 ? 'speed' : '' ) );
@@ -1263,7 +1265,8 @@ function refreshAccount( msg ) {
 	$( 'ac-on' ).style.display = account.user ? '' : 'none';
 	$( 'ac-name' ).textContent = account.user || '';
 	$( 'u-acct' ).textContent = account.user || t( 'Logi sisse' ); $( 'u-acct' ).classList.toggle( 'on', !! account.user );
-	$( 'ac-msg' ).textContent = msg !== undefined ? msg : account.enabled ? ( account.user ? '' : t( 'Logi sisse, et sinu ajad läheksid edetabelisse.' ) ) : t( 'Kontod ei ole veel sisse lülitatud.' );
+	let fnd = ''; try { if ( account.user && game.data ) fnd = `${t( 'Vaatekohad' )} ${game.found.views.size}/${game.views.length} · ${t( 'TLN-märgid' )} ${game.found.tokens.size}/${game.data.tokens.length}`; } catch { /* game not ready */ }
+	$( 'ac-msg' ).textContent = msg !== undefined ? msg : account.enabled ? ( account.user ? fnd : t( 'Logi sisse, et sinu ajad läheksid edetabelisse.' ) ) : t( 'Kontod ei ole veel sisse lülitatud.' );
 
 }
 
@@ -1281,7 +1284,7 @@ function syncRecords() {
 	if ( ! account.user || ! d ) return;
 	const carId = c => ( CAR_SPECS.find( s => s.id === c || s.name === c ) || { id: 'rally' } ).id;
 	const times = [], scores = [];
-	const ids = [ ...d.tracks.flatMap( T => [ T.id, T.id + '.r' ] ), ...d.sprints.map( ( _, i ) => 'sprint.' + i ) ];
+	const ids = [ ...d.tracks.flatMap( T => [ T.id, T.id + '.r' ] ), ...d.sprints.map( ( s, i ) => s.id || 'sprint.' + i ) ];
 	for ( const id of ids ) { const b = game.best( id ); if ( b && isFinite( b.t ) ) times.push( { track: id, ms: Math.round( b.t * 1000 ), car: carId( b.car ) } ); }
 	for ( const k of [ 'dist', 'air', 'h' ] ) { const b = game.jumpBest[ k ]; if ( b ) scores.push( { board: 'jump.' + k, v: b.v, car: carId( b.car ) } ); }
 	if ( game.driftBest ) scores.push( { board: 'drift', v: game.driftBest.v, car: carId( game.driftBest.car ) } );
@@ -1289,6 +1292,8 @@ function syncRecords() {
 	const top = Math.max( 0, ...Object.values( game.camBest ) );
 	if ( top ) scores.push( { board: 'speed', v: top, car: S.car } );
 	account.sync( { times, scores } );
+	// what this device has found goes up, what the account found elsewhere comes down
+	account.found( [ ...game.found.views ], [ ...game.found.tokens ] ).then( r => { if ( r ) { game.mergeFound( r.views, r.tokens ); refreshAccount(); } } );
 
 }
 
@@ -1316,7 +1321,7 @@ function boardInfo( id ) {
 	if ( id.startsWith( 'zone.' ) ) return { group: 'drift', name: id.slice( 5 ), fmt: fmtN };
 	if ( id === 'speed' ) return { group: 'speed', name: t( 'Suurim kiirus kaamera all' ), fmt: v => Math.round( v ) + ' km/h' };
 	const ms = v => fmtTime( v / 1000 );
-	if ( id.startsWith( 'sprint.' ) ) { const s = d.sprints[ + id.slice( 7 ) ]; return { group: 'sprint', name: s ? s.name : id, fmt: ms }; }
+	if ( id.startsWith( 'sprint.' ) ) { const s = d.sprints.find( ( q, i ) => ( q.id || 'sprint.' + i ) === id ); return { group: 'sprint', name: s ? s.name : id, fmt: ms }; }
 	const rev = id.endsWith( '.r' ), T = d.tracks.find( x => x.id === ( rev ? id.slice( 0, - 2 ) : id ) );
 	return { group: 'circuit', name: ( T ? T.name : id ) + ( rev ? ' · ' + t( 'tagurpidi' ) : '' ), fmt: ms };
 
@@ -1327,7 +1332,7 @@ function allBoards() {
 	const d = game.data || { tracks: [], sprints: [], zones: [] };
 	return [
 		[ t( 'Ringrajad' ), d.tracks.flatMap( T => [ T.id, T.id + '.r' ] ) ],
-		[ t( 'Sprint' ), d.sprints.map( ( _, i ) => 'sprint.' + i ) ],
+		[ t( 'Sprint' ), d.sprints.map( ( q, i ) => q.id || 'sprint.' + i ) ],
 		[ t( 'Hüpped' ), [ 'jump.dist', 'jump.air', 'jump.h' ] ],
 		[ t( 'Drift' ), [ 'drift', ...d.zones.map( z => 'zone.' + z[ 0 ] ) ] ],
 		[ t( 'Kiirus' ), [ 'speed' ] ],
@@ -1737,7 +1742,10 @@ function readInput( dt ) {
 	ctl.steer = analog ? steer : rate( ctl.steer, steer, Math.sign( steer ) && Math.sign( steer ) !== Math.sign( ctl.steer ) ? 12 : 7, 9 );
 	ctl.handbrake = hand;
 	ctl.analog = analog; // pad stick or touch slider (keys and touch buttons are all-or-nothing)
-	if ( game.hold || game.cine ) { ctl.throttle = 0; ctl.handbrake = true; if ( game.cine ) ctl.brake = 1; }
+	if ( game.hold ) { ctl.throttle = 0; ctl.handbrake = true; }
+	// at a viewpoint the car just stands on the handbrake. No brake input: standing still it would select reverse and the engine
+	// would rev against the handbrake (what used to be heard); the engine is also muted for the length of the shot
+	if ( game.cine ) { ctl.throttle = 0; ctl.brake = 0; ctl.handbrake = true; ctl.steer = 0; }
 	return ctl;
 
 }
@@ -2593,13 +2601,25 @@ function updateCamera( dt ) {
 
 	if ( game.cine ) {
 
-		// viewpoint: rise behind the car and look at the landmark
+		// viewpoint, in the manner of a checkpoint view in an open-world game: a slow drone shot. It starts low and wide behind
+		// the car, looking the way of the view, swings round the car and climbs, and keeps the horizon in the picture:
+		// it looks far past the car, never steeply down at it. Buildings in the way pull the camera in.
 		const c = game.cine, k = Math.min( 1, c.t / c.dur ), e = k * k * ( 3 - 2 * k );
-		const dx = c.lx - c.x, dz = c.lz - c.z, l = Math.hypot( dx, dz ) || 1, ux = dx / l, uz = dz / l;
-		const sw = Math.sin( e * Math.PI - Math.PI / 2 ) * 9;
-		camera.position.set( c.x - ux * ( 9 + e * 10 ) - uz * sw, c.y + 3 + e * 16, c.z - uz * ( 9 + e * 10 ) + ux * sw );
-		camera.lookAt( c.x + ux * Math.min( l, 160 ), c.y + 6 + e * 4, c.z + uz * Math.min( l, 160 ) );
-		if ( camera.fov !== 50 ) { camera.fov = 50; camera.updateProjectionMatrix(); }
+		const dx = c.lx - c.x, dz = c.lz - c.z, l = Math.hypot( dx, dz ) || 1;
+		const th = Math.atan2( - dx / l, - dz / l ) + e * 1.9, wx = Math.sin( th ), wz = Math.cos( th );
+		const R = 52 + e * 62, Hh = 6 + e * 36;
+		_cineO.set( c.x, c.y + 4, c.z );
+		_cineD.set( wx * R, Hh - 4, wz * R );
+		const full = _cineD.length();
+		_cineD.divideScalar( full );
+		const hit = world.raycast( _cineO, _cineD, full + 4 );
+		const want = hit ? Math.max( 0.18, Math.min( 1, ( hit.distance - 3 ) / full ) ) : 1;
+		c.k += ( want - c.k ) * Math.min( 1, dt * ( want < c.k ? 8 : 2 ) );
+		const cx = c.x + wx * R * c.k, cz = c.z + wz * R * c.k;
+		const cy = Math.max( c.y + 4 + ( Hh - 4 ) * c.k, world.ground( cx, cz, c.y + 40 ) + 3.5 );
+		camera.position.set( cx, cy, cz );
+		camera.lookAt( c.x - wx * R * 0.5, c.y + 8 + e * 8, c.z - wz * R * 0.5 );
+		if ( camera.fov !== 60 ) { camera.fov = 60; camera.updateProjectionMatrix(); }
 		camPos.copy( camera.position ); camLook.copy( p );
 		return;
 
@@ -2850,6 +2870,7 @@ const game = new Game( { scene, world, roads, vehicle, store, audio, mini, big,
 	goTo: ( x, z, yaw ) => { keepYaw = yaw === undefined ? null : yaw; spawnAt( new THREE.Vector3( x, 0, z ) ); },
 		onMap: () => { miniFW = 0; },
 	onTime: ( id, secs, car ) => { track( 'finish', id, car, secs, presetOf( S.aid ) === 'pro' ? 1 : 0 ); account.submit( id, secs, car, presetOf( S.aid ) ); },
+	onFound: ( kind, i ) => { if ( kind === 'view' ) account.found( [ i ], [] ); else account.found( [], [ i ] ); },
 	onScore: ( board, v, car ) => { if ( ! /^(speed|drift)$/.test( board ) ) track( 'record', board, car, v ); account.score( board, v, car, presetOf( S.aid ) ); },
 	el: { mode: $( 'mode' ), pop: $( 'pop' ), count: $( 'count' ), card: $( 'card' ), flash: $( 'flash' ) } } );
 // The minimap is drawn north-up onto an oversized canvas only when the car has moved far enough or new tiles
@@ -3292,12 +3313,15 @@ async function boot() {
 	// Tallinn Airport park: the cone course joins the circuits, the south apron is a drift zone
 	if ( game.data ) {
 
-		game.data.tracks.push( ...gymkhanaTracks( ( x, z ) => world.height( x, z ) ) );
-		// Tabasalu karting circuit: the circuit joins the list, the kerbs, cones and the paddock are built when you get near
+		// Tabasalu karting circuit: the circuit joins the list (with the other circuits, ahead of the gymkhana courses), the kerbs, cones and the paddock are built when you get near
 		game.data.tracks.push( tabasalu.track() );
+		game.data.tracks.push( ...gymkhanaTracks( ( x, z ) => world.height( x, z ) ) );
 		game.data.zones.push( ...ZONES );
 		// the Ülemiste car meet: the drift zone covers the whole lot
 		game.data.zones = game.data.zones.filter( z => z[ 0 ] !== MEET_ZONE[ 0 ] ).concat( [ MEET_ZONE ] );
+		// the hand-set points of interest: viewpoints, sprints, TLN tokens, the drift zones that stay (src/poi.js)
+		applyPoi( game.data );
+		game.setupPoi();
 		game.refreshZones();
 
 	}
@@ -3479,7 +3503,7 @@ function loop( now ) {
 	vehicle.impact *= Math.exp( - dt * 6 );
 	// what the tyres sound like: wheelspin and lock-up, and the slide angle of a drift
 	const slide = Math.max( Math.min( 1, Math.abs( vehicle.slide ) * 2 ) * ( vehicle.wheels.some( w => w.contact ) ? 1 : 0 ), ...vehicle.wheels.map( w => w.contact ? w.slide : 0 ) );
-	audio.update( vehicle.rpm, vehicle.throttle, slide, Math.abs( vehicle.speed ), vehicle.boost, inMenu, vehicle.wheels[ 2 ].contact ? vehicle.wheels[ 2 ].surf : 1 );
+	audio.update( vehicle.rpm, vehicle.throttle, slide, Math.abs( vehicle.speed ), vehicle.boost, inMenu || !! game.cine, vehicle.wheels[ 2 ].contact ? vehicle.wheels[ 2 ].surf : 1 );
 	{ const rev = vehicle.gear === - 1; car.setBrake( inMenu ? 0 : rev ? ctl.throttle : ctl.brake ); car.setReverse( ! inMenu && rev ? 1 : 0 ); }
 	for ( const [ kind, k ] of vehicle.events ) {
 

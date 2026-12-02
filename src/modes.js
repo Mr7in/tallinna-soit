@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ORIGIN_E, ORIGIN_N } from './world.js';
 import { t } from './i18n.js';
 import { DriftScore } from './driftscore.js';
+import { makeLogoToken, logoTime } from './logo.js';
 const tr = t;
 
 // Game modes on top of free roam. Nothing is locked, nothing is earned: every mode is there from the first second.
@@ -40,7 +41,8 @@ export class Game {
 		this.t = 0;
 		this.combo = new DriftScore();
 		this._v = [ new THREE.Vector3(), new THREE.Vector3() ]; this.wallT = 0; this.wallNear = null;
-		this.found = { tokens: new Set( this.store.get( 'tokens', [] ) ), views: new Set( this.store.get( 'views2', [] ) ) };
+		// the TLN tokens and the viewpoints found (new lists in Dec 2026, so new keys); a signed-in player's lists also live on the server
+		this.found = { tokens: new Set( this.store.get( 'tokens2', [] ) ), views: new Set( this.store.get( 'views3', [] ) ) };
 		this.camBest = this.store.get( 'cams', {} );
 		this.zoneBest = this.store.get( 'zones', {} );
 		// jumps: personal records for the longest jump, the most airtime and the highest one, each with the car
@@ -55,7 +57,7 @@ export class Game {
 
 		// ---- shared 3D pieces ----
 		const glow = c => new THREE.MeshBasicMaterial( { color: c, transparent: true, opacity: 0.85, depthWrite: false, fog: false } );
-		this.mats = { gate: glow( AMBER ), gate2: glow( 0xffffff ), finish: glow( RED ), token: new THREE.MeshBasicMaterial( { color: AMBER, fog: false } ), beam: new THREE.MeshBasicMaterial( { color: CYAN, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, fog: false } ), ghost: new THREE.MeshBasicMaterial( { color: 0xffffff, transparent: true, opacity: 0.28, depthWrite: false } ) };
+		this.mats = { gate: glow( AMBER ), gate2: glow( 0xffffff ), finish: glow( RED ), ghost: new THREE.MeshBasicMaterial( { color: 0xffffff, transparent: true, opacity: 0.28, depthWrite: false } ) };
 		this.mats.gate2.opacity = 0.3;
 		const arch = mat => {
 
@@ -79,9 +81,8 @@ export class Game {
 		const arrowGeo = new THREE.ShapeGeometry( sh );
 		this.mats.arrow = new THREE.MeshBasicMaterial( { color: AMBER, transparent: true, opacity: 0.92, depthWrite: false, fog: false, side: THREE.DoubleSide } );
 		this.arrows = [ 0, 1, 2 ].map( () => { const m = new THREE.Mesh( arrowGeo, this.mats.arrow ); m.userData.sh = 1; m.renderOrder = 9; m.visible = false; this.group.add( m ); return m; } );
-		this.tokenGeo = new THREE.OctahedronGeometry( 0.7, 0 );
-		this.beamGeo = new THREE.CylinderGeometry( 5, 5, 60, 20, 1, true ).translate( 0, 30, 0 );
-		this.ringGeo = new THREE.TorusGeometry( 5, 0.12, 6, 40 ).rotateX( Math.PI / 2 );
+		this.views = []; // the pillars of the viewpoints, built by setupPoi()
+
 
 	}
 
@@ -90,6 +91,59 @@ export class Game {
 		try { this.data = await ( await fetch( './city/game.json' ) ).json(); } catch { this.data = { tracks: [], sprints: [], cams: [], zones: [], views: [], tokens: [] }; }
 		this.refreshZones();
 		return this.data;
+
+	}
+
+	// the 19 viewpoints: a tall blue pillar of light you can see from kilometres away, a disc on the road to stop on.
+	// A viewpoint you have been to turns green. Built once when the game data is in (after applyPoi).
+	setupPoi() {
+
+		if ( ! this.vm ) {
+
+			const mat = col => new THREE.ShaderMaterial( {
+				uniforms: { uColor: { value: new THREE.Color( col ) }, uTime: { value: 0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
+				vertexShader: `varying float vH; varying vec3 vN; varying vec3 vV; void main() { vH = position.y / 320.0; vec4 mv = modelViewMatrix * vec4( position, 1.0 ); vN = normalize( normalMatrix * normal ); vV = normalize( - mv.xyz ); gl_Position = projectionMatrix * mv; }`,
+				fragmentShader: `uniform vec3 uColor; uniform float uTime; varying float vH; varying vec3 vN; varying vec3 vV;
+					void main() { float f = pow( 1.0 - abs( dot( normalize( vN ), normalize( vV ) ) ), 1.3 ); float a = pow( 1.0 - vH, 1.5 ) * 0.5 + 0.08; a *= 0.88 + 0.12 * sin( vH * 90.0 - uTime * 2.2 ); gl_FragColor = vec4( uColor + vec3( 0.25 ) * f, clamp( a * ( 0.55 + 0.9 * f ), 0.0, 0.9 ) ); }`,
+			} );
+			const flat = col => new THREE.MeshBasicMaterial( { color: col, transparent: true, opacity: 0.35, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 2 } );
+			const edge = col => new THREE.MeshBasicMaterial( { color: col, transparent: true, opacity: 0.95, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 2 } );
+			this.vm = { blue: { beam: mat( 0x2c9bff ), disc: flat( 0x2c9bff ), ring: edge( 0xcfeaff ) }, green: { beam: mat( 0x34d36b ), disc: flat( 0x34d36b ), ring: edge( 0xd6ffe2 ) } };
+			this.vGeo = { beam: new THREE.CylinderGeometry( 4.6, 4.6, 320, 28, 1, true ).translate( 0, 160, 0 ), disc: new THREE.CircleGeometry( 6.6, 40 ).rotateX( - Math.PI / 2 ), ring: new THREE.RingGeometry( 6.3, 6.9, 48 ).rotateX( - Math.PI / 2 ) };
+
+		}
+
+		for ( const v of this.views ) this.group.remove( v.g );
+		this.views = ( this.data ? this.data.views : [] ).map( w => {
+
+			const g = new THREE.Group(), beam = new THREE.Mesh( this.vGeo.beam ), disc = new THREE.Mesh( this.vGeo.disc ), ring = new THREE.Mesh( this.vGeo.ring );
+			g.position.set( w[ 1 ], w[ 3 ], w[ 2 ] ); disc.position.y = 0.2; ring.position.y = 0.22;
+			g.add( beam, disc, ring ); g.traverse( m => { m.userData.sh = 1; m.renderOrder = 9; m.frustumCulled = false; } );
+			this.group.add( g );
+			return { g, beam, disc, ring };
+
+		} );
+		this.paintViews();
+
+	}
+
+	paintViews() {
+
+		this.views.forEach( ( v, i ) => { const m = this.vm[ this.found.views.has( i ) ? 'green' : 'blue' ]; v.beam.material = m.beam; v.disc.material = m.disc; v.ring.material = m.ring; } );
+
+	}
+
+	// what a signed-in player has found on the server joins what this device has found (both lists only ever grow)
+	mergeFound( views, tokens ) {
+
+		let n = 0;
+		for ( const i of views || [] ) if ( Number.isInteger( i ) && ! this.found.views.has( i ) ) { this.found.views.add( i ); n ++; }
+		for ( const i of tokens || [] ) if ( Number.isInteger( i ) && ! this.found.tokens.has( i ) ) { this.found.tokens.add( i ); n ++; }
+		if ( ! n ) return;
+		this.store.set( 'views3', [ ...this.found.views ] ); this.store.set( 'tokens2', [ ...this.found.tokens ] );
+		this.paintViews();
+		// holograms already standing on the road for a token that was found on another device
+		for ( const [ i, m ] of this.near.tokens ) if ( this.found.tokens.has( i ) ) { this.group.remove( m ); this.near.tokens.delete( i ); }
 
 	}
 
@@ -150,8 +204,10 @@ export class Game {
 
 		const S = this.data.sprints[ i ];
 		if ( ! S ) return;
-		this.run = { type: 'sprint', S, t: 0, best: this.best( 'sprint.' + i ), id: 'sprint.' + i, state: 'spawn', count: 0 };
-		this.goTo( S.a[ 0 ], S.a[ 1 ], Math.atan2( S.b[ 0 ] - S.a[ 0 ], S.b[ 1 ] - S.a[ 1 ] ) );
+		const id = S.id || 'sprint.' + i;
+		this.run = { type: 'sprint', S, t: 0, best: this.best( id ), id, state: 'spawn', count: 0 };
+		// start along the street (a[3]), else towards the finish
+		this.goTo( S.a[ 0 ], S.a[ 1 ], S.a[ 3 ] !== undefined ? S.a[ 3 ] : Math.atan2( S.b[ 0 ] - S.a[ 0 ], S.b[ 1 ] - S.a[ 1 ] ) );
 		this.setRoute( null, [ S.b ] );
 		this.hold = true;
 		this.panel();
@@ -294,7 +350,9 @@ export class Game {
 
 		this.always( dt, kmh, spawning );
 		// spin the tokens, pulse the gates
-		for ( const m of this.near.tokens.values() ) { m.rotation.y += dt * 2.4; m.position.y = m.userData.y + 1.3 + Math.sin( this.t * 2 + m.userData.y ) * 0.2; }
+		logoTime( this.t );
+		for ( const m of this.near.tokens.values() ) { const h = m.userData.holo; h.rotation.y += dt * 1.5; h.position.y = 2.2 + Math.sin( this.t * 1.6 + m.userData.ph ) * 0.12; }
+		if ( this.vm ) { this.vm.blue.beam.uniforms.uTime.value = this.vm.green.beam.uniforms.uTime.value = this.t; }
 		this.mats.gate.opacity = 0.7 + 0.25 * Math.sin( this.t * 6 );
 		this.panelT = ( this.panelT || 0 ) - dt;
 		if ( this.panelT <= 0 ) { this.panel(); this.panelT = 0.1; }
@@ -425,8 +483,7 @@ export class Game {
 		if ( this.scanT <= 0 ) {
 
 			this.scanT = 0.5;
-			this.sync( this.near.tokens, d.tokens, 260, i => ! this.found.tokens.has( i ), ( t, i ) => { const m = new THREE.Mesh( this.tokenGeo, this.mats.token ); m.position.set( t[ 0 ], t[ 2 ] + 1.3, t[ 1 ] ); m.userData.y = t[ 2 ]; m.userData.sh = 1; return m; } );
-			this.sync( this.near.views, d.views, 700, () => true, ( t, i ) => { const m = new THREE.Mesh( this.beamGeo, this.mats.beam ); m.position.set( t[ 1 ], t[ 3 ], t[ 2 ] ); m.userData.sh = 1; m.renderOrder = 9; const ring = new THREE.Mesh( this.ringGeo, this.mats.gate2 ); ring.position.y = 0.3; ring.userData.sh = 1; m.add( ring ); return m; }, 1 );
+			this.sync( this.near.tokens, d.tokens, 420, i => ! this.found.tokens.has( i ), ( t, i ) => { const m = makeLogoToken(); m.position.set( t[ 0 ], t[ 2 ], t[ 1 ] ); m.userData.y = t[ 2 ]; m.userData.ph = i * 1.7; return m; } );
 			this.zone = null;
 			for ( const z of d.zones ) if ( Math.hypot( p.x - z[ 1 ], p.z - z[ 2 ] ) < z[ 3 ] ) this.zone = z;
 
@@ -468,31 +525,42 @@ export class Game {
 		// ---- tokens ----
 		for ( const [ i, m ] of this.near.tokens ) {
 
-			const t = d.tokens[ i ];
-			if ( Math.abs( p.x - t[ 0 ] ) > 3.6 || Math.abs( p.z - t[ 1 ] ) > 3.6 || Math.abs( p.y - t[ 2 ] ) > 4 ) continue;
-			this.found.tokens.add( i ); this.store.set( 'tokens', [ ...this.found.tokens ] );
+			const tk = d.tokens[ i ];
+			if ( Math.abs( p.x - tk[ 0 ] ) > 6 || Math.abs( p.z - tk[ 1 ] ) > 6 || Math.abs( p.y - tk[ 2 ] ) > 4 ) continue;
+			this.found.tokens.add( i ); this.store.set( 'tokens2', [ ...this.found.tokens ] ); this.onFound && this.onFound( 'token', i );
 			this.group.remove( m ); this.near.tokens.delete( i );
 			this.audio.bov && this.audio.bov( 0.6 );
 			this.pop( `${t( 'TLN-MÄRK' )} · ${this.found.tokens.size}/${d.tokens.length}`, 'good', 2.6 );
 
 		}
 
-		// ---- viewpoints: stop inside the ring ----
-		if ( ! this.cine && ! this.run ) for ( const [ i ] of this.near.views ) {
+		// ---- viewpoints: stop in the middle of the blue pillar. A pillar you have been to turns green ----
+		if ( ! this.cine && ! this.run && ( this.viewCool || 0 ) <= this.t && kmh <= 4 ) for ( let i = 0; i < d.views.length; i ++ ) {
 
-			const t = d.views[ i ];
-			if ( Math.hypot( p.x - t[ 1 ], p.z - t[ 2 ] ) > 6 || kmh > 4 || ( this.viewCool || 0 ) > this.t ) continue;
+			const w = d.views[ i ];
+			if ( Math.abs( p.x - w[ 1 ] ) > 7 || Math.abs( p.z - w[ 2 ] ) > 7 || Math.hypot( p.x - w[ 1 ], p.z - w[ 2 ] ) > 7 || Math.abs( p.y - w[ 3 ] ) > 12 ) continue;
 			const first = ! this.found.views.has( i );
-			this.found.views.add( i ); this.store.set( 'views2', [ ...this.found.views ] );
+			if ( first ) {
+
+				this.found.views.add( i ); this.store.set( 'views3', [ ...this.found.views ] ); this.onFound && this.onFound( 'view', i );
+				this.paintViews();
+				this.audio.bov && this.audio.bov( 0.6 );
+
+			}
+
 			this.viewCool = this.t + 30;
-			this.cine = { t: 0, dur: 7, x: p.x, y: p.y, z: p.z, lx: t[ 4 ], lz: t[ 5 ], name: t[ 0 ] };
+			// the camera starts looking the way of the view (w[4], w[5]: the Old Town, or the open sea), from behind the car
+			this.cine = { t: 0, dur: 10, x: p.x, y: p.y, z: p.z, lx: w[ 4 ], lz: w[ 5 ], name: w[ 0 ], k: 1 };
+			document.body.classList.add( 'cine' );
 			const c = this.el.card;
-			c.innerHTML = `<small>${t( first ? 'AVASTATUD' : 'VAATEKOHT' )} · ${this.found.views.size}/${d.views.length}</small><b>${t[ 0 ]}</b>`;
+			c.innerHTML = `<small>${t( first ? 'AVASTATUD' : 'VAATEKOHT' )} · ${this.found.views.size}/${d.views.length}</small><b></b>`;
+			c.lastChild.textContent = w[ 0 ];
 			c.style.opacity = 1;
+			break;
 
 		}
 
-		if ( this.cine ) { this.cine.t += dt; if ( this.cine.t > this.cine.dur || kmh > 12 ) { this.cine = null; this.el.card.style.opacity = 0; } }
+		if ( this.cine ) { this.cine.t += dt; if ( this.cine.t > this.cine.dur || kmh > 12 ) { this.cine = null; this.el.card.style.opacity = 0; document.body.classList.remove( 'cine' ); } }
 
 	}
 

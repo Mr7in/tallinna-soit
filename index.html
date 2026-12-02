@@ -35,6 +35,12 @@
   .cond { font-family:'Barlow Condensed', 'Barlow', sans-serif; text-transform:uppercase; letter-spacing:.06em; }
 
   /* ---------- HUD ---------- */
+  /* the viewpoint shot: black bars slide in top and bottom */
+  body::before, body::after { content:''; position:fixed; left:0; right:0; height:0; background:#000; z-index:9; pointer-events:none; transition:height .9s ease; }
+  body::before { top:0; } body::after { bottom:0; }
+  body.cine::before, body.cine::after { height:8.5vh; }
+  #mapframe, #mp, #tacho, #mode { transition:opacity .6s; }
+  body.cine #mapframe, body.cine #mp, body.cine #tacho, body.cine #mode { opacity:0 !important; pointer-events:none; }
   #hud { position:fixed; inset:0; pointer-events:none; z-index:5; display:none; }
   /* settings: the rev counter alone shows through as a live preview of the chosen style */
   body.view-settings #hud { display:block !important; z-index:11; }

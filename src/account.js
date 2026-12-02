@@ -69,6 +69,13 @@ export const account = {
 		try { await call( 'sync', { method: 'POST', auth: true, body: data } ); return true; } catch { return false; }
 
 	},
+	// viewpoints and TLN tokens found so far; both calls answer with the server's full lists, or null
+	async found( views, tokens ) {
+
+		if ( ! session ) return null;
+		try { return views || tokens ? await call( 'found', { method: 'POST', auth: true, body: { views: views || [], tokens: tokens || [] } } ) : await call( 'found', { auth: true } ); } catch { return null; }
+
+	},
 	// the leaderboards page: { boards, me, overall, myOverall }, or null
 	async leaders() { try { return await call( 'leaders', { auth: !! session } ); } catch { return null; } },
 	// one full board: { id, n, rows: [ { rank, username, v, car, mine } ], me }, or null

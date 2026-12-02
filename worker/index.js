@@ -15,7 +15,9 @@
 //   POST /api/sync     { times: [...], scores: [...] }      (Bearer) -> { ok: true }   records set before signing in
 //   GET  /api/board?id=...                                  (Bearer optional) -> { rows: [ { rank, username, v, car } ], n, me }
 //   GET  /api/leaders                                       (Bearer optional) -> { boards, me, overall, myOverall }
-//   GET  /api/player?u=...                                  -> { username, rows: [ { board, v, car, rank, n } ], overall }
+//   GET  /api/player?u=...                                  -> { username, rows: [ { board, v, car, rank, n } ], overall, found: { views, tokens } }
+//   GET  /api/found                                         (Bearer) -> { views: [ k ], tokens: [ k ] }
+//   POST /api/found    { views: [ k ], tokens: [ k ] }      (Bearer) -> { ok: true, views, tokens }   viewpoints and TLN tokens found
 //   POST /api/ev       { pid, sid, device, input, lang, ev: [ [ name, a, b, n, v ] ] }  -> 204   anonymous game events
 
 import { sendMail } from './email.js';
@@ -185,6 +187,13 @@ const cleanTime = ( j ) => {
 
 const UPSERT_TIME = 'insert into times (user_id, track, car, ms, assist, set_at) values (?1, ?2, ?3, ?4, ?5, ?6) on conflict (user_id, track, car) do update set ms = excluded.ms, assist = excluded.assist, set_at = excluded.set_at where excluded.ms < times.ms';
 const UPSERT_SCORE = 'insert into scores (user_id, board, car, v, assist, set_at) values (?1, ?2, ?3, ?4, ?5, ?6) on conflict (user_id, board, car) do update set v = excluded.v, assist = excluded.assist, set_at = excluded.set_at where excluded.v > scores.v';
+
+async function foundOf( env, id ) {
+
+	const { results } = await env.DB.prepare( 'select kind, k from found where user_id = ? order by k' ).bind( id ).all();
+	return { views: results.filter( r => r.kind === 'view' ).map( r => r.k ), tokens: results.filter( r => r.kind === 'token' ).map( r => r.k ) };
+
+}
 
 const session = async ( env, user ) => ( { token: await issue( env, user.id, 'session', SESSION_TTL ), username: user.username, email: user.email } );
 
@@ -366,6 +375,28 @@ const routes = {
 
 	},
 
+	// viewpoints (19) and TLN tokens (100) a player has found: the lists only grow, the server answers with the full lists
+	async 'POST /api/found'( request, env ) {
+
+		const user = await signedIn( env, request );
+		const j = await body( request );
+		await rateLimit( env, 'found:' + user.id, 60, 3600000 );
+		const ok = ( a, max ) => Array.isArray( a ) ? [ ...new Set( a.filter( i => Number.isInteger( i ) && i >= 0 && i < max ) ) ].slice( 0, max ) : [];
+		const now = Date.now(), q = [];
+		for ( const k of ok( j.views, 64 ) ) q.push( env.DB.prepare( 'insert or ignore into found (user_id, kind, k, found_at) values (?, ?, ?, ?)' ).bind( user.id, 'view', k, now ) );
+		for ( const k of ok( j.tokens, 512 ) ) q.push( env.DB.prepare( 'insert or ignore into found (user_id, kind, k, found_at) values (?, ?, ?, ?)' ).bind( user.id, 'token', k, now ) );
+		if ( q.length ) await env.DB.batch( q );
+		return json( { ok: true, ...await foundOf( env, user.id ) } );
+
+	},
+
+	async 'GET /api/found'( request, env ) {
+
+		const user = await signedIn( env, request );
+		return board( await foundOf( env, user.id ), true );
+
+	},
+
 	// records the player set on this device before signing in; bad entries are skipped, not fatal
 	async 'POST /api/sync'( request, env ) {
 
@@ -431,11 +462,13 @@ const routes = {
 		if ( ! name || name.length > 20 ) throw new ApiError( 'bad_request' );
 		const user = await env.DB.prepare( 'select id, username from users where username_lower = ? and confirmed = 1' ).bind( name ).first();
 		if ( ! user ) throw new ApiError( 'not_found', 404 );
-		const [ R, O ] = await env.DB.batch( [
+		const [ R, O, F ] = await env.DB.batch( [
 			env.DB.prepare( `${RANKED} select board, v, car, assist, rk as rank, n from r where user_id = ? order by rk, board` ).bind( user.id ),
 			env.DB.prepare( `${OVERALL} select rank, pts, wins, podiums, boards from ro where user_id = ?` ).bind( user.id ),
+			env.DB.prepare( 'select kind, count(*) as n from found where user_id = ? group by kind' ).bind( user.id ),
 		] );
-		return board( { username: user.username, rows: R.results, overall: O.results[ 0 ] || null }, false );
+		const fc = k => ( F.results.find( r => r.kind === k ) || { n: 0 } ).n;
+		return board( { username: user.username, rows: R.results, overall: O.results[ 0 ] || null, found: { views: fc( 'view' ), tokens: fc( 'token' ) } }, false );
 
 	},
 

@@ -9,7 +9,7 @@ import { buildA220, loadA220, LIVERIES } from './a220.js';
 //   - the runway, the taxiways and the aprons from OpenStreetMap become real asphalt and concrete you can drive on;
 //     everything else inside the fence stays grass (the drawn ground)
 //   - a big kicker near the east end of the runway (away from Ülemiste lake) for jump records, with distance marks
-//   - "Lennujaama kümkaana": a cone course with painted lines on the empty concrete of the south apron (K)
+//   - "Lennujaama gymkhana": a cone course with painted lines on the empty concrete of the south apron (K)
 //   - three airBaltic A220-300s in the Estonian, Latvian and Lithuanian flag liveries to drift around and under
 // Physics hooks: world.ground / surface / treesNear / closest are wrapped, so the car, the jumps and the cones
 // work with the rest of the game unchanged.
@@ -47,7 +47,7 @@ const planeFeet = () => PLANES.filter( p => p[ 3 ] === 0 ).flatMap( ( [ px, pz ]
 // the noses of all three, between their nose gear and engines.
 const COURSES = {
 	kymkaana: {
-		name: 'Lennujaama kümkaana', start: [ 6765, 2799 ], label: [ 'TLL GYMKHANA', 6880, 2812 ], gw: 12,
+		name: 'Lennujaama gymkhana', start: [ 6765, 2799 ], label: [ 'TLL GYMKHANA', 6880, 2812 ], gw: 12,
 		slalom: [ 6790, 6815, 6840, 6865, 6890 ].map( x => [ x, 2790 ] ),
 		donuts: [ [ 6925, 2841, 11 ] ],
 		skip: ( x, z ) => x > 6772 && x < 6908 && z < 2806,
@@ -66,7 +66,7 @@ const COURSES = {
 		},
 	},
 	terminal: {
-		name: 'Terminali kümkaana', start: [ 3685, 2320 ], label: [ 'TLL TERMINAL GYMKHANA', 3860, 2291 ], gw: 11, gh: 1.6,
+		name: 'Terminali gymkhana', start: [ 3685, 2320 ], label: [ 'TLL TERMINAL GYMKHANA', 3860, 2291 ], gw: 11, gh: 1.6,
 		slalom: [ ...[ 3715, 3740, 3765, 3790, 3815, 3840 ].map( x => [ x, 2320 ] ), ...[ 3660, 3660, 3660, 3660, 3660 ].map( ( x, i ) => [ x, 2265 - i * 25 ] ) ],
 		donuts: [ [ 3850, 2131, 11 ] ],
 		skip: ( x, z ) => ( x > 3700 && x < 3855 && z > 2305 ) || ( x < 3675 && z > 2150 && z < 2280 ),
