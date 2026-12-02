@@ -410,6 +410,19 @@ function roadPoints( w ) {
 
 // painted lines of a carriageway: offsets from the centre line (left of the way direction positive).
 // t: 0 lane line, 1 dashed centre line, 2 solid centre line, 3 double solid; d: which direction of travel a lane line belongs to
+// OSM's lane tags of the pieces of one street disagree (3, 2, 3, 4 lanes within 150 m, forward lanes 3 then 2 then 2 then 1).
+// The base map's measured carriageway width is the truth the player sees, so a two-way road's lane count follows the width
+// (about 3.5 m a lane); an odd count puts the extra lane on the side OSM gives more lanes to (a turn pocket).
+export function lanesByWidth( W, n, f, oneway ) {
+
+	if ( oneway || W < 9 || n < 2 ) return [ n, f ];
+	const m = Math.max( 2, Math.round( W / 3.5 ) );
+	const fw = f > 0 ? f : Math.floor( n / 2 ), bw = n - fw;
+	const g = m % 2 ? ( fw >= bw ? ( m + 1 ) / 2 : ( m - 1 ) / 2 ) : m / 2;
+	return [ m, g ];
+
+}
+
 function laneLines( n, oneway, f, W ) {
 
 	// A lane is at most about 3.6 m: where the base map's carriageway is much wider than the mapped lanes need (bus bays,
@@ -1164,12 +1177,12 @@ export class Roads {
 			// ---- paint, as on the street: only where the street is painted (the small streets are bare asphalt) ----
 			const mark = X ? X[ 0 ] : 0;
 			if ( ! mark || surf || width < 4.6 || PT ) continue;
-			const n = Math.max( 1, lanes ), Lw = X[ 2 ], T0 = X[ 3 ], T1 = X[ 7 ], flags = X[ 11 ] || 0;
-			const lines = laneLines( n, oneway, lanesF, width );
+			const [ n, nF ] = lanesByWidth( width, Math.max( 1, lanes ), lanesF, oneway ), Lw = X[ 2 ], T0 = X[ 3 ], T1 = X[ 7 ], flags = X[ 11 ] || 0;
+			const lines = laneLines( n, oneway, nF, width );
 			// where the way narrows to its neighbour, its lines run on from the neighbour's lines; a line the neighbour
 			// does not have begins where the road has reached its full width
-			if ( T0 && X[ 5 ] > 0 ) joinLines( lines, laneLines( X[ 5 ], oneway, X[ 6 ], X[ 4 ] ), 0 );
-			if ( T1 && X[ 9 ] > 0 ) joinLines( lines, laneLines( X[ 9 ], oneway, X[ 10 ], X[ 8 ] ), 1 );
+			if ( T0 && X[ 5 ] > 0 ) { const [ a, b ] = lanesByWidth( X[ 4 ], X[ 5 ], X[ 6 ], oneway ); joinLines( lines, laneLines( a, oneway, b, X[ 4 ] ), 0 ); }
+			if ( T1 && X[ 9 ] > 0 ) { const [ a, b ] = lanesByWidth( X[ 8 ], X[ 9 ], X[ 10 ], oneway ); joinLines( lines, laneLines( a, oneway, b, X[ 8 ] ), 1 ); }
 			const lw = mark === 2 ? 0.15 : 0.12, per = mark === 2 ? 12 : 6, on = mark === 2 ? 3 : 1.5;
 			const nearEnd = s => ( flags & 1 ) && Lw - s < 24, nearStart = s => ( flags & 2 ) && s < 24;
 			const draw = ( off, keep, wd = lw ) => { for ( const r of runs( pts, keep ) ) B.mark.strip( r, add( off, - wd / 2 ), add( off, wd / 2 ), 0.078, 2 ); };
