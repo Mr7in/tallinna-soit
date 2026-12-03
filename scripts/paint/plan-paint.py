@@ -183,7 +183,7 @@ def do_chain( ci ):
 						segs = nx
 					for s0, s1 in segs:
 						u = np.unique( np.r_[ np.arange( s0, s1, 0.5 ), s1 ] ); pts = at( ax, u, smooth_v( u, kn ) )
-						res[ 'lines' ].append( dict( pts = pts, w = 0.1 if dbl and not on else 0.15 if kind == 1 and not on else 0.12, on = on, per = per, ph = s0 - ph if on else 0, dbl = bool( dbl and not on ), src = 0, kind = kind, len = s1 - s0 ) )
+						res[ 'lines' ].append( dict( pts = pts, w = 0.1 if dbl and not on else 0.15 if kind == 1 and not on else 0.12, on = on, per = per, ph = s0 - ph if on else 0, dbl = bool( dbl and not on ), src = 0, kind = kind, len = s1 - s0, ci = ci ) )
 		if b0 >= n: break
 	ax = full; q = ax[ 'q' ]
 	use_photo = np.convolve( np.pad( cov, 30, 'edge' ), np.ones( 61 ) / 61, 'valid' ) >= 0.3
@@ -216,12 +216,13 @@ def main():
 	print( len( lines ), 'lines', len( quads ), 'quads', round( time.time() - t1 ), 's', flush = True )
 	# ---- computed lines stop where another painted carriageway crosses; the 20 m before that are solid ----
 	comp = [ l for l in lines if l[ 'src' ] ]
+	global AXT
+	sx, st, sh, sc = [], [], [], []
+	for ci in range( len( CHAINS ) ):
+		ax = chain_axis( ci ); sx.append( ax[ 'q' ] ); st.append( ax[ 't' ] ); sh.append( ax[ 'hw' ] ); sc.append( np.full( len( ax[ 'q' ] ), ci ) )
+	SX = np.vstack( sx ); STT = np.vstack( st ); SH = np.concatenate( sh ); SC = np.concatenate( sc ); tree = cKDTree( SX )
+	AXT = ( SX, STT, SH, SC, tree )
 	if comp:
-		sx, sz, st, sh, sc = [], [], [], [], []
-		for ci in range( len( CHAINS ) ):
-			ax = chain_axis( ci ) if True else None
-			sx.append( ax[ 'q' ] ); st.append( ax[ 't' ] ); sh.append( ax[ 'hw' ] ); sc.append( np.full( len( ax[ 'q' ] ), ci ) )
-		SX = np.vstack( sx ); STT = np.vstack( st ); SH = np.concatenate( sh ); SC = np.concatenate( sc ); tree = cKDTree( SX )
 		keep_lines = []
 		for l in comp:
 			pts = l[ 'pts' ]; tg = np.gradient( pts, axis = 0 ); tg /= np.linalg.norm( tg, axis = 1 )[ :, None ] + 1e-12
@@ -270,7 +271,70 @@ def main():
 			final.append( dict( l, pts = sub, ph = l[ 'ph' ] + s[ a ] ) )
 			occ.update( ( ix[ a:b ] * 4000003 + iz[ a:b ] ).tolist() )
 	print( len( final ), 'lines after tidying', round( time.time() - t1 ), 's', flush = True )
-	return final, quads
+	edges( final )
+	arrows = place_arrows( final, quads )
+	return final, quads, arrows
+
+def edges( final ):
+	"""a line along the carriageway edge gets wheel-track wear only on its inner side: flag 2 = none on the left, 4 = none on the right"""
+	SX, STT, SH, SC, tree = AXT
+	for l in final:
+		l[ 'side' ] = 0; pts = l[ 'pts' ]
+		if len( pts ) < 2: continue
+		k = len( pts ) // 2; p = ( pts[ k - 1 ] + pts[ k ] ) / 2 if k else pts[ 0 ]; tg = pts[ min( k, len( pts ) - 1 ) ] - pts[ max( 0, k - 1 ) ]
+		tg = tg / ( np.linalg.norm( tg ) + 1e-12 ); left = np.array( [ tg[ 1 ], - tg[ 0 ] ] )
+		d, i = tree.query( p, k = 6 ); i = [ j for j, dd in zip( np.atleast_1d( i ), np.atleast_1d( d ) ) if dd < 20 and ( 'ci' not in l or SC[ j ] == l[ 'ci' ] ) ]
+		if not i: continue
+		j = i[ 0 ]; nrm = np.array( [ STT[ j ][ 1 ], - STT[ j ][ 0 ] ] ); v = float( ( p - SX[ j ] ) @ nrm ); hw = float( SH[ j ] )
+		if abs( v ) < hw - 1.3: continue
+		outward = nrm * np.sign( v ) # towards the kerb
+		l[ 'side' ] = 2 if outward @ left > 0 else 4
+
+def place_arrows( final, quads ):
+	"""the map's lane arrows (OSM turn:lanes, `ar`), each moved to the middle of the lane it stands in, between the planned lines
+	(or a line and the kerb), and turned along the road. An arrow with no lane, on a line, on a zebra or on another arrow goes."""
+	SX, STT, SH, SC, tree = AXT
+	LP, LT = [], []
+	for l in final:
+		pts = l[ 'pts' ]; d = np.r_[ 0, np.cumsum( np.linalg.norm( np.diff( pts, axis = 0 ), axis = 1 ) ) ]
+		if d[ -1 ] < 0.5: continue
+		ss = np.arange( 0, d[ -1 ] + 1e-9, 0.5 ); sp = np.stack( [ np.interp( ss, d, pts[ :, 0 ] ), np.interp( ss, d, pts[ :, 1 ] ) ], 1 )
+		tg = np.gradient( sp, axis = 0 ) if len( sp ) > 1 else np.array( [ pts[ -1 ] - pts[ 0 ] ] ); tg /= np.linalg.norm( tg, axis = 1 )[ :, None ] + 1e-12
+		LP.append( sp ); LT.append( tg )
+	LP = np.vstack( LP ); LT = np.vstack( LT ); lt = cKDTree( LP )
+	qt = cKDTree( np.array( [ q.mean( 0 ) for q in quads ] ) ) if quads else None
+	out = []; placed = []; drop = collections.Counter()
+	for cx, cy, d in RAW:
+		AR = d.get( 'ar', [] )
+		for k in range( 0, len( AR ), 6 ):
+			x, z, y, yaw, m = AR[ k:k + 5 ]; p = np.array( [ x, z ] )
+			dd, i = tree.query( p )
+			if dd > 14: drop[ 'no road' ] += 1; continue
+			t = STT[ i ].copy(); f = np.array( [ math.sin( yaw ), math.cos( yaw ) ] )
+			if f @ t < 0: t = -t
+			nrm = np.array( [ t[ 1 ], - t[ 0 ] ] ); vp = float( ( p - SX[ i ] ) @ nrm ); hw = float( SH[ i ] )
+			V = [ - hw - vp, hw - vp ]
+			for j in lt.query_ball_point( p, 9.0 ):
+				dq = LP[ j ] - p
+				if abs( dq @ t ) > 3 or abs( LT[ j ] @ t ) < 0.95: continue
+				V.append( float( dq @ nrm ) )
+			V = sorted( V ); W = [ V[ 0 ] ]
+			for v in V[ 1: ]:
+				if v - W[ -1 ] > 0.35: W.append( v )
+			cs = [ ( a + b ) / 2 for a, b in zip( W, W[ 1: ] ) if 2.4 <= b - a <= 5.2 ]
+			if not cs: drop[ 'no lane' ] += 1; continue
+			c = min( cs, key = abs )
+			if abs( c ) > 2.4: drop[ 'far' ] += 1; continue
+			q = p + nrm * c
+			body = q[ None, : ] + np.outer( np.arange( -2.2, 2.5, 0.4 ), t )
+			if any( lt.query_ball_point( b, 0.75 ) for b in body ): drop[ 'on a line' ] += 1; continue
+			if qt is not None and any( qt.query_ball_point( b, 2.2 ) for b in body[ ::3 ] ): drop[ 'on a zebra' ] += 1; continue
+			if any( np.linalg.norm( q - r ) < 4.0 for r in placed[ -60: ] ): drop[ 'twice' ] += 1; continue
+			placed.append( q )
+			key = ( int( ( q[ 0 ] + C.OE - GE ) // CH ), int( ( C.ON - q[ 1 ] - GN ) // CH ) )
+			out.append( ( key, q, math.atan2( t[ 0 ], t[ 1 ] ), int( m ) ) )
+	print( len( out ), 'arrows placed, dropped', dict( drop ) )
+	return out
 
 def simplify( pts, tol = 0.02 ):
 	if len( pts ) < 3: return pts
@@ -305,7 +369,7 @@ def clip_chunks( pts ):
 	if cur is not None and len( run ) > 1: out.append( ( cur, np.array( run ), s0 ) )
 	return out
 
-def write( final, quads ):
+def write( final, quads, arrows ):
 	cm = lambda a: [ int( round( float( x ) * 100 ) ) for x in np.asarray( a ).ravel() ]
 	packs = collections.defaultdict( lambda: collections.defaultdict( lambda: { 'l': [], 'q': [] } ) )
 	def chunk( key ):
@@ -318,10 +382,12 @@ def write( final, quads ):
 			if not inbox( key ) or len( pts ) < 2: continue
 			per = l[ 'per' ] if l[ 'on' ] else 0
 			ph = ( ( l[ 'ph' ] + s0 ) % per ) if per else 0
-			chunk( key )[ 'l' ].append( [ int( round( l[ 'w' ] * 100 ) ), int( round( l[ 'on' ] * 100 ) ), int( round( per * 100 ) ), int( round( ph * 100 ) ), 1 if l[ 'dbl' ] else 0 ] + cm( pts ) ); nl += 1
+			chunk( key )[ 'l' ].append( [ int( round( l[ 'w' ] * 100 ) ), int( round( l[ 'on' ] * 100 ) ), int( round( per * 100 ) ), int( round( ph * 100 ) ), ( 1 if l[ 'dbl' ] else 0 ) | l.get( 'side', 0 ) ] + cm( pts ) ); nl += 1
 	for qd in quads:
 		m = qd.mean( 0 ); key = ( int( ( m[ 0 ] + C.OE - GE ) // CH ), int( ( C.ON - m[ 1 ] - GN ) // CH ) )
 		if inbox( key ): chunk( key )[ 'q' ].append( cm( qd ) )
+	for key, q, yaw, m in arrows:
+		if inbox( key ): chunk( key ).setdefault( 'a', [] ).extend( cm( q ) + [ int( round( yaw * 1000 ) ), m ] )
 	# zebra crossings and stop lines of the map (OSM) where the photo gave none: a crossing with no photo crossing within 9 m,
 	# stop lines only where there is no photo at all
 	qc = np.array( [ qd.mean( 0 ) for qd in quads ] ) if quads else np.zeros( ( 0, 2 ) ); qt = cKDTree( qc ) if len( qc ) else None
@@ -356,7 +422,7 @@ def write( final, quads ):
 	if BOX is None: json.dump( { 'v': 2, 'packs': sorted( packs ) }, open( 'public/paint/index.json', 'w' ), separators = ( ',', ':' ) )
 	print( nl, 'line pieces,', len( packs ), 'packs,', round( tot / 1e6, 1 ), 'MB' )
 
-def debug( final, quads ):
+def debug( final, quads, arrows = () ):
 	PXN = 2000; S = S_; x0, y1 = E_ - S / 2, N_ + S / 2; m = S / PXN
 	im = np.zeros( ( PXN, PXN, 3 ), np.uint8 )
 	for ek in range( int( x0 // 1000 ), int( ( x0 + S ) // 1000 ) + 1 ):
@@ -386,10 +452,14 @@ def debug( final, quads ):
 				cv2.polylines( game, [ toP( pp ) ], False, ( 240, 240, 240 ), max( 1, int( round( l[ 'w' ] / m ) ) ), cv2.LINE_AA, 3 )
 	for qd in quads:
 		cv2.polylines( im, [ toP( qd ) ], True, ( 0, 255, 0 ), 1, cv2.LINE_AA, 3 ); cv2.fillPoly( game, [ toP( qd ) ], ( 240, 240, 240 ), cv2.LINE_AA, 3 )
+	for key, q, yaw, mm in arrows:
+		f = np.array( [ math.sin( yaw ), math.cos( yaw ) ] ); a = q - f * 2.2; b = q + f * 2.4
+		cv2.arrowedLine( im, tuple( toP( a[ None ] )[ 0 ] ), tuple( toP( b[ None ] )[ 0 ] ), ( 255, 0, 255 ), 2, cv2.LINE_AA, 3, 0.3 )
+		cv2.arrowedLine( game, tuple( toP( a[ None ] )[ 0 ] ), tuple( toP( b[ None ] )[ 0 ] ), ( 240, 240, 240 ), 2, cv2.LINE_AA, 3, 0.3 )
 	cv2.imwrite( DEBUG, np.hstack( [ im, plain ] ), [ cv2.IMWRITE_JPEG_QUALITY, 88 ] )
 	cv2.imwrite( DEBUG.replace( '.jpg', '-g.jpg' ), np.hstack( [ game, plain ] ), [ cv2.IMWRITE_JPEG_QUALITY, 88 ] )
 
 if __name__ == '__main__':
-	final, quads = main()
-	if DEBUG: debug( final, quads )
-	else: write( final, quads )
+	final, quads, arrows = main()
+	if DEBUG: debug( final, quads, arrows )
+	else: write( final, quads, arrows )
