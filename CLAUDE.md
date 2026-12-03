@@ -216,9 +216,12 @@
   11 GB, 15 min). Run: `OF=<sheets> J=2 python3 scripts/paint/plan-paint.py` (15 min, needs public/city), writes
   public/paint/q_<Ekm>_<Nkm>.json + index.json (447 packs, about 6 MB). Preview without the game:
   `DEBUG=out.jpg python3 scripts/paint/plan-paint.py E N SIZE` (plan over the photo, and out-g.jpg as the game would paint it).
-- src/paint.js loads the packs; roads.js draws `l` (polyline, dash on / period / phase so dashes carry on across chunks, double flag)
-  and `q` (quads) and, when the index exists, draws no computed lane lines, `ml`, zebras, stop lines or arrows at all.
-- Not planned yet: lane arrows (the OSM ones sat in computed lanes), wheel-track film, paint on streets OSM calls unmarked.
+- src/paint.js loads the packs; roads.js draws `l` (polyline, dash on / period / phase so dashes carry on across chunks, flags:
+  1 double, 2 / 4 kerb on the left / right), `q` (quads) and `a` (arrows [ x, z, yaw x 1000, m ] in the middle of their lane) and, when the index exists, draws no computed lane lines, `ml`, zebras, stop lines or arrows at all.
+- Arrows: the map's turn-lane arrows (`ar`) moved to the middle between the planned lines (or line and kerb) and turned along the
+  axis; dropped when no lane fits, on a line, on a zebra or within 4 m of another (about 1 500 kept).
+- Wheel tracks: the game draws a faint dark band 0.6 .. 1.3 m either side of every line (`wear`), only inwards on a kerb line.
+- Not planned yet: paint on streets OSM calls unmarked; lines are not cut at junction boxes (the photo decides where they stop).
 - Parked cars traced in the Dec pilot (Mustamäe tee box) live in scripts/paint/cars/p_*.json and are copied into the packs (`c`).
 - Known bug in the published map: piece index 12 (way id) is null because prepare-extra sets `uid` after writing the pieces
   (the planner does not need it; fix the order before the next map build).

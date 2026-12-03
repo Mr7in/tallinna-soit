@@ -1382,7 +1382,11 @@ export class Roads {
 				if ( tick() ) { yield; if ( ! c.alive ) return; }
 				const hw = L[ 0 ] / 200, on = L[ 1 ] / 100, per = L[ 2 ] / 100, ph = L[ 3 ] / 100, pts = [];
 				for ( let k = 5; k + 1 < L.length; k += 2 ) pts.push( [ L[ k ] / 100, L[ k + 1 ] / 100 ] );
-				const put = P => { if ( L[ 4 ] ) { B.mark.strip( P, - 0.11 - hw, - 0.11 + hw, 0.078, 1.5, yAt ); B.mark.strip( P, 0.11 - hw, 0.11 + hw, 0.078, 1.5, yAt ); } else B.mark.strip( P, - hw, hw, 0.078, 1.5, yAt ); };
+				const put = P => { if ( L[ 4 ] & 1 ) { B.mark.strip( P, - 0.11 - hw, - 0.11 + hw, 0.078, 1.5, yAt ); B.mark.strip( P, 0.11 - hw, 0.11 + hw, 0.078, 1.5, yAt ); } else B.mark.strip( P, - hw, hw, 0.078, 1.5, yAt ); };
+				// wheel tracks: a faint dark band where the tyres run, 0.6 .. 1.3 m off the line, on the whole line (also between
+				// dashes); a line along the kerb only on its inner side (flags 2 / 4: none left / right)
+				if ( ! ( L[ 4 ] & 2 ) ) B.wear.strip( pts, 0.6, 1.3, 0.072, 3, yAt );
+				if ( ! ( L[ 4 ] & 4 ) ) B.wear.strip( pts, - 1.3, - 0.6, 0.072, 3, yAt );
 				if ( ! per ) { put( pts ); continue; }
 				let s = 0, cur = null;
 				for ( let k = 0; k + 1 < pts.length; k ++ ) {
@@ -1410,6 +1414,19 @@ export class Roads {
 			}
 
 			for ( const R of PT.q ) poly( B.mark, R, 0.079 );
+			// lane arrows, in the middle of their lane: [ x, z, yaw x 1000, m ] (cm)
+			const A = PT.a || [];
+			for ( let k = 0; k + 3 < A.length; k += 4 ) {
+
+				const x = A[ k ] / 100, z = A[ k + 1 ] / 100, yw = A[ k + 2 ] / 1000, ax = Math.sin( yw ), az = Math.cos( yw );
+				for ( const pl of arrowShape( A[ k + 3 ] ) ) {
+
+					const id = pl.map( ( [ u, v ] ) => B.mark.v( x + ax * u + az * v, z + az * u - ax * v, 0.079, yAt ) );
+					for ( let i = 1; i + 1 < id.length; i ++ ) B.mark.i.push( id[ 0 ], id[ i ], id[ i + 1 ] );
+
+				}
+
+			}
 
 		}
 
