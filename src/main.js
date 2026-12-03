@@ -4,7 +4,8 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { World, toWorld } from './world.js';
 import { Vehicle, CAR_SPECS, IDLE, ASSIST_PRESETS, presetOf } from './vehicle.js';
 import { loadJolt, JoltSim } from './jolt-vehicle.js';
-import { buildCar, rumble, carModelsReady, carColors } from './car.js';
+import { buildCar, rumble, carModelsReady, carColors, carFixed } from './car.js';
+import { UNLOCKS, needFor, isOpen, nextUnlock, DISTRICTS } from './badges.js';
 import './menu.css';
 import { toLest } from './lest.js';
 import { Roads } from './roads.js';
@@ -99,6 +100,15 @@ if ( ! [ 'classic', 'jolt' ].includes( S.phys ) ) S.phys = 'classic';
 // the old on/off sound switch became two levels (game sound, music): "off" there means both at zero
 if ( store.get( 'muted', false ) ) { S.sfx = 0; S.music = 0; store.set( 'sfx', 0 ); store.set( 'music', 0 ); store.set( 'muted', false ); }
 if ( ! CAR_SPECS.find( c => c.id === S.car ) ) S.car = 'rally';
+// ---- Tallinn badges unlock cars (src/badges.js). The count lives in the game (found tokens, synced with the account) ----
+let gameRef = null; // set once the Game exists
+const tokensAll = () => ( gameRef && gameRef.data && gameRef.data.tokens.length ) || 100;
+const tokensFound = () => gameRef ? gameRef.found.tokens.size : store.get( 'tokens2', [] ).length;
+const carOpen = id => isOpen( id, tokensFound(), tokensAll() );
+if ( ! carOpen( S.car ) ) S.car = 'rally';
+// the garage can show a locked car (look, don't drive): gview is that car, otherwise the garage shows the car you drive
+let gview = null;
+const viewId = () => gview || S.car;
 if ( ! S.aid || typeof S.aid !== 'object' || ! [ 'auto', 'semi', 'manual' ].includes( S.aid.box ) ) S.aid = { ...ASSIST_PRESETS.pro };
 store.set( 'aidv', 2 ); store.set( 'aid', S.aid );
 const specOf = id => CAR_SPECS.find( c => c.id === id );
@@ -332,6 +342,8 @@ function makeCar( id ) {
 
 function selectCar( id ) {
 
+	if ( ! carOpen( id ) ) return; // a locked car is only for looking at (garage)
+	gview = null;
 	if ( S.car !== id ) track( 'car', id );
 	S.car = id;
 	store.set( 'car', id );
@@ -380,9 +392,10 @@ let showCar = null;
 function makeShowCar() {
 
 	if ( showCar ) { turntable.remove( showCar.root ); showCar.dispose(); }
-	showCar = buildCar( S.car, S.colors[ S.car ] || 0 );
-	showCar.id = S.car;
-	showCar.setRim( RIMS[ S.rims[ S.car ] || 0 ] );
+	const vid = viewId();
+	showCar = buildCar( vid, S.colors[ vid ] || 0 );
+	showCar.id = vid;
+	showCar.setRim( RIMS[ S.rims[ vid ] || 0 ] );
 	setEnv( showCar, studioEnv, 0.55 );
 	showCar.root.position.y = 0.56;
 	turntable.add( showCar.root );
@@ -468,7 +481,7 @@ const OPTS = {
 	brake: { label: 'Pidurdusabi', values: [ true, false ], names: [ 'Sees', 'Väljas' ], get: () => S.aid.brake, set: v => setAid( { brake: v } ) },
 	phys: { label: 'Füüsika', values: [ 'classic', 'jolt' ], names: [ 'Klassikaline', 'Jolt (simulatsioon)' ], get: () => S.phys, set: v => setPhys( v ) },
 	box: { label: 'Käigukast', values: [ 'auto', 'semi', 'manual' ], names: [ 'Automaat', 'Poolautomaat', 'Manuaal' ], get: () => S.aid.box, set: v => setAid( { box: v } ) },
-	car: { label: 'Auto', values: CAR_SPECS.map( c => c.id ), names: CAR_SPECS.map( c => c.name ), get: () => S.car, set: v => selectCar( v ) },
+	car: { label: 'Auto', get values() { return CAR_SPECS.filter( c => carOpen( c.id ) ).map( c => c.id ); }, get names() { return CAR_SPECS.filter( c => carOpen( c.id ) ).map( c => c.name ); }, get: () => S.car, set: v => selectCar( v ) },
 	color: { label: 'Värv', values: [ 0, 1, 2, 3, 4, 'x' ], names: [ 'Tehase', 'Värv 2', 'Värv 3', 'Värv 4', 'Värv 5', 'Oma' ], get: () => typeof S.colors[ S.car ] === 'string' ? 'x' : S.colors[ S.car ] || 0, set: v => { setPaint( v === 'x' ? $( 'g-color' ).value : v ); } },
 	rim: { label: 'Veljed', values: [ 0, 1, 2, 3, 4, 5 ], names: [ 'Tehase', 'Mustad', 'Kuldsed', 'Valged', 'Punased', 'Sinised' ], get: () => S.rims[ S.car ] || 0, set: v => { S.rims[ S.car ] = v; store.set( 'rims', S.rims ); applyRims(); } },
 	height: { label: 'Kõrgus', values: [ 0, 1, 2 ], names: [ 'Tehase', 'Madal', 'Väga madal' ], get: () => S.height, set: v => { S.height = v; store.set( 'height', v ); applyTune(); } },
@@ -640,12 +653,20 @@ for ( const spec of CAR_SPECS ) {
 	b.dataset.car = spec.id;
 	b.style.setProperty( '--cc', '#' + carColors( spec.id )[ 0 ].toString( 16 ).padStart( 6, '0' ) );
 	b.innerHTML = `<b>${spec.name}</b><small>${spec.hp} HJ · ${spec.drive === 'awd' ? '4WD' : spec.drive.toUpperCase()}</small>`;
-	b.onclick = () => selectCar( spec.id );
+	b.onclick = () => garagePick( spec.id );
 	$( 'gcars' ).append( b );
 
 }
+// garage: an open car becomes the one you drive, a locked one is only shown (with how many badges are still missing)
+function garagePick( id ) {
+
+	if ( carOpen( id ) ) selectCar( id );
+	else { gview = id; track( 'set', 'peek', id ); refreshUI(); }
+
+}
 const DRIVE = { awd: '4WD', fwd: 'FWD', rwd: 'RWD' };
-const TAGS = { rally: '4WD · Turbo · Boxer 2.2', touring: 'Esivedu · Turbo · 5 silindrit', coupe: 'Tagavedu · S14 2.3', sierra: 'Tagavedu · Turbo · Cosworth YB 2.0', porsche: 'Tagavedu · Turbo · Bokser-6 3.0', evo: '4WD · Turbo · 4G63 2.0', zx: 'Tagavedu · Biturbo · V6 3.0' };
+const TAGS = { rally: '4WD · Turbo · Boxer 2.2', touring: 'Esivedu · Turbo · 5 silindrit', coupe: 'Tagavedu · S14 2.3', sierra: 'Tagavedu · Turbo · Cosworth YB 2.0', porsche: 'Tagavedu · Turbo · Bokser-6 3.0', evo: '4WD · Turbo · 4G63 2.0', zx: 'Tagavedu · Biturbo · V6 3.0',
+	celica: '4WD · Turbo · 3S-GTE 2.0', r34: '4WD · Biturbo · RB26DETT 2.6', gryaris: '4WD · Turbo + hübriid · 1.6', f40: 'Tagavedu · Biturbo · V8 2.9' };
 const DESCS = {
 	rally: 'Ralli MM-i tiitlite auks tehtud piiratud seeria 1998. aastast. Lai WRC-kere, kuldsed veljed ja 2,2-liitrine turbo-boxer. Nelikvedu haarab igal pinnal, kõige kodusem kitsastel vanalinna tänavatel.',
 	touring: 'Tolle aja kõige kiirem Volvo universaal (1995), mille arendusse panustas ka Porsche. 2,3-liitrine viiesilindriline turbo. Esivedu ja suur pöördemoment teevad temast sirgete kuninga, aga kurvi tuleb sõita ettevaatlikult.',
@@ -654,6 +675,10 @@ const DESCS = {
 	porsche: 'Esimene Porsche 911 Turbo (930) aastast 1975, oma aja kiireim auto Saksamaal. Mootor on taga, turbo tuleb hilja ja järsult ning vaid neli käiku. Kiire ja metsik, sõida austusega.',
 	evo: 'Tommi Mäkineni neljanda järjestikuse ralli MM-tiitli auks tehtud eriseeria (1999). Kahe-liitrine 4G63 turbo, nelikvedu ja aktiivne tagadiferentsiaal, mis aitab ninal kurvi keerata. Madalam, teravam ja kiirem kui tavaline Evo, kitsastel tänavatel raske kinni püüda.',
 	zx: 'Nissani 1989. aasta superauto: kolmeliitrine kaksikturboga V6, 280 hj ja tagavedu. Raske ja stabiilne suurel kiirusel, aga kui mõlemad turbod puhuvad, tahab tagumine ots ise kurvi keerata.',
+	celica: 'Carlos Sainzi 1992. aasta maailmameistri auto Castroli värvides. Kahe-liitrine turbo 3S-GTE, püsiv nelikvedu ja lühikesed käigud: kruusal kodus, linnas kiire ja andestav. Avaneb 25 Tallinna märgiga.',
+	r34: 'Briani hõbe-sinine Skyline filmist 2 Fast 2 Furious. Legendaarne RB26DETT kaksikturbo ja ATTESA nelikvedu, mis saadab jõu tavaliselt taha ja aitab alles libisedes ette. Raske, aga pidamatult kiire. Avaneb 50 Tallinna märgiga.',
+	gryaris: 'Toyota 2023. aasta Rally1 tehaseauto: 1,6-liitrine turbo pluss hübriidvõimendus, kokku üle 500 hj, nelikvedu ja järjestikkast. Mängu kõige teravam ja haardvam auto. Avaneb 75 Tallinna märgiga.',
+	f40: 'Liberty Walki laiakereline Ferrari F40: 2,9-liitrine kaksikturbo V8, umbes 1250 kg ja tagavedu. Turbo tuleb sisse nagu lüliti, nii et gaasipedaaliga tuleb olla õrn. Mängu tipp, avaneb kõigi 100 Tallinna märgiga.',
 };
 const hex6 = n => '#' + n.toString( 16 ).padStart( 6, '0' );
 function refreshUI() {
@@ -690,8 +715,31 @@ function refreshUI() {
 
 	}
 
-	for ( const b of document.querySelectorAll( '.gcard' ) ) b.setAttribute( 'aria-pressed', b.dataset.car === S.car );
-	const sp = specOf( S.car );
+	if ( menuView !== 'garage' ) gview = null;
+	const vid = viewId(), nF = tokensFound(), nAll = tokensAll();
+	for ( const b of document.querySelectorAll( '.gcard' ) ) {
+
+		const id = b.dataset.car, open = carOpen( id ), sp = specOf( id );
+		b.setAttribute( 'aria-pressed', id === vid );
+		b.classList.toggle( 'locked', ! open );
+		b.querySelector( 'small' ).textContent = open ? `${sp.hp} HJ · ${DRIVE[ sp.drive ]}` : `${Math.min( nF, needFor( id, nAll ) )} / ${needFor( id, nAll )} ${t( 'märki' )}`;
+
+	}
+
+	const lockv = ! carOpen( vid );
+	$( 'v-garage' ).classList.toggle( 'lockv', lockv );
+	$( 'v-garage' ).classList.toggle( 'fixed', carFixed( vid ) );
+	document.body.classList.toggle( 'carfixed', carFixed( S.car ) );
+	if ( lockv ) {
+
+		const need = needFor( vid, nAll );
+		$( 'gl-txt' ).textContent = `${nF} / ${need} ${t( 'Tallinna märki' )}`;
+		$( 'gl-bar' ).style.width = Math.min( 100, nF / need * 100 ) + '%';
+		$( 'gl-sub' ).textContent = t( 'Veel %n märki puudu. Märgid hõljuvad üle linna, minikaardile ilmuvad nad 300 m kauguselt.' ).replace( '%n', need - nF );
+
+	}
+
+	const sp = specOf( vid );
 	$( 'ci-name' ).textContent = sp.name;
 	$( 'ci-tag' ).textContent = t( TAGS[ sp.id ] );
 	$( 'ci-desc' ).textContent = t( DESCS[ sp.id ] || '' );
@@ -704,7 +752,7 @@ function refreshUI() {
 	$( 'go-sub' ).textContent = sp.name + ' · ' + t( PLACES[ S.place ].name );
 	$( 'u-sound' ).classList.toggle( 'off', S.music <= 0 && S.sfx <= 0 );
 	for ( const v of document.querySelectorAll( '[data-mp] .vl' ) ) { v.value = Math.round( S.music * 100 ); v.style.setProperty( '--p', S.music * 100 + '%' ); }
-	if ( inMenu && menuView === 'garage' && ( ! showCar || showCar.id !== S.car ) ) makeShowCar();
+	if ( inMenu && ( menuView === 'garage' || showCar ) && ( ! showCar || showCar.id !== viewId() ) ) makeShowCar();
 	const cv = S.colors[ S.car ];
 	if ( typeof cv === 'string' ) $( 'g-color' ).value = cv;
 	try { $( 'g-plate' ).value = localStorage.getItem( 'tsoit2.plate.' + S.car ) || ''; } catch { /* private mode */ }
@@ -768,7 +816,7 @@ function navSide( d ) {
 
 	}
 
-	if ( el.dataset.car ) { const i = CAR_SPECS.findIndex( c => c.id === S.car ); selectCar( CAR_SPECS[ ( i + d + CAR_SPECS.length ) % CAR_SPECS.length ].id ); focusOn( document.querySelector( '.gcard[aria-pressed=true]' ) ); return; }
+	if ( el.dataset.car ) { const i = CAR_SPECS.findIndex( c => c.id === viewId() ); garagePick( CAR_SPECS[ ( i + d + CAR_SPECS.length ) % CAR_SPECS.length ].id ); focusOn( document.querySelector( '.gcard[aria-pressed=true]' ) ); return; }
 	// races and leaderboards: right goes from the list to the detail, left comes back
 	const md = el.closest( '.md-list, .md-detail' );
 	if ( md && md.classList.contains( 'md-list' ) && d > 0 ) { const x = [ ...md.parentElement.querySelector( '.md-detail' ).querySelectorAll( '.nav' ) ].filter( isShown ).find( e => ! e.classList.contains( 'dback' ) ); if ( x ) focusOn( x ); }
@@ -1149,7 +1197,7 @@ function evCatalog() {
 			stats: [ [ `${P.views}/${P.viewsAll}`, t( 'leitud' ) ] ], marks: d.views.map( ( q, k ) => mk( q[ 1 ], q[ 2 ], game.found.views.has( k ) ? '#3ecf6a' : '#6fd6ff', ( k + 1 ) + '. ' + q[ 0 ], k === i ? 10 : 7, k === i ) ), go: () => { game.stop(); startGame(); game.goTo( v[ 1 ], v[ 2 ] ); } } );
 
 	} );
-	row( t( 'TLN-märgid' ), `${P.tokens}/${P.tokensAll}`, '', () => openIntro( { kind: t( 'Avastused' ), title: t( 'TLN-märgid' ), text: t( 'Üle kogu mängualal hõljub 100 Tallinna logo kujulist sinivalget hologrammi, peamiselt suurtel teedel. Kaardil neid ei ole, need tuleb ise üles leida. Märk hakkab paistma, kui oled sellest nelja saja meetri kaugusel; sõida temast läbi, et see kokku korjata.' ),
+	row( t( 'TLN-märgid' ), `${P.tokens}/${P.tokensAll}`, '', () => openIntro( { kind: t( 'Avastused' ), title: t( 'TLN-märgid' ), text: t( 'Üle kogu mängualal hõljub 100 Tallinna logo kujulist sinivalget hologrammi, peamiselt suurtel teedel. Märk ilmub minikaardile, kui oled sellest umbes 300 meetri kaugusel, ja suurel kaardil näed linnaosade kaupa, mitu on veel leidmata. Sõida märgist läbi, et see kokku korjata. 25 märki avab Toyota Celica GT-Four WRC, 50 Nissan Skyline GT-R R34, 75 Toyota GR Yaris Rally1 ja kõik 100 Ferrari F40 LB-Works.' ),
 		stats: [ [ `${P.tokens}/${P.tokensAll}`, t( 'leitud' ) ] ], marks: [ mk( vehicle.pos.x, vehicle.pos.z, '#ffb400', t( 'START' ), 8 ) ], go: () => { game.stop(); startGame(); } } ) );
 
 	return cats;
@@ -1293,7 +1341,7 @@ function syncRecords() {
 	if ( top ) scores.push( { board: 'speed', v: top, car: S.car } );
 	account.sync( { times, scores } );
 	// what this device has found goes up, what the account found elsewhere comes down
-	account.found( [ ...game.found.views ], [ ...game.found.tokens ] ).then( r => { if ( r ) { game.mergeFound( r.views, r.tokens ); refreshAccount(); } } );
+	account.found( [ ...game.found.views ], [ ...game.found.tokens ] ).then( r => { if ( r ) { game.mergeFound( r.views, r.tokens ); refreshAccount(); checkUnlocks(); refreshUI(); } } );
 
 }
 
@@ -1698,6 +1746,7 @@ function pollPad( dt ) {
 	if ( ev[ 14 ] ) audio.prevTrack();
 	if ( ev[ 15 ] ) audio.nextTrack( true );
 	if ( ev[ 12 ] ) audio.togglePlay();
+	if ( ev[ 13 ] && ulId ) tryUnlock(); // D-pad down: try the car that was just unlocked
 	return gp;
 
 }
@@ -2870,9 +2919,111 @@ const game = new Game( { scene, world, roads, vehicle, store, audio, mini, big,
 	goTo: ( x, z, yaw ) => { keepYaw = yaw === undefined ? null : yaw; spawnAt( new THREE.Vector3( x, 0, z ) ); },
 		onMap: () => { miniFW = 0; },
 	onTime: ( id, secs, car ) => { track( 'finish', id, car, secs, presetOf( S.aid ) === 'pro' ? 1 : 0 ); account.submit( id, secs, car, presetOf( S.aid ) ); },
-	onFound: ( kind, i ) => { if ( kind === 'view' ) account.found( [ i ], [] ); else account.found( [], [ i ] ); },
+	onFound: ( kind, i ) => { if ( kind === 'view' ) account.found( [ i ], [] ); else { account.found( [], [ i ] ); badgeClaimed(); } },
 	onScore: ( board, v, car ) => { if ( ! /^(speed|drift)$/.test( board ) ) track( 'record', board, car, v ); account.score( board, v, car, presetOf( S.aid ) ); },
 	el: { mode: $( 'mode' ), pop: $( 'pop' ), count: $( 'count' ), card: $( 'card' ), flash: $( 'flash' ) } } );
+gameRef = game;
+
+// ---------- Tallinn badges: the bar after a claim, the unlock card, hints on the minimap and the big map ----------
+let tbT = 0;
+const shownUnlocks = new Set( store.get( 'unlocksShown', [] ) );
+const pendingUnlocks = [];
+function badgeBar() {
+
+	const n = tokensFound(), all = tokensAll(), el = $( 'tlnbar' );
+	$( 'tb-n' ).textContent = `${n} / ${all}`;
+	$( 'tb-fill' ).style.width = Math.min( 100, n / all * 100 ) + '%';
+	for ( const sp of el.querySelectorAll( '.trk span' ) ) {
+
+		const need = needFor( sp.dataset.c, all ), got = n >= need;
+		sp.style.left = need / all * 100 + '%';
+		if ( got && ! sp.classList.contains( 'got' ) && n === need ) { sp.classList.add( 'pop' ); setTimeout( () => sp.classList.remove( 'pop' ), 900 ); }
+		sp.classList.toggle( 'got', got );
+
+	}
+
+	const nx = nextUnlock( n, all );
+	$( 'tb-next' ).textContent = nx ? t( '%car: veel %n märki' ).replace( '%car', specOf( nx.id ).name ).replace( '%n', needFor( nx.id, all ) - n ) : t( 'Kõik autod on avatud!' );
+	el.classList.add( 'on' ); clearTimeout( tbT ); tbT = setTimeout( () => el.classList.remove( 'on' ), 4000 );
+
+}
+
+// a badge was just driven through: the bar grows from the old count to the new one
+function badgeClaimed() {
+
+	const f = $( 'tb-fill' ), n = tokensFound(), all = tokensAll();
+	f.style.transition = 'none'; f.style.width = Math.max( 0, ( n - 1 ) / all * 100 ) + '%'; void f.offsetWidth; f.style.transition = '';
+	badgeBar();
+	checkUnlocks();
+	refreshUI();
+
+}
+
+// every car the badge count has opened gets its card once (also for badges found earlier or on another device)
+function checkUnlocks() {
+
+	for ( const u of UNLOCKS ) if ( carOpen( u.id ) && ! shownUnlocks.has( u.id ) ) { shownUnlocks.add( u.id ); pendingUnlocks.push( u.id ); track( 'unlock', u.id, String( tokensFound() ) ); }
+	store.set( 'unlocksShown', [ ...shownUnlocks ] );
+
+}
+
+let ulId = null, ulT = 0;
+function showUnlock( id ) {
+
+	ulId = id; ulT = 10;
+	$( 'ul-img' ).src = `/cars/${id}.webp`;
+	$( 'ul-name' ).textContent = specOf( id ).name;
+	$( 'ul-sub' ).textContent = t( '%n Tallinna märki leitud. Auto ootab garaažis.' ).replace( '%n', needFor( id, tokensAll() ) );
+	$( 'ul-key' ).textContent = padSeen ? '▼' : 'Enter';
+	$( 'unlock' ).classList.add( 'on' );
+	audio.bov && audio.bov( 1 );
+
+}
+
+function closeUnlock() { ulId = null; $( 'unlock' ).classList.remove( 'on' ); }
+// "Try it now": the new car takes over right where you are, the drive goes on
+function tryUnlock() { const id = ulId; closeUnlock(); if ( id && carOpen( id ) ) { selectCar( id ); toast( specOf( id ).name ); } }
+$( 'ul-try' ).onclick = tryUnlock;
+$( 'ul-later' ).onclick = closeUnlock;
+addEventListener( 'keydown', e => { if ( ulId && e.code === 'Enter' && ! inMenu && ! paused ) { e.preventDefault(); e.stopImmediatePropagation(); tryUnlock(); } }, true );
+function updateBadges( dt ) {
+
+	if ( ulId ) { ulT -= dt; if ( ulT <= 0 || inMenu || paused ) closeUnlock(); }
+	else if ( pendingUnlocks.length && started && ! inMenu && ! paused && ! spawning && ! mapOpen ) showUnlock( pendingUnlocks.shift() );
+
+}
+
+checkUnlocks();
+
+// badges still to find within r metres of a point (L-EST), for the minimap
+function nearBadges( E, N, r ) {
+
+	const d = game.data, out = [];
+	if ( ! d || ! d.tokens ) return out;
+	d.tokens.forEach( ( q, i ) => { if ( game.found.tokens.has( i ) ) return; const p = worldToEN( q[ 0 ], q[ 1 ] ); if ( Math.hypot( p.E - E, p.N - N ) < r ) out.push( p ); } );
+	return out;
+
+}
+
+// badges still to find in each district, for the big map
+const DIST_EN = DISTRICTS.map( q => ( { name: q.name, ...toLest( q.lat, q.lon ) } ) );
+function districtBadges() {
+
+	const d = game.data;
+	if ( ! d || ! d.tokens ) return [];
+	const c = DIST_EN.map( q => ( { name: q.name, E: q.E, N: q.N, left: 0, all: 0 } ) );
+	d.tokens.forEach( ( q, i ) => {
+
+		const p = worldToEN( q[ 0 ], q[ 1 ] );
+		let best = c[ 0 ], bd = Infinity;
+		for ( const x of c ) { const dd = Math.hypot( x.E - p.E, x.N - p.N ); if ( dd < bd ) { bd = dd; best = x; } }
+		best.all ++; if ( ! game.found.tokens.has( i ) ) best.left ++;
+
+	} );
+	return c.filter( x => x.all );
+
+}
+
 // The minimap is drawn north-up onto an oversized canvas only when the car has moved far enough or new tiles
 // arrived; every frame just shifts and rotates that canvas with a CSS transform (compositor only, no repaint).
 const miniCar = $( 'minicar' );
@@ -2889,6 +3040,7 @@ function renderMinimap( dt ) {
 		mini.mpp = 340 / Math.max( 60, Math.min( 200, miniFW ) ); // up to 200 px the frame shows the same streets; a bigger frame shows more of them
 		mini.E = miniE = E; mini.N = miniN = N;
 		miniGen = tileGen();
+		mini.tokens = nearBadges( E, N, 300 );
 		mini.draw();
 		miniDrawT = 0.25;
 
@@ -2914,6 +3066,7 @@ function openMap() {
 	const { E, N } = worldToEN( vehicle.pos.x, vehicle.pos.z );
 	big.E = E; big.N = N; big.mpp = 2.2;
 	big.car = { E, N, yaw: vehicle.yaw };
+	big.districts = districtBadges();
 	clearTimeout( mapNoteT ); delete $( 'bm-tip' ).dataset.was; $( 'bm-tip' ).classList.remove( 'warn' );
 	$( 'bigmap' ).querySelector( '.title small' ).textContent = t( isTouch ? 'Puuduta kohta, kuhu tahad sõita' : 'Kliki kohta, kuhu tahad sõita' );
 	$( 'bm-tip' ).innerHTML = t( isTouch ? 'Lohista · näpista suumiks · <b>puuduta kohta</b> = teleport' : padSeen ? 'Kang liigutab · RT/LT suumib · <b>A</b> = teleport · <b>B</b> sulgeb' : 'Lohista · rullik suumib · <b>kliki</b> = teleport · <b>M</b> sulgeb' );
@@ -3526,6 +3679,7 @@ function loop( now ) {
 	// behind the trip screen: a frame every so often is enough to compile the new shaders, the rest of the time builds the city
 	if ( ! ( spawning && booted && ( ++ travelFrame % 8 ) ) ) present( scene, camera );
 	if ( ! spawning && ! inMenu ) { renderMinimap( dt ); updateStreet( dt ); }
+	updateBadges( dt );
 	if ( ! inMenu || menuView === 'settings' ) drawTacho(); // settings: the rev counter shows as a live preview
 
 }

@@ -104,10 +104,54 @@ const DEFS = {
 		lights: { front: 'rect', rear: 'wide' },
 	},
 
+	// unlocked with Tallinn badges: each wears its own livery and wheels exactly as the model came (fixed: no repaint,
+	// no rim colour). The procedural body below is only the stand-in until the model has loaded.
+	celica: {
+		name: 'Celica GT-Four WRC', fixed: true, colors: [ 0xf4f4f0 ], accent: 0xd0121b,
+		zR: - 2.32, zF: 2.03, axle: [ 1.06, - 1.465 ], track: 0.754, tyreR: 0.31, archR: 0.4, sill: 0.17,
+		belt: [ [ - 2.32, 0.8 ], [ - 2.15, 0.9 ], [ - 1.5, 0.9 ], [ 0.6, 0.86 ], [ 1.5, 0.74 ], [ 2.03, 0.55 ] ],
+		hw: [ [ - 2.32, 0.76 ], [ - 2.15, 0.86 ], [ - 1.4, 0.89 ], [ 0.7, 0.87 ], [ 1.4, 0.88 ], [ 1.95, 0.82 ], [ 2.03, 0.72 ] ],
+		gh: [ - 1.9, 0.75 ], roof: [ [ - 1.9, 0.95 ], [ - 0.9, 1.24 ], [ 0.0, 1.26 ], [ 0.75, 0.9 ] ], hwR: [ [ - 1.9, 0.7 ], [ - 0.9, 0.62 ], [ 0.0, 0.62 ], [ 0.75, 0.72 ] ],
+		topGlass: [ [ - 1.9, - 0.9 ], [ 0.0, 0.75 ] ], sideGlass: [ [ - 1.2, - 0.5 ], [ - 0.45, 0.6 ] ],
+		stripe: null, rim: 0xe8e8e8, spokes: 5, extras: [ 'lip' ], exhaust: [ [ - 0.43, 0.27 ] ],
+		lights: { front: 'rect', rear: 'wide' },
+	},
+	r34: {
+		name: 'Skyline GT-R R34', fixed: true, colors: [ 0xb9bcc2 ], accent: 0x1b3d9c,
+		zR: - 2.47, zF: 2.17, axle: [ 1.2, - 1.465 ], track: 0.737, tyreR: 0.33, archR: 0.42, sill: 0.15,
+		belt: [ [ - 2.47, 0.84 ], [ - 2.3, 0.96 ], [ - 1.6, 0.98 ], [ 0.8, 0.93 ], [ 1.6, 0.82 ], [ 2.1, 0.74 ], [ 2.17, 0.6 ] ],
+		hw: [ [ - 2.47, 0.78 ], [ - 2.3, 0.88 ], [ - 1.4, 0.92 ], [ 0.7, 0.9 ], [ 1.4, 0.92 ], [ 2.05, 0.86 ], [ 2.17, 0.76 ] ],
+		gh: [ - 1.75, 0.75 ], roof: [ [ - 1.75, 1.04 ], [ - 1.1, 1.33 ], [ 0.1, 1.34 ], [ 0.75, 0.98 ] ], hwR: [ [ - 1.75, 0.7 ], [ - 1.1, 0.66 ], [ 0.1, 0.66 ], [ 0.75, 0.72 ] ],
+		topGlass: [ [ - 1.75, - 1.1 ], [ 0.1, 0.75 ] ], sideGlass: [ [ - 1.35, - 0.6 ], [ - 0.55, 0.65 ] ],
+		stripe: null, rim: 0xd8d8d8, spokes: 6, extras: [ 'wing', 'lip' ], exhaust: [ [ 0.407, 0.34 ] ],
+		lights: { front: 'rect', rear: 'wide' },
+	},
+	gryaris: {
+		name: 'GR Yaris Rally1', fixed: true, colors: [ 0xf2f2f0 ], accent: 0xd0121b,
+		zR: - 2.16, zF: 2.03, axle: [ 1.08, - 1.46 ], track: 0.793, tyreR: 0.34, archR: 0.44, sill: 0.17,
+		belt: [ [ - 2.16, 0.9 ], [ - 2.0, 1.0 ], [ - 1.4, 1.02 ], [ 0.6, 0.97 ], [ 1.5, 0.84 ], [ 2.03, 0.62 ] ],
+		hw: [ [ - 2.16, 0.86 ], [ - 1.95, 0.98 ], [ - 1.46, 1.0 ], [ 0.6, 0.94 ], [ 1.08, 0.98 ], [ 1.9, 0.9 ], [ 2.03, 0.78 ] ],
+		gh: [ - 1.85, 0.7 ], roof: [ [ - 1.85, 1.1 ], [ - 1.4, 1.42 ], [ 0.0, 1.45 ], [ 0.7, 1.05 ] ], hwR: [ [ - 1.85, 0.72 ], [ - 1.4, 0.66 ], [ 0.0, 0.66 ], [ 0.7, 0.74 ] ],
+		topGlass: [ [ - 1.85, - 1.4 ], [ 0.0, 0.7 ] ], sideGlass: [ [ - 1.2, - 0.5 ], [ - 0.45, 0.6 ] ],
+		stripe: null, rim: 0x151517, spokes: 8, extras: [ 'wing', 'scoop' ], exhaust: [ [ - 0.62, 0.36 ] ],
+		lights: { front: 'rect', rear: 'wide' },
+	},
+	f40: {
+		name: 'F40 LB-Works', fixed: true, colors: [ 0xf2f2f2 ], accent: 0xc8102e,
+		zR: - 1.93, zF: 2.56, axle: [ 1.42, - 1.03 ], track: 0.759, tyreR: 0.32, archR: 0.42, sill: 0.1,
+		belt: [ [ - 1.93, 0.78 ], [ - 1.6, 0.84 ], [ - 0.6, 0.82 ], [ 0.5, 0.76 ], [ 1.6, 0.62 ], [ 2.56, 0.42 ] ],
+		hw: [ [ - 1.93, 0.86 ], [ - 1.6, 0.98 ], [ - 1.03, 1.02 ], [ 0.5, 0.94 ], [ 1.42, 0.98 ], [ 2.3, 0.9 ], [ 2.56, 0.78 ] ],
+		gh: [ - 0.7, 1.2 ], roof: [ [ - 0.7, 1.0 ], [ - 0.4, 1.1 ], [ 0.3, 1.12 ], [ 1.2, 0.78 ] ], hwR: [ [ - 0.7, 0.62 ], [ - 0.4, 0.6 ], [ 0.3, 0.6 ], [ 1.2, 0.72 ] ],
+		topGlass: [ [ - 0.7, - 0.4 ], [ 0.3, 1.2 ] ], sideGlass: [ [ - 0.35, 0.95 ] ],
+		stripe: null, rim: 0x2a2b2e, spokes: 5, extras: [ 'wing', 'lip' ], exhaust: [ [ 0.08, 0.31 ], [ 0, 0.31 ], [ - 0.08, 0.31 ] ],
+		lights: { front: 'rect', rear: 'wide' },
+	},
+
 };
 
 export const CAR_IDS = Object.keys( DEFS );
 export const carColors = id => ( DEFS[ id ] || DEFS.rally ).colors; // the factory paints, for the garage swatches
+export const carFixed = id => !! ( DEFS[ id ] && DEFS[ id ].fixed ); // livery and wheels as the model came: no paint or rim choice
 
 // Sketchfab models (prepared by scripts/models/build-cars.mjs): body + four wheels in this file's body frame
 // (ground y = 0, +Z forward, +X left, wheel hubs at the physics axles). Until they arrive the procedural cars show.
@@ -118,6 +162,10 @@ export const carColors = id => ( DEFS[ id ] || DEFS.rally ).colors; // the facto
 //   porsche - "Porsche 911 (930) Turbo 1975" by Lexyc16
 //   evo     - "Mitsubishi Lancer Evolution 6 | www.vecarz.com" by heynic (ddiaz-design's 1999 Tommi Makinen Edition)
 //   zx      - "Nissan Fairlady 300ZX (Z32) 1989" by Lexyc16
+//   celica  - "Toyota Celica WRC Carlos Sainz" (ST185, Castrol livery)
+//   r34     - "Nissan R34 Brians Fast Furious | www.vecarz.com" by heynic (ddiaz-design / DRIVER-FIRE)
+//   gryaris - "Toyota GR Yaris Rally WRC | www.vecarz.com" by heynic (BOOST7)
+//   f40     - "LB-Works Ferrari F40 | www.vecarz.com" by heynic (bohmerang)
 const MODELS = {};
 
 // Estonian number plates: front and rear plate centre (height, z) in the body frame of each model
@@ -624,6 +672,30 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 
 		}
 
+		// front seats for the two models that came with an empty cabin (BMW E30, Porsche 930): sports seats of
+		// the period, measured to each cabin (hip point, floor, seat spacing).
+		const SEATS = { coupe: { z: - 0.36, floor: 0.24, x: 0.37, col: 0x1d1e22, cloth: 0x3a3c42 }, porsche: { z: - 0.22, floor: 0.2, x: 0.36, col: 0x121214, cloth: 0x1f2023 } }[ id ];
+		if ( SEATS ) for ( const sx of [ 1, - 1 ] ) {
+
+			const g = new THREE.Group(), leather = new THREE.MeshStandardMaterial( { color: SEATS.col, roughness: 0.55 } ), cloth = new THREE.MeshStandardMaterial( { color: SEATS.cloth, roughness: 0.95 } );
+			const part = ( w, h, d, m, x, y, z, rx = 0 ) => { const b = new THREE.Mesh( new THREE.BoxGeometry( w, h, d ), m ); b.position.set( x, y, z ); b.rotation.x = rx; b.castShadow = true; g.add( b ); };
+			// cushion (front edge a little higher), its bolsters, the backrest leaning back with its bolsters, headrest
+			part( 0.34, 0.08, 0.48, cloth, 0, 0.2, 0.22, - 0.1 );
+			for ( const bx of [ 0.2, - 0.2 ] ) part( 0.08, 0.13, 0.5, leather, bx, 0.22, 0.22, - 0.1 );
+			const back = new THREE.Group(); back.position.set( 0, 0.2, - 0.02 ); back.rotation.x = - 0.3; g.add( back );
+			const bpart = ( w, h, d, m, x, y, z ) => { const b = new THREE.Mesh( new THREE.BoxGeometry( w, h, d ), m ); b.position.set( x, y, z ); b.castShadow = true; back.add( b ); };
+			bpart( 0.34, 0.6, 0.08, cloth, 0, 0.32, 0 );
+			for ( const bx of [ 0.2, - 0.2 ] ) bpart( 0.08, 0.5, 0.15, leather, bx, 0.28, 0.02 );
+			bpart( 0.24, 0.16, 0.09, leather, 0, 0.72, - 0.01 );
+			part( 0.42, 0.1, 0.42, leather, 0, 0.08, 0.2 ); // the base and runners
+			g.position.set( sx * SEATS.x, SEATS.floor, SEATS.z );
+			g.traverse( o => { if ( o.isMesh ) o.userData.sh = 1; } );
+			// in the body frame like the plates (the shell's node carries the mesh quantization scale), and dropped with it
+			g.userData.y0 = SEATS.floor;
+			body.add( g ); plates.push( g );
+
+		}
+
 	}
 
 	// ---- soft contact shadow ----
@@ -643,7 +715,10 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 	// brake glows sit on the tail lamps themselves. Lamp boxes are measured from the models (the red lens of each
 	// car, body frame): centre x, centre y, width, height. The Subaru's lamps are low, level with the number
 	// plate (y 0.62 to 0.78); its glow used to be drawn 23 cm higher, on the boot lid, where the body hid it.
-	const LAMPS = { rally: [ 0.57, 0.7, 0.42, 0.18 ], touring: [ 0.65, 0.92, 0.22, 0.46 ], coupe: [ 0.52, 0.65, 0.42, 0.17 ], sierra: [ 0.6, 0.7, 0.4, 0.17 ], porsche: [ 0.56, 0.5, 0.36, 0.14 ], evo: [ 0.56, 0.83, 0.34, 0.11 ], zx: [ 0.512, 0.813, 0.39, 0.05 ] }[ id ] || [ 0.56, 0.9, 0.46, 0.26 ];
+	const LAMPS = { rally: [ 0.57, 0.7, 0.42, 0.18 ], touring: [ 0.65, 0.92, 0.22, 0.46 ], coupe: [ 0.52, 0.65, 0.42, 0.17 ], sierra: [ 0.6, 0.7, 0.4, 0.17 ], porsche: [ 0.56, 0.5, 0.36, 0.14 ], evo: [ 0.56, 0.83, 0.34, 0.11 ], zx: [ 0.512, 0.813, 0.39, 0.05 ],
+		// measured on the badge cars (rear view, 10 cm grid): the Celica's wide lamp clusters, the R34's pair of rings,
+		// the Rally1's high slim lamps, the F40's inner round red lamps (the outer ones are the amber indicators)
+		celica: [ 0.525, 0.76, 0.43, 0.15 ], r34: [ 0.57, 0.84, 0.35, 0.18 ], gryaris: [ 0.61, 1.04, 0.2, 0.2 ], f40: [ 0.546, 0.642, 0.14, 0.14 ] }[ id ] || [ 0.56, 0.9, 0.46, 0.26 ];
 	// Each glow is a small grid that follows the lamp: a ray from behind finds the body under every point of the
 	// grid, so the glow wraps round the corner with the lens and floats 3 cm clear of it, never inside the body.
 	body.updateMatrixWorld( true );
@@ -661,7 +736,8 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 	// carries them low, under its tall lamps
 	// measured on the models: the Evo's clear strip sits above its red lamp, the 300ZX has its reversing lamps in the
 	// centre panel beside the 300ZX lettering
-	const REV = { evo: [ 0.52, 0.92, 0.2, 0.05 ], zx: [ 0.222, 0.784, 0.12, 0.1 ] }[ id ] || ( id === 'touring' ? [ LAMPS[ 0 ] - 0.02, LAMPS[ 1 ] - LAMPS[ 3 ] / 2 - 0.07, 0.16, 0.1 ] : [ LAMPS[ 0 ] - LAMPS[ 2 ] / 2 - 0.05, LAMPS[ 1 ], 0.13, Math.min( 0.12, LAMPS[ 3 ] ) ] );
+	// the R34 and the F40 carry theirs in the rear bumper (the small rectangular lamps)
+	const REV = { evo: [ 0.52, 0.92, 0.2, 0.05 ], zx: [ 0.222, 0.784, 0.12, 0.1 ], r34: [ 0.26, 0.566, 0.16, 0.06 ], f40: [ 0.71, 0.35, 0.13, 0.06 ] }[ id ] || ( id === 'touring' ? [ LAMPS[ 0 ] - 0.02, LAMPS[ 1 ] - LAMPS[ 3 ] / 2 - 0.07, 0.16, 0.1 ] : [ LAMPS[ 0 ] - LAMPS[ 2 ] / 2 - 0.05, LAMPS[ 1 ], 0.13, Math.min( 0.12, LAMPS[ 3 ] ) ] );
 	const revMat = brakeMat.clone(); revMat.color.set( 0xfff4e0 );
 	const glow = ( LAMPS, mat ) => { for ( const sx of [ - 1, 1 ] ) {
 

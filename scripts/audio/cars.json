@@ -92,5 +92,57 @@
   "skip": [
    "freesound:540019"
   ]
+ },
+ "celica": {
+  "q": [
+   "toyota celica gt-four",
+   "celica gt4",
+   "toyota celica",
+   "toyota 3sgte",
+   "toyota rally car",
+   "rally car engine",
+   "turbo 4 cylinder"
+  ],
+  "cyl": 4,
+  "source": "nothing usable found, uses the rally engine",
+  "like": "evo"
+ },
+ "r34": {
+  "q": [
+   "nissan skyline r34",
+   "skyline gtr",
+   "nissan gtr rb26",
+   "rb26",
+   "nissan skyline",
+   "inline 6 turbo",
+   "straight six engine"
+  ],
+  "cyl": 6,
+  "source": "Openverse: openverse:99b9c623-e2e9-4687-9d95-fdf78e76fade"
+ },
+ "gryaris": {
+  "q": [
+   "toyota yaris wrc",
+   "gr yaris",
+   "yaris rally",
+   "wrc car",
+   "rally car",
+   "rally car engine"
+  ],
+  "cyl": 3,
+  "source": "nothing usable found, uses the rally engine",
+  "like": "evo"
+ },
+ "f40": {
+  "q": [
+   "ferrari f40",
+   "ferrari v8",
+   "ferrari engine",
+   "ferrari",
+   "twin turbo v8",
+   "v8 engine"
+  ],
+  "cyl": 8,
+  "source": "Openverse: freesound:241083, freesound:812434, freesound:457560"
  }
 }

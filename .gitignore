@@ -4,3 +4,5 @@ dist
 .cache
 public/city
 __pycache__/
+scripts/models/raw/
+scripts/models/out/

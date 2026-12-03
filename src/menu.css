@@ -344,3 +344,17 @@ body.nrw:not(.sub) #util .langs button, body.nrw:not(.sub) .ubtn { height:2rem; 
 body.nrw.sub #brand { display:none; }
 body.nrw.sub #topbar .sp { display:block; }
 body.nrw.sub #topbar { row-gap:0; }
+
+/* Tallinn badges: a locked car in the garage (look, don't drive) and the badge cars' fixed liveries */
+#glock { display:none; margin:-.2rem 0 1rem; max-width:20rem; padding:.6rem .8rem; background:rgba(13,16,22,.72); border:1px solid rgba(44,155,255,.6); border-radius:.4rem; }
+#v-garage.lockv #glock { display:block; }
+#glock .lk { display:inline-block; font:600 .8rem 'Barlow Condensed',sans-serif; letter-spacing:.22em; text-transform:uppercase; color:#111; background:#9fd0ff; padding:.05rem .45rem; margin-right:.5rem; border-radius:.2rem; }
+#glock span { font:600 1rem 'Barlow Condensed',sans-serif; letter-spacing:.06em; }
+#glock i { display:block; height:.4rem; margin:.5rem 0 .35rem; background:rgba(255,255,255,.15); border-radius:.2rem; overflow:hidden; }
+#glock u { display:block; height:100%; background:linear-gradient(90deg,#1d5fd0,#2c9bff); text-decoration:none; transition:width .35s; }
+#glock small { font:500 .8rem 'Barlow',sans-serif; color:#c9cdd3; }
+#v-garage.lockv .panel .sec, #v-garage.fixed .sec.gpaint, #v-garage.fixed [data-opt=rim], #v-garage.fixed .gplate { display:none; }
+body.carfixed #pause [data-opt=color], body.carfixed #pause [data-opt=rim] { display:none; }
+.gcard.locked { border-top-color:#2c6fb3; opacity:.82; }
+.gcard.locked b::before { content:'🔒 '; font-size:.85em; }
+.gcard.locked small { color:#9fd0ff; }

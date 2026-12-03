@@ -203,6 +203,32 @@ export class TileMap {
 
 		}
 
+		// Tallinn badges near the car (minimap, within ~300 m): a small blue-and-white disc like the hologram on the road
+		for ( const q of this.tokens || [] ) {
+
+			const x = ( q.E - this.E ) * k, y = ( this.N - q.N ) * k;
+			const f = 0.5 + 0.5 * Math.sin( now * 4 + q.E );
+			ctx.globalAlpha = 0.35 + 0.35 * f; ctx.fillStyle = '#2c9bff'; ctx.beginPath(); ctx.arc( x, y, 9 + f * 3, 0, 7 ); ctx.fill(); ctx.globalAlpha = 1;
+			ctx.fillStyle = '#1d5fd0'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc( x, y, 6, 0, 7 ); ctx.fill(); ctx.stroke();
+			ctx.fillStyle = '#fff'; ctx.fillRect( x - 2.5, y - 1, 5, 2 );
+
+		}
+
+		// badges still to find, district by district (big map)
+		for ( const q of this.districts || [] ) {
+
+			const x = ( q.E - this.E ) * k, y = ( this.N - q.N ) * k;
+			if ( Math.abs( x ) > this.w / 2 + 80 || Math.abs( y ) > this.h / 2 + 30 ) continue; // the canvas origin is the centre of the map
+			const txt = q.name.toUpperCase() + '  ' + ( q.left ? q.left : '✓' );
+			ctx.font = '600 14px "Barlow Condensed", sans-serif'; ctx.textAlign = 'center';
+			const w = ctx.measureText( txt ).width + 30;
+			ctx.fillStyle = q.left ? 'rgba(13,16,22,.82)' : 'rgba(20,60,32,.82)'; ctx.strokeStyle = q.left ? '#2c9bff' : '#3ecf6a'; ctx.lineWidth = 1.5;
+			ctx.beginPath(); ctx.roundRect( x - w / 2, y - 12, w, 24, 12 ); ctx.fill(); ctx.stroke();
+			ctx.fillStyle = q.left ? '#1d5fd0' : '#3ecf6a'; ctx.beginPath(); ctx.arc( x - w / 2 + 12, y, 6, 0, 7 ); ctx.fill();
+			ctx.fillStyle = '#fff'; ctx.fillText( txt, x + 7, y + 5 );
+
+		}
+
 		// places
 		ctx.font = '600 13px "Barlow Condensed", sans-serif';
 		ctx.textAlign = 'center';

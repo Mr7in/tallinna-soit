@@ -12,7 +12,7 @@ const kb = ( c, gas, brk, steer ) => { const rate = ( a, t, u, d ) => a + Math.m
 const sig = v => Math.abs( v.slide ) * 180 / Math.PI, yaw = v => Math.abs( v.angVel.y ) * 180 / Math.PI, kmh = v => v.vel.length() * 3.6;
 const upTo = ( v, c, k ) => { let t = 0; while ( v.speed * 3.6 < k && t < 40 ) { kb( c, 1, 0, 0 ); v.update( DT, c ); t += DT; } return t; };
 const ctl = () => ( { throttle: 0, brake: 0, steer: 0, handbrake: false } );
-const TARGET = { rally: 4.7, touring: 6.2, coupe: 6.0, sierra: 6.2, porsche: 5.6, evo: 4.7, zx: 5.6 }; // close to the real cars (factory 0-100: 4.7, 6.9, 6.7, 6.2, 5.5, 4.4..5.0, 0-60 mph 5.0..5.5)
+const TARGET = { rally: 4.7, touring: 6.2, coupe: 6.0, sierra: 6.2, porsche: 5.6, evo: 4.7, zx: 5.6, celica: 4.6, r34: 4.9, gryaris: 3.6, f40: 4.4 }; // close to the real cars (factory 0-100: 4.7, 6.9, 6.7, 6.2, 5.5, 4.4..5.0, 0-60 mph 5.0..5.5)
 // a handbrake drift held on the power: how long (of 4 s) it should stay in the window, by drive layout
 const HOLD = { awd: 1.5, fwd: 1.0, rwd: 1.6 };
 // stick let go in a held drift on full power: rear drive takes a moment longer to catch

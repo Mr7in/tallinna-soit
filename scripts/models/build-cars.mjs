@@ -18,16 +18,17 @@ const io = new NodeIO().registerExtensions( ALL_EXTENSIONS ).registerDependencie
 // physics axles (from vehicle.js CAR_SPECS): distance of the axles from the centre of mass
 const CARS = [
 	{ id: 'rally', src: 'raw/ts_subaru_22b.glb', wheelbase: 2.52, axle: [ 1.06, - 1.46 ], tris: 70000,
-		drop: /INT_|STEERING|CALIPER|LOD_B|LOD_C/i,
+		// the cabin stays (seats, dash, door cards, steering wheel); only the gauge needles, LEDs and mirror glass go
+		drop: /INT_(NEEDLE|LED|MIRROR)|CALIPER|LOD_B|LOD_C/i,
 		wheel: n => /TYRE|WHEEL_mm_wheel/i.test( n ), paint: [ 'material' ] },
 	{ id: 'touring', src: 'raw/ts_volvo_850.glb', wheelbase: 2.664, axle: [ 1.02, - 1.64 ], tris: 60000,
-		drop: /rufrack|rollcage|decal|EnvironmentAmbientLight|licenseplate|seats_R|shifter|gauges/i, volvo: true, paint: [ 'Volvo850R', 'Volvo850R_nodamage' ] },
+		drop: /rufrack|rollcage|decal|EnvironmentAmbientLight|licenseplate|shifter|gauges/i, volvo: true, paint: [ 'Volvo850R', 'Volvo850R_nodamage' ] },
 	{ id: 'coupe', src: 'raw/ts_bmw_m3_e30.glb', wheelbase: 2.565, axle: [ 1.26, - 1.31 ], tris: 70000,
 		bmw: true, paint: [ 'Material.001' ] },
 	// textured low-poly model: the black paint is part of the Exterior1 atlas. It is lifted to white in the texture
 	// (paintMask) so the game tints it to any colour and the lamps, badges and trim keep their own colours.
 	{ id: 'sierra', src: 'raw/sierra.glb', wheelbase: 2.609, axle: [ 1.17, - 1.44 ], tris: 40000,
-		drop: /Interior1|InstrumentPanel|Seats|Backseat|Shifter|SteeringWheel|Seatbelts|HatHolder|RearViewMirror/i,
+		drop: /InstrumentPanel|Shifter|Seatbelts|HatHolder|RearViewMirror/i,
 		wheel: n => /Wheel(Front|Rear)(Left|Right)_low_Exterior2/i.test( n ), paint: [ 'Exterior1' ], paintMask: 'Exterior1', paintColor: [ 0.03, 0.03, 0.035 ] },
 	// untextured model, its body paint (Material.001) came almost black and rough: Guards Red
 	{ id: 'porsche', src: 'raw/porsche930.glb', wheelbase: 2.272, axle: [ 1.41, - 0.86 ], tris: 60000,
@@ -35,7 +36,7 @@ const CARS = [
 	// "Mitsubishi Lancer Evolution 6 | www.vecarz.com" (ddiaz-design's 1999 Tommi Makinen Edition, a Real Racing 3 model,
 	// laid out like the 22B). Its exterior atlas (material "material") IS the TME livery: colour 0 keeps it as it came.
 	{ id: 'evo', src: 'raw/evo6.glb', wheelbase: 2.51, axle: [ 1.03, - 1.48 ], tris: 60000,
-		drop: /INT_|BONNETCAM|CALIPER|ROTOR|BRAKES_|LOD_B|LOD_C/i,
+		drop: /INT_(NEEDLE|LED|MIRROR)|BONNETCAM|CALIPER|ROTOR|BRAKES_|LOD_B|LOD_C/i,
 		wheel: n => /TYRE|WHEEL_mm_wheel/i.test( n ), paint: [ 'material' ],
 		// the glass came bottle green, and the same glass covers the tail lamps: a neutral grey tint
 		matFix: { windows: m => m.setBaseColorFactor( [ 0.04, 0.05, 0.05, 0.42 ] ) } },
@@ -47,6 +48,29 @@ const CARS = [
 		paint: [ 'Material.001' ], paintColor: [ 0.42, 0.012, 0.018 ], paintPBR: [ 0.3, 0.3 ],
 		// rims came flat white: the silver alloys of the Twin Turbo
 		matFix: { 'Material.004': m => { m.setBaseColorFactor( [ 0.62, 0.63, 0.65, 1 ] ); m.setMetallicFactor( 0.9 ); m.setRoughnessFactor( 0.32 ); } } },
+	// ---- unlocked with Tallinn badges: liveries exactly as the models came (no paint, no rim colour) ----
+	// "Toyota Celica WRC Carlos Sainz" (ST185, Castrol livery). Millimetres. Every body panel is in the file twice
+	// (once facing in), which z-fought into black-and-white noise: dedupTris keeps the outward copy.
+	// Dropped: the spare wheel in the boot (meshes 81..87), the 64k-triangle brake discs and calipers ('metal' inside the
+	// wheel range) and the three over-detailed tail-lamp lens meshes (148..150, the red and amber lamps stay).
+	{ id: 'celica', src: 'raw/celica.glb', wheelbase: 2.525, axle: [ 1.06, - 1.465 ], tris: 70000, err: 0.03, dedupTris: true, paint: [],
+		pbr: { paint: /^paint$/, tyre: /material_17/, metal: /chrome|metal|material_16/ },
+		drop: n => { const k = +( / Object_(\d+)$/.exec( n ) || [] )[ 1 ]; return k >= 81 && k <= 87 || k >= 148 || [ 97, 98, 99, 100, 112, 113, 116, 117, 127, 128, 129, 130, 142, 143, 146, 147 ].includes( k ); },
+		wheel: ( n, m ) => { const k = +( / Object_(\d+)$/.exec( n ) || [] )[ 1 ]; return k >= 88 && k <= 147 && m !== 'metal'; } },
+	// "Nissan R34 Brians Fast Furious | www.vecarz.com" (ddiaz-design's R34 in Brian's silver and blue)
+	{ id: 'r34', src: 'raw/r34.glb', wheelbase: 2.665, axle: [ 1.2, - 1.465 ], tris: 75000, paint: [],
+		wheelMat: /Wheel1A|riminside|^material$/,
+		// the side and rear glass came wine red: Brian's car has plain dark-tinted glass
+		matFix: { 'rNissan_SkylineGTRR34F2_1999Window_Material1.001': m => m.setBaseColorFactor( [ 0.04, 0.05, 0.05, 0.42 ] ) },
+		pbr: { paint: /Paint_Material|Coloured_Material/, tyre: /^material$|Wheel1A_Material1\.00[3-5]/, metal: /Wheel1A|riminside|cal_m|Calliper|Grille[24]A|ambar|red_glass/ } },
+	// "Toyota GR Yaris Rally WRC | www.vecarz.com" (2023 Rally1, Ogier's #17 Monte livery): four wheel meshes
+	{ id: 'gryaris', src: 'raw/gryaris.glb', wheelbase: 2.54, axle: [ 1.08, - 1.46 ], tris: 75000, paint: [],
+		wheel: n => /\/ Object_(11|14|17|20) Object_/.test( n ),
+		pbr: { paint: /car_paint/, tyre: /^$/, metal: /external_dynamic/ } },
+	// "LB-Works Ferrari F40 | www.vecarz.com" (Liberty Walk body, #Slammed livery)
+	{ id: 'f40', src: 'raw/f40.glb', wheelbase: 2.45, axle: [ 1.42, - 1.03 ], tris: 75000, paint: [],
+		wheelMat: /^(Tires|material)$/,
+		pbr: { paint: /^Paint$/, tyre: /^Tires$/, metal: /^material$|Brake|Mechanics|Springs|Grid/ } },
 ];
 const ONLY = process.env.CARS ? process.env.CARS.split( ',' ) : null;
 
@@ -86,6 +110,7 @@ for ( const C of CARS ) {
 
 	} );
 	await doc.transform( weld() );
+	if ( C.dedupTris ) dedupTris( doc, root );
 
 	// merged wheels (one mesh holds all four): cut each into four corner meshes by the side and end of every triangle
 	if ( C.splitWheels ) for ( const n of root.listNodes().filter( n => n.getMesh() ) ) {
@@ -166,8 +191,8 @@ for ( const C of CARS ) {
 
 		if ( C.bmw && /brake_disc/.test( n.getMesh().listPrimitives()[ 0 ].getMaterial()?.getName() || '' ) && Math.abs( nc[ 0 ] ) < 0.3 ) { drop.push( n ); continue; }
 		const mname = n.getMesh().listPrimitives()[ 0 ].getMaterial()?.getName() || '';
-		if ( C.drop && C.drop.test( l ) || C.dropMat && C.dropMat.test( mname ) ) drop.push( n );
-		else if ( C.wheel && C.wheel( l ) || /wheelpart_/.test( l ) ) wheelParts.push( n );
+		if ( C.drop && ( typeof C.drop === 'function' ? C.drop( l ) : C.drop.test( l ) ) || C.dropMat && C.dropMat.test( mname ) ) drop.push( n );
+		else if ( C.wheel && C.wheel( l, mname ) || C.wheelMat && C.wheelMat.test( mname ) || /wheelpart_/.test( l ) ) wheelParts.push( n );
 		else body.push( n );
 
 	}
@@ -335,6 +360,16 @@ for ( const C of CARS ) {
 		if ( tr ) { m.setExtension( 'KHR_materials_transmission', null ); m.setAlphaMode( 'BLEND' ); const c = m.getBaseColorFactor(); m.setBaseColorFactor( [ c[ 0 ] * 0.15, c[ 0 ] * 0.17, c[ 0 ] * 0.2, 0.45 ] ); m.setRoughnessFactor( 0.05 ); m.setMetallicFactor( 0.3 ); }
 		if ( C.volvo ) volvoMaterial( m, C.paint.includes( n ) ? 'paint' : n );
 		if ( C.matFix && C.matFix[ n ] ) C.matFix[ n ]( m );
+		// Sketchfab exports these cars nearly all metal (metalness ~1): under the game's sky reflection the panels went
+		// black. Only real metal stays metal; paint is a clear-coated dielectric, tyres are rubber, glass a little mirror.
+		if ( C.pbr ) {
+
+			if ( C.pbr.tyre.test( n ) ) { m.setMetallicFactor( 0 ); m.setRoughnessFactor( 0.9 ); }
+			else if ( C.pbr.paint.test( n ) ) { m.setMetallicFactor( 0.25 ); m.setRoughnessFactor( 0.32 ); }
+			else if ( /glass|window|light|lamp|shell|hl_inside|transparent|orange/i.test( n ) ) m.setMetallicFactor( Math.min( m.getMetallicFactor(), 0.35 ) );
+			else if ( ! C.pbr.metal.test( n ) ) m.setMetallicFactor( Math.min( m.getMetallicFactor(), 0.1 ) );
+
+		}
 		if ( C.paint.includes( n ) ) {
 
 			if ( C.paintMask === n ) await paintMask( m );
@@ -354,7 +389,7 @@ for ( const C of CARS ) {
 	// bring the triangle count under the budget with an even ratio
 	let tris = countTris( doc );
 	
-	if ( tris > C.tris ) await doc.transform( simplify( { simplifier: MeshoptSimplifier, ratio: C.tris / tris, error: 0.004, lockBorder: false } ) );
+	if ( tris > C.tris ) await doc.transform( simplify( { simplifier: MeshoptSimplifier, ratio: C.tris / tris, error: C.err || 0.004, lockBorder: false } ) );
 	tris = countTris( doc );
 	const wb = getBounds( outScene );
 	await doc.transform(
@@ -432,5 +467,39 @@ function volvoMaterial( m, n ) {
 	else if ( /signal|foglight/.test( n ) ) set( [ 0.95, 0.5, 0.05 ], 0, 0.3 );
 	else if ( /headlight|beam|reverselight|lights_misc/.test( n ) ) set( [ 0.9, 0.92, 0.95 ], 0.6, 0.15 );
 	else set( [ 0.1, 0.1, 0.11 ], 0, 0.6 );
+
+}
+
+// panels stored twice (the second copy wound the other way, facing into the car) z-fight: keep, of every set of
+// triangles on the same three corners, the one that faces away from the middle of the car
+function dedupTris( doc, root ) {
+
+	const all = root.listNodes().filter( n => n.getMesh() ).map( n => getBounds( n ) );
+	const C = [ 0, 1, 2 ].map( k => ( Math.min( ...all.map( b => b.min[ k ] ) ) + Math.max( ...all.map( b => b.max[ k ] ) ) ) / 2 );
+	const span = Math.max( ...[ 0, 1, 2 ].map( k => Math.max( ...all.map( b => b.max[ k ] ) ) - Math.min( ...all.map( b => b.min[ k ] ) ) ) );
+	const q = 2000 / span, a = [], b = [], c = [];
+	let removed = 0;
+	for ( const m of root.listMeshes() ) for ( const p of m.listPrimitives() ) {
+
+		const pos = p.getAttribute( 'POSITION' ), idx = p.getIndices().getArray(), best = new Map();
+		for ( let t = 0; t < idx.length; t += 3 ) {
+
+			pos.getElement( idx[ t ], a ); pos.getElement( idx[ t + 1 ], b ); pos.getElement( idx[ t + 2 ], c );
+			const key = [ a, b, c ].map( v => v.map( x => Math.round( x * q ) ).join( ',' ) ).sort().join( '|' );
+			const n = [ ( b[ 1 ] - a[ 1 ] ) * ( c[ 2 ] - a[ 2 ] ) - ( b[ 2 ] - a[ 2 ] ) * ( c[ 1 ] - a[ 1 ] ), ( b[ 2 ] - a[ 2 ] ) * ( c[ 0 ] - a[ 0 ] ) - ( b[ 0 ] - a[ 0 ] ) * ( c[ 2 ] - a[ 2 ] ), ( b[ 0 ] - a[ 0 ] ) * ( c[ 1 ] - a[ 1 ] ) - ( b[ 1 ] - a[ 1 ] ) * ( c[ 0 ] - a[ 0 ] ) ];
+			const out = [ 0, 1, 2 ].reduce( ( s, k ) => s + n[ k ] * ( ( a[ k ] + b[ k ] + c[ k ] ) / 3 - C[ k ] ), 0 );
+			const o = best.get( key );
+			if ( ! o || out > o.out ) best.set( key, { t, out } );
+
+		}
+
+		const keep = [];
+		for ( const { t } of best.values() ) keep.push( idx[ t ], idx[ t + 1 ], idx[ t + 2 ] );
+		removed += idx.length / 3 - keep.length / 3;
+		p.setIndices( doc.createAccessor().setType( 'SCALAR' ).setArray( new Uint32Array( keep ) ) );
+
+	}
+
+	console.log( 'dedupTris: removed', removed );
 
 }

@@ -254,5 +254,37 @@
   "url": "https://cdn.freesound.org/previews/71/71741_995351-hq.mp3",
   "page": "https://freesound.org/people/audible-edge/sounds/71741/",
   "via": "Openverse (Freesound)"
+ },
+ "freesound:241083": {
+  "title": "Ferrari 360 Spider - engine sound ",
+  "creator": "PritzProductions",
+  "license": "Creative Commons 0",
+  "url": "https://cdn.freesound.org/previews/241/241083_3450345-hq.mp3",
+  "page": "https://freesound.org/people/PritzProductions/sounds/241083/",
+  "via": "Openverse (Freesound)"
+ },
+ "freesound:812434": {
+  "title": "Ferrari Engine On Front",
+  "creator": "Oscar_Patrick",
+  "license": "Attribution",
+  "url": "https://cdn.freesound.org/previews/812/812434_5918919-hq.mp3",
+  "page": "https://freesound.org/people/Oscar_Patrick/sounds/812434/",
+  "via": "Openverse (Freesound)"
+ },
+ "freesound:457560": {
+  "title": "Acceleration of a Sports Car Engine like Ferrari or Lamborghini or Porsche",
+  "creator": "florianreichelt",
+  "license": "Creative Commons 0",
+  "url": "https://cdn.freesound.org/previews/457/457560_6253486-hq.mp3",
+  "page": "https://freesound.org/people/florianreichelt/sounds/457560/",
+  "via": "Openverse (Freesound)"
+ },
+ "openverse:99b9c623-e2e9-4687-9d95-fdf78e76fade": {
+  "title": "Nissan Skyline GT-R R34 - engine and exhaust sound (YouTube GWgYGT9IM4E)",
+  "creator": "Wikimedia Commons",
+  "license": "BY 3.0",
+  "url": "https://upload.wikimedia.org/wikipedia/commons/2/26/Nissan_Skyline_GT-R_R34_-_engine_and_exhaust_sound_%28YouTube_GWgYGT9IM4E%29.opus",
+  "page": "https://commons.wikimedia.org/wiki/File:Nissan_Skyline_GT-R_R34_-_engine_and_exhaust_sound_(YouTube_GWgYGT9IM4E).webm",
+  "via": "Openverse (Wikimedia Commons)"
  }
 }

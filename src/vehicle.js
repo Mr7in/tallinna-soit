@@ -61,6 +61,19 @@ export const CAR_SPECS = [
 		curve: [ [ 800, 140 ], [ 2000, 245 ], [ 2600, 340 ], [ 3000, 373 ], [ 4500, 365 ], [ 5500, 340 ], [ 6500, 303 ], [ 7000, 278 ], [ 7500, 235 ] ], hp: 280, grip: 1.05, lsd: 0.5, cda: 0.41, arb: [ 15000, 18500 ], arc: { aGrip: 17, aDrift: 11.5, b0: 20, b1: 14, power: 1.5, powerDrift: 0 } },
 	{ id: 'zx', name: 'Nissan 300ZX Twin Turbo', drive: 'rwd', split: 0, mass: 1510, axle: [ 1.08, - 1.37 ], track: 0.757, r: 0.316, turbo: true, redline: 7000, limit: 7200, final: 3.692, gears: [ 3.214, 1.925, 1.302, 1.0, 0.752 ],
 		curve: [ [ 800, 150 ], [ 2000, 270 ], [ 3000, 365 ], [ 3600, 388 ], [ 4500, 380 ], [ 5500, 352 ], [ 6400, 308 ], [ 7200, 250 ] ], hp: 280, grip: 1.0, lsd: 0.35, cda: 0.4, arb: [ 18000, 15000 ], arc: { aGrip: 16.6, aDrift: 10.5, b0: 25, b1: 20, power: 1.45, powerDrift: 1 } },
+	// unlocked with Tallinn badges (src/badges.js): 25, 50, 75 and 100 found. Liveries as the models came, no repaint.
+	// Toyota Celica GT-Four ST185, Carlos Sainz's 1992 Castrol WRC car: 2.0 turbo 3S-GTE on a 38 mm restrictor
+	{ id: 'celica', name: 'Toyota Celica GT-Four WRC', drive: 'awd', split: 0.5, mass: 1240, axle: [ 1.06, - 1.465 ], track: 0.75, r: 0.31, turbo: true, redline: 7000, limit: 7300, final: 4.285, gears: [ 3.166, 1.904, 1.392, 1.064, 0.82 ],
+		curve: [ [ 800, 150 ], [ 2000, 260 ], [ 2800, 370 ], [ 4000, 400 ], [ 5000, 380 ], [ 6000, 345 ], [ 6800, 300 ], [ 7300, 255 ] ], hp: 299, grip: 1.07, lsd: 0.55, cda: 0.42, arb: [ 15000, 17500 ], arc: { aGrip: 17.4, aDrift: 12, b0: 20, b1: 14, power: 1.5, powerDrift: 0 } },
+	// Brian's Skyline GT-R R34 (2 Fast 2 Furious): RB26DETT twin turbo, ATTESA E-TS (rear-biased AWD), Getrag six-speed
+	{ id: 'r34', name: 'Nissan Skyline GT-R R34', drive: 'awd', split: 0.3, mass: 1560, axle: [ 1.2, - 1.465 ], track: 0.78, r: 0.33, turbo: true, redline: 8000, limit: 8200, final: 3.545, gears: [ 3.827, 2.36, 1.685, 1.312, 1.0, 0.793 ],
+		curve: [ [ 800, 150 ], [ 2000, 250 ], [ 3000, 360 ], [ 4400, 420 ], [ 5500, 410 ], [ 6500, 380 ], [ 7500, 330 ], [ 8200, 280 ] ], hp: 330, grip: 1.06, lsd: 0.5, cda: 0.41, arb: [ 17000, 17000 ], arc: { aGrip: 17.2, aDrift: 11.5, b0: 20, b1: 14, power: 1.5, powerDrift: 0 } },
+	// Toyota GR Yaris Rally1 (2023 WRC): 1.6 turbo plus the 100 kW hybrid boost, five-speed sequential
+	{ id: 'gryaris', name: 'Toyota GR Yaris Rally1', drive: 'awd', split: 0.42, mass: 1260, axle: [ 1.08, - 1.46 ], track: 0.8, r: 0.33, turbo: true, redline: 8000, limit: 8500, final: 4.6, gears: [ 2.8, 2.0, 1.55, 1.25, 1.03 ],
+		curve: [ [ 800, 200 ], [ 2000, 380 ], [ 3000, 520 ], [ 4500, 560 ], [ 5500, 540 ], [ 6500, 500 ], [ 7500, 440 ], [ 8500, 360 ] ], hp: 500, grip: 1.08, lsd: 0.5, cda: 0.46, arb: [ 15000, 18500 ], arc: { aGrip: 17, aDrift: 11.5, b0: 20, b1: 14, power: 1.25, powerDrift: 0 } },
+	// Liberty Walk F40: 2.9 twin-turbo V8 F120A, rear drive, five-speed (shorter final drive than the factory 2.7)
+	{ id: 'f40', name: 'Ferrari F40 LB-Works', drive: 'rwd', split: 0, mass: 1250, axle: [ 1.42, - 1.03 ], track: 0.8, r: 0.33, turbo: true, redline: 7750, limit: 8000, final: 3.4, gears: [ 2.769, 1.722, 1.227, 0.963, 0.794 ],
+		curve: [ [ 800, 180 ], [ 2000, 300 ], [ 3000, 450 ], [ 4000, 577 ], [ 5500, 560 ], [ 6500, 520 ], [ 7250, 470 ], [ 8000, 400 ] ], hp: 478, grip: 1.12, lsd: 0.4, cda: 0.36, arb: [ 22000, 13000 ], arc: { aGrip: 17.4, aDrift: 10.5, b0: 25, b1: 20, power: 1.0, powerDrift: 1 } },
 ];
 // Handling in the spirit of DiRT 2 / DiRT 3: half arcade, half sim. Every tyre makes its own force from a combined
 // slip curve (grip builds to a peak and falls off to ~80 % in a slide, so a slide is alive but catchable), the body

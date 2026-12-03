@@ -226,3 +226,25 @@
 - Known bug in the published map: piece index 12 (way id) is null because prepare-extra sets `uid` after writing the pieces
   (the planner does not need it; fix the order before the next map build).
 - Game from above for checks: scripts/paint/topview.py (slow: software WebGL, minutes a picture).
+
+## Tallinn badges unlock cars (Dec 2026)
+- src/badges.js: 25 TLN tokens (badges) open the Celica GT-Four WRC, 50 the Skyline GT-R R34, 75 the GR Yaris Rally1, 100 the
+  F40 LB-Works (`UNLOCKS`, capped at the number of tokens the map has). Every other car is open from the start. The count is
+  `game.found.tokens` (local `tokens2`, merged with the account), so no new server state.
+- main.js: `carOpen(id)`; `selectCar` refuses a locked car. The garage can show a locked car (`gview`, `viewId()`): full model on
+  the turntable, the lock box (#glock: "12 / 25 Tallinna märki", bar, how many missing) and no setup rows. OPTS.car (pause menu)
+  only lists open cars. A claim shows #tlnbar (4 s, car icons public/cars/<id>.webp at their thresholds); a newly opened car gets
+  the #unlock card once (`unlocksShown` in the store; also for badges found earlier or on another device) with "Proovi kohe"
+  (click, Enter, pad D-pad down) that swaps the car where you are.
+- Minimap: unfound badges within 300 m (`mini.tokens`). Big map: badges still to find per district (`DISTRICTS`, nearest centre).
+- The four badge cars are `fixed` in car.js DEFS: livery and wheels exactly as the model came, so the garage hides colour, rims and
+  plate for them (#v-garage.fixed, body.carfixed for the pause menu) and they carry no Estonian plate.
+- Models: scripts/models/build-cars.mjs (raw files are Martin's Downloads: tr-celica_wrc.glb, tr-r34_brian.glb, tr-gryaris_wrc.glb,
+  tr-f40_lbworks.glb). New options there: `wheelMat` (wheel parts by material), `wheel( label, material )`, `drop` as a function,
+  `dedupTris` (the Celica stores every panel twice, facing in and out: z-fighting noise), `err` (simplify error), `pbr` (these
+  exports are all metalness ~1 and went black under the sky reflection: only real metal stays metal).
+  Lamps (LAMPS / REV) and tailpipes (DEFS exhaust) were read off rear views with a 10 cm grid. Car icons: 3/4 render, cropped, webp.
+- Interiors: the 22B and Evo keep their cabins now (only needles, LEDs and mirror glass are dropped), the Sierra its seats; the BMW
+  E30 and Porsche 930 models have no seats, so car.js adds period sports seats (`SEATS`, body frame, they drop with the shell).
+- Sounds: F40 from Freesound V8 recordings, R34 from the Wikimedia Commons R34 recording (upload.wikimedia.org rate-limits this
+  container: download it on Martin's PC and put it in .cache/audio under the record's key), Celica and Rally1 borrow the Evo (4G63).

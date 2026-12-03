@@ -16,6 +16,10 @@
   - "BMW M3 Coupe (E30) 1986" by Lexyc16, https://sketchfab.com/3d-models/bmw-m3-coupe-e30-1986-8fa21fe97a6042a2a09e0b09fd546b91
   - "Mitsubishi Lancer Evolution 6 | www.vecarz.com" by heynic (CC BY 4.0; ddiaz-design's "1999 Mitsubishi Lancer Evolution 6 Tommi Makinen"), https://sketchfab.com/3d-models/mitsubishi-lancer-evolution-6-wwwvecarzcom-c3d5dcd8ff724bc88c46760d92fc5188
   - "Nissan Fairlady 300ZX (Z32) 1989" by Lexyc16 (CC BY-NC 4.0, repainted), https://sketchfab.com/3d-models/nissan-fairlady-300zx-z32-1989-8c04336a4ed84f6f836760db8256f9f0
+  - "Toyota Celica WRC Carlos Sainz" by niev, https://sketchfab.com/3d-models/toyota-celica-wrc-carlos-sainz-02acd33a74ab44d6b97e4f3aab82c5bf
+  - "Nissan R34 Brians Fast Furious | www.vecarz.com" by heynic (after ddiaz-design and DRIVER-FIRE), https://sketchfab.com/3d-models/nissan-r34-brians-fast-furious-wwwvecarzcom-412aa249c2f548eebf64bdb35f3553af
+  - "Toyota GR Yaris Rally WRC | www.vecarz.com" by heynic (after BOOST7), https://sketchfab.com/3d-models/toyota-gr-yaris-rally-wrc-wwwvecarzcom-1c2ce5ff548f4ab49d72183d1e0f2afe
+  - "LB-Works Ferrari F40 | www.vecarz.com" by heynic (after bohmerang), https://sketchfab.com/3d-models/lb-works-ferrari-f40-wwwvecarzcom-011cad3526e945799d6e98dde6390182
 - Parked cars (Sketchfab, all CC BY 4.0, simplified and recoloured):
   - "Audi A4 B8", "Opel Astra G", "Volkswagen Passat B5", "Volkswagen Passat B6", "Skoda Octavia 2000", "Volvo S60 R" by Ruletă (romanian_guy_0069), https://sketchfab.com/romanian_guy_0069
   - "BMW E39 Free" by Black Snow (BlackSnow02), https://sketchfab.com/3d-models/bmw-e39-free-531a5a93da5d493d9918eb36f011c20d
@@ -33,11 +37,13 @@ The models in public/models were prepared with scripts/models/build-cars.mjs, bu
   - "porsche 911 carrera s autobahn.mp3" by mrpeet (Attribution NonCommercial), https://freesound.org/people/mrpeet/sounds/148780/
   - "Clank Car Crash Collision" by qubodup (Creative Commons 0), https://freesound.org/people/qubodup/sounds/151624/
   - "Car Crash" by squareal (Creative Commons 0), https://freesound.org/people/squareal/sounds/237375/
+  - "Ferrari 360 Spider - engine sound " by PritzProductions (Creative Commons 0), https://freesound.org/people/PritzProductions/sounds/241083/
   - "Tires on Gravel Road 1" by OBXJohn (Creative Commons 0), https://freesound.org/people/OBXJohn/sounds/251661/
   - "Fast Collision" by qubodup (Creative Commons 0), https://freesound.org/people/qubodup/sounds/332056/
   - "idle_mitsubishi_lancer_exhaust_rear_side.wav" by gladkiy (Creative Commons 0), https://freesound.org/people/gladkiy/sounds/332387/
   - "MitsubishiLancer_servicearea.wav" by jaromarsalek (Creative Commons 0), https://freesound.org/people/jaromarsalek/sounds/414250/
   - "Big Water Splash" by qubodup (Creative Commons 0), https://freesound.org/people/qubodup/sounds/442773/
+  - "Acceleration of a Sports Car Engine like Ferrari or Lamborghini or Porsche" by florianreichelt (Creative Commons 0), https://freesound.org/people/florianreichelt/sounds/457560/
   - "Big Tree Fall in Forest" by Kinoton (Creative Commons 0), https://freesound.org/people/Kinoton/sounds/494071/
   - "Porsche 911 GT3 Cup Car Engine Ticking Over" by FritzSounds (Attribution NonCommercial), https://freesound.org/people/FritzSounds/sounds/570258/
   - "Car Crash (with Glass)" by magnuswaker (Creative Commons 0), https://freesound.org/people/magnuswaker/sounds/592388/
@@ -46,7 +52,9 @@ The models in public/models were prepared with scripts/models/build-cars.mjs, bu
   - "Nissan Maxima handbrake turn (04-25-2009).wav" by audible-edge (Creative Commons 0), https://freesound.org/people/audible-edge/sounds/71741/
   - "AE0090 Volvo 740 GLE handbrake turn 01.flac" by audible-edge (Creative Commons 0), https://freesound.org/people/audible-edge/sounds/76804/
   - "vehicle car porsche 911 revving engine motor boxer" by jerry.berumen (Attribution), https://freesound.org/people/jerry.berumen/sounds/772802/
+  - "Ferrari Engine On Front" by Oscar_Patrick (Attribution), https://freesound.org/people/Oscar_Patrick/sounds/812434/
   - "Nissan 300ZX with modified exhaust - engine and exhaust sound (YouTube 7K9V2Wqq1WA)" by coor_custom (YouTube) (BY 3.0), https://commons.wikimedia.org/wiki/Special:Redirect/page/203177702
+  - "Nissan Skyline GT-R R34 - engine and exhaust sound (YouTube GWgYGT9IM4E)" by Wikimedia Commons (BY 3.0), https://commons.wikimedia.org/wiki/File:Nissan_Skyline_GT-R_R34_-_engine_and_exhaust_sound_(YouTube_GWgYGT9IM4E).webm
   - "Mitsubishi Lancer Evolution VI - engine and exhaust sound (YouTube p2UANOqploM)" by prone (YouTube) (BY 3.0), https://commons.wikimedia.org/w/index.php?curid=202119109
 <!-- sounds:end -->
 - Drivable cars: "Ford Sierra Cosworth RS500" by TheTallOne, https://sketchfab.com/3d-models/ford-sierra-cosworth-rs500-4ce93fca01c2461fa27a6dcab7b01aaf
