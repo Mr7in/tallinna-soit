@@ -186,6 +186,7 @@ def polys( g ):
 def r2( v ): return round( v * 100 ) / 100
 
 files = sorted( glob.glob( os.path.join( OUT, 'o_*.json' ) ) )
+if os.environ.get( 'ONLY' ): files = [ f for f in files if os.path.basename( f )[ 2 : - 5 ] in os.environ[ 'ONLY' ].split( ',' ) ]  # a few chunks again
 print( 'chunks', len( files ) )
 n_sw = 0; tri = 0; bytes_gc = 0
 for fi, f in enumerate( files ):
@@ -230,6 +231,10 @@ for fi, f in enumerate( files ):
 		if len( fl ) < 6: continue
 		try: g = make_valid( Polygon( [ ( fl[ k ], fl[ k + 1 ] ) for k in range( 0, len( fl ), 2 ) ] ) )
 		except Exception: continue
+		# only the surfaces: a piece cut along a bridge deck may touch itself along a line, which make_valid hands back as a line
+		if g.geom_type not in ( 'Polygon', 'MultiPolygon' ):
+			g = unary_union( [ q for q in getattr( g, 'geoms', [] ) if q.geom_type in ( 'Polygon', 'MultiPolygon' ) ] )
+		if g.is_empty: continue
 		if typ in ( 0, 1, 3, 4 ): other.append( g )
 		elif typ in ( 2, 5, 6 ) and g.area < 20000: tarWalk.append( g ); ( tarAsph.append( g ) if typ == 5 else None )
 
@@ -274,7 +279,13 @@ for fi, f in enumerate( files ):
 			return { 'v': V, 'i': I, 'e': Eg } if I else None
 	try: sw = pavements()
 	except Exception as e:
-		print( 'pavement', key, e ); sw = None
+		# two outlines that cross by a hair: snap everything to a centimetre and try once more
+		try:
+			import shapely
+			for L in ( cw, other, tarWalk, tarAsph ): L[ : ] = [ q for q in ( shapely.set_precision( g, 0.01 ).buffer( 0 ) for g in L ) if not q.is_empty ]
+			sw = pavements()
+		except Exception as e2:
+			print( 'pavement', key, e2 ); sw = None
 	# count the fine pixels of each cell: main class, the runner-up, the main one's share
 	a = np.asarray( img, dtype = np.uint8 ).reshape( CHUNK * RES, SS, CHUNK * RES, SS ).transpose( 0, 2, 1, 3 ).reshape( CHUNK * RES, CHUNK * RES, SS * SS )
 	present = np.unique( a )

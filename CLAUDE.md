@@ -101,6 +101,42 @@
 - Data: `python3 scripts/tar/fetch-tar.py $CITY_CACHE/tar` (1 km squares, one request at a time: the server chokes on big
   queries, about 20 min) and `python3 scripts/tar/export-tar.py $CITY_CACHE/tar $CITY_CACHE/tar.json`.
 
+## Bridges and viaducts (Dec 2026)
+- Heights come from the lidar surface model, not from guesses: `python3 scripts/bridges/fetch-dsm.py $CITY_CACHE` downloads the
+  1 m DSM sheets (geoportal `ndsm_abs_1m_geotiff`, 4 MB a sheet, about 340 sheets) around every bridge of the OSM extract and
+  writes $CITY_CACHE/dsm-bridges.bin (50 m blocks within 320 m of a bridge). prepare-extra reads it (`dsmAt`, `dsmRoad`):
+  every point of a bridge way takes the deck height (`r.dsm`), the ramps and the streets around and under a bridge take the
+  road surface where the DSM and the terrain model agree or where the reading continues the ramp from the deck outwards.
+  Without the file the old way runs (flat-topped 3D structure blocks, straight decks). Run fetch-dsm before prepare-extra.
+- Do not judge a road reading by the lowest or the median cell: `dsmRoad` takes the height most cells across the lanes agree on
+  (cars and tree crowns are above, the bank beside the road below).
+- Big roads (kind 1) get a last pass that rounds every corner in the surface to 1.5 % per stretch. `BRIDGE_REPORT=file` lists
+  every road bridge with its worst corner (`kink`, with the place), grade, headroom, piers and a height profile (`prof`).
+- Deck width: `r.ext` = [ left, right, joined left, joined right ] of the way direction, the slab edge found on the DSM (two
+  ways on one slab meet in the middle, no parapet there). It is piece[ 13 ] of a deck piece; roads.js draws the slab, a footway
+  on a kerb where the slab is over 1.1 m wider than the carriageway, the parapets, and makes the whole slab driveable.
+- Piers are planned in prepare-extra (`planPiers`), never guessed in the client: rows stand only where nothing passes under the
+  deck (car roads with 0.45 m of kerb, footways, rails, junction mouths), in the median or verge, turned along the road below.
+  Road decks: chunk `pr` (7 numbers a row: x, z, direction, half length, foot, underside, wall), drawn as round columns under a
+  cross beam and solid (`roads.barrier`). Railway viaducts: prepare-extra writes into src/structures-data.json `p` (rows),
+  `y` (deck height at both ends from the DSM) and moves an abutment out when the game's carriageway would run into it (`w`;
+  `o0` keeps the outline as mapped). So prepare-extra changes src/structures-data.json: commit it with the map.
+- Streets under a deck are hidden from the lidar: they are laid straight between their measured neighbours, then cut down for
+  headroom (4.6 m under a road deck, up to 6 m below the neighbours when the deck is measured; 4.5 m under the underside of a
+  railway viaduct, rising at 6 % at most). `BRIDGE_REPORT` must show no `clear` under 4.5.
+- structures-data.json also gets `g` (measured lying on the ground and without track: the game builds nothing) and `s` (the
+  streets within 125 m, [ half width, x, z, ... ] each: the viaduct's banks are never heaped onto them; the game cannot ask its
+  own street raster, a viaduct may be built before the streets around it are loaded).
+- Railway viaduct materials are plain Lambert colours; with a canvas texture as `map` the decks drew black.
+- The base map is drawn from above, so under a deck it shows the deck. prepare-extra cuts every base map surface along the
+  slabs of all decks that are off the ground ("base map pieces cut along a deck"); under them the street is drawn from its way.
+- Checks (vite on :5173): `python3 scripts/bridges/drive-check.py "x,z,radius" ...` (game coordinates, one or two places a
+  call: the software renderer is slow) drives every lane under the decks (nothing solid within 0.7 m at bumper height, 3.2 m
+  of headroom) and every deck at 0.5 m steps (no step over 7 cm, no hole). `scripts/bridges/view.py PREFIX "x,z,dist,az,el"`
+  takes pictures from any angle, `plan.py x z R out.png` draws roads, slabs and pier rows from the chunk files,
+  `profile-plot.py report.json out.png <way ids>` plots height profiles from the bridge report.
+- `window.__game.loadBudget = 400` lets the software-rendered test browser build chunks at full speed.
+
 ## Map: built by hand, not on deploy (Dec 2026)
 - The play area is the polygon in scripts/area.json ([ E, N ] in L-EST97 metres, 523 km2: Tallinn, Viimsi, Maardu, Loo, Jüri, Peetri,
   Kurna, Luige, Männiku, Laagri, Tabasalu to Rannamõisa; the bay is left out). The game reads the same file (src/area.js) for the wall,
@@ -126,7 +162,7 @@
   Junction caps are hulls of the arms (`jp`), not discs.
 - Fuel station canopies: scripts/ground/fuel.py -> src/fuel-data.json, src/fuel.js (roof 4.8 m up, pillars, islands, pumps; solid).
 - Short covered streets (Tatari) are passages: the building is cut, the street stays on the ground.
-- Map build order: prepare-extra, build-ground.py, pack-city (rm public/city/pk_o_* first). Road checks: `npm run roads:check`.
+- Map build order: fetch-dsm.py (once), prepare-extra, build-ground.py, pack-city (rm public/city/pk_o_* first). Road checks: `npm run roads:check`.
 
 ## Junctions, paint and street furniture (Dec 2026)
 - Junction discs (`j`), corner hulls (`jp`) and zebra crossings stand where the carriageways really are (PX/PZ after the base map

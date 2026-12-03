@@ -3458,8 +3458,9 @@ function loop( now ) {
 	// (menu, spawning) it gets much more.
 	fastMs = Math.min( fastMs * 1.002, Math.max( 2, dt * 1000 ) );
 	const share = Math.max( 1, Math.min( 3, fastMs * 0.33 ) );
-	world.jobBudget = spawning || inMenu ? 14 : share;
-	roads.budget = spawning || inMenu ? 10 : share;
+	// (window.__game.loadBudget: the test tools' screenshots run on a software renderer at a frame a second and set this high)
+	world.jobBudget = window.__game.loadBudget || ( spawning || inMenu ? 14 : share );
+	roads.budget = window.__game.loadBudget || ( spawning || inMenu ? 10 : share );
 	world.animate( dt );
 	roads.animate( dt );
 	roads.parked.update( dt, vehicle.pos.x, vehicle.pos.z );

@@ -19,7 +19,8 @@ export class Structures {
 		this.world = world;
 		this.group = new THREE.Group();
 		scene.add( this.group );
-		this.items = DATA.b.map( b => {
+		// (g: the map build measured this one lying on the ground, nothing to build)
+		this.items = DATA.b.filter( b => ! b.g ).map( b => {
 
 			const cx = b.o.reduce( ( a, p ) => a + p[ 0 ], 0 ) / b.o.length, cz = b.o.reduce( ( a, p ) => a + p[ 1 ], 0 ) / b.o.length;
 			const r = Math.max( ...b.o.map( p => Math.hypot( p[ 0 ] - cx, p[ 1 ] - cz ) ) );
@@ -29,8 +30,10 @@ export class Structures {
 		const T = new THREE.TextureLoader();
 		void T;
 		this.mats = {
-			concrete: new THREE.MeshStandardMaterial( { color: 0xb5b3ad, roughness: 0.9, map: concreteTex(), side: THREE.DoubleSide } ),
-			dark: new THREE.MeshStandardMaterial( { color: 0x8a8882, roughness: 0.95 } ),
+			// (Lambert like the road bridges: the standard material came out black on the side away from the sun)
+			// plain colour: with the canvas texture as its map the deck drew black
+			concrete: new THREE.MeshLambertMaterial( { color: 0xb9b7b0, side: THREE.DoubleSide } ),
+			dark: new THREE.MeshLambertMaterial( { color: 0xa5a39c, side: THREE.DoubleSide } ),
 			ballast: new THREE.MeshStandardMaterial( { color: 0x5a5650, roughness: 1 } ),
 			steel: new THREE.MeshStandardMaterial( { color: 0x8a8d92, roughness: 0.35, metalness: 0.8 } ),
 			fill: new THREE.MeshLambertMaterial( { vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 1, polygonOffsetUnits: - 2 } ),
@@ -83,6 +86,20 @@ export class Structures {
 	build( it ) {
 
 		const W = this.world, b = it.b, O = b.o, h = ( x, z ) => W.smoothAt( x, z );
+		// the streets around the viaduct, from the map build (b.s: [ half width, x, z, x, z, ... ] a street): no bank is heaped onto them
+		const ST = b.s || [];
+		const onStreet = ( x, z ) => {
+
+			for ( const S of ST ) for ( let k = 1; k + 3 < S.length; k += 2 ) {
+
+				const ax = S[ k ], az = S[ k + 1 ], dx = S[ k + 2 ] - ax, dz = S[ k + 3 ] - az, l2 = dx * dx + dz * dz || 1, t = Math.max( 0, Math.min( 1, ( ( x - ax ) * dx + ( z - az ) * dz ) / l2 ) );
+				if ( Math.hypot( x - ax - dx * t, z - az - dz * t ) < S[ 0 ] + 1.6 ) return true;
+
+			}
+
+			return false;
+
+		};
 		// main axis: the longest direction of the outline (the rails when there are any)
 		let ax = 1, az = 0;
 		if ( b.r.length ) { const r = b.r[ 0 ], a = r[ 0 ], c = r[ r.length - 1 ], l = Math.hypot( c[ 0 ] - a[ 0 ], c[ 1 ] - a[ 1 ] ) || 1; ax = ( c[ 0 ] - a[ 0 ] ) / l; az = ( c[ 1 ] - a[ 1 ] ) / l; }
@@ -115,7 +132,9 @@ export class Structures {
 		};
 
 		let yA, yB;
-		if ( hasRail ) { yA = crest( - 1 ) - 0.2; yB = crest( 1 ) - 0.2; }
+		// measured on the lidar surface model by the map build (b.y: the top of the tracks at both ends), else from the terrain
+		if ( b.y ) { yA = b.y[ 0 ] - ( hasRail ? 0.3 : 0 ); yB = b.y[ 1 ] - ( hasRail ? 0.3 : 0 ); }
+		else if ( hasRail ) { yA = crest( - 1 ) - 0.2; yB = crest( 1 ) - 0.2; }
 		else {
 
 			// outline with no rails: the terrain just beyond the ends
@@ -128,7 +147,8 @@ export class Structures {
 		let low = Infinity;
 		for ( let i = 0; i < 40; i ++ ) { const u = u0 + ( u1 - u0 ) * ( 0.15 + 0.7 * i / 39 ); for ( let k = 0; k < 5; k ++ ) { const [ x, z ] = at( u, v0 + 1 + ( v1 - v0 - 2 ) * k / 4 ); low = Math.min( low, h( x, z ) ); } }
 		const need = low + CLEAR + TH;
-		const mn = Math.min( yA, yB ); if ( mn < need ) { yA += need - mn; yB += need - mn; }
+		// (a measured deck stays where it is: the map build has the street under it at its real height)
+		const mn = Math.min( yA, yB ); if ( mn < need && ! b.y ) { yA += need - mn; yB += need - mn; }
 		const top = ( x, z ) => { const t = ( U( x, z ) - u0 ) / ( u1 - u0 || 1 ); return yA + ( yB - yA ) * Math.min( 1, Math.max( 0, t ) ); };
 		it.dbg = { yA, yB, low, u0, u1, ax, az, v0, v1 };
 
@@ -169,7 +189,8 @@ export class Structures {
 			for ( let i = 0; i <= nd; i ++ ) for ( let j = 0; j <= nv; j ++ ) {
 
 				const d = Math.min( bk.D, i * du ), v = vA + j * dv, [ x, z ] = at( bk.uE + bk.sgn * d, v );
-				const t = h( x, z ) - 0.09, e = Math.max( 0, v0 - SH - v, v - ( v1 + SH ) ), Pv = bankY( bk, d, e );
+				// (no fill where a street runs beside the abutment: the bank ends at its kerb)
+				const t = h( x, z ) - 0.09, e = Math.max( 0, v0 - SH - v, v - ( v1 + SH ) ), Pv = onStreet( x, z ) ? - 1e9 : bankY( bk, d, e );
 				const y = Math.max( t, Pv );
 				Pn.push( x, y, z ); T.push( t ); F.push( Pv > t + 0.01 ? 1 : 0 ); Y.push( y );
 				if ( e < 0.05 ) Cn.push( 0.2, 0.19, 0.17 ); else if ( Pv > t + 0.01 ) Cn.push( 0.05, 0.14, 0.03 ); else Cn.push( 0.06, 0.17, 0.035 );
@@ -245,43 +266,18 @@ export class Structures {
 
 		// ---- piers: wall piers across the deck, as on a real viaduct, in the gaps between the street's carriageways
 		// (the median, the pavements) and never on a street or path under the deck ----
+		// The rows are planned with the map (scripts/prepare-extra.mjs, b.p: x, z, direction, half length): they run along the
+		// street below, so on a skew crossing they are skew to the deck and never stand across a lane.
 		const piers = [];
-		const len = u1 - u0;
-		if ( len > 24 ) {
+		for ( const [ x, z, yaw, half ] of b.p || [] ) {
 
-			const n = Math.max( 1, Math.floor( len / 22 ) ), wallW = Math.max( 4, v1 - v0 - 2.4 ), PT = 1.8, CAP = 0.75;
-			const street = ( x, z, y ) => W.surface( x, z ) % 7 !== 0 || W.roads?.driveY( x, z, y ) != null;
-			const used = [];
-			for ( let k = 1; k <= n; k ++ ) {
-
-				const ub = u0 + len * k / ( n + 1 );
-				for ( const off of [ 0, 1.5, - 1.5, 3, - 3, 4.5, - 4.5, 6, - 6, 8, - 8 ] ) {
-
-					const u = ub + off;
-					if ( u < u0 + 3 || u > u1 - 3 || used.some( q => Math.abs( q - u ) < 6 ) ) continue;
-					const tt = top( ...at( u, 0 ) );
-					let clear = true, g = Infinity;
-					for ( const v of [ - wallW / 2, - wallW / 4, 0, wallW / 4, wallW / 2 ] ) for ( const du of [ - PT, 0, PT ] ) {
-
-						const [ x, z ] = at( u + du, ( v0 + v1 ) / 2 + v );
-						if ( street( x, z, tt - 3 ) ) clear = false;
-						g = Math.min( g, h( x, z ) );
-
-					}
-
-					if ( ! clear ) continue;
-					const y0 = g - 0.6, y1 = tt - TH - CAP;
-					if ( y1 - y0 < 1 ) continue;
-					const [ x, z ] = at( u, ( v0 + v1 ) / 2 );
-					const rot = Math.atan2( - az, ax );
-					piers.push( new THREE.BoxGeometry( PT, y1 - y0, wallW ).rotateY( rot ).translate( x, ( y0 + y1 ) / 2, z ) );
-					piers.push( new THREE.BoxGeometry( PT + 1.0, CAP, wallW + 1.0 ).rotateY( rot ).translate( x, y1 + CAP / 2, z ) );
-					used.push( u );
-					break;
-
-				}
-
-			}
+			const PT = 1.0, CAP = 0.75, tt = top( x, z ), ux = Math.sin( yaw ), uz = Math.cos( yaw );
+			let g = Infinity;
+			for ( const e of [ - half, 0, half ] ) g = Math.min( g, h( x + ux * e, z + uz * e ) );
+			const y0 = g - 0.6, y1 = tt - TH - CAP;
+			if ( y1 - y0 < 1 ) continue;
+			piers.push( new THREE.BoxGeometry( PT, y1 - y0, half * 2 ).rotateY( yaw ).translate( x, ( y0 + y1 ) / 2, z ) );
+			piers.push( new THREE.BoxGeometry( PT + 0.8, CAP, half * 2 + 0.8 ).rotateY( yaw ).translate( x, y1 + CAP / 2, z ) );
 
 		}
 
@@ -354,17 +350,3 @@ export class Structures {
 
 }
 
-function concreteTex() {
-
-	const c = document.createElement( 'canvas' ); c.width = c.height = 256;
-	const x = c.getContext( '2d' );
-	x.fillStyle = '#a3a19b'; x.fillRect( 0, 0, 256, 256 );
-	for ( let i = 0; i < 9000; i ++ ) { const v = Math.random(); x.fillStyle = `rgba(${ v < 0.5 ? '0,0,0' : '255,255,255' },${ Math.random() * 0.07 })`; x.fillRect( Math.random() * 256, Math.random() * 256, 2, 2 ); }
-	x.strokeStyle = 'rgba(40,40,40,0.25)'; x.lineWidth = 2;
-	for ( let i = 0; i <= 256; i += 128 ) { x.beginPath(); x.moveTo( i, 0 ); x.lineTo( i, 256 ); x.stroke(); }
-	// water streaks
-	for ( let i = 0; i < 18; i ++ ) { x.fillStyle = 'rgba(30,30,25,0.06)'; x.fillRect( Math.random() * 256, 0, 3 + Math.random() * 6, 256 ); }
-	const t = new THREE.CanvasTexture( c ); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
-	return t;
-
-}

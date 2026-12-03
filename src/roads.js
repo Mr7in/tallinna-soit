@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { ORIGIN_E, ORIGIN_N } from './world.js';
 
 const PIER = new THREE.BoxGeometry( 1, 1, 1 );
+const COLUMN = new THREE.CylinderGeometry( 0.5, 0.5, 1, 12 );
 const GLOW = new THREE.BoxGeometry( 0.3, 0.05, 0.56 ).translate( 0, 8.045, 1.21 );
 const GLOW_MAT = new THREE.MeshBasicMaterial( { color: 0xfff0cc, toneMapped: false } );
 GLOW_MAT.color.multiplyScalar( 2.4 );
@@ -865,7 +866,16 @@ export class Roads {
 				const sB = sAt + Math.hypot( flat[ k + 2 ] - flat[ k ], flat[ k + 3 ] - flat[ k + 1 ] );
 				const half = ( wAt ? Math.max( wAt( sAt ), wAt( sB ) ) : width ) / 2, hw = half + ( kind >= 4 ? 0 : 0.25 );
 				sAt = sB;
-				if ( ys ) {
+				if ( ys && type === 1 && w[ 13 ] ) {
+
+					// a deck is driveable from parapet to parapet: its slab reaches w[13] = [ left, right ] of the centre line
+					// (the footways beside the carriageway, the shared middle of a viaduct mapped as two ways)
+					const X = w[ 13 ], l = Math.hypot( flat[ k + 2 ] - flat[ k ], flat[ k + 3 ] - flat[ k + 1 ] ) || 1, o = ( X[ 0 ] - X[ 1 ] ) / 2;
+					const sx = ( flat[ k + 3 ] - flat[ k + 1 ] ) / l * o, sz = - ( flat[ k + 2 ] - flat[ k ] ) / l * o, hs = ( X[ 0 ] + X[ 1 ] ) / 2 - ( X[ 2 ] && X[ 3 ] ? 0 : 0.3 );
+					fillSeg( flat[ k ] + sx, flat[ k + 1 ] + sz, flat[ k + 2 ] + sx, flat[ k + 3 ] + sz, hs + 0.05, code, 1, ys[ q ], ys[ q + 1 ] );
+					walls.push( flat[ k ] + sx, flat[ k + 1 ] + sz, ys[ q ], flat[ k + 2 ] + sx, flat[ k + 3 ] + sz, ys[ q + 1 ], hs, 1 );
+
+				} else if ( ys ) {
 
 					fillSeg( flat[ k ], flat[ k + 1 ], flat[ k + 2 ], flat[ k + 3 ], hw + ( type ? 0.05 : 0 ), code, LEVEL[ type ], ys[ q ], ys[ q + 1 ] );
 					if ( type ) walls.push( flat[ k ], flat[ k + 1 ], ys[ q ], flat[ k + 2 ], flat[ k + 3 ], ys[ q + 1 ], half, type );
@@ -1012,41 +1022,40 @@ export class Roads {
 
 		yield; if ( ! c.alive ) return;
 		let sliceN = 0;
-		const piers = [];
-		const deckBody = ( pts, ys, hw, width ) => {
+		const deckBody = ( pts, ys, hw, width, X ) => {
 
-			// the slab under the road, parapets, and piers down to the ground
-						B.kerb.strip( pts, - hw - 0.35, hw + 0.35, - 0.9, 4, ys );
-			for ( const side of [ - 1, 1 ] ) {
+			// The slab under the road and its parapets (the piers are planned with the map: d.pr). X = [ left, right, joined
+			// left, joined right ]: how far the slab reaches beyond the centre line, measured on the lidar surface. Between the
+			// carriageway and the parapet lies the footway, a kerb higher; where another deck joins there is no parapet.
+			const E = X ? [ X[ 0 ], X[ 1 ] ] : [ hw + 0.35, hw + 0.35 ];
+			B.kerb.strip( pts, - E[ 1 ], E[ 0 ], - 0.9, 4, ys );
+			for ( const side of [ 1, - 1 ] ) {
 
+				const e = side > 0 ? E[ 0 ] : E[ 1 ];
 				// another deck right beside this one (the other carriageway, the tram tracks): no parapet between them
-				let joined = 0;
-				for ( let k = 0; k + 1 < pts.length; k ++ ) {
+				let joined = X && X[ side > 0 ? 2 : 3 ] ? pts.length : 0;
+				if ( ! joined ) for ( let k = 0; k + 1 < pts.length; k ++ ) {
 
 					const dx = pts[ k + 1 ][ 0 ] - pts[ k ][ 0 ], dz = pts[ k + 1 ][ 1 ] - pts[ k ][ 1 ], l = Math.hypot( dx, dz ) || 1;
-					const qx = ( pts[ k ][ 0 ] + pts[ k + 1 ][ 0 ] ) / 2 + dz / l * side * ( hw + 1.4 ), qz = ( pts[ k ][ 1 ] + pts[ k + 1 ][ 1 ] ) / 2 - dx / l * side * ( hw + 1.4 );
+					const qx = ( pts[ k ][ 0 ] + pts[ k + 1 ][ 0 ] ) / 2 + dz / l * side * ( e + 1.1 ), qz = ( pts[ k ][ 1 ] + pts[ k + 1 ][ 1 ] ) / 2 - dx / l * side * ( e + 1.1 );
 					const i = Math.floor( qx - ox ), j = Math.floor( oz - qz );
 					if ( i >= 0 && j >= 0 && i < N && j < N && LV[ 1 ] ) { const v = LV[ 1 ][ j * N + i ]; if ( v === v && Math.abs( v - ( ys[ k ] + ys[ k + 1 ] ) / 2 ) < 1.2 ) joined ++; }
 
 				}
 
-				if ( joined > ( pts.length - 1 ) * 0.5 ) continue;
+				const isJoined = joined > ( pts.length - 1 ) * 0.5, room = e - hw - ( isJoined ? 0 : 0.35 );
+				// what the slab carries beside the carriageway: a footway on a kerb when there is room for one, else plain concrete
+				if ( room > 1.1 && ! isJoined ) {
 
+					const a = side * ( hw + 0.02 ), b = side * ( e - 0.3 );
+					B.paving.strip( pts, Math.min( a, b ), Math.max( a, b ), 0.2, 4, ys );
+					B.kerb.wall( pts, side * ( hw + 0.02 ), ys, 0.05, 0.2 );
 
-				B.kerb.wall( pts, side * ( hw + 0.2 ), ys, 0, 0.95 );
-				B.kerb.wall( pts, side * ( hw + 0.35 ), ys, - 0.9, 0.95 );
-				B.kerb.strip( pts, side * ( hw + 0.2 ) - 0.15, side * ( hw + 0.2 ) + 0.15, 0.95, 4, ys );
-
-			}
-
-			for ( let k = 0; k + 1 < pts.length; k ++ ) {
-
-				const L = Math.hypot( pts[ k + 1 ][ 0 ] - pts[ k ][ 0 ], pts[ k + 1 ][ 1 ] - pts[ k ][ 1 ] );
-				if ( ( pierK ++ ) % 3 ) continue; // a pier every third segment (about 24 m)
-				const x = ( pts[ k ][ 0 ] + pts[ k + 1 ][ 0 ] ) / 2, z = ( pts[ k ][ 1 ] + pts[ k + 1 ][ 1 ] ) / 2;
-				const top = ( ys[ k ] + ys[ k + 1 ] ) / 2 - 0.9, bot = W.height( x, z ) - 0.5;
-				// not in the middle of the street below
-				if ( top - bot > 1.8 && L > 1 && this.surfaceIn( c, x, z ) !== 1 ) piers.push( x, z, bot, top, Math.atan2( pts[ k + 1 ][ 0 ] - pts[ k ][ 0 ], pts[ k + 1 ][ 1 ] - pts[ k ][ 1 ] ), width );
+				} else if ( room > 0.05 ) { const a = side * hw, b = side * ( e - ( isJoined ? 0 : 0.3 ) ); B.asphalt.strip( pts, Math.min( a, b ), Math.max( a, b ), 0.068, 4, ys ); }
+				if ( isJoined ) continue;
+				B.kerb.wall( pts, side * ( e - 0.3 ), ys, 0, 0.95 );
+				B.kerb.wall( pts, side * e, ys, - 0.9, 0.95 );
+				B.kerb.strip( pts, side * e - ( side > 0 ? 0.3 : 0 ), side * e + ( side > 0 ? 0 : 0.3 ), 0.95, 4, ys );
 
 			}
 
@@ -1111,7 +1120,6 @@ export class Roads {
 
 		}
 
-		let pierK = 0;
 		for ( const [ kind, width, , , flat ] of d.d || [] ) {
 			if ( tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 
@@ -1149,7 +1157,7 @@ export class Roads {
 			const HW = wAt ? p => wAt( p.s ) / 2 : hw;
 			const add = ( f, a, sg = 1 ) => typeof f === 'function' ? p => sg * ( f( p ) + a ) : sg * ( f + a );
 			( [ B.asphalt, B.cobble, B.gravel, B.sand, B.turf ][ surf ] || B.asphalt ).strip( pts, add( HW, 0, - 1 ), HW, 0.07, 4 );
-			if ( type === 1 ) deckBody( pts, ys, hw, width );
+			if ( type === 1 ) deckBody( pts, ys, hw, width, w[ 13 ] );
 			if ( type === 2 ) {
 
 				// tunnel: walls and a ceiling; near the mouths the box stands out of the ground as the portal
@@ -1470,19 +1478,27 @@ export class Roads {
 		this.buildProps( c, d.p || [], g, d.b || [] );
 		yield; if ( ! c.alive ) return;
 		for ( const _ of this.parked.fillSteps( c ) ) if ( tick() ) { yield; if ( ! c.alive ) return; }
-		if ( piers.length ) {
+		// rows of piers under the decks, where the map build found room for them between the roads below (d.pr: x, z,
+		// direction of the row, half length, foot, underside of the deck, 1 = a wall pier): round columns under a cross beam
+		const PR = d.pr || [];
+		if ( PR.length ) {
 
-			const n = piers.length / 6, im = new THREE.InstancedMesh( PIER, this.mats.kerb, n ), m = new THREE.Matrix4(), q = new THREE.Quaternion();
-			for ( let k = 0; k < n; k ++ ) {
+			const cols = [], beams = [];
+			for ( let k = 0; k < PR.length; k += 7 ) {
 
-				const [ x, z, b, t, yaw, w ] = piers.slice( k * 6, k * 6 + 6 );
-				q.setFromAxisAngle( Y, yaw );
-				im.setMatrixAt( k, m.compose( new THREE.Vector3( x, ( b + t ) / 2, z ), q, new THREE.Vector3( Math.min( 8, w * 0.7 ), t - b, 1.2 ) ) );
+				const [ x, z, yaw, half, bot, top ] = PR.slice( k, k + 6 ), ux = Math.sin( yaw ), uz = Math.cos( yaw );
+				const BEAM = 0.8, nc = Math.max( 2, Math.round( ( half * 2 - 1.4 ) / 4.2 ) + 1 );
+				for ( let q = 0; q < nc; q ++ ) { const e = nc === 1 ? 0 : ( - half + 0.9 ) + ( half * 2 - 1.8 ) * q / ( nc - 1 ); cols.push( x + ux * e, z + uz * e, bot, top - BEAM ); }
+				beams.push( x, z, yaw, half + 0.35, top - BEAM, top );
 
 			}
 
-			im.computeBoundingSphere();
-			g.add( im );
+			const m = new THREE.Matrix4(), q = new THREE.Quaternion(), im = new THREE.InstancedMesh( COLUMN, this.mats.kerb, cols.length / 4 );
+			for ( let k = 0; k < cols.length; k += 4 ) im.setMatrixAt( k / 4, m.compose( new THREE.Vector3( cols[ k ], ( cols[ k + 2 ] + cols[ k + 3 ] ) / 2, cols[ k + 1 ] ), q.identity(), new THREE.Vector3( 1, cols[ k + 3 ] - cols[ k + 2 ], 1 ) ) );
+			const ib = new THREE.InstancedMesh( PIER, this.mats.kerb, beams.length / 6 );
+			for ( let k = 0; k < beams.length; k += 6 ) { q.setFromAxisAngle( Y, beams[ k + 2 ] ); ib.setMatrixAt( k / 6, m.compose( new THREE.Vector3( beams[ k ], ( beams[ k + 4 ] + beams[ k + 5 ] ) / 2, beams[ k + 1 ] ), q, new THREE.Vector3( 1.25, beams[ k + 5 ] - beams[ k + 4 ], beams[ k + 3 ] * 2 ) ) ); }
+			for ( const o of [ im, ib ] ) { o.computeBoundingSphere(); o.castShadow = true; o.receiveShadow = true; g.add( o ); }
+			c.piers = PR;
 
 		}
 
@@ -1922,9 +1938,23 @@ export class Roads {
 	barrier( p, n ) {
 
 		const c = this.at( p.x, p.z );
-		if ( ! c || ! c.walls ) return 0;
-		const Wl = c.walls;
+		if ( ! c ) return 0;
 		let best = 0;
+		// rows of piers under a deck: a slab 1 m thick along the row
+		if ( c.piers ) for ( let k = 0, P = c.piers; k < P.length; k += 7 ) {
+
+			if ( p.y < P[ k + 4 ] || p.y > P[ k + 5 ] + 0.8 ) continue;
+			const ux = Math.sin( P[ k + 2 ] ), uz = Math.cos( P[ k + 2 ] ), dx = p.x - P[ k ], dz = p.z - P[ k + 1 ];
+			const al = dx * ux + dz * uz, ac = dx * uz - dz * ux, ea = Math.abs( al ) - P[ k + 3 ] - 0.1, ec = Math.abs( ac ) - 0.5;
+			if ( ea > 0.62 || ec > 0.62 ) continue;
+			// out through the nearer face (the long sides, or round the end of the row)
+			if ( ea > ec ) { const pen = 0.62 - ea; if ( pen > best ) { best = pen; const sg = Math.sign( al ) || 1; n.set( ux * sg, 0, uz * sg ); } }
+			else { const pen = 0.62 - ec; if ( pen > best ) { best = pen; const sg = Math.sign( ac ) || 1; n.set( uz * sg, 0, - ux * sg ); } }
+
+		}
+
+		if ( ! c.walls ) return best;
+		const Wl = c.walls;
 		for ( let k = 0; k < Wl.length; k += 8 ) {
 
 			const ax = Wl[ k ], az = Wl[ k + 1 ], dx = Wl[ k + 3 ] - ax, dz = Wl[ k + 4 ] - az, l2 = dx * dx + dz * dz;
