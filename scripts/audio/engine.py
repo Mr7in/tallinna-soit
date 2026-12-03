@@ -4,6 +4,7 @@ import numpy as np
 from lib import SR, f0_track, warp, rms, XFADE
 
 IDLE_RPM, TOP_RPM = 850, 7200
+CONF = 5  # pitch confidence a frame needs to count (find_sounds may lower it for noisy stage recordings)
 
 
 def analyse(x, cyl):
@@ -18,7 +19,7 @@ def analyse(x, cyl):
     lf = np.log(np.maximum(f, 1))
     k = 7
     d = np.gradient(np.convolve(lf, np.ones(k) / k, 'same'), t)
-    loud = e / (np.median(e[c > 5]) if np.any(c > 5) else np.median(e) + 1e-9)
+    loud = e / (np.median(e[c > CONF]) if np.any(c > CONF) else np.median(e) + 1e-9)
     lab = np.where(d < -0.25, 2, np.where(loud > 0.7, 1, 0))  # 2 off (falling), 1 on (loud, steady/rising), 0 other
     n = len(x)
     ts = np.arange(n) / SR
@@ -27,8 +28,9 @@ def analyse(x, cyl):
 
 
 def windows(A, fT, tol, kind, minlen):
-    f, ok = A['f'], (A['conf'] > 5)
+    f, ok = A['f'], (A['conf'] > CONF)
     if kind == 'idle': ok &= (f < A['fI'] * 1.45)
+    elif kind == 'low': pass  # any steady stretch at this pitch (recordings without an idle: rally stages, passbys)
     else: ok &= (A['lab'] == (1 if kind == 'on' else 2))
     ok &= (f >= fT / tol) & (f <= fT * tol)
     best, i, n = None, 0, len(ok)
@@ -49,6 +51,14 @@ def build(recs, cyl):
     for x, A in As:
         w = windows(A, np.median(A['f'][A['f'] < A['fI'] * 1.45]) if np.any(A['f'] < A['fI'] * 1.45) else A['fI'], 1.15, 'idle', int(SR * 0.8))
         if w and (best is None or w[1] - w[0] > best[2][1] - best[2][0]): best = (x, A, w)
+    if not best:
+        # no idle in the recording (a car flat out on a stage): the lowest steady stretch stands in for it
+        for x, A in As:
+            ok = A['conf'] > CONF
+            if not np.any(ok): continue
+            fL = float(np.percentile(A['f'][ok], 8))
+            w = windows(A, fL, 1.15, 'low', int(SR * 0.5))
+            if w and (best is None or w[1] - w[0] > best[2][1] - best[2][0]): best = (x, A, w)
     if not best: return None
     x, A, (a, b) = best
     fI = float(np.median(A['f'][a:b]))
@@ -56,7 +66,7 @@ def build(recs, cyl):
     y, fo = warp(x[a:b], A['f'][a:b], fI, nc)
     if y is None: return None
     loops.append(dict(kind='idle', f=fo, y=y))
-    fmax = max(np.percentile(A['f'][A['conf'] > 5], 97) for x, A in As if np.any(A['conf'] > 5))
+    fmax = max(np.percentile(A['f'][A['conf'] > CONF], 97) for x, A in As if np.any(A['conf'] > CONF))
     grid, g = [], fI * 1.22
     while g < fmax * 1.02: grid.append(g); g *= 1.22
     for kind in ('on', 'off'):
@@ -89,5 +99,5 @@ def quality(recs, cyl):
     tot = 0
     for x in recs:
         A = analyse(x, cyl)
-        if A: tot += float(np.mean(A['conf'] > 5)) * len(x) / SR
+        if A: tot += float(np.mean(A['conf'] > CONF)) * len(x) / SR
     return tot

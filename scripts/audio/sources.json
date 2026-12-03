@@ -286,5 +286,45 @@
   "url": "https://upload.wikimedia.org/wikipedia/commons/2/26/Nissan_Skyline_GT-R_R34_-_engine_and_exhaust_sound_%28YouTube_GWgYGT9IM4E%29.opus",
   "page": "https://commons.wikimedia.org/wiki/File:Nissan_Skyline_GT-R_R34_-_engine_and_exhaust_sound_(YouTube_GWgYGT9IM4E).webm",
   "via": "Openverse (Wikimedia Commons)"
+ },
+ "commons:celica-st205": {
+  "title": "Toyota WRC Celica ST205 GT-Four (1995)",
+  "creator": "Edvvc",
+  "license": "CC BY-SA 3.0",
+  "url": "https://upload.wikimedia.org/wikipedia/commons/2/2e/Toyota_WRC_Celica_ST205_GT-Four_%281995%29.ogg",
+  "page": "https://commons.wikimedia.org/wiki/File:Toyota_WRC_Celica_ST205_GT-Four_(1995).ogg",
+  "via": "Wikimedia Commons"
+ },
+ "commons:celica-st185": {
+  "title": "Toyota WRC Celica ST185 GT-Four (1992)",
+  "creator": "Edvvc",
+  "license": "CC BY-SA 3.0",
+  "url": "https://upload.wikimedia.org/wikipedia/commons/6/6f/Toyota_WRC_Celica_ST185_GT-Four_%281992%29.ogg",
+  "page": "https://commons.wikimedia.org/wiki/File:Toyota_WRC_Celica_ST185_GT-Four_(1992).ogg",
+  "via": "Wikimedia Commons"
+ },
+ "commons:yaris-evans": {
+  "title": "Evans & Scott test before WRC Croatia 2024 (Toyota GR Yaris Rally1)",
+  "creator": "komiknm",
+  "license": "CC BY 3.0",
+  "url": "https://upload.wikimedia.org/wikipedia/commons/1/18/Evans_%26_Scott_test_before_WRC_Croatia_2024.opus",
+  "page": "https://commons.wikimedia.org/wiki/File:Evans_%26_Scott_test_before_WRC_Croatia_2024.webm",
+  "via": "Wikimedia Commons"
+ },
+ "freesound:193679": {
+  "title": "Interior Rally Racing Car.wav",
+  "creator": "efksound",
+  "license": "Attribution",
+  "url": "https://freesound.org/data/previews/193/193679_hq.mp3",
+  "page": "https://freesound.org/people/efksound/sounds/193679/",
+  "via": "Freesound"
+ },
+ "commons:yaris-ogier": {
+  "title": "Ogier & Landais test before WRC Croatia 2024 (Toyota GR Yaris Rally1)",
+  "creator": "komiknm",
+  "license": "CC BY 3.0",
+  "url": "https://upload.wikimedia.org/wikipedia/commons/8/85/Ogier_%26_Landais_test_before_WRC_Croatia_2024.opus",
+  "page": "https://commons.wikimedia.org/wiki/File:Ogier_%26_Landais_test_before_WRC_Croatia_2024.webm",
+  "via": "Wikimedia Commons"
  }
 }

@@ -34,8 +34,13 @@ The models in public/models were prepared with scripts/models/build-cars.mjs, bu
 (baked transforms, real-wheelbase scale, simplified meshes, webp textures, meshopt compression).
 <!-- sounds:start (written by scripts/audio/pack.py) -->
 - Sound effects and engines found through Openverse (https://openverse.org):
+  - "Toyota WRC Celica ST185 GT-Four (1992)" by Edvvc (CC BY-SA 3.0), https://commons.wikimedia.org/wiki/File:Toyota_WRC_Celica_ST185_GT-Four_(1992).ogg
+  - "Toyota WRC Celica ST205 GT-Four (1995)" by Edvvc (CC BY-SA 3.0), https://commons.wikimedia.org/wiki/File:Toyota_WRC_Celica_ST205_GT-Four_(1995).ogg
+  - "Evans & Scott test before WRC Croatia 2024 (Toyota GR Yaris Rally1)" by komiknm (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Evans_%26_Scott_test_before_WRC_Croatia_2024.webm
+  - "Ogier & Landais test before WRC Croatia 2024 (Toyota GR Yaris Rally1)" by komiknm (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Ogier_%26_Landais_test_before_WRC_Croatia_2024.webm
   - "porsche 911 carrera s autobahn.mp3" by mrpeet (Attribution NonCommercial), https://freesound.org/people/mrpeet/sounds/148780/
   - "Clank Car Crash Collision" by qubodup (Creative Commons 0), https://freesound.org/people/qubodup/sounds/151624/
+  - "Interior Rally Racing Car.wav" by efksound (Attribution), https://freesound.org/people/efksound/sounds/193679/
   - "Car Crash" by squareal (Creative Commons 0), https://freesound.org/people/squareal/sounds/237375/
   - "Ferrari 360 Spider - engine sound " by PritzProductions (Creative Commons 0), https://freesound.org/people/PritzProductions/sounds/241083/
   - "Tires on Gravel Road 1" by OBXJohn (Creative Commons 0), https://freesound.org/people/OBXJohn/sounds/251661/

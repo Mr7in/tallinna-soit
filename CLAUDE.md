@@ -246,5 +246,10 @@
   Lamps (LAMPS / REV) and tailpipes (DEFS exhaust) were read off rear views with a 10 cm grid. Car icons: 3/4 render, cropped, webp.
 - Interiors: the 22B and Evo keep their cabins now (only needles, LEDs and mirror glass are dropped), the Sierra its seats; the BMW
   E30 and Porsche 930 models have no seats, so car.js adds period sports seats (`SEATS`, body frame, they drop with the shell).
-- Sounds: F40 from Freesound V8 recordings, R34 from the Wikimedia Commons R34 recording (upload.wikimedia.org rate-limits this
-  container: download it on Martin's PC and put it in .cache/audio under the record's key), Celica and Rally1 borrow the Evo (4G63).
+- Sounds: F40 from Freesound V8 recordings, R34 from the Wikimedia Commons R34 recording, the Celica from Commons recordings of
+  Toyota's own ST185 (1992) and ST205 (1995) WRC cars, the Rally1 from Commons videos of the GR Yaris Rally1 testing before WRC
+  Croatia 2024 (plus a Freesound rally car interior for the low revs). upload.wikimedia.org and the Commons API do not answer this
+  container: search and download on Martin's PC (device shell, ffmpeg there turns a webm into opus), stage the files and put them
+  in .cache/audio under the record's key, then run do_car with that record (as in the Dec 2026 session).
+- Stage recordings have no idle and a lot of noise: engine.py takes the lowest steady stretch as idle when there is none, and
+  `engine.CONF` (pitch confidence, default 5) was 3.5 for the Celica's short passbys.
