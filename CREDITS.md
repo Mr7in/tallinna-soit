@@ -36,29 +36,28 @@ The models in public/models were prepared with scripts/models/build-cars.mjs, bu
 - Sound effects and engines found through Openverse (https://openverse.org):
   - "Toyota WRC Celica ST185 GT-Four (1992)" by Edvvc (CC BY-SA 3.0), https://commons.wikimedia.org/wiki/File:Toyota_WRC_Celica_ST185_GT-Four_(1992).ogg
   - "Toyota WRC Celica ST205 GT-Four (1995)" by Edvvc (CC BY-SA 3.0), https://commons.wikimedia.org/wiki/File:Toyota_WRC_Celica_ST205_GT-Four_(1995).ogg
+  - "Ferrari F40 - engine and exhaust sound (YouTube yfF5gtwxBzY)" by Car Trends (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Ferrari_F40_-_engine_and_exhaust_sound_%28YouTube_yfF5gtwxBzY%29.opus
+  - "Ford Sierra - engine and exhaust sound (YouTube AB1nUdTS4JA)" by LordTheodore04 (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Ford_Sierra_-_engine_and_exhaust_sound_%28YouTube_AB1nUdTS4JA%29.opus
+  - "Ford Sierra RS Cosworth (tuned, about 600 hp) - engine and exhaust sound (YouTube 7e3q50wwmNE)" by hggi.car (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Ford_Sierra_RS_Cosworth_%28tuned%2C_about_600_hp%29_-_engine_and_exhaust_sound_%28YouTube_7e3q50wwmNE%29.opus
   - "Evans & Scott test before WRC Croatia 2024 (Toyota GR Yaris Rally1)" by komiknm (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Evans_%26_Scott_test_before_WRC_Croatia_2024.webm
   - "Ogier & Landais test before WRC Croatia 2024 (Toyota GR Yaris Rally1)" by komiknm (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Ogier_%26_Landais_test_before_WRC_Croatia_2024.webm
+  - "Nissan 300ZX - engine and exhaust sound (YouTube L7KHDXrBl08)" by Bruh DoIt (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Nissan_300ZX_-_engine_and_exhaust_sound_%28YouTube_L7KHDXrBl08%29.opus
+  - "Nissan 300ZX with modified exhaust - engine and exhaust sound (YouTube 7K9V2Wqq1WA)" by coor_custom (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Nissan_300ZX_with_modified_exhaust_-_engine_and_exhaust_sound_%28YouTube_7K9V2Wqq1WA%29.opus
   - "porsche 911 carrera s autobahn.mp3" by mrpeet (Attribution NonCommercial), https://freesound.org/people/mrpeet/sounds/148780/
   - "Clank Car Crash Collision" by qubodup (Creative Commons 0), https://freesound.org/people/qubodup/sounds/151624/
   - "Interior Rally Racing Car.wav" by efksound (Attribution), https://freesound.org/people/efksound/sounds/193679/
   - "Car Crash" by squareal (Creative Commons 0), https://freesound.org/people/squareal/sounds/237375/
-  - "Ferrari 360 Spider - engine sound " by PritzProductions (Creative Commons 0), https://freesound.org/people/PritzProductions/sounds/241083/
   - "Tires on Gravel Road 1" by OBXJohn (Creative Commons 0), https://freesound.org/people/OBXJohn/sounds/251661/
   - "Fast Collision" by qubodup (Creative Commons 0), https://freesound.org/people/qubodup/sounds/332056/
   - "idle_mitsubishi_lancer_exhaust_rear_side.wav" by gladkiy (Creative Commons 0), https://freesound.org/people/gladkiy/sounds/332387/
   - "MitsubishiLancer_servicearea.wav" by jaromarsalek (Creative Commons 0), https://freesound.org/people/jaromarsalek/sounds/414250/
   - "Big Water Splash" by qubodup (Creative Commons 0), https://freesound.org/people/qubodup/sounds/442773/
-  - "Acceleration of a Sports Car Engine like Ferrari or Lamborghini or Porsche" by florianreichelt (Creative Commons 0), https://freesound.org/people/florianreichelt/sounds/457560/
   - "Big Tree Fall in Forest" by Kinoton (Creative Commons 0), https://freesound.org/people/Kinoton/sounds/494071/
   - "Porsche 911 GT3 Cup Car Engine Ticking Over" by FritzSounds (Attribution NonCommercial), https://freesound.org/people/FritzSounds/sounds/570258/
   - "Car Crash (with Glass)" by magnuswaker (Creative Commons 0), https://freesound.org/people/magnuswaker/sounds/592388/
   - "gear select.wav" by greatsoundstube (Creative Commons 0), https://freesound.org/people/greatsoundstube/sounds/629324/
-  - "Nissan Maxima burnout (04-25-2009).wav" by audible-edge (Creative Commons 0), https://freesound.org/people/audible-edge/sounds/71740/
-  - "Nissan Maxima handbrake turn (04-25-2009).wav" by audible-edge (Creative Commons 0), https://freesound.org/people/audible-edge/sounds/71741/
   - "AE0090 Volvo 740 GLE handbrake turn 01.flac" by audible-edge (Creative Commons 0), https://freesound.org/people/audible-edge/sounds/76804/
   - "vehicle car porsche 911 revving engine motor boxer" by jerry.berumen (Attribution), https://freesound.org/people/jerry.berumen/sounds/772802/
-  - "Ferrari Engine On Front" by Oscar_Patrick (Attribution), https://freesound.org/people/Oscar_Patrick/sounds/812434/
-  - "Nissan 300ZX with modified exhaust - engine and exhaust sound (YouTube 7K9V2Wqq1WA)" by coor_custom (YouTube) (BY 3.0), https://commons.wikimedia.org/wiki/Special:Redirect/page/203177702
   - "Nissan Skyline GT-R R34 - engine and exhaust sound (YouTube GWgYGT9IM4E)" by Wikimedia Commons (BY 3.0), https://commons.wikimedia.org/wiki/File:Nissan_Skyline_GT-R_R34_-_engine_and_exhaust_sound_(YouTube_GWgYGT9IM4E).webm
   - "Mitsubishi Lancer Evolution VI - engine and exhaust sound (YouTube p2UANOqploM)" by prone (YouTube) (BY 3.0), https://commons.wikimedia.org/w/index.php?curid=202119109
 <!-- sounds:end -->

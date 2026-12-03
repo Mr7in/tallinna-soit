@@ -251,5 +251,8 @@
   Croatia 2024 (plus a Freesound rally car interior for the low revs). upload.wikimedia.org and the Commons API do not answer this
   container: search and download on Martin's PC (device shell, ffmpeg there turns a webm into opus), stage the files and put them
   in .cache/audio under the record's key, then run do_car with that record (as in the Dec 2026 session).
+- Real recordings from Commons since Dec 2026 also for the F40 (Ferrari F40), 300ZX (stock 300ZX + one with a modified exhaust) and
+  Sierra (Sierra RS Cosworth + Sierra, CONF 3; it used to borrow the Subaru). Commons has nothing for the 930: the Porsche keeps its
+  Freesound 911 recordings; the Evo already used the Commons Evo VI recording. 22B, Volvo and E30 are Martin's own clips.
 - Stage recordings have no idle and a lot of noise: engine.py takes the lowest steady stretch as idle when there is none, and
   `engine.CONF` (pitch confidence, default 5) was 3.5 for the Celica's short passbys.

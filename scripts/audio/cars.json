@@ -43,7 +43,7 @@
    "turbo 4 cylinder"
   ],
   "cyl": 4,
-  "source": "nothing usable found, uses the rally engine"
+  "source": "Wikimedia Commons: Ford Sierra RS Cosworth (tuned, about 600 hp) - engine and exhaust sound (YouTube 7e3q50wwmNE); Ford Sierra - engine and exhaust sound (YouTube AB1nUdTS4JA) (CONF 3)"
  },
  "porsche": {
   "q": [
@@ -88,7 +88,7 @@
    "v6 engine"
   ],
   "cyl": 6,
-  "source": "Openverse: openverse:03cc226b-e4c9-455e-9a9f-aea42ad8e6aa, freesound:71740, freesound:71741",
+  "source": "Wikimedia Commons: Nissan 300ZX - engine and exhaust sound (YouTube L7KHDXrBl08); Nissan 300ZX with modified exhaust - engine and exhaust sound (YouTube 7K9V2Wqq1WA) (CONF 5)",
   "skip": [
    "freesound:540019"
   ]
@@ -141,6 +141,6 @@
    "v8 engine"
   ],
   "cyl": 8,
-  "source": "Openverse: freesound:241083, freesound:812434, freesound:457560"
+  "source": "Wikimedia Commons: Ferrari F40 - engine and exhaust sound (YouTube yfF5gtwxBzY) (CONF 5)"
  }
 }
