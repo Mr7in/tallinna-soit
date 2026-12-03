@@ -631,7 +631,7 @@ export class Roads {
 		};
 
 		this.names.load( c );
-		Promise.all( [ chunkJson( 'o', kx, ky ), paintFor( c.e0, c.n0, man.chunk ) ] ).then( ( [ d, paint ] ) => {
+		Promise.all( [ chunkJson( 'o', kx, ky ), paintFor( c.e0, c.n0 ) ] ).then( ( [ d, paint ] ) => {
 
 			c.data = d; c.paint = paint; tryBuild();
 			if ( d.gc ) decodeClass( d.gc ).then( arr => {
@@ -1367,20 +1367,41 @@ export class Roads {
 				for ( const t of THREE.ShapeUtils.triangulateShape( pts, [] ) ) Bd.i.push( id[ t[ 0 ] ], id[ t[ 2 ] ], id[ t[ 1 ] ] );
 
 			};
+			// lines: a polyline with a dash pattern (period 0 = solid), walked along its length so the dashes of one line
+			// carry on evenly from chunk to chunk; a double line is two thin ones
 			for ( const L of PT.l ) {
 
 				if ( tick() ) { yield; if ( ! c.alive ) return; }
-				const pts = [];
-				for ( let k = 1; k + 1 < L.length; k += 2 ) pts.push( [ L[ k ] / 100, L[ k + 1 ] / 100 ] );
-				const hw = L[ 0 ] / 200;
-				// along the line in 1.5 m steps so it lies on the street, not through it
-				B.mark.strip( pts, - hw, hw, 0.078, 1.5, yAt );
+				const hw = L[ 0 ] / 200, on = L[ 1 ] / 100, per = L[ 2 ] / 100, ph = L[ 3 ] / 100, pts = [];
+				for ( let k = 5; k + 1 < L.length; k += 2 ) pts.push( [ L[ k ] / 100, L[ k + 1 ] / 100 ] );
+				const put = P => { if ( L[ 4 ] ) { B.mark.strip( P, - 0.11 - hw, - 0.11 + hw, 0.078, 1.5, yAt ); B.mark.strip( P, 0.11 - hw, 0.11 + hw, 0.078, 1.5, yAt ); } else B.mark.strip( P, - hw, hw, 0.078, 1.5, yAt ); };
+				if ( ! per ) { put( pts ); continue; }
+				let s = 0, cur = null;
+				for ( let k = 0; k + 1 < pts.length; k ++ ) {
+
+					const a = pts[ k ], b = pts[ k + 1 ], len = Math.hypot( b[ 0 ] - a[ 0 ], b[ 1 ] - a[ 1 ] );
+					if ( len < 1e-4 ) continue;
+					const at = t => [ a[ 0 ] + ( b[ 0 ] - a[ 0 ] ) * t / len, a[ 1 ] + ( b[ 1 ] - a[ 1 ] ) * t / len ];
+					let t = 0;
+					while ( t < len - 1e-6 ) {
+
+						const m = ( ( s + t + ph ) % per + per ) % per, isOn = m < on - 1e-6;
+						const next = Math.min( len, t + ( isOn ? on - m : per - m ) );
+						if ( isOn ) { if ( ! cur ) cur = [ at( t ) ]; cur.push( at( next ) ); if ( next < len - 1e-6 ) { put( cur ); cur = null; } }
+						else if ( cur ) { put( cur ); cur = null; }
+						t = next;
+
+					}
+
+					s += len;
+
+				}
+
+				if ( cur && cur.length > 1 ) put( cur );
 
 			}
 
-			for ( const R of PT.r ) poly( B.mark, R, 0.079 );
-			for ( const S of PT.s ) poly( B.mark, S, 0.08 );
-			for ( const Q of PT.w ) { if ( tick() ) { yield; if ( ! c.alive ) return; } poly( B.wear, Q, 0.073 ); }
+			for ( const R of PT.q ) poly( B.mark, R, 0.079 );
 
 		}
 

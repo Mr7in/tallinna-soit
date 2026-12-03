@@ -1,22 +1,26 @@
-// Road paint traced from the 10 cm orthophoto (scripts/paint: extract-paint.py, pack-paint.py), not computed from OSM.
-// public/paint/index.json lists the covered boxes (L-EST metres); inside them a road chunk draws this paint instead of the
-// computed lane lines, zebras, stop lines and arrows, and takes its parked cars from the photo. One pack per square kilometre.
+// Road paint planned for the whole map (scripts/paint/plan-paint.py): every line is a clean polyline along the smooth axis of
+// its carriageway, placed where the 10 cm orthophoto shows it (computed from the lanes where there is no photo). The game
+// only draws it. public/paint/index.json lists the packs (one per square kilometre, q_<Ekm>_<Nkm>.json); a chunk:
+//   l: lines [ width, dash on, dash period, dash phase, double, x, z, x, z, ... ]   (centimetres; period 0 = solid)
+//   q: quads [ x, z ] x 4 (zebra stripes, stop lines)      c: parked cars [ x, z, yaw x 1000 ] (where traced)
 const packs = new Map();
 let index = null;
 
 function loadIndex() {
 
-	if ( ! index ) index = fetch( './paint/index.json' ).then( r => r.ok ? r.json() : { boxes: [] } ).catch( () => ( { boxes: [] } ) );
+	if ( ! index ) index = fetch( './paint/index.json' ).then( r => r.ok ? r.json() : { packs: [] } ).then( I => ( { set: new Set( I.packs || [] ) } ) ).catch( () => ( { set: new Set() } ) );
 	return index;
 
 }
 
-// the chunk's traced paint (centimetres, see pack-paint.py), or null where the photo has not been traced
-export async function paintFor( e0, n0, size = 250 ) {
+const EMPTY = { l: [], q: [], c: null };
+// the chunk's paint, or null when the map has no paint plan at all (then roads.js computes paint as before)
+export async function paintFor( e0, n0 ) {
 
 	const I = await loadIndex();
-	if ( ! I.boxes.some( ( [ E0, N0, E1, N1 ] ) => e0 >= E0 && n0 >= N0 && e0 + size <= E1 && n0 + size <= N1 ) ) return null;
-	const id = `p_${Math.floor( e0 / 1000 )}_${Math.floor( n0 / 1000 )}`;
+	if ( ! I.set.size ) return null;
+	const id = `q_${Math.floor( e0 / 1000 )}_${Math.floor( n0 / 1000 )}`;
+	if ( ! I.set.has( id ) ) return EMPTY;
 	let p = packs.get( id );
 	if ( ! p ) {
 
@@ -27,6 +31,6 @@ export async function paintFor( e0, n0, size = 250 ) {
 	}
 
 	const P = await p;
-	return P && P[ `${e0}_${n0}` ] || ( P ? { l: [], r: [], s: [], w: [], c: [] } : null );
+	return P && P[ `${e0}_${n0}` ] || EMPTY;
 
 }

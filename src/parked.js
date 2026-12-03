@@ -175,7 +175,7 @@ export class ParkedCars {
 		const Y = new THREE.Vector3( 0, 1, 0 ), ONE = new THREE.Vector3( 1, 1, 1 );
 		let seen = 0;
 		// traced from the orthophoto (src/paint.js): the cars that really stand there, the way they stand
-		if ( c.paint ) {
+		if ( c.paint && c.paint.c ) {
 
 			for ( let k = 0; k < c.paint.c.length; k ++ ) {
 

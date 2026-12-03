@@ -4,7 +4,7 @@
 # Writes OUT_PREFIX-<i>.jpg: game left, photo right. Software WebGL: a picture takes a minute or two.
 import asyncio, os, sys, cv2, numpy as np
 from playwright.async_api import async_playwright
-OF = os.environ.get( 'OF', '/home/claude/cache/of' )
+OF = os.environ.get( 'OF', '.cache/of' )
 PREFIX = sys.argv[ 1 ]; SPOTS = [ tuple( map( float, a.split( ',' ) ) ) for a in sys.argv[ 2: ] ]
 PX = 900
 

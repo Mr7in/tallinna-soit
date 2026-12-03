@@ -163,18 +163,27 @@
 - Keep events few: free plan is 100 000 data points and 100 000 Worker requests a day. Never send an event per frame or per second.
 - `?notrack` in the URL and localhost send nothing.
 
-## Paint traced from the orthophoto (Dec 2026, pilot: Mustamäe tee, E 537..541 km, N 6584..6589 km)
-- Martin wants road paint 1:1 from the aerial photo, never computed. The public WMS (kaart.maaamet.ee EESTIFOTO) is too soft for it
-  (~20 cm, tyre-track bands look like lines); the geoportal's urban orthophoto is 10 cm GeoTIFF per 1 km sheet (NNNEEE = N km - 6000,
-  E km), free, no login: `scripts/paint/fetch-ortho.sh OUT E0km N0km E1km N1km` (newest year, 2023 for Tallinn, 26 MB a sheet).
-- `python3 scripts/paint/fetch-tar-box.py TAR E0 N0 E1 N1` (TAR land cover for the box), then
-  `OF=<sheets> python3 scripts/paint/extract-paint.py TAR OUT E0 N0 E1 N1` (96 m tiles, ~25 min for 20 km2 on 2 cores):
-  oriented line filter -> skeleton -> straight segments (lines, dashes); broad paint -> rectangles (zebras, stop lines);
-  car-sized blobs masked out (and, in yards, kept as parked cars with their heading); wheel tracks 0.95 m either side of every line.
-  Arrows are not traced yet (car glints look the same). Debug: DEBUG=1 ONE=e,n ..., then scripts/paint/show-tile.py.
-- `python3 scripts/paint/pack-paint.py OUT/tiles E0 N0 E1 N1` -> public/paint/p_<Ekm>_<Nkm>.json + index.json (covered boxes).
-  src/paint.js loads them; roads.js draws them instead of lane lines, `ml`, zebras, stop lines and arrows inside the boxes
-  (wear: thin dark film, material `wear`), parked.js places the photo's cars there instead of the made-up stalls.
-- Check: `npx vite --port 5173 --host 127.0.0.1` and `python3 scripts/paint/topview.py /tmp/tv/x "E,N,size"` (game from above
-  next to the photo). Do not edit src/ while it runs (vite reloads the page).
-- 25 MB for the 20 km2 pilot: before all of Tallinn, move the packs to R2 (like the facades) instead of public/.
+## Road paint: one plan for the whole map (Dec 2026, replaces both the pixel trace and the paint computed in roads.js)
+- Martin: lines must be straight, never on top of each other, no zigzags, and feel like real Tallinn. Tracing the photo pixel by
+  pixel gave squiggles; computing per OSM way gave side steps at every joint. Now `scripts/paint/plan-paint.py` plans all paint once:
+  - axes.py: painted pieces (mark > 0) are joined into chains (straight on through junctions) and get a smooth axis (penalised fit
+    on third differences, then stretches straight within 20 cm made exactly straight).
+  - strip.py: the 10 cm orthophoto unrolled along the axis (u along, v across). detect.py reads it row by row: a lane line is a
+    row position fitted over tens of metres (constant, one slope, or pieces of 30 m and more) plus solid / dashed stretches
+    (dash patterns snapped to 1/4, 3/4, x/6, x/8, x/12 m); zebras and stop lines are columns. Cars are masked.
+  - The line is drawn again from those numbers along the smooth axis: the photo says where, the axis gives the shape.
+  - Where the photo shows nothing (trees, worn paint) or a car queue hides the road, lanes are computed from the piece (same rules
+    as before: lanes by width, 3.6 m cap) on the same axis; computed lines stop where another painted chain crosses, solid for 20 m before.
+  - One 0.3 m grid for the whole map: no line within a cell or two of an earlier one (photo lines first, bigger roads first).
+  - Map crossings (OSM `x`) are added where the photo has no zebra within 9 m.
+- Photo sheets: all 410 km squares with painted roads have a 10 cm sheet (also outside Tallinn; `scripts/paint/fetch-ortho.sh`,
+  11 GB, 15 min). Run: `OF=<sheets> J=2 python3 scripts/paint/plan-paint.py` (15 min, needs public/city), writes
+  public/paint/q_<Ekm>_<Nkm>.json + index.json (447 packs, about 6 MB). Preview without the game:
+  `DEBUG=out.jpg python3 scripts/paint/plan-paint.py E N SIZE` (plan over the photo, and out-g.jpg as the game would paint it).
+- src/paint.js loads the packs; roads.js draws `l` (polyline, dash on / period / phase so dashes carry on across chunks, double flag)
+  and `q` (quads) and, when the index exists, draws no computed lane lines, `ml`, zebras, stop lines or arrows at all.
+- Not planned yet: lane arrows (the OSM ones sat in computed lanes), wheel-track film, paint on streets OSM calls unmarked.
+- Parked cars traced in the Dec pilot (Mustamäe tee box) live in scripts/paint/cars/p_*.json and are copied into the packs (`c`).
+- Known bug in the published map: piece index 12 (way id) is null because prepare-extra sets `uid` after writing the pieces
+  (the planner does not need it; fix the order before the next map build).
+- Game from above for checks: scripts/paint/topview.py (slow: software WebGL, minutes a picture).

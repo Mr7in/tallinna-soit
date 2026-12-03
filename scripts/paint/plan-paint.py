@@ -1,0 +1,395 @@
+# The road paint of the whole map, planned once and drawn by the game as it is (src/paint.js, roads.js).
+#
+# Why: paint traced from the aerial photo pixel by pixel came out squiggly, and paint computed way by way from OSM tags
+# jumped sideways where one way met the next. Here every painted carriageway run (a chain of ways, axes.py) gets one
+# smooth axis, the 10 cm orthophoto is unrolled along it (strip.py) and read row by row (detect.py): a line is "this far
+# left of the axis, from here to there, solid or dashed like so". The line is then drawn again from those few numbers
+# along the smooth axis. So the photo decides WHERE the paint is and the axis decides its SHAPE: straight where the
+# street is straight, one clean curve where it bends, parallel lanes, nothing hand drawn.
+# Where there is no photo (outside the urban sheets) or the photo shows too little (trees, worn paint), the lines are
+# computed from the lanes of the ways, on the same axis. Lines never lie on top of each other (one grid for the whole
+# map), and computed lines stop where another painted carriageway crosses.
+#
+#   OF=<folder of NNNEEE.tif sheets> python3 scripts/paint/plan-paint.py [E0 N0 E1 N1]     -> public/paint/q_<Ekm>_<Nkm>.json
+#   DEBUG=out.jpg python3 scripts/paint/plan-paint.py E N SIZE                              -> the plan drawn over the photo
+import json, os, sys, math, collections, multiprocessing as mp, time
+import numpy as np, cv2
+from scipy.spatial import cKDTree
+sys.path.insert( 0, os.path.dirname( os.path.abspath( __file__ ) ) )
+import citydata as C, axes as A, strip as ST, detect as D
+
+OF = os.environ.get( 'OF', '.cache/of' )
+CH = 250; GE, GN = 40500, 5993000
+args = [ float( a ) for a in sys.argv[ 1: ] ]
+DEBUG = os.environ.get( 'DEBUG' )
+if DEBUG: E_, N_, S_ = args; BOX = ( E_ - S_ / 2 - 150, N_ - S_ / 2 - 150, E_ + S_ / 2 + 150, N_ + S_ / 2 + 150 ); LOAD = ( BOX[ 0 ] - 1200, BOX[ 1 ] - 1200, BOX[ 2 ] + 1200, BOX[ 3 ] + 1200 )
+elif len( args ) == 4: BOX = tuple( args ); LOAD = ( BOX[ 0 ] - 1500, BOX[ 1 ] - 1500, BOX[ 2 ] + 1500, BOX[ 3 ] + 1500 )
+else: BOX = None; LOAD = None
+
+# ---------------- the map ----------------
+t0 = time.time()
+RAW = list( C.chunks( box = LOAD ) )
+P = A.pieces( box = LOAD ) if False else None
+def _pieces():
+	out = []; seen = set()
+	for cx, cy, d in RAW:
+		for w in d.get( 'w', [] ):
+			X = w[ 11 ] if len( w ) > 11 and w[ 11 ] else None; f = w[ 7 ]
+			if len( f ) < 4: continue
+			key = ( f[ 0 ], f[ 1 ], f[ -2 ], f[ -1 ], len( f ) )
+			if key in seen: continue
+			seen.add( key )
+			out.append( dict( kind = w[ 0 ], width = w[ 1 ], lanes = w[ 2 ] or 1, oneway = w[ 3 ], type = w[ 4 ], surf = w[ 6 ], lanesF = ( w[ 8 ] or 0 ) if len( w ) > 8 else 0,
+				tram = w[ 10 ] if len( w ) > 10 else 0, mark = X[ 0 ] if X else 0, pts = np.array( f, float ).reshape( -1, 2 ) ) )
+	return out
+P = _pieces()
+CHAINS = A.chains( P, lambda p: p[ 'mark' ] and not p[ 'surf' ] and p[ 'width' ] >= 4.6 )
+# carriageway polygons of the base map, by chunk
+AREAS = collections.defaultdict( list )
+for cx, cy, d in RAW:
+	for a in d.get( 'a', [] ):
+		if a[ 0 ] == 4: AREAS[ ( cx, cy ) ].append( np.array( a[ 1 ], float ).reshape( -1, 2 ) )
+def areas_near( q, pad = 40 ):
+	out = []; x0, z0 = q.min( 0 ) - pad; x1, z1 = q.max( 0 ) + pad
+	for cx in range( int( ( x0 + C.OE - GE ) // CH ), int( ( x1 + C.OE - GE ) // CH ) + 1 ):
+		for cy in range( int( ( C.ON - z1 - GN ) // CH ), int( ( C.ON - z0 - GN ) // CH ) + 1 ): out += AREAS.get( ( cx, cy ), [] )
+	return out
+print( len( P ), 'pieces,', len( CHAINS ), 'painted chains', round( time.time() - t0 ), 's', flush = True )
+
+AX = [ None ] * len( CHAINS )
+def chain_axis( ci ):
+	ch = CHAINS[ ci ]; ax = A.axis( P, ch ); q = ax[ 'q' ]; n = len( q )
+	pc = [ P[ ch[ k ][ 0 ] ] for k in ax[ 'piece' ] ]
+	ax[ 'hw' ] = np.array( [ p[ 'width' ] / 2 for p in pc ] ); ax[ 'pk' ] = ax[ 'piece' ]
+	ax[ 't' ], ax[ 'n' ] = ST.frame( q )
+	return ax
+
+def at( ax, u, v ):
+	"""world points of strip positions (u metres along the 1 m axis points, v left of it)"""
+	q = ax[ 'q' ]; n = len( q ); u = np.clip( np.asarray( u, float ), 0, n - 1 ); i = np.minimum( u.astype( int ), n - 2 ); f = u - i
+	c = q[ i ] * ( 1 - f )[ :, None ] + q[ i + 1 ] * f[ :, None ]; nn = ax[ 'n' ][ i ] * ( 1 - f )[ :, None ] + ax[ 'n' ][ i + 1 ] * f[ :, None ]
+	nn /= np.linalg.norm( nn, axis = 1 )[ :, None ] + 1e-12
+	return c + nn * np.asarray( v, float )[ :, None ]
+
+# ---------------- computed lanes (no photo) ----------------
+def laneW( W, n ): l = W / max( 1, n ); return 3.6 if l > 3.9 else l
+def lanes_by_width( W, n, f, oneway ):
+	if oneway or W < 9 or n < 2: return n, f
+	m = max( 2, round( W / 3.5 ) ); fw = f if f > 0 else n // 2; bw = n - fw
+	g = ( ( m + 1 ) // 2 if fw >= bw else ( m - 1 ) // 2 ) if m % 2 else m // 2
+	return m, g
+def lane_lines( p ):
+	"""[ ( offset, type ) ]: 0 lane line, 1 dashed centre, 2 solid centre, 3 double solid, 4 edge line"""
+	W = p[ 'width' ]; n, f = lanes_by_width( W, max( 1, p[ 'lanes' ] ), p[ 'lanesF' ], p[ 'oneway' ] ); hw = W / 2; out = []
+	lw = laneW( W, n )
+	if p[ 'oneway' ]: out += [ ( hw - lw * k, 0 ) for k in range( 1, n ) ]
+	elif n >= 2:
+		mid = 0.0
+		if 0 < f < n:
+			mid = -hw + W / n * f
+			out += [ ( mid - lw * k, 0 ) for k in range( 1, f ) ] + [ ( mid + lw * k, 0 ) for k in range( 1, n - f ) ]
+		else:
+			per = max( 1, n // 2 ); lh = laneW( hw, per )
+			for k in range( 1, per ): out += [ ( -lh * k, 0 ), ( lh * k, 0 ) ]
+		out.append( ( mid, 3 if n >= 4 else 2 if n == 3 else 1 ) )
+	if p[ 'mark' ] == 2: out += [ ( hw - 0.3, 4 ), ( -hw + 0.3, 4 ) ]
+	return out
+
+# ---------------- one chain ----------------
+ORTHO = None
+def have_photo( q ):
+	for p in q[ ::60 ]:
+		if os.path.exists( f'{OF}/{int( ( C.ON - p[ 1 ] ) // 1000 ) - 6000}{int( ( p[ 0 ] + C.OE ) // 1000 )}.tif' ): return True
+	return False
+
+def smooth_v( u, kn ):
+	"""v at the positions u from the knots, the corners rounded over about 12 m"""
+	ku = [ k[ 0 ] for k in kn ]; kv = [ k[ 1 ] for k in kn ]
+	if len( kn ) <= 2 and kv[ 0 ] == kv[ -1 ]: return np.full( len( u ), kv[ 0 ] )
+	uu = np.arange( math.floor( u[ 0 ] ) - 8, math.ceil( u[ -1 ] ) + 9, 0.5 ); vv = np.interp( uu, ku, kv )
+	if len( kn ) > 2: vv = np.convolve( np.pad( vv, 12, 'edge' ), np.ones( 25 ) / 25, 'valid' )
+	return np.interp( u, uu, vv )
+
+def do_chain( ci ):
+	global ORTHO
+	ax = chain_axis( ci ); q = ax[ 'q' ]; n = len( q ); L = n - 1; ch = CHAINS[ ci ]
+	res = dict( ci = ci, lines = [], quads = [], seen = 0.0 )
+	if L < 6: return res
+	if BOX is not None:
+		e = q[ :, 0 ] + C.OE; nn = C.ON - q[ :, 1 ]
+		if e.max() < BOX[ 0 ] - 60 or e.min() > BOX[ 2 ] + 60 or nn.max() < BOX[ 1 ] - 60 or nn.min() > BOX[ 3 ] + 60: return res
+	kind = min( P[ i ][ 'kind' ] for i, r in ch ); hwm = float( ax[ 'hw' ].max() )
+	# long chains (a motorway runs for 30 km) are read in sections of 1.2 km that overlap by 40 m: the strips stay small, and
+	# what both sections find in the overlap is one line after the tidying
+	full = ax; cov = np.zeros( n ); seen_n = 0
+	for a0 in ( range( 0, max( 1, L - 80 ), 1200 ) if have_photo( q ) else [] ):
+		b0 = min( n, a0 + 1241 )
+		if n - b0 < 120: b0 = n
+		ax = dict( q = full[ 'q' ][ a0:b0 ], n = full[ 'n' ][ a0:b0 ], t = full[ 't' ][ a0:b0 ], hw = full[ 'hw' ][ a0:b0 ] ); q = ax[ 'q' ]; ns = len( q )
+		if ORTHO is None: ORTHO = ST.Ortho( OF )
+		half = min( 16.0, float( ax[ 'hw' ].max() ) + 2.0 )
+		ar = areas_near( q )
+		G, S, K, M = ST.unroll( ORTHO, q, half, ar if ar else None )
+		if K.any():
+			hwc = np.interp( np.arange( G.shape[ 1 ] ) * ST.PX, np.arange( ns ), ax[ 'hw' ] )
+			thin, broad, cross, valid, v, edge, car = D.response( G, K, M, hwc )
+			zb = D.zebras( broad, thin, valid, v ); sl = D.stoplines( cross, valid, v, zb )
+			det = D.lines( thin, edge, v, zb )
+			# zebra crossings: even stripes over the span the photo shows, as long as the photo shows them
+			for u0, u1, cs, sw in zb:
+				cs = sorted( cs ); pitch = float( np.median( np.diff( cs ) ) ); m = int( round( ( cs[ -1 ] - cs[ 0 ] ) / pitch ) ) + 1
+				pitch = ( cs[ -1 ] - cs[ 0 ] ) / max( 1, m - 1 ); swd = min( 0.55, max( 0.4, sw ) )
+				ua, ub = u0 + 0.1, u1 - 0.1
+				if ub - ua < 2.5: mid = ( ua + ub ) / 2; ua, ub = mid - 1.25, mid + 1.25
+				for k in range( m ):
+					c = cs[ 0 ] + k * pitch
+					res[ 'quads' ].append( at( ax, [ ua, ub, ub, ua ], [ c - swd / 2, c - swd / 2, c + swd / 2, c + swd / 2 ] ) )
+			for u, v0, v1 in sl: res[ 'quads' ].append( at( ax, [ u - 0.2, u + 0.2, u + 0.2, u - 0.2 ], [ v0, v0, v1, v1 ] ) )
+			# a queue of cars hides the paint and their roofs fake it: where cars fill more than a fifth of the carriageway over
+			# 20 m the photo is not trusted and the lanes are computed
+			cf = ( car & valid ).sum( 0 ) / np.maximum( valid.sum( 0 ), 1 ); cf = np.convolve( cf, np.ones( 200 ) / 200, 'same' )
+			blocked = [ ( a * ST.PX - 2, b * ST.PX + 2 ) for a, b in D.runs( cf > 0.2 ) ]
+			for l in det:
+				parts = []
+				for a, b, on, per, ph in l[ 'parts' ]:
+					segs = [ ( a, b ) ]
+					for z0, z1 in blocked:
+						nx = []
+						for s0, s1 in segs:
+							if z1 <= s0 or z0 >= s1: nx.append( ( s0, s1 ) ); continue
+							if z0 - s0 > 8: nx.append( ( s0, z0 ) )
+							if s1 - z1 > 8: nx.append( ( z1, s1 ) )
+						segs = nx
+					parts += [ ( s0, s1, on, per, ph ) for s0, s1 in segs ]
+				l[ 'parts' ] = parts
+			# where along the chain the photo gave lines: there the computed ones are not needed
+			for l in det:
+				for p in l[ 'parts' ]: cov[ a0 + int( p[ 0 ] ):a0 + int( p[ 1 ] ) + 1 ] = 1
+			for z0, z1 in blocked: cov[ a0 + max( 0, int( z0 ) ):a0 + int( z1 ) + 1 ] = 0
+			zcut = [ ( z[ 0 ] - 0.4, z[ 1 ] + 0.4, min( z[ 2 ] ) - 1.2, max( z[ 2 ] ) + 1.2 ) for z in zb ]
+			for l in det:
+				kn = D.fitline( l[ 'ku' ], l[ 'kv' ] ); dbl = l[ 'wide' ] >= 0.34
+				for a, b, on, per, ph in l[ 'parts' ]:
+					# cut out the zebra crossings the line runs through
+					segs = [ ( a, b ) ]
+					vm = float( np.interp( ( a + b ) / 2, [ k[ 0 ] for k in kn ], [ k[ 1 ] for k in kn ] ) )
+					for z0, z1, w0, w1 in zcut:
+						if not w0 <= vm <= w1: continue
+						nx = []
+						for s0, s1 in segs:
+							if z1 <= s0 or z0 >= s1: nx.append( ( s0, s1 ) ); continue
+							if z0 - s0 > 1: nx.append( ( s0, z0 ) )
+							if s1 - z1 > 1: nx.append( ( z1, s1 ) )
+						segs = nx
+					for s0, s1 in segs:
+						u = np.unique( np.r_[ np.arange( s0, s1, 0.5 ), s1 ] ); pts = at( ax, u, smooth_v( u, kn ) )
+						res[ 'lines' ].append( dict( pts = pts, w = 0.1 if dbl and not on else 0.15 if kind == 1 and not on else 0.12, on = on, per = per, ph = s0 - ph if on else 0, dbl = bool( dbl and not on ), src = 0, kind = kind, len = s1 - s0 ) )
+		if b0 >= n: break
+	ax = full; q = ax[ 'q' ]
+	use_photo = np.convolve( np.pad( cov, 30, 'edge' ), np.ones( 61 ) / 61, 'valid' ) >= 0.3
+	# ---- computed lines where the photo gave none ----
+	if not use_photo.all():
+		u = np.arange( n, dtype = float )
+		for k, ( pi, rev ) in enumerate( ch ):
+			idx = np.flatnonzero( ( ax[ 'pk' ] == k ) & ~use_photo )
+			if len( idx ) < 4: continue
+			p = P[ pi ]
+			for a, b in D.runs( np.r_[ np.diff( idx ) == 1, False ] | np.r_[ False, np.diff( idx ) == 1 ] ):
+				ii = idx[ a:b ]
+				for off, t in lane_lines( p ):
+					o = -off if rev else off
+					res[ 'lines' ].append( dict( pts = at( ax, ii.astype( float ), np.full( len( ii ), o ) ), w = 0.15 if p[ 'mark' ] == 2 else 0.12, on = 0 if t >= 2 else ( 3.0 if p[ 'mark' ] == 2 else 1.0 ), per = 12.0 if p[ 'mark' ] == 2 else 4.0, ph = float( ii[ 0 ] ), dbl = t == 3, src = 1, kind = kind, len = float( len( ii ) ), t = t, ci = ci ) )
+	return res
+
+# ---------------- everything, then tidy ----------------
+def main():
+	todo = list( range( len( CHAINS ) ) )
+	J = int( os.environ.get( 'J', 2 ) ); out = []; t1 = time.time()
+	if J > 1 and not DEBUG:
+		with mp.Pool( J ) as pool:
+			for k, r in enumerate( pool.imap_unordered( do_chain, todo, chunksize = 4 ) ):
+				out.append( r )
+				if k % 200 == 0: print( k, '/', len( todo ), round( time.time() - t1 ), 's', flush = True )
+	else: out = [ do_chain( ci ) for ci in todo ]
+	out.sort( key = lambda r: r[ 'ci' ] )
+	lines = [ l for r in out for l in r[ 'lines' ] ]; quads = [ qd for r in out for qd in r[ 'quads' ] ]
+	print( len( lines ), 'lines', len( quads ), 'quads', round( time.time() - t1 ), 's', flush = True )
+	# ---- computed lines stop where another painted carriageway crosses; the 20 m before that are solid ----
+	comp = [ l for l in lines if l[ 'src' ] ]
+	if comp:
+		sx, sz, st, sh, sc = [], [], [], [], []
+		for ci in range( len( CHAINS ) ):
+			ax = chain_axis( ci ) if True else None
+			sx.append( ax[ 'q' ] ); st.append( ax[ 't' ] ); sh.append( ax[ 'hw' ] ); sc.append( np.full( len( ax[ 'q' ] ), ci ) )
+		SX = np.vstack( sx ); STT = np.vstack( st ); SH = np.concatenate( sh ); SC = np.concatenate( sc ); tree = cKDTree( SX )
+		keep_lines = []
+		for l in comp:
+			pts = l[ 'pts' ]; tg = np.gradient( pts, axis = 0 ); tg /= np.linalg.norm( tg, axis = 1 )[ :, None ] + 1e-12
+			cut = np.zeros( len( pts ), bool )
+			for i, nb in enumerate( tree.query_ball_point( pts, 14.0 ) ):
+				if not nb: continue
+				nb = np.array( nb ); m = SC[ nb ] != l[ 'ci' ]
+				if not m.any(): continue
+				nb = nb[ m ]; d = np.linalg.norm( SX[ nb ] - pts[ i ], axis = 1 )
+				cut[ i ] = bool( ( ( d <= SH[ nb ] + 0.2 ) & ( np.abs( STT[ nb ] @ tg[ i ] ) < 0.9 ) ).any() )
+			if not cut.any(): keep_lines.append( l ); continue
+			for a, b in D.runs( ~cut ):
+				if b - a < 4: continue
+				part = dict( l, pts = pts[ a:b ], ph = l[ 'ph' ] + a, len = float( b - a ) )
+				if l[ 'on' ] and ( a > 0 or b < len( pts ) ) and l.get( 't', 0 ) in ( 0, 1 ):
+					# solid for the last 20 m before the junction, dashed in between
+					s0 = a + ( 20 if a > 0 else 0 ); s1 = b - ( 20 if b < len( pts ) else 0 )
+					if s1 - s0 < 8: keep_lines.append( dict( part, on = 0 ) ); continue
+					if a > 0: keep_lines.append( dict( part, pts = pts[ a:s0 + 1 ], on = 0, len = float( s0 - a ) ) )
+					keep_lines.append( dict( part, pts = pts[ s0:s1 + 1 ], ph = l[ 'ph' ] + s0, len = float( s1 - s0 ) ) )
+					if b < len( pts ): keep_lines.append( dict( part, pts = pts[ s1:b ], on = 0, len = float( b - s1 ) ) )
+				else: keep_lines.append( part )
+		lines = [ l for l in lines if not l[ 'src' ] ] + keep_lines
+	# ---- no line on top of another: photo lines first (bigger roads, longer lines), then the computed ones ----
+	CELL = 0.3; occ = set()
+	lines.sort( key = lambda l: ( l[ 'src' ], l[ 'kind' ], -l[ 'len' ] ) )
+	final = []
+	for l in lines:
+		pts = l[ 'pts' ]
+		d = np.r_[ 0, np.cumsum( np.linalg.norm( np.diff( pts, axis = 0 ), axis = 1 ) ) ]
+		if d[ -1 ] < 1.5: continue
+		s = np.arange( 0, d[ -1 ], 0.25 ); sp = np.stack( [ np.interp( s, d, pts[ :, 0 ] ), np.interp( s, d, pts[ :, 1 ] ) ], 1 )
+		ix = np.floor( sp[ :, 0 ] / CELL ).astype( np.int64 ); iz = np.floor( sp[ :, 1 ] / CELL ).astype( np.int64 )
+		R = 2 if l[ 'src' ] else 1; dup = np.zeros( len( s ), bool )
+		for dx in range( -R, R + 1 ):
+			for dz in range( -R, R + 1 ):
+				keys = ( ( ix + dx ) * 4000003 + ( iz + dz ) ).tolist(); dup |= np.fromiter( ( k in occ for k in keys ), bool, len( keys ) )
+		# short overlaps (a crossing line) do not cut; short leftovers go
+		for a, b in D.runs( dup ):
+			if ( b - a ) * 0.25 < 1.5: dup[ a:b ] = False
+		for a, b in D.runs( ~dup ):
+			if ( b - a ) * 0.25 < ( 3 if l[ 'on' ] else 2 ): dup[ a:b ] = True
+		if dup.all(): continue
+		for a, b in D.runs( ~dup ):
+			m = ( d >= s[ a ] ) & ( d <= s[ b - 1 ] ); sub = np.vstack( [ sp[ a ], pts[ m ], sp[ b - 1 ] ] )
+			final.append( dict( l, pts = sub, ph = l[ 'ph' ] + s[ a ] ) )
+			occ.update( ( ix[ a:b ] * 4000003 + iz[ a:b ] ).tolist() )
+	print( len( final ), 'lines after tidying', round( time.time() - t1 ), 's', flush = True )
+	return final, quads
+
+def simplify( pts, tol = 0.02 ):
+	if len( pts ) < 3: return pts
+	return cv2.approxPolyDP( pts.astype( np.float32 ).reshape( -1, 1, 2 ), tol, False ).reshape( -1, 2 ).astype( float )
+
+def clip_chunks( pts ):
+	"""the polyline cut at the 250 m chunk borders: [ ( cx, cy, pts, distance of its first point along the line ) ]"""
+	out = []; d = np.r_[ 0, np.cumsum( np.linalg.norm( np.diff( pts, axis = 0 ), axis = 1 ) ) ]
+	# cut every segment at the grid lines it crosses
+	P2 = [ pts[ 0 ] ]; D2 = [ 0.0 ]
+	for i in range( len( pts ) - 1 ):
+		a, b = pts[ i ], pts[ i + 1 ]; ts = []
+		for ax_, org, sgn in ( ( 0, GE - C.OE, 1 ), ( 1, C.ON - GN, -1 ) ):
+			lo, hi = sorted( ( a[ ax_ ], b[ ax_ ] ) )
+			if hi - lo < 1e-9: continue
+			k0 = math.ceil( ( sgn * ( lo if sgn > 0 else hi ) - sgn * org ) / CH - 1e-9 ) if False else None
+			g0 = math.floor( ( lo - org ) / CH ) * CH + org
+			g = g0
+			while g <= hi:
+				if lo < g < hi: ts.append( ( g - a[ ax_ ] ) / ( b[ ax_ ] - a[ ax_ ] ) )
+				g += CH
+		for t in sorted( ts ): P2.append( a + ( b - a ) * t ); D2.append( d[ i ] + ( d[ i + 1 ] - d[ i ] ) * t )
+		P2.append( b ); D2.append( d[ i + 1 ] )
+	P2 = np.array( P2 ); cur = None; run = []
+	for i in range( len( P2 ) - 1 ):
+		m = ( P2[ i ] + P2[ i + 1 ] ) / 2
+		key = ( int( ( m[ 0 ] + C.OE - GE ) // CH ), int( ( C.ON - m[ 1 ] - GN ) // CH ) )
+		if key != cur:
+			if cur is not None and len( run ) > 1: out.append( ( cur, np.array( run ), s0 ) )
+			cur = key; run = [ P2[ i ] ]; s0 = D2[ i ]
+		run.append( P2[ i + 1 ] )
+	if cur is not None and len( run ) > 1: out.append( ( cur, np.array( run ), s0 ) )
+	return out
+
+def write( final, quads ):
+	cm = lambda a: [ int( round( float( x ) * 100 ) ) for x in np.asarray( a ).ravel() ]
+	packs = collections.defaultdict( lambda: collections.defaultdict( lambda: { 'l': [], 'q': [] } ) )
+	def chunk( key ):
+		e0 = GE + key[ 0 ] * CH; n0 = GN + key[ 1 ] * CH
+		return packs[ f'q_{e0 // 1000}_{n0 // 1000}' ][ f'{e0}_{n0}' ]
+	inbox = lambda key: BOX is None or ( BOX[ 0 ] <= GE + key[ 0 ] * CH + 125 <= BOX[ 2 ] and BOX[ 1 ] <= GN + key[ 1 ] * CH + 125 <= BOX[ 3 ] )
+	nl = 0
+	for l in final:
+		for key, pts, s0 in clip_chunks( simplify( l[ 'pts' ] ) ):
+			if not inbox( key ) or len( pts ) < 2: continue
+			per = l[ 'per' ] if l[ 'on' ] else 0
+			ph = ( ( l[ 'ph' ] + s0 ) % per ) if per else 0
+			chunk( key )[ 'l' ].append( [ int( round( l[ 'w' ] * 100 ) ), int( round( l[ 'on' ] * 100 ) ), int( round( per * 100 ) ), int( round( ph * 100 ) ), 1 if l[ 'dbl' ] else 0 ] + cm( pts ) ); nl += 1
+	for qd in quads:
+		m = qd.mean( 0 ); key = ( int( ( m[ 0 ] + C.OE - GE ) // CH ), int( ( C.ON - m[ 1 ] - GN ) // CH ) )
+		if inbox( key ): chunk( key )[ 'q' ].append( cm( qd ) )
+	# zebra crossings and stop lines of the map (OSM) where the photo gave none: a crossing with no photo crossing within 9 m,
+	# stop lines only where there is no photo at all
+	qc = np.array( [ qd.mean( 0 ) for qd in quads ] ) if quads else np.zeros( ( 0, 2 ) ); qt = cKDTree( qc ) if len( qc ) else None
+	zs = []; nz = 0
+	for cx, cy, d in RAW:
+		if not inbox( ( cx, cy ) ): continue
+		X = d.get( 'x', [] )
+		for k in range( 0, len( X ), 4 ):
+			x, z, yaw, w = X[ k:k + 4 ]
+			if any( math.hypot( x - a, z - b ) < 6 for a, b in zs[ -40: ] ): continue
+			if qt is not None and qt.query_ball_point( [ x, z ], 9.0 ): continue
+			zs.append( ( x, z ) ); ax_, az = math.sin( yaw ), math.cos( yaw ); n = max( 2, int( ( w - 0.6 ) // 1.0 ) ); nz += 1
+			for s_ in range( n ):
+				o = ( s_ - ( n - 1 ) / 2 ) * 1.0; mx, mz = x + az * o, z - ax_ * o
+				chunk( ( cx, cy ) )[ 'q' ].append( cm( [ [ mx + ax_ * 2 + az * 0.25, mz + az * 2 - ax_ * 0.25 ], [ mx + ax_ * 2 - az * 0.25, mz + az * 2 + ax_ * 0.25 ], [ mx - ax_ * 2 - az * 0.25, mz - az * 2 + ax_ * 0.25 ], [ mx - ax_ * 2 + az * 0.25, mz - az * 2 - ax_ * 0.25 ] ] ) )
+		SL = d.get( 'sl', [] )
+		for k in range( 0, len( SL ), 5 ):
+			x, z, y, yaw, hl = SL[ k:k + 5 ]
+			if os.path.exists( f'{OF}/{int( ( C.ON - z ) // 1000 ) - 6000}{int( ( x + C.OE ) // 1000 )}.tif' ): continue
+			ax_, az = math.sin( yaw ), math.cos( yaw ); qv = lambda u, v: [ x + ax_ * u + az * v, z + az * u - ax_ * v ]
+			chunk( ( cx, cy ) )[ 'q' ].append( cm( [ qv( -0.2, -hl ), qv( 0.2, -hl ), qv( 0.2, hl ), qv( -0.2, hl ) ] ) )
+	print( nz, 'map crossings added' )
+	# the parked cars traced earlier (pilot packs p_*.json) stay with their chunks
+	import glob
+	for f in glob.glob( 'scripts/paint/cars/p_*.json' ):
+		for key, c in json.load( open( f ) ).items():
+			e0, n0 = map( int, key.split( '_' ) )
+			if c.get( 'c' ) and inbox( ( ( e0 - GE ) // CH, ( n0 - GN ) // CH ) ): packs[ f'q_{e0 // 1000}_{n0 // 1000}' ][ key ][ 'c' ] = c[ 'c' ]
+	os.makedirs( 'public/paint', exist_ok = True ); tot = 0
+	for pk, Pk in packs.items():
+		s = json.dumps( Pk, separators = ( ',', ':' ) ); open( f'public/paint/{pk}.json', 'w' ).write( s ); tot += len( s )
+	if BOX is None: json.dump( { 'v': 2, 'packs': sorted( packs ) }, open( 'public/paint/index.json', 'w' ), separators = ( ',', ':' ) )
+	print( nl, 'line pieces,', len( packs ), 'packs,', round( tot / 1e6, 1 ), 'MB' )
+
+def debug( final, quads ):
+	PXN = 2000; S = S_; x0, y1 = E_ - S / 2, N_ + S / 2; m = S / PXN
+	im = np.zeros( ( PXN, PXN, 3 ), np.uint8 )
+	for ek in range( int( x0 // 1000 ), int( ( x0 + S ) // 1000 ) + 1 ):
+		for nk in range( int( ( y1 - S ) // 1000 ), int( y1 // 1000 ) + 1 ):
+			f = f'{OF}/{nk - 6000}{ek}.tif'
+			if not os.path.exists( f ): continue
+			src = cv2.imread( f ); mx = np.float32( [ [ m / 0.1, 0, ( x0 - ek * 1000 ) / 0.1 ], [ 0, m / 0.1, ( nk * 1000 + 1000 - y1 ) / 0.1 ] ] )
+			w = cv2.warpAffine( src, mx, ( PXN, PXN ), flags = cv2.WARP_INVERSE_MAP | cv2.INTER_AREA ); mk = w.sum( 2 ) > 0; im[ mk ] = w[ mk ]
+	plain = im.copy()
+	toP = lambda q: np.round( np.stack( [ ( q[ :, 0 ] + C.OE - x0 ) / m, ( y1 - ( C.ON - q[ :, 1 ] ) ) / m ], 1 ) * 8 ).astype( np.int32 )
+	game = np.full( ( PXN, PXN, 3 ), ( 62, 60, 58 ), np.uint8 )
+	for l in final:
+		pts = l[ 'pts' ]; d = np.r_[ 0, np.cumsum( np.linalg.norm( np.diff( pts, axis = 0 ), axis = 1 ) ) ]
+		segs = [ ( 0, d[ -1 ] ) ]
+		if l[ 'on' ]:
+			segs = []; s = -( l[ 'ph' ] % l[ 'per' ] )
+			while s < d[ -1 ]:
+				if s + l[ 'on' ] > 0: segs.append( ( max( 0, s ), min( d[ -1 ], s + l[ 'on' ] ) ) )
+				s += l[ 'per' ]
+		col = ( 0, 0, 255 ) if not l[ 'src' ] else ( 255, 160, 0 )
+		for a, b in segs:
+			ss = np.unique( np.r_[ a, d[ ( d > a ) & ( d < b ) ], b ] ); sp = np.stack( [ np.interp( ss, d, pts[ :, 0 ] ), np.interp( ss, d, pts[ :, 1 ] ) ], 1 )
+			for off in ( ( -0.11, 0.11 ) if l[ 'dbl' ] else ( 0, ) ):
+				tg = np.gradient( sp, axis = 0 ) if len( sp ) > 1 else np.zeros_like( sp ); tg /= np.linalg.norm( tg, axis = 1 )[ :, None ] + 1e-12
+				pp = sp + np.stack( [ tg[ :, 1 ], -tg[ :, 0 ] ], 1 ) * off
+				cv2.polylines( im, [ toP( pp ) ], False, col, 2, cv2.LINE_AA, 3 )
+				cv2.polylines( game, [ toP( pp ) ], False, ( 240, 240, 240 ), max( 1, int( round( l[ 'w' ] / m ) ) ), cv2.LINE_AA, 3 )
+	for qd in quads:
+		cv2.polylines( im, [ toP( qd ) ], True, ( 0, 255, 0 ), 1, cv2.LINE_AA, 3 ); cv2.fillPoly( game, [ toP( qd ) ], ( 240, 240, 240 ), cv2.LINE_AA, 3 )
+	cv2.imwrite( DEBUG, np.hstack( [ im, plain ] ), [ cv2.IMWRITE_JPEG_QUALITY, 88 ] )
+	cv2.imwrite( DEBUG.replace( '.jpg', '-g.jpg' ), np.hstack( [ game, plain ] ), [ cv2.IMWRITE_JPEG_QUALITY, 88 ] )
+
+if __name__ == '__main__':
+	final, quads = main()
+	if DEBUG: debug( final, quads )
+	else: write( final, quads )
