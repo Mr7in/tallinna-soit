@@ -7,11 +7,7 @@ import pickle, sys, json, math, heapq
 G = pickle.load( open( sys.argv[ 1 ], 'rb' ) ); N, W = G[ 'nodes' ], G[ 'ways' ]
 
 CIRCUITS = [
-	# Toompea ring: round the hill. Up Komandandi tee and Falgi tee, down Toompuiestee, back along Kaarli pst
-	{ 'id': 'toompea', 'name': 'Toompea ring', 'prefer': [ 'Komandandi tee', 'Falgi tee', 'Toompuiestee', 'Kaarli pst', 'Paldiski mnt' ],
-	  'via': [ ( 59.4346, 24.7395, 'Komandandi tee' ), ( 59.4351, 24.7330, 'Falgi tee' ), ( 59.4335, 24.7322, 'Toompuiestee' ), ( 59.4318, 24.7390, 'Kaarli pst' ), ( 59.4329, 24.7440 ) ],
-	  # Falgi tee is one way (west): the reverse lap comes down Komandandi tee, round by Kaarli pst and Toompuiestee
-	  'rvia': [ ( 59.4346, 24.7395, 'Komandandi tee' ), ( 59.4329, 24.7440 ), ( 59.4318, 24.7390, 'Kaarli pst' ), ( 59.4335, 24.7322, 'Toompuiestee' ) ] },
+	# (Toompea ring was taken out on 5 Dec 2026: Martin found it broken. Do not bring it back without driving it.)
 	# Nõmme metsaring: through the pines on Ehitajate tee, Nõmme centre, Rahumäe tee, Retke tee, back on Sõpruse pst
 	{ 'id': 'nomme', 'name': 'Nõmme metsaring', 'prefer': [ 'Ehitajate tee', 'Jaama', 'Turu plats', 'Raudtee', 'Rahumäe tee', 'Retke tee', 'Tervise', 'Sõpruse pst', 'Akadeemia tee' ], 'k': 5,
 	  'via': [ ( 59.3940, 24.6740, 'Ehitajate tee' ), ( 59.3885, 24.6960, 'Raudtee' ), ( 59.3920, 24.7090, 'Rahumäe tee' ), ( 59.3965, 24.6990, 'Tervise' ), ( 59.3985, 24.6820, 'Sõpruse pst' ) ] },

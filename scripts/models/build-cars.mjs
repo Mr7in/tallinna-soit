@@ -7,7 +7,7 @@
 // Measuring lamps and tailpipes: MEASURE=regex prints matching parts in the body frame, TIPS=0.008 the tailpipe ends
 import { NodeIO, getBounds, Document } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { weld, simplify, prune, dedup, join, textureCompress, meshopt, transformMesh, flatten, clearNodeTransform, unpartition, normals } from '@gltf-transform/functions';
+import { weld, simplify, compactPrimitive, prune, dedup, join, textureCompress, meshopt, transformMesh, flatten, clearNodeTransform, unpartition, normals } from '@gltf-transform/functions';
 import { MeshoptSimplifier, MeshoptEncoder } from 'meshoptimizer';
 import sharp from 'sharp';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -54,6 +54,8 @@ const CARS = [
 	// Dropped: the spare wheel in the boot (meshes 81..87), the 64k-triangle brake discs and calipers ('metal' inside the
 	// wheel range) and the three over-detailed tail-lamp lens meshes (148..150, the red and amber lamps stay).
 	{ id: 'celica', src: 'raw/celica.glb', wheelbase: 2.525, axle: [ 1.06, - 1.465 ], tris: 70000, err: 0.03, dedupTris: true, paint: [],
+		// the lamp covers came as colourless glass, grey over grey housings: red at the back, amber for the indicators
+		matFix: { material: m => m.setBaseColorFactor( [ 0.55, 0.03, 0.04, 0.8 ] ), orange: m => m.setBaseColorFactor( [ 0.85, 0.3, 0.02, 0.8 ] ) },
 		pbr: { paint: /^paint$/, tyre: /material_17/, metal: /chrome|metal|material_16/ },
 		drop: n => { const k = +( / Object_(\d+)$/.exec( n ) || [] )[ 1 ]; return k >= 81 && k <= 87 || k >= 148 || [ 97, 98, 99, 100, 112, 113, 116, 117, 127, 128, 129, 130, 142, 143, 146, 147 ].includes( k ); },
 		wheel: ( n, m ) => { const k = +( / Object_(\d+)$/.exec( n ) || [] )[ 1 ]; return k >= 88 && k <= 147 && m !== 'metal'; } },
@@ -82,22 +84,33 @@ const CARS = [
 	{ id: 'evo190', src: 'raw/evo190.glb', wheelbase: 2.665, axle: [ 1.28, - 1.385 ], tris: 50000, wheelVol: /^Material\.009$/, wheelKeep: /^Material\.002$/,
 		paint: [] },
 	// "1995 Audi RS2 Avant" (Nogaro Blue)
-	{ id: 'rs2', src: 'raw/rs2.glb', wheelbase: 2.6, axle: [ 1.07, - 1.53 ], tris: 75000, err: 0.02, wheelVol: /^Vehicle_Exterior_mm_tyre$/, wheelKeep: /^caliper$/,
-		paint: [ 'body', 'body.001' ] },
+	{ id: 'rs2', src: 'raw/rs2.glb', wheelbase: 2.6, axle: [ 1.07, - 1.53 ], tris: 75000, err: 0.02, wheelVol: /^Vehicle_Exterior_mm_tyre$/, wheelKeep: /^(caliper|undercarriage)$/,
+		// Nogaro Blue (the export's paint is a pure, flat blue). The fuel flap (body_2) and the tyres came with textures
+		// that did not survive the export: the flap was white, the rear tyres pale.
+		paint: [ 'body', 'body.001', 'body_2' ], paintColor: [ 0.0137, 0.0497, 0.456 ], paintPBR: [ 0.35, 0.3 ],
+		matFix: { body_2: m => m.setBaseColorTexture( null ),
+			// the arch liners (undercarriage) came almost white and, lying inside the tyre's cylinder, were taken for wheel parts:
+			// a pale shell turned with each rear wheel and hid its tyre
+			undercarriage: m => m.setBaseColorFactor( [ 0.1, 0.1, 0.11, 1 ] ),
+			Vehicle_Exterior_mm_tyre: m => { m.setBaseColorTexture( null ); m.setBaseColorFactor( [ 0.022, 0.022, 0.024, 1 ] ); m.setMetallicFactor( 0 ); m.setRoughnessFactor( 0.9 ); } } },
 	// "2003 BMW M5 E39"
 	{ id: 'm5e39', src: 'raw/m5e39.glb', wheelbase: 2.83, axle: [ 1.39, - 1.44 ], tris: 75000, err: 0.02, wheelVol: /^tire$/, wheelKeep: /^caliper$/,
 		paint: [ 'body', 'body_2' ] },
 	// "Toyota Supra MK4" (Renaissance Red)
 	// the tyres are two meshes (one per axle) of the material Rubber, which the door seals use too
 	{ id: 'supra', src: 'raw/supra.glb', wheelbase: 2.55, axle: [ 1.2, - 1.35 ], tris: 75000, err: 0.02, wheelVol: ( n, m ) => m === 'Rubber' && /Object_(100|128)\b/.test( n ), wheelKeep: /^Brake_Caliper$/,
-		paint: [ 'Metal.002' ], drop: /\bObject_(62|222)\b/, dropMat: /^(Material\.011|Dookgt|Material\.008)$/,
+		paint: [ 'Metal.002' ], paintColor: [ 0.326, 0.005, 0.012 ], paintPBR: [ 0.3, 0.3 ], drop: /\bObject_(62|222)\b/, dropMat: /^(Material\.011|Dookgt|Material\.008)$/,
 		// the windows came opaque white: tinted glass like the other cars
-		matFix: { Glass: m => { m.setBaseColorFactor( [ 0.04, 0.05, 0.05, 0.42 ] ); m.setAlphaMode( 'BLEND' ); m.setMetallicFactor( 0 ); m.setRoughnessFactor( 0.1 ); } } },
+		matFix: { Glass: m => { m.setBaseColorFactor( [ 0.04, 0.05, 0.05, 0.42 ] ); m.setAlphaMode( 'BLEND' ); m.setMetallicFactor( 0 ); m.setRoughnessFactor( 0.1 ); },
+			// the wheels came with an almost black texture, they read as tyres without rims: the silver five-spoke alloys of the car
+			'Material.025': m => { m.setBaseColorTexture( null ); m.setBaseColorFactor( [ 0.62, 0.63, 0.65, 1 ] ); m.setMetallicFactor( 0.9 ); m.setRoughnessFactor( 0.32 ); } } },
 	// "Lancia Delta HF Integrale Martini 1992" (Group A, Martini livery kept). Z up, nose towards -Y, centimetres.
 	{ id: 'delta', src: 'raw/delta.glb', wheelbase: 2.48, axle: [ 1.0, - 1.48 ], tris: 75000, err: 0.03, renormal: true, rot: [ 1, 0, 0, 0, 0, 0, - 1, 0, 0, 1, 0, 0, 0, 0, 0, 1 ],
-		wheelVol: /^tire$/, paint: [] },
+		wheelVol: /^tire$/, paint: [],
+		// the tyres came mid grey
+		matFix: { tire: m => { m.setBaseColorFactor( [ 0.022, 0.022, 0.024, 1 ] ); m.setRoughnessFactor( 0.9 ); } } },
 	// "Audi Sport Quattro S1 Group B" (1986 E2, livery kept). Centimetres.
-	{ id: 'quattro', src: 'raw/quattro.glb', wheelbase: 2.224, axle: [ 1.11, - 1.114 ], tris: 75000, err: 0.03, renormal: true, wheelVol: /^tire\.089$/, paint: [] },
+	{ id: 'quattro', src: 'raw/quattro.glb', wheelbase: 2.224, axle: [ 1.11, - 1.114 ], tris: 120000, err: 0.03, renormal: true, wheelVol: /^tire\.089$/, paint: [] },
 	// "peugeot_205_pikes_peak" (1988 T16 Pikes Peak, livery kept)
 	{ id: 'pikes', src: 'raw/pikes.glb', wheelbase: 2.54, axle: [ 1.4, - 1.14 ], tris: 75000, err: 0.02, wheelVol: /^tarmac_tyre_(tread|wall)\.001$/, wheelKeep: /mud_flaps/, paint: [] },
 	// "Ford Fiesta WRC" (2017 M-Sport WRC car; the export has no textures: plain paint)
@@ -137,6 +150,17 @@ for ( const C of CARS ) {
 	meshNodes0.forEach( ( n, i ) => {
 
 		transformMesh( n.getMesh(), worlds[ i ] );
+		// a mirrored part (negative scale: the right-hand tyres of the RS2) comes out of the bake inside out: the outer faces
+		// were culled and the pale rim barrel showed where the tyre should be. Turn its triangles round.
+		const W = worlds[ i ], det = W[ 0 ] * ( W[ 5 ] * W[ 10 ] - W[ 6 ] * W[ 9 ] ) - W[ 4 ] * ( W[ 1 ] * W[ 10 ] - W[ 2 ] * W[ 9 ] ) + W[ 8 ] * ( W[ 1 ] * W[ 6 ] - W[ 2 ] * W[ 5 ] );
+		if ( det < 0 ) for ( const p of n.getMesh().listPrimitives() ) {
+
+			if ( p.getMode() !== 4 ) continue;
+			const src = p.getIndices(), idx = src ? Uint32Array.from( src.getArray() ) : Uint32Array.from( { length: p.getAttribute( 'POSITION' ).getCount() }, ( _, k ) => k );
+			for ( let t = 0; t + 2 < idx.length; t += 3 ) { const a = idx[ t + 1 ]; idx[ t + 1 ] = idx[ t + 2 ]; idx[ t + 2 ] = a; }
+			p.setIndices( doc.createAccessor().setType( 'SCALAR' ).setArray( idx ) );
+
+		}
 		const p = n.getParentNode(); if ( p ) p.removeChild( n );
 		n.setMatrix( [ 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 ] );
 		scene.addChild( n );
@@ -442,7 +466,16 @@ for ( const C of CARS ) {
 		const n = m.getName();
 		// transmission needs an extra render pass in three.js: plain tinted glass is enough here
 		const tr = m.getExtension( 'KHR_materials_transmission' );
-		if ( tr ) { m.setExtension( 'KHR_materials_transmission', null ); m.setAlphaMode( 'BLEND' ); const c = m.getBaseColorFactor(); m.setBaseColorFactor( [ c[ 0 ] * 0.15, c[ 0 ] * 0.17, c[ 0 ] * 0.2, 0.45 ] ); m.setRoughnessFactor( 0.05 ); m.setMetallicFactor( 0.3 ); }
+		// A lamp lens (red or amber glass) keeps its colour and is nearly opaque, like the coloured plastic it is: it used to
+		// come out as the same grey tint as the windows, so tail lamps and indicators looked like empty grey glass.
+		const c0 = m.getBaseColorFactor(), lens = c0[ 0 ] > 0.25 && c0[ 0 ] > c0[ 1 ] * 1.5 && c0[ 0 ] > c0[ 2 ] * 2.5 && ! m.getBaseColorTexture();
+		if ( tr ) {
+
+			m.setExtension( 'KHR_materials_transmission', null ); m.setAlphaMode( 'BLEND' );
+			if ( lens ) { const k = 0.85 / Math.max( c0[ 0 ], 0.5 ); m.setBaseColorFactor( [ Math.min( 0.85, c0[ 0 ] * k ), c0[ 1 ] * k * 0.8, c0[ 2 ] * k * 0.5, 0.9 ] ); m.setRoughnessFactor( 0.15 ); m.setMetallicFactor( 0 ); }
+			else { m.setBaseColorFactor( [ c0[ 0 ] * 0.15, c0[ 0 ] * 0.17, c0[ 0 ] * 0.2, 0.45 ] ); m.setRoughnessFactor( 0.05 ); m.setMetallicFactor( 0.3 ); }
+
+		} else if ( lens && m.getAlphaMode() === 'BLEND' && c0[ 3 ] < 0.7 ) { m.setBaseColorFactor( [ c0[ 0 ], c0[ 1 ] * 0.8, c0[ 2 ] * 0.5, 0.9 ] ); m.setRoughnessFactor( 0.15 ); }
 		if ( C.volvo ) volvoMaterial( m, C.paint.includes( n ) ? 'paint' : n );
 		if ( C.matFix && C.matFix[ n ] ) C.matFix[ n ]( m );
 		// Sketchfab exports these cars nearly all metal (metalness ~1): under the game's sky reflection the panels went
@@ -484,7 +517,7 @@ for ( const C of CARS ) {
 
 	}
 
-	if ( tris > C.tris ) await doc.transform( simplify( { simplifier: MeshoptSimplifier, ratio: C.tris / tris, error: C.err || 0.004, lockBorder: false } ) );
+	if ( tris > C.tris ) tris = budget( doc, C );
 	if ( C.renormal ) await doc.transform( normals( { overwrite: true } ) );
 	tris = countTris( doc );
 	const wb = getBounds( outScene );
@@ -502,6 +535,56 @@ for ( const C of CARS ) {
 writeFileSync( 'out/cars.json', JSON.stringify( meta, null, 1 ) );
 
 // ---------- helpers ----------
+// Brings a car under its triangle budget without denting it. One even ratio over the whole file (as before Dec 2026)
+// spent the budget on tyre treads, engines and cabins and crushed the body: doors and wings came out creased, lamps
+// lost their shape. Now the skin (paint, glass, lamps, chrome, grilles, badges: SKIN or C.skin, plus C.paint) is only
+// thinned as far as 1.5 mm a metre allows, with normals and texture coordinates kept in the error; everything else
+// (cabin, engine, underbody, tyres, brakes) pays for the budget. Only if that is not enough the skin gives a little more.
+function budget( doc, C ) {
+
+	const SKIN_RE = /paint|body|glass|light|lamp|lens|reflector|signal|window|chrome|grill|badge|emblem|mirror|bumper|livery|external|exterior|coloured|plate|rim|wheel/i;
+	const prims = doc.getRoot().listMeshes().flatMap( m => m.listPrimitives() ).filter( p => p.getIndices() && p.getMode() === 4 );
+	const skin = C.skin || SKIN_RE, isSkin = p => { const n = p.getMaterial()?.getName() || ''; return n === 'paint' || n === 'paint_tint' || skin.test( n ) && ! ( C.hard && C.hard.test( n ) ); };
+	const gone = new Set();
+	const count = l => l.reduce( ( a, p ) => a + ( gone.has( p ) ? 0 : p.getIndices().getCount() / 3 ), 0 );
+	const run = ( p, ratio, error, plain ) => {
+
+		if ( gone.has( p ) ) return;
+		const idx = new Uint32Array( p.getIndices().getArray() ), pos = p.getAttribute( 'POSITION' ), n = pos.getCount();
+		if ( idx.length < 36 ) return;
+		const P = new Float32Array( n * 3 ), v = [];
+		for ( let i = 0; i < n; i ++ ) { pos.getElement( i, v ); P.set( v, i * 3 ); }
+		const nor = p.getAttribute( 'NORMAL' ), uv = p.getAttribute( 'TEXCOORD_0' ), st = ( nor ? 3 : 0 ) + ( uv ? 2 : 0 );
+		const target = Math.max( 3, Math.floor( idx.length / 3 * ratio ) * 3 );
+		let out;
+		if ( st && ! plain ) {
+
+			const A = new Float32Array( n * st ), w = [];
+			for ( let i = 0; i < n; i ++ ) { let o = i * st; if ( nor ) { nor.getElement( i, v ); A.set( v, o ); o += 3; } if ( uv ) { uv.getElement( i, v ); A[ o ] = v[ 0 ]; A[ o + 1 ] = v[ 1 ]; } }
+			if ( nor ) w.push( 0.5, 0.5, 0.5 ); if ( uv ) w.push( 1.5, 1.5 );
+			out = MeshoptSimplifier.simplifyWithAttributes( idx, P, 3, A, st, w, null, target, error )[ 0 ];
+
+		} else out = MeshoptSimplifier.simplify( idx, P, 3, target, error )[ 0 ];
+		// a part that collapses to nothing (a bolt head at 3 % error) goes altogether: an empty primitive cannot be written
+		if ( ! out.length ) { for ( const m of doc.getRoot().listMeshes() ) if ( m.listPrimitives().includes( p ) ) m.removePrimitive( p ); p.dispose(); gone.add( p ); return; }
+		if ( out.length < idx.length ) { p.setIndices( doc.createAccessor().setType( 'SCALAR' ).setArray( new Uint32Array( out ) ) ); compactPrimitive( p ); }
+
+	};
+	const S = prims.filter( isSkin ), H = prims.filter( p => ! isSkin( p ) );
+	const before = [ count( S ), count( H ) ];
+	// the rest first; the skin only as far as needed (0.8 mm, then 1.5 mm a metre)
+	for ( const p of H ) run( p, 0, 0.006 );
+	let s = count( S ), h = count( H );
+	// small skin parts (badges, lamp lenses, the Audi rings) are left whole: there is nothing to win and they crumple first
+	const big = S.filter( p => p.getIndices().getCount() / 3 > 6000 );
+	for ( const e of [ 0.0005, 0.0008, 0.0015 ] ) if ( s + h > C.tris * 1.25 ) { for ( const p of big ) run( p, 0, e ); s = count( S ); }
+	if ( s + h > C.tris ) { const r = Math.max( 0.05, ( C.tris - s ) / h, C.tris * 0.3 / h ); if ( r < 1 ) for ( const p of H ) run( p, r, C.err || 0.02, true ); h = count( H ); }
+	if ( s + h > C.tris * 1.25 ) { const r = Math.max( 0.3, ( C.tris * 1.25 - h ) / s ); for ( const p of S ) run( p, r, 0.004 ); s = count( S ); }
+	console.log( 'budget: skin', Math.round( before[ 0 ] ), '->', Math.round( s ), 'rest', Math.round( before[ 1 ] ), '->', Math.round( h ) );
+	return Math.round( s + h );
+
+}
+
 // the near-black body colour of a texture atlas becomes white, so the material colour paints it; everything
 // lighter (lamps, chrome, badges, rubber highlights) keeps its own colour
 async function paintMask( m ) {

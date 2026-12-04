@@ -267,6 +267,27 @@
 - Stage recordings have no idle and a lot of noise: engine.py takes the lowest steady stretch as idle when there is none, and
   `engine.CONF` (pitch confidence, default 5) was 3.5 for the Celica's short passbys.
 
+## Car models: what went wrong on 4 Dec and how they are built now (5 Dec 2026)
+- Check every new or rebuilt car in pictures before it ships, from four sides, next to the source file: creased panels,
+  missing or pale tyres, wrong paint and colourless lamp glass all got through on the XP cars because nobody looked.
+- build-cars.mjs `budget()`: the triangle budget is paid by the cabin, engine, underbody and tyres. The skin (paint, glass,
+  lamps, chrome, grilles, badges, rims: `SKIN_RE`, per car `skin` / `hard`) is thinned only by 0.5 .. 1.5 mm a metre, with
+  normals and texture coordinates in the error, and skin parts under 6 000 triangles are left whole. One even ratio over
+  the whole file (the old way) creased doors and wings and crumpled lamps and badges.
+- Lamp lenses: a red or amber glass material keeps its colour and is nearly opaque. All transmission glass used to become
+  the windows' grey tint, so tail lamps and indicators looked like empty glass (M3 E36, Quattro, Celica, Supra).
+- A mirrored part (negative scale in the source) has its triangles turned round after the bake, or its outside is culled
+  (the RS2's right-hand tyres showed the pale rim barrel instead of rubber).
+- Per car: Supra Renaissance Red with real paint values and silver alloys (its paint came pink and all metal, its rims with
+  a black texture); RS2 Nogaro Blue, fuel flap painted, dark tyres, arch liners kept on the body; Delta dark tyres; Celica
+  red and amber lamp covers.
+- Volvo 850: `node scripts/models/volvo-lamps.mjs` (third pass, after build-cars and fix-cars) gives the tail lamps their
+  plastic colours as on the real estate: amber indicator on top of the pillar, red brake and tail lamp, clear reversing
+  lamp, red tail / fog lamp. The cover glass behind z = -2 is its own, almost clear material.
+- Icons public/cars/<id>.webp (355 x 198, transparent) are re-rendered when a model changes its look.
+- Raw files: Martin's Downloads (tr-*.glb, ts_*.glb, porsche930.glb, sierra.glb); copy them to scripts/models/raw under the
+  names in CARS (`src`). `CARS=id,id node build-cars.mjs` in scripts/models writes out/<id>.glb: copy to public/models.
+
 ## XP cars (Dec 2026)
 - Ten cars open with XP levels (badges.js XP_UNLOCKS): golf2 5, m3e36 8, evo190 11, rs2 14, m5e39 17, supra 20, delta 23, quattro 25,
   pikes 27, fiesta 30. Their models load on demand (car.js LAZY_CARS, carModel( id )): makeCar / makeShowCar / the ghost show the
@@ -286,8 +307,23 @@
 - Tuning against the tests: rs2 mass 1510, delta 1360 (road car weight), m5e39 power 2.0, supra 1.75, quattro split 0.36.
   handling-test.mjs takes CARS=id,id and OVR='{"id":{...}}' for tuning runs.
 
+## Circuits: the rules (Martin, 5 Dec 2026)
+- A circuit drives as traffic does: with the one-way streets, on its own carriageway of a dual road, only turns a car may make.
+  Never route a lap, forward or reverse, against a one-way carriageway; the reverse lap is routed on its own, it is not the
+  forward lap backwards.
+- No gate in or right at a bend: every checkpoint and the start / finish stand on a straight. src/gates.js `straightGates`
+  moves a gate that lands in a bend (the lap turns 8 degrees or more within 30 m) to the nearest straight stretch; src/poi.js
+  runs it over every city circuit when the game data loads (the map's own and the routed overlay; not the kart track, the gymkhana courses or circuits laid by hand, `by` in
+  tracks-data.json: the Linnaring layouts keep a gate on each U-turn on purpose).
+- New circuits join the other city circuits in the list (poi.js puts them ahead of the kart track and the gymkhana courses),
+  never at the end of it.
+- `node scripts/tracks/check-tracks.mjs` (needs public/city) checks every lap both ways: metres against a one-way
+  carriageway, metres outside every carriageway, gates on a bend before and after the move. Run it after every new circuit
+  and every new map; it must exit 0. A circuit Martin has not been told about should also be driven once before it ships:
+  Toompea ring passed the route checks and was still broken to drive; it was deleted on 5 Dec 2026.
+
 ## Extra circuits without a map build (Dec 2026)
-- Toompea ring, Nõmme metsaring, Rannamõisa pankrannik and Linnaring 2006 / 2007 are an overlay:
+- Nõmme metsaring, Rannamõisa pankrannik and Linnaring 2006 / 2007 are an overlay (Toompea ring was deleted on 5 Dec 2026):
   src/tracks-data.json, appended in src/poi.js `applyPoi` to the map's own tracks (ids not in the map win nothing: the map's own wins).
 - The routed three, from OSM: `python3 scripts/tracks/osm_graph.py Tallinn.osm.gz graph.pkl`, then `python3 scripts/tracks/route.py graph.pkl routes.json`
   (CIRCUITS: via points, optional street pin, `prefer`, `k` penalty, `rvia` when the reverse must take other streets; routing obeys oneway,
