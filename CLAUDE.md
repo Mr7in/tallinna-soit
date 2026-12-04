@@ -148,6 +148,9 @@
 - The deploy only downloads the finished map: scripts/fetch-city.mjs reads scripts/city.json (version, parts, sha256) and fetches
   city/<version>/part-NN from the R2 bucket through /api/r2/. After a rebuild: tar + gzip public/city, split into parts of at most 90 MB,
   upload under a NEW version name (never overwrite, responses are cached for a year), update city.json, push.
+  Once the deploy with the new version is live, delete every city/<version> in R2 except the two newest (the current one and one
+  to roll back to): each version is ~200 MB and R2 is free only up to 10 GB, past that it bills Martin's card. Leave facades/v1
+  (the game reads it) and ortho/2026-z12 (source photos, Martin keeps them) alone.
 - Ground images public/ground/g_<tx>_<ty>.webp (750 px, tile index in the terrain frame) are made from the orthophoto archive in R2
   (ortho/2026-z12, named by the old frame: old tx = tx - 2, with m1 / m2 for -1 / -2). Since Dec 2026 only the roofs use them.
 
