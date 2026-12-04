@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ParkedCars } from './parked.js';
 import { StreetNames } from './streetnames.js';
 import { chunkJson } from './packs.js';
-import { paintFor } from './paint.js';
+import { paintFor, parkFor } from './paint.js';
 import { models, LENS, LENS_Z } from './props.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ORIGIN_E, ORIGIN_N } from './world.js';
@@ -624,9 +624,9 @@ export class Roads {
 		};
 
 		this.names.load( c );
-		Promise.all( [ chunkJson( 'o', kx, ky ), paintFor( c.e0, c.n0 ) ] ).then( ( [ d, paint ] ) => {
+		Promise.all( [ chunkJson( 'o', kx, ky ), paintFor( c.e0, c.n0 ), parkFor( c.e0, c.n0 ) ] ).then( ( [ d, paint, park ] ) => {
 
-			c.data = d; c.paint = paint; tryBuild();
+			c.data = d; c.paint = paint; c.park = park; tryBuild();
 			if ( d.gc ) decodeClass( d.gc ).then( arr => {
 
 				if ( ! c.alive || ! arr ) return;
@@ -1543,6 +1543,25 @@ export class Roads {
 			}
 
 			for ( const R of PT.q ) poly( B.mark, R, 0.079 );
+			// parking stalls: the lines between the stalls of every painted row, and the long line two rows share at their far ends
+			for ( const R of c.park || [] ) {
+
+				if ( ! ( R[ 7 ] & 1 ) ) continue;
+				if ( tick() ) { yield; if ( ! c.alive ) return; }
+				const x = R[ 0 ] / 100, z = R[ 1 ] / 100, px = R[ 2 ] / 100, pz = R[ 3 ] / 100, dx = R[ 4 ] / 100, dz = R[ 5 ] / 100, n = R[ 6 ];
+				const dl = Math.hypot( dx, dz ) || 1, pl = Math.hypot( px, pz ) || 1;
+				const bar = ( ax, az, bx, bz, hw ) => {
+
+					const l = Math.hypot( bx - ax, bz - az ) || 1, nx = ( bz - az ) / l * hw, nz = - ( bx - ax ) / l * hw;
+					B.mark.quad( B.mark.v( ax + nx, az + nz, 0.079, yAt ), B.mark.v( bx + nx, bz + nz, 0.079, yAt ), B.mark.v( bx - nx, bz - nz, 0.079, yAt ), B.mark.v( ax - nx, az - nz, 0.079, yAt ) );
+
+				};
+				// a kerbside row: short ticks from the kerb; a stall row: full length lines
+				for ( let k = 0; k <= n; k ++ ) bar( x + px * k, z + pz * k, x + px * k + dx, z + pz * k + dz, 0.05 );
+				if ( R[ 7 ] & 4 ) bar( x + dx - px / pl * 0.05, z + dz - pz / pl * 0.05, x + dx + px * n + px / pl * 0.05, z + dz + pz * n + pz / pl * 0.05, 0.05 );
+				if ( R[ 7 ] & 2 ) bar( x + dx, z + dz, x + dx + px * n, z + dz + pz * n, 0.05 ); // the lane-side line of a kerbside row
+
+			}
 			// lane arrows, in the middle of their lane: [ x, z, yaw x 1000, m ] (cm)
 			const A = PT.a || [];
 			for ( let k = 0; k + 3 < A.length; k += 4 ) {

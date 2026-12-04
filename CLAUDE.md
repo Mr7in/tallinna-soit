@@ -160,7 +160,7 @@
   and greens. roads.js draws them with a kerb face and rasterises them (code 2, `c.up`); world.ground adds RAISE there.
 - One road mapped as two one-way carriageways: asphalt and paint between them (area type 4, `ml`) where ETAK says road area.
   Junction caps are hulls of the arms (`jp`), not discs.
-- Fuel station canopies: scripts/ground/fuel.py -> src/fuel-data.json, src/fuel.js (roof 4.8 m up, pillars, islands, pumps; solid).
+- Fuel station canopies: scripts/ground/fuel.py -> src/fuel-data.json, src/fuel.js (see "Car parks and fuel stations" below).
 - Short covered streets (Tatari) are passages: the building is cut, the street stays on the ground.
 - Map build order: fetch-dsm.py (once), prepare-extra, build-ground.py, pack-city (rm public/city/pk_o_* first). Road checks: `npm run roads:check`.
 
@@ -343,3 +343,31 @@
   + export-etak.py, fetch-dsm.py (5 min), prepare-extra (90 s), build-ground.py (11 min), pack-city, then plan-paint.py (17 min),
   build-tracks.mjs, build-poi.mjs, build-signs.py. The paint plan came out the same as on 2026-12-04b (the roads did not move).
 - `pkill -f <script>` also kills the background shell that runs it; stop a step some other way.
+## Car parks and fuel stations (5 Dec 2026)
+- Parking is planned for the whole map like the road paint: `python3 scripts/parking/osm.py Tallinn.osm.gz osm.pkl`, then
+  `OF=<10 cm sheets> python3 scripts/parking/plan-parking.py osm.pkl` (45 min; 291 photo sheets, the list comes from the lots)
+  writes public/park/k_<Ekm>_<Nkm>.json + index.json (250 packs, 0.7 MB, 93 500 stalls). A row is 8 numbers (start, pitch vector,
+  depth vector, count, flags), so every line is straight and evenly spaced. Three sources, best first: (1) stalls OSM maps one
+  by one (amenity=parking_space, 33 000) put into rows by least squares; (2) every other lot: the photo unrolled along each
+  service way inside it (strip.py), car edges and paint give slant, pitch, phase and where stalls are; (3) lots with no aisle:
+  the same along the lot's long axis. Slant: herringbone leans the same way on both sides of an aisle, tree shadows lean
+  opposite ways, so a slant needs both sides to agree (or one very sure side). Stalls from the photo must lie in their lot,
+  off buildings and off every road; mapped stalls inside a building (car park floors) are dropped.
+  `DEBUG=out.jpg ... plan-parking.py osm.pkl x0 z0 x1 z1` draws the plan of a box over the photo; `REFILTER=1` runs the published
+  packs through the tidying again without the photos.
+- Game: src/paint.js `parkFor` / `parkRows`; roads.js draws the lines of painted rows (flag 1) and the shared line of two rows
+  back to back (flag 4); parked.js fills the stalls (row fill from the photo, cap 110 a chunk on desktop) and, with a plan,
+  lays no rows of its own (kerbside bays without planned stalls keep the old row). The Ülemiste car meet takes its spots
+  from the same rows. Only lots OSM maps as amenity=parking have stalls: courtyards without one stay empty.
+- The game's own cars among the parked ones: src/citycars.js. Street cars about one parked car in 45 (`COMMON` weights), built
+  as full models only within 130 m, five at a time (two on phones). The race and rally cars stand in ONE stall each
+  (src/citycars-data.json from `python3 scripts/parking/heroes.py`: the stall nearest to a hand-picked place; run it again
+  after every new parking plan, the game finds the stall by its rounded centre).
+- Fuel stations: scripts/ground/fuel.py gives every roof its own rectangle (`c`, `u`, `l`, `w`; the old code took the longest
+  span of the outline, the diagonal), `lane` (0: islands in line along a roof under 11 m wide or where the mapped driveways run
+  along it; 1: islands side by side, cars drive across) and `t`, the price pylon (towards the nearest street, clear of roads,
+  roofs and car parks, one a station). src/fuel.js: brand fascia, lamps in the underside, islands with rounded ends, guard
+  hoops, a pillar and two pumps (public/models/pump.glb, `node scripts/models/build-pump.mjs <raw>`, needs
+  `npm i --no-save @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions meshoptimizer sharp`).
+  Brand colours were checked on the chains' own sites: Olerex yellow with a red band, Terminal teal, Jetoil red, Krooning
+  green with a yellow band, Eesti Gaas / Elenger blue, Premium 7 red. Names are plain lettering, never the chains' logos.

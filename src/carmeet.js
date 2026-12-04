@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { buildCar, carModelsReady } from './car.js';
+import { parkRows } from './paint.js';
 
 // Thursday car meet on the Ülemiste centre car park (OpenStreetMap way 48915225): the game's own cars, the BMW
 // M3 E30, Subaru 22B, Volvo 850 T-5R, Sierra RS500 and 911 Turbo, in many colours, spread over the whole lot
@@ -50,21 +51,29 @@ export class CarMeet {
 	update( x, z ) {
 
 		const d = Math.hypot( x - CX, z - CZ );
-		if ( this.state === 0 && d < 700 ) { this.state = 1; carModelsReady.then( () => this.build() ).catch( e => { console.warn( 'car meet', e ); this.state = 0; } ); }
+		if ( this.state === 0 && d < 700 ) { this.state = 1; Promise.all( [ carModelsReady, parkRows( 2795, 1500, 2960, 1765 ) ] ).then( ( [ , rows ] ) => this.build( rows ) ).catch( e => { console.warn( 'car meet', e ); this.state = 0; } ); }
 		this.group.visible = d < 900;
 
 	}
 
-	build() {
+	build( rows ) {
 
 		const W = this.world;
-		// stall grid along the lot's long axis (north-south), 2.6 m stalls, double rows with 7 m lanes
+		// the lot's own stalls (the map's parking plan); without a plan a grid along the lot's long axis
 		const spots = [];
-		for ( let z = 1515; z < 1755; z += 2.7 ) for ( const [ x, flip ] of [ [ 2812, 0 ], [ 2817.4, 1 ], [ 2836, 0 ], [ 2841.4, 1 ], [ 2860, 0 ], [ 2865.4, 1 ], [ 2884, 0 ], [ 2889.4, 1 ], [ 2908, 0 ], [ 2913.4, 1 ], [ 2932, 0 ], [ 2945, 1 ] ] ) {
+		for ( const R of rows || [] ) {
+
+			if ( R[ 7 ] & 2 ) continue;
+			const px = R[ 2 ] / 100, pz = R[ 3 ] / 100, dx = R[ 4 ] / 100, dz = R[ 5 ] / 100, yaw = Math.atan2( dx, dz );
+			for ( let k = 0; k < R[ 6 ]; k ++ ) { const x = R[ 0 ] / 100 + px * ( k + 0.5 ) + dx / 2, z = R[ 1 ] / 100 + pz * ( k + 0.5 ) + dz / 2; if ( inLot( x, z ) ) spots.push( [ x, z, yaw ] ); }
+
+		}
+
+		if ( ! spots.length ) for ( let z = 1515; z < 1755; z += 2.7 ) for ( const [ x, flip ] of [ [ 2812, 0 ], [ 2817.4, 1 ], [ 2836, 0 ], [ 2841.4, 1 ], [ 2860, 0 ], [ 2865.4, 1 ], [ 2884, 0 ], [ 2889.4, 1 ], [ 2908, 0 ], [ 2913.4, 1 ], [ 2932, 0 ], [ 2945, 1 ] ] ) {
 
 			let ok = inLot( x, z );
 			for ( const [ a, b ] of [ [ - 2.6, - 1.2 ], [ 2.6, - 1.2 ], [ - 2.6, 1.2 ], [ 2.6, 1.2 ] ] ) ok = ok && inLot( x + a, z + b );
-			if ( ok ) spots.push( [ x, z, flip ] );
+			if ( ok ) spots.push( [ x, z, flip ? Math.PI / 2 : - Math.PI / 2 ] );
 
 		}
 
@@ -77,20 +86,20 @@ export class CarMeet {
 			if ( chosen.length >= N ) break;
 			const near = chosen.filter( c => Math.hypot( c[ 0 ] - s[ 0 ], c[ 1 ] - s[ 1 ] ) < 14 ).length;
 			if ( near > 4 ) continue;
-			if ( chosen.some( c => Math.abs( c[ 0 ] - s[ 0 ] ) < 1 && Math.abs( c[ 1 ] - s[ 1 ] ) < 2.6 ) ) continue;
+			if ( chosen.some( c => Math.hypot( c[ 0 ] - s[ 0 ], c[ 1 ] - s[ 1 ] ) < 2.2 ) ) continue;
 			chosen.push( s );
 
 		}
 
 		const ground = ( x, z ) => W.ground( x, z, W.height( x, z ) + 3 );
-		chosen.forEach( ( [ x, z, flip ], i ) => {
+		chosen.forEach( ( [ x, z, yaw0 ], i ) => {
 
 			const [ id, cols ] = LINEUP[ i % LINEUP.length ];
 			const color = cols[ Math.floor( hash( x, i ) * cols.length ) ];
 			const car = buildCar( id, color );
 			if ( this.setEnv ) this.setEnv( car );
 			// nose out of the stall towards the lane, now and then the other way, a little off straight
-			const yaw = ( flip ? Math.PI / 2 : - Math.PI / 2 ) + ( hash( z, x ) < 0.25 ? Math.PI : 0 ) + ( hash( x + 1, z ) - 0.5 ) * 0.12;
+			const yaw = yaw0 + ( hash( z, x ) < 0.25 ? Math.PI : 0 ) + ( hash( x + 1, z ) - 0.5 ) * 0.12;
 			const y = ground( x, z );
 			car.root.position.set( x, y + 0.56, z );
 			car.root.rotation.y = yaw;

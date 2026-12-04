@@ -25,6 +25,7 @@ import { Structures } from './structures.js';
 import { Fuel } from './fuel.js';
 import { Signs } from './signs.js';
 import { CarMeet, MEET_ZONE, isMeetLot } from './carmeet.js';
+import { CityCars } from './citycars.js';
 import { Tabasalu } from './tabasalu.js';
 import { applyPoi } from './poi.js';
 import { telemetry, track } from './telemetry.js';
@@ -331,6 +332,7 @@ const fuel = new Fuel( world, scene ); // fuel station canopies you can drive un
 const signs = new Signs( world, scene ); // town signs and distance boards at the city limit
 const carMeet = new CarMeet( world, scene, c => setEnv( c, envTex, 0.9 ) );
 roads.parked.skip = isMeetLot;
+const cityCars = new CityCars( roads.parked, scene, c => setEnv( c, envTex, 0.9 ) ); // the game's own cars among the parked ones
 const tabasalu = new Tabasalu( world, scene, c => setEnv( c, envTex, 0.9 ) );
 airport.vehicle = vehicle;
 tabasalu.vehicle = vehicle;
@@ -2455,6 +2457,7 @@ function trySpawn( dt ) {
 	fuel.update( spawning.at.x, spawning.at.z );
 	signs.update( spawning.at.x, spawning.at.z );
 	carMeet.update( spawning.at.x, spawning.at.z );
+	cityCars.update( spawning.at.x, spawning.at.z );
 	tabasalu.update( 0, spawning.at.x, spawning.at.z );
 	const raster = roads.rasterAt( spawning.at.x, spawning.at.z ), places = ! airport.pending( spawning.at.x, spawning.at.z ) && ! tabasalu.pending( spawning.at.x, spawning.at.z );
 	if ( booted ) travelProgress( ready, raster, places );
@@ -3624,6 +3627,7 @@ function applyDetail() {
 	world.radius = d;
 	roads.radius = d === 2 ? 1 : 2;
 	roads.parked.phone = d === 2;
+	cityCars.max = d === 2 ? 2 : 5;
 	roads.parked.clear = vehicle.pos;
 	facades.radius = d === 2 ? 170 : 400; // photos stay on the walls further out, so the change to drawn walls happens in the distance
 	facades.sharp = d !== 2; // the sharpening costs four extra texture reads: computers only
@@ -3811,6 +3815,7 @@ function loop( now ) {
 	fuel.update( vehicle.pos.x, vehicle.pos.z );
 	signs.update( vehicle.pos.x, vehicle.pos.z );
 	carMeet.update( vehicle.pos.x, vehicle.pos.z );
+	cityCars.update( vehicle.pos.x, vehicle.pos.z );
 	tabasalu.update( dt, vehicle.pos.x, vehicle.pos.z );
 	roads.names.update( dt, vehicle.pos.x, vehicle.pos.z );
 	wall.material.uniforms.uCar.value.copy( vehicle.pos );
@@ -3880,7 +3885,7 @@ selectCar( S.car );
 carModelsReady.then( n => { if ( ! n ) return; makeCar( S.car ); if ( showCar ) makeShowCar(); } );
 openMenu();
 requestAnimationFrame( loop );
-if ( import.meta.env.DEV ) window.__tr = { game, vehicle, airport, structures, carMeet, tabasalu, world, startGame, camera, S };
+if ( import.meta.env.DEV ) window.__tr = { game, vehicle, airport, structures, carMeet, cityCars, tabasalu, world, startGame, camera, S };
 boot();
 
 // test hooks

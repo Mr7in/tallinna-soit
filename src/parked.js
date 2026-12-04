@@ -139,7 +139,7 @@ export class ParkedCars {
 		this.table = this.models.map( m => [ m, m.share ] );
 		let nv = 0, ni = 0;
 		for ( const g of Object.values( geo ) ) { nv += g.getAttribute( 'position' ).count; ni += g.index.count; }
-		const max = this.phone ? 200 : 600;
+		const max = this.phone ? 200 : 1100;
 		const mesh = new THREE.BatchedMesh( max, nv, ni, paintMaterial( this.roads.env ) );
 		mesh.perObjectFrustumCulled = true;
 		mesh.frustumCulled = false; // cars come and go with the chunks: cull per car instead
@@ -170,10 +170,52 @@ export class ParkedCars {
 		if ( ! this.mesh || c.cars || ! c.data ) return;
 		c.cars = [];
 		const W = this.world, mesh = this.mesh;
-		const cap = this.phone ? 25 : 60;
+		const cap = this.phone ? 25 : c.park ? 110 : 60;
 		const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), col = new THREE.Color(), probe = new THREE.Vector3();
 		const Y = new THREE.Vector3( 0, 1, 0 ), ONE = new THREE.Vector3( 1, 1, 1 );
 		let seen = 0;
+		// the map's parking plan (src/paint.js parkFor): cars stand in the stalls of the planned rows, the way the rows lie
+		if ( c.park ) {
+
+			const stalls = [];
+			for ( const R of c.park ) {
+
+				const x0 = R[ 0 ] / 100, z0 = R[ 1 ] / 100, px = R[ 2 ] / 100, pz = R[ 3 ] / 100, dx = R[ 4 ] / 100, dz = R[ 5 ] / 100, along = R[ 7 ] & 2;
+				const fill = 0.22 + 0.5 * ( ( R[ 7 ] >> 4 ) & 15 ) / 15, yaw = along ? Math.atan2( px, pz ) : Math.atan2( dx, dz );
+				for ( let k = 0; k < R[ 6 ]; k ++ ) stalls.push( [ x0 + px * ( k + 0.5 ) + dx / 2, z0 + pz * ( k + 0.5 ) + dz / 2, yaw, fill, along ] );
+
+			}
+
+			c.stalls = stalls;
+			const order = stalls.map( ( s, i ) => i ).sort( ( a, b ) => hash( stalls[ a ][ 0 ], stalls[ a ][ 1 ], 9 ) - hash( stalls[ b ][ 0 ], stalls[ b ][ 1 ], 9 ) );
+			for ( const i of order ) {
+
+				if ( ( ++ seen & 7 ) === 0 ) { yield; if ( ! c.alive || ! c.cars ) return; }
+				if ( c.cars.length >= cap || mesh.instanceCount >= mesh.maxInstanceCount ) break;
+				const [ x, z, yaw0, fill, along ] = stalls[ i ];
+				const hero = this.heroAt && this.heroAt( x, z ); // a stall kept for one of the game's own cars
+				if ( ! hero && hash( x, z, 2 ) > fill ) continue;
+				if ( this.skip && this.skip( [ x, z, x + 1, z, x, z + 1 ] ) ) continue;
+				if ( this.clear && Math.hypot( x - this.clear.x, z - this.clear.z ) < 10 ) continue;
+				const y = W.height( x, z );
+				if ( ! hero && ( W.treesNear( x, z, 1.5 ).length || W.closest( probe.set( x, y + 1, z ), 1.7 ) ) ) continue; // trees, posts, walls
+				// nose in, now and then backed in; along a kerb all one way
+				const yaw = yaw0 + ( ! along && hash( x, z, 4 ) < 0.25 ? Math.PI : 0 ) + ( hash( x, z, 5 ) - 0.5 ) * 0.07;
+				const fx = Math.sin( yaw ), fz = Math.cos( yaw );
+				for ( const s of [ - 1.45, - 0.5, 0.5, 1.45 ] ) c.props.push( { type: - 1, solid: true, x: x + fx * s, z: z + fz * s, y, h: 1.5, r: 0.42, fallen: false, fell() {} } );
+				// one of the game's own cars instead of an everyday one (src/citycars.js builds it when the player is near)
+				if ( this.special && this.special( c, x, z, y, yaw, hero ) ) continue;
+				const model = pick( this.table, hash( x, z, 3 ) );
+				const id = mesh.addInstance( model.loId );
+				mesh.setMatrixAt( id, m4.compose( pos.set( x, y + 0.02, z ), q.setFromAxisAngle( Y, yaw ), ONE ) );
+				mesh.setColorAt( id, col.setRGB( ...pick( PAINTS, hash( x, z, 6 ) ) ) );
+				c.cars.push( { id, model, x, z, y, yaw, hi: false } );
+				this.dirty = true;
+
+			}
+
+		}
+
 		// traced from the orthophoto (src/paint.js): the cars that really stand there, the way they stand
 		if ( c.paint && c.paint.c ) {
 
@@ -184,6 +226,7 @@ export class ParkedCars {
 				const [ cx, cz, cy ] = c.paint.c[ k ], x = cx / 100, z = cz / 100, yaw = cy / 1000;
 				if ( this.skip && this.skip( [ x, z, x + 1, z, x, z + 1 ] ) ) continue;
 				if ( this.clear && Math.hypot( x - this.clear.x, z - this.clear.z ) < 10 ) continue;
+				if ( c.stalls && c.stalls.some( s => Math.abs( s[ 0 ] - x ) < 3.2 && Math.abs( s[ 1 ] - z ) < 3.2 ) ) continue; // a planned stall is here
 				const y = W.height( x, z );
 				if ( W.closest( probe.set( x, y + 1, z ), 2.2 ) ) continue; // buildings
 				const model = pick( this.table, hash( x, z, 3 ) );
@@ -205,6 +248,7 @@ export class ParkedCars {
 
 			yield;
 			if ( ! c.alive || ! c.cars ) return;
+			if ( c.park && ( type !== 3 || ( c.stalls || [] ).some( s => inPoly( P, s[ 0 ], s[ 1 ] ) ) ) ) continue; // planned: the rows above are all there is
 			if ( type === 3 && P.length >= 6 ) { this.kerbside( c, P ); continue; }
 			if ( type !== 0 || P.length < 6 ) continue;
 			// size and the longest edge: stalls run along it
@@ -330,7 +374,8 @@ export class ParkedCars {
 
 		if ( ! c.cars || ! this.mesh ) return;
 		for ( const car of c.cars ) this.mesh.deleteInstance( car.id );
-		c.cars = null;
+		c.cars = null; c.stalls = null;
+		if ( this.dropped ) this.dropped( c );
 		this.dirty = true;
 
 	}

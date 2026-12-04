@@ -90,3 +90,6 @@ The models in public/models were prepared with scripts/models/build-cars.mjs, bu
   and "Porsche 911 (930) Turbo 1975" by Lexyc16, https://sketchfab.com/3d-models/porsche-911-930-turbo-1975-de1ffd344c41481892511f7fd332c136
   (prepared with scripts/models/build-cars.mjs)
 - Railway viaducts and bridge outlines (src/structures-data.json, scripts/prepare-structures.mjs): © OpenStreetMap contributors
+- Fuel pumps: one dispenser from "Gas Station / PETROL PUMP" by NEYCER (CC BY 4.0), https://sketchfab.com/3d-models/777b6f55e7584abeab2eb59b6b7fd06d
+  (prepared with scripts/models/build-pump.mjs)
+- Parking stalls (public/park, scripts/parking): © OpenStreetMap contributors (mapped stalls, car parks, aisles) and the orthophotos of the Estonian Land and Spatial Development Board
