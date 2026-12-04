@@ -4,7 +4,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { World, toWorld } from './world.js';
 import { Vehicle, CAR_SPECS, IDLE, ASSIST_PRESETS, presetOf } from './vehicle.js';
 import { loadJolt, JoltSim } from './jolt-vehicle.js';
-import { buildCar, rumble, carModelsReady, carColors, carFixed } from './car.js';
+import { buildCar, rumble, carModelsReady, carColors, carFixed, carModel, hasCarModel } from './car.js';
 import { UNLOCKS, XP_UNLOCKS, levelFor, needFor, isOpen, nextUnlock, DISTRICTS } from './badges.js';
 import { Ledger, levelFrac, xpFor, titleOf, titleAt, MAX_LEVEL } from './xp.js';
 import './menu.css';
@@ -334,9 +334,11 @@ let car = null;
 
 function makeCar( id ) {
 
+	// an XP car's model loads on demand: the stand-in drives until it is in, then the real one takes its place
+	if ( ! hasCarModel( id ) ) carModel( id ).then( ok => { if ( ok && car && car.id === id && ! car.real ) makeCar( id ); } );
 	if ( car ) { scene.remove( car.root, car.shadow ); car.dispose(); }
 	car = buildCar( id, S.colors[ id ] || 0 );
-	car.id = id;
+	car.id = id; car.real = hasCarModel( id );
 	setEnv( car, envTex, 0.9 );
 	car.setRim( RIMS[ S.rims[ id ] || 0 ] );
 	scene.add( car.root, car.shadow );
@@ -396,8 +398,9 @@ function makeShowCar() {
 
 	if ( showCar ) { turntable.remove( showCar.root ); showCar.dispose(); }
 	const vid = viewId();
+	if ( ! hasCarModel( vid ) ) carModel( vid ).then( ok => { if ( ok && showCar && showCar.id === vid && ! showCar.real ) makeShowCar(); } );
 	showCar = buildCar( vid, S.colors[ vid ] || 0 );
-	showCar.id = vid;
+	showCar.id = vid; showCar.real = hasCarModel( vid );
 	showCar.setRim( RIMS[ S.rims[ vid ] || 0 ] );
 	setEnv( showCar, studioEnv, 0.55 );
 	showCar.root.position.y = 0.56;
@@ -2957,6 +2960,8 @@ function makeGhostCar( id ) {
 
 	if ( ghostCars.has( id ) ) return ghostCars.get( id );
 	if ( ! specOf( id ) ) return null;
+	// not loaded yet: the box stands in, the car takes over when its model is in
+	if ( ! hasCarModel( id ) ) { carModel( id ).then( ok => { if ( ok && game.ghostCarId === id ) { game.ghostCarId = null; game.ghostAs( id ); } } ); return null; }
 	const c = buildCar( id, 0 ), root = c.root;
 	const mats = new Map();
 	root.traverse( o => {

@@ -256,3 +256,18 @@
   Freesound 911 recordings; the Evo already used the Commons Evo VI recording. 22B, Volvo and E30 are Martin's own clips.
 - Stage recordings have no idle and a lot of noise: engine.py takes the lowest steady stretch as idle when there is none, and
   `engine.CONF` (pitch confidence, default 5) was 3.5 for the Celica's short passbys.
+
+## XP cars (Dec 2026)
+- Ten cars open with XP levels (badges.js XP_UNLOCKS): golf2 5, m3e36 8, evo190 11, rs2 14, m5e39 17, supra 20, delta 23, quattro 25,
+  pikes 27, fiesta 30. Their models load on demand (car.js LAZY_CARS, carModel( id )): makeCar / makeShowCar / the ghost show the
+  procedural stand-in (car.js `stand`) and swap in the model when it arrives. Icons public/cars/<id>.webp (3/4 render).
+- build-cars.mjs: `wheelVol` (tyre material regex or ( label, material ) => bool) finds the four tyres and moves every triangle
+  wholly inside one tyre's cylinder into that wheel (rims, discs, nuts), whatever the export calls them; `wheelKeep` keeps
+  calipers on the body. `rot` turns Z-up exports (Delta). `renormal` drops faceted normals so the 1.5 M-triangle Delta and
+  Quattro can simplify. Supra: the two people in the cabin are dropped (Object_62/222, Material.011, Dookgt, Material.008).
+- Fixed liveries (no repaint): evo190, delta, quattro, pikes. The Fiesta export has no textures: plain paint (no Tänak livery yet).
+- No Estonian plates on the XP cars yet (plates not measured).
+- Sounds: golf2, m3e36, m5e39 from Freesound; delta, pikes, fiesta share rally recordings (278188 is CC BY-NC); evo190 borrows
+  the coupe (S14), supra the m3e36 (straight six), rs2 and quattro the touring (five-cylinder).
+- Tuning against the tests: rs2 mass 1510, delta 1360 (road car weight), m5e39 power 2.0, supra 1.75, quattro split 0.36.
+  handling-test.mjs takes CARS=id,id and OVR='{"id":{...}}' for tuning runs.
