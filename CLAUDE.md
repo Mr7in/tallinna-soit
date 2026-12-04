@@ -238,9 +238,14 @@
   `game.found.tokens` (local `tokens2`, merged with the account), so no new server state.
 - main.js: `carOpen(id)`; `selectCar` refuses a locked car. The garage can show a locked car (`gview`, `viewId()`): full model on
   the turntable, the lock box (#glock: "12 / 25 Tallinna märki", bar, how many missing) and no setup rows. OPTS.car (pause menu)
-  only lists open cars. A claim shows #tlnbar (4 s, car icons public/cars/<id>.webp at their thresholds); a newly opened car gets
-  the #unlock card once (`unlocksShown` in the store; also for badges found earlier or on another device) with "Proovi kohe"
-  (click, Enter, pad D-pad down) that swaps the car where you are.
+  only lists open cars. A claim shows #tlnbar (4 s, car icons public/cars/<id>.webp at their thresholds); a newly opened car (badges or
+  XP) gets the #unlock notice once (`unlocksShown` in the store; also for badges found earlier or on another device).
+- The unlock notice (Dec 2026, Martin: a card in the middle of the screen during a race hid the road and its button did not work on
+  the pad): a small row at the top (`showUnlock`, `hudSlot()`: under the race timer, else the top edge; ui.css `#unlock`), never
+  a card over the road and never a pause. Free roam: 8 s with "Proovi kohe" (pad D-pad down drawn as a D-pad glyph, Enter, a tap;
+  pad A is the handbrake) that swaps the car where you are. In a race (`game.run`): 5 s, text only, once (`ulTold`), no swap; the
+  offer with the button comes when the run is over. It waits for the badge bar / level-up (`ulWait`). In a race the level-up is a
+  slim row under the timer (`#lvlup.mini`) and the badge bar moves under the timer too. Keep new in-drive notices in that row.
 - Minimap: unfound badges within 300 m (`mini.tokens`). Big map: badges still to find per district (`DISTRICTS`, nearest centre).
 - The four badge cars are `fixed` in car.js DEFS: livery and wheels exactly as the model came, so the garage hides colour, rims and
   plate for them (#v-garage.fixed, body.carfixed for the pause menu) and they carry no Estonian plate.

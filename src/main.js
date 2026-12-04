@@ -1918,7 +1918,7 @@ function pollPad( dt ) {
 	if ( ev[ 14 ] ) audio.prevTrack();
 	if ( ev[ 15 ] ) audio.nextTrack( true );
 	if ( ev[ 12 ] ) audio.togglePlay();
-	if ( ev[ 13 ] && ulId ) tryUnlock(); // D-pad down: try the car that was just unlocked
+	if ( ev[ 13 ] && ulId && ulAct ) tryUnlock(); // D-pad down: try the car that was just unlocked (free roam only)
 	return gp;
 
 }
@@ -3134,6 +3134,7 @@ function makeGhostCar( id ) {
 
 const xpFloats = [];
 let xpChipT = 0, xpLvT = 0;
+let ulWait = 0; // the car notice waits until the badge bar or the level-up has had its turn
 function xpChanged() {
 
 	const f = levelFrac( xp.total );
@@ -3169,7 +3170,9 @@ function xpLevelUp( L ) {
 	const el = $( 'lvlup' ), ttl = titleAt( L ), car = XP_UNLOCKS.find( u => u.lv === L && specOf( u.id ) );
 	$( 'lu-n' ).textContent = L;
 	$( 'lu-sub' ).textContent = [ ttl ? t( 'Uus tiitel' ) + ': ' + t( ttl ) : '', car ? t( 'Uus auto' ) + ': ' + specOf( car.id ).name : '' ].filter( Boolean ).join( ' · ' ) || t( titleOf( L ) );
+	el.classList.toggle( 'mini', !! game.run ); el.style.top = game.run ? hudSlot() + 'px' : '';
 	el.classList.add( 'on' ); clearTimeout( xpLvT ); xpLvT = setTimeout( () => el.classList.remove( 'on' ), 4200 );
+	ulWait = performance.now() + 4500;
 	audio.bov && audio.bov( 1 );
 	checkUnlocks(); refreshUI();
 
@@ -3209,7 +3212,9 @@ function badgeBar() {
 
 	const nx = nextUnlock( n, all );
 	$( 'tb-next' ).textContent = nx ? t( '%car: veel %n märki' ).replace( '%car', specOf( nx.id ).name ).replace( '%n', needFor( nx.id, all ) - n ) : t( 'Kõik autod on avatud!' );
+	el.style.top = game.run ? hudSlot() + 'px' : '';
 	el.classList.add( 'on' ); clearTimeout( tbT ); tbT = setTimeout( () => el.classList.remove( 'on' ), 4000 );
+	ulWait = performance.now() + 4300;
 
 }
 
@@ -3232,29 +3237,48 @@ function checkUnlocks() {
 
 }
 
-let ulId = null, ulT = 0;
-function showUnlock( id ) {
+// A newly opened car is told by a small notice at the top of the screen, never by a card over the road and never by a pause:
+// the drive goes on. In free roam the notice carries the action ("Proovi kohe": D-pad down, Enter, a tap) for 8 s. In a race
+// (game.run) it only tells, once, for 5 s: swapping the car there would spoil the run. The offer comes when the race is over.
+let ulId = null, ulT = 0, ulAct = false;
+const ulTold = new Set();
+const DPAD_DOWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6v7h7v6h-7v7H9v-7H2V9h7z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M10 15h4v6h-4z" fill="currentColor"/></svg>';
+// the free row at the top: under the race timer when it shows, else at the top edge (clear of the street plate and the minimap)
+function hudSlot() {
 
-	ulId = id; ulT = 10;
+	const r = $( 'mode' ).getBoundingClientRect(), under = r.height ? Math.round( r.bottom + 8 ) : 0;
+	if ( isTouch && innerHeight > innerWidth ) return Math.max( 162, under ); // a phone held upright: below the minimap
+	return under || ( isTouch || innerWidth < 1300 ? 54 : 12 );
+
+}
+
+function showUnlock( id, act ) {
+
+	const el = $( 'unlock' ), key = $( 'ul-key' );
+	ulId = id; ulAct = act; ulT = act ? 8 : 5;
 	$( 'ul-img' ).src = `/cars/${id}.webp`;
 	$( 'ul-name' ).textContent = specOf( id ).name;
-	$( 'ul-sub' ).textContent = levelFor( id ) ? t( 'Tase %n käes. Auto ootab garaažis.' ).replace( '%n', levelFor( id ) ) : t( '%n Tallinna märki leitud. Auto ootab garaažis.' ).replace( '%n', needFor( id, tokensAll() ) );
-	$( 'ul-key' ).textContent = padSeen ? '▼' : 'Enter';
-	$( 'unlock' ).classList.add( 'on' );
+	key.classList.toggle( 'pad', padSeen );
+	if ( padSeen ) key.innerHTML = DPAD_DOWN; else key.textContent = isTouch ? '' : 'Enter';
+	el.style.top = hudSlot() + 'px';
+	el.style.setProperty( '--ul-t', ulT + 's' );
+	el.classList.toggle( 'act', act ); el.classList.toggle( 'xp', !! levelFor( id ) );
+	el.classList.remove( 'on' ); void el.offsetWidth; el.classList.add( 'on' );
 	audio.bov && audio.bov( 1 );
 
 }
 
-function closeUnlock() { ulId = null; $( 'unlock' ).classList.remove( 'on' ); }
-// "Try it now": the new car takes over right where you are, the drive goes on
-function tryUnlock() { const id = ulId; closeUnlock(); if ( id && carOpen( id ) ) { selectCar( id ); toast( specOf( id ).name ); } }
+function closeUnlock() { ulId = null; ulAct = false; $( 'unlock' ).classList.remove( 'on' ); }
+// "Try it now": the new car takes over right where you are, the drive goes on. Never in a race
+function tryUnlock() { const id = ulId; if ( ! ulAct || game.run ) return; closeUnlock(); if ( id && carOpen( id ) ) { selectCar( id ); toast( specOf( id ).name ); } }
 $( 'ul-try' ).onclick = tryUnlock;
-$( 'ul-later' ).onclick = closeUnlock;
-addEventListener( 'keydown', e => { if ( ulId && e.code === 'Enter' && ! inMenu && ! paused ) { e.preventDefault(); e.stopImmediatePropagation(); tryUnlock(); } }, true );
+addEventListener( 'keydown', e => { if ( ulId && ulAct && e.code === 'Enter' && ! inMenu && ! paused ) { e.preventDefault(); e.stopImmediatePropagation(); tryUnlock(); } }, true );
 function updateBadges( dt ) {
 
-	if ( ulId ) { ulT -= dt; if ( ulT <= 0 || inMenu || paused ) closeUnlock(); }
-	else if ( pendingUnlocks.length && started && ! inMenu && ! paused && ! spawning && ! mapOpen ) showUnlock( pendingUnlocks.shift() );
+	if ( ulId ) { ulT -= dt; if ( ulT <= 0 || inMenu || paused || mapOpen || ( ulAct && game.run ) ) closeUnlock(); return; }
+	if ( ! pendingUnlocks.length || ! started || inMenu || paused || spawning || mapOpen || game.cine || performance.now() < ulWait ) return;
+	if ( game.run ) { const id = pendingUnlocks.find( i => ! ulTold.has( i ) ); if ( id ) { ulTold.add( id ); showUnlock( id, false ); } }
+	else showUnlock( pendingUnlocks.shift(), true );
 
 }
 

@@ -222,6 +222,9 @@
   #lvlup small { display:block; font:600 14px 'Barlow Condensed',sans-serif; letter-spacing:.3em; color:#ffd47a; text-transform:uppercase; }
   #lvlup b { display:block; font:400 54px/1.05 'Michroma',sans-serif; color:#fff; }
   #lvlup p { margin:2px 0 0; font:500 14px 'Barlow',sans-serif; color:#e6e8eb; }
+  /* in a race nothing sits where the driver looks: the level-up is a slim row under the timer */
+  #lvlup.mini { display:flex; align-items:baseline; gap:10px; padding:6px 16px 7px; border-radius:6px; white-space:nowrap; max-width:calc(100vw - 24px); box-sizing:border-box; }
+  #lvlup.mini small { letter-spacing:.18em; } #lvlup.mini b { font-size:22px; } #lvlup.mini p { margin:0; overflow:hidden; text-overflow:ellipsis; }
   #mode em.rival { display:block; margin-top:3px; font:700 12px 'Barlow Condensed',sans-serif; font-style:normal; letter-spacing:.14em; color:#9fd0ff; }
   body.touch #xpchip { top:66px; width:150px; }
   body.touch #xpchip small { display:none; }
@@ -278,17 +281,6 @@
   #tlnbar .trk span.got { filter:none; opacity:1; }
   #tlnbar .trk span.pop { transform:scale(1.35); }
   #tlnbar small { position:absolute; left:16px; right:16px; bottom:4px; font:500 12px 'Barlow',sans-serif; color:#c9cdd3; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #unlock { position:fixed; left:50%; top:50%; z-index:17; width:min(520px,92vw); transform:translate(-50%,-46%) scale(.96); opacity:0; pointer-events:none; transition:opacity .35s, transform .35s; text-align:center; background:radial-gradient(120% 90% at 50% 0%,rgba(44,155,255,.35),rgba(13,16,22,.94) 60%); border:1px solid rgba(44,155,255,.7); border-radius:10px; padding:18px 22px 20px; box-shadow:0 12px 50px rgba(0,0,0,.6); }
-  #unlock.on { opacity:1; pointer-events:auto; transform:translate(-50%,-50%) scale(1); }
-  #unlock small { display:block; font:600 14px 'Barlow Condensed',sans-serif; letter-spacing:.3em; text-transform:uppercase; color:#9fd0ff; }
-  #unlock img { display:block; width:100%; max-width:420px; margin:6px auto 2px; filter:drop-shadow(0 10px 18px rgba(0,0,0,.6)); }
-  #unlock h2 { margin:0; font:400 26px/1.15 'Michroma',sans-serif; text-transform:uppercase; transform:skewX(-8deg); }
-  #unlock p { margin:6px 0 14px; font:500 14px 'Barlow',sans-serif; color:#c9cdd3; }
-  #unlock .ub { display:flex; gap:10px; justify-content:center; }
-  #unlock button { all:unset; cursor:pointer; padding:10px 20px; font:600 16px 'Barlow Condensed',sans-serif; letter-spacing:.16em; text-transform:uppercase; border:1px solid var(--line); background:rgba(255,255,255,.06); color:#fff; border-radius:4px; }
-  #unlock #ul-try { background:#ffb400; color:#111; border-color:#ffb400; }
-  #unlock kbd { margin-left:8px; font:600 11px 'Barlow Condensed',sans-serif; padding:1px 5px; border:1px solid rgba(0,0,0,.4); border-radius:3px; }
-  body.touch #unlock kbd { display:none; }
   #pop { position:absolute; left:50%; top:27%; transform:translateX(-50%); text-align:center; opacity:0; transition:opacity .3s; pointer-events:none; text-shadow:0 2px 14px rgba(0,0,0,.8); }
   #pop b { display:block; font:400 clamp(20px,3.4vw,38px) 'Michroma',sans-serif; text-transform:uppercase; transform:skewX(-8deg); }
   #pop small { display:block; margin-top:4px; font:600 15px 'Barlow Condensed',sans-serif; letter-spacing:.24em; text-transform:uppercase; color:#dfe3e8; }
@@ -560,7 +552,7 @@
   <canvas id="tacho" width="500" height="500"></canvas>
 </div>
 
-<div id="unlock" role="dialog" aria-live="polite"><small>Uus auto avatud</small><img id="ul-img" alt=""><h2 id="ul-name"></h2><p id="ul-sub"></p><div class="ub"><button id="ul-try">Proovi kohe<kbd id="ul-key">Enter</kbd></button><button id="ul-later">Hiljem</button></div></div>
+<div id="unlock" role="status" aria-live="polite"><img id="ul-img" alt=""><div class="tx"><small>Uus auto avatud</small><b id="ul-name"></b><span id="ul-sub">Ootab garaažis</span></div><button id="ul-try"><kbd id="ul-key"></kbd><span>Proovi kohe</span></button><i id="ul-bar"></i></div>
 <div id="flash"></div>
 <div id="photo"><span>Lohista hiirega · rullik suumib · <b>ENTER</b> salvestab · <b>ESC</b> sulgeb</span><button id="ph-save">Salvesta pilt</button><button id="ph-x">Sulge</button></div>
 
