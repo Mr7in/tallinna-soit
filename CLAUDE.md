@@ -271,3 +271,13 @@
   the coupe (S14), supra the m3e36 (straight six), rs2 and quattro the touring (five-cylinder).
 - Tuning against the tests: rs2 mass 1510, delta 1360 (road car weight), m5e39 power 2.0, supra 1.75, quattro split 0.36.
   handling-test.mjs takes CARS=id,id and OVR='{"id":{...}}' for tuning runs.
+
+## Extra circuits without a map build (Dec 2026)
+- Linnaring (Laagna tee, Smuuli tee, Peterburi tee, Pae), Toompea ring, Nõmme metsaring and Rannamõisa pankrannik are an overlay:
+  src/tracks-data.json, appended in src/poi.js `applyPoi` to the map's own tracks (ids not in the map win nothing: the map's own wins).
+- Built from OSM: `python3 scripts/tracks/osm_graph.py Tallinn.osm.gz graph.pkl`, then `python3 scripts/tracks/route.py graph.pkl routes.json`
+  (CIRCUITS: via points, optional street pin, `prefer`, `k` penalty, `rvia` when the reverse must take other streets; routing obeys oneway,
+  turn restrictions, no U-turns), then `node scripts/tracks/build-tracks.mjs routes.json` snaps every point onto the published road pieces
+  in public/city (direction-aware, 18 m, height continuity), resamples at 5 m and puts a gate about every 350 m.
+- Rebuild after a new map version (pieces move): run build-tracks again and check that no point is off the road (it prints the count).
+- Leaderboards take any track id, so new circuits need no worker change.
