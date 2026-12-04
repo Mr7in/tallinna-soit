@@ -7,7 +7,7 @@
 // Measuring lamps and tailpipes: MEASURE=regex prints matching parts in the body frame, TIPS=0.008 the tailpipe ends
 import { NodeIO, getBounds, Document } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { weld, simplify, prune, dedup, join, textureCompress, meshopt, transformMesh, flatten, clearNodeTransform, unpartition } from '@gltf-transform/functions';
+import { weld, simplify, prune, dedup, join, textureCompress, meshopt, transformMesh, flatten, clearNodeTransform, unpartition, normals } from '@gltf-transform/functions';
 import { MeshoptSimplifier, MeshoptEncoder } from 'meshoptimizer';
 import sharp from 'sharp';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -71,6 +71,38 @@ const CARS = [
 	{ id: 'f40', src: 'raw/f40.glb', wheelbase: 2.45, axle: [ 1.42, - 1.03 ], tris: 75000, paint: [],
 		wheelMat: /^(Tires|material)$/,
 		pbr: { paint: /^Paint$/, tyre: /^Tires$/, metal: /^material$|Brake|Mechanics|Springs|Grid/ } },
+	// ---- opened with XP levels (src/badges.js XP_UNLOCKS). Wheels found by wheelVol (everything inside the tyres) ----
+	// "1992 Volkswagen Golf GTI Mk2" (centimetre-scale export; all four of each wheel part in one mesh). Tornado Red.
+	{ id: 'golf2', src: 'raw/golf2.glb', wheelbase: 2.475, axle: [ 0.94, - 1.535 ], tris: 50000, wheelVol: /^tire$/, wheelKeep: /^breaks$/,
+		paint: [ 'carpaint' ] },
+	// "1993 BMW M3 Coupe (E36)": same maker and layout as the Golf. Avus Blue.
+	{ id: 'm3e36', src: 'raw/m3e36.glb', wheelbase: 2.71, axle: [ 1.355, - 1.355 ], tris: 50000, wheelVol: /^tire$/, wheelKeep: /^calipers$/,
+		paint: [ 'carpainbt' ] },
+	// "1990 Mercedes-Benz 190E 2.5-16 Evolution II": textured exterior atlas, kept as it came (blue-black)
+	{ id: 'evo190', src: 'raw/evo190.glb', wheelbase: 2.665, axle: [ 1.28, - 1.385 ], tris: 50000, wheelVol: /^Material\.009$/, wheelKeep: /^Material\.002$/,
+		paint: [] },
+	// "1995 Audi RS2 Avant" (Nogaro Blue)
+	{ id: 'rs2', src: 'raw/rs2.glb', wheelbase: 2.6, axle: [ 1.07, - 1.53 ], tris: 75000, err: 0.02, wheelVol: /^Vehicle_Exterior_mm_tyre$/, wheelKeep: /^caliper$/,
+		paint: [ 'body', 'body.001' ] },
+	// "2003 BMW M5 E39"
+	{ id: 'm5e39', src: 'raw/m5e39.glb', wheelbase: 2.83, axle: [ 1.39, - 1.44 ], tris: 75000, err: 0.02, wheelVol: /^tire$/, wheelKeep: /^caliper$/,
+		paint: [ 'body', 'body_2' ] },
+	// "Toyota Supra MK4" (Renaissance Red)
+	// the tyres are two meshes (one per axle) of the material Rubber, which the door seals use too
+	{ id: 'supra', src: 'raw/supra.glb', wheelbase: 2.55, axle: [ 1.2, - 1.35 ], tris: 75000, err: 0.02, wheelVol: ( n, m ) => m === 'Rubber' && /Object_(100|128)\b/.test( n ), wheelKeep: /^Brake_Caliper$/,
+		paint: [ 'Metal.002' ], drop: /\bObject_(62|222)\b/, dropMat: /^(Material\.011|Dookgt|Material\.008)$/,
+		// the windows came opaque white: tinted glass like the other cars
+		matFix: { Glass: m => { m.setBaseColorFactor( [ 0.04, 0.05, 0.05, 0.42 ] ); m.setAlphaMode( 'BLEND' ); m.setMetallicFactor( 0 ); m.setRoughnessFactor( 0.1 ); } } },
+	// "Lancia Delta HF Integrale Martini 1992" (Group A, Martini livery kept). Z up, nose towards -Y, centimetres.
+	{ id: 'delta', src: 'raw/delta.glb', wheelbase: 2.48, axle: [ 1.0, - 1.48 ], tris: 75000, err: 0.03, renormal: true, rot: [ 1, 0, 0, 0, 0, 0, - 1, 0, 0, 1, 0, 0, 0, 0, 0, 1 ],
+		wheelVol: /^tire$/, paint: [] },
+	// "Audi Sport Quattro S1 Group B" (1986 E2, livery kept). Centimetres.
+	{ id: 'quattro', src: 'raw/quattro.glb', wheelbase: 2.224, axle: [ 1.11, - 1.114 ], tris: 75000, err: 0.03, renormal: true, wheelVol: /^tire\.089$/, paint: [] },
+	// "peugeot_205_pikes_peak" (1988 T16 Pikes Peak, livery kept)
+	{ id: 'pikes', src: 'raw/pikes.glb', wheelbase: 2.54, axle: [ 1.4, - 1.14 ], tris: 75000, err: 0.02, wheelVol: /^tarmac_tyre_(tread|wall)\.001$/, wheelKeep: /mud_flaps/, paint: [] },
+	// "Ford Fiesta WRC" (2017 M-Sport WRC car; the export has no textures: plain paint)
+	{ id: 'fiesta', src: 'raw/fiesta.glb', wheelbase: 2.49, axle: [ 1.05, - 1.44 ], tris: 75000, err: 0.02, wheelVol: /^ac3dmat126$/,
+		drop: /SPAREWHEEL|SPARETRAP|RIM_BLUR|rim_blur/i, paint: [ 'WCCARBODY' ] },
 ];
 const ONLY = process.env.CARS ? process.env.CARS.split( ',' ) : null;
 
@@ -100,7 +132,8 @@ for ( const C of CARS ) {
 
 	// bake world transforms into the meshes and hang every mesh node directly under the scene
 	const meshNodes0 = root.listNodes().filter( n => n.getMesh() );
-	const worlds = meshNodes0.map( n => n.getWorldMatrix() );
+	// C.rot: a 4x4 (column-major) turned in front of every world matrix, for exports that are not Y-up / +Z forward
+	const worlds = meshNodes0.map( n => C.rot ? mat( C.rot ).map( ( _, i ) => { const a = C.rot, b = n.getWorldMatrix(), c = i >> 2, r = i & 3; let v = 0; for ( let k = 0; k < 4; k ++ ) v += a[ k * 4 + r ] * b[ c * 4 + k ]; return v; } ) : n.getWorldMatrix() );
 	meshNodes0.forEach( ( n, i ) => {
 
 		transformMesh( n.getMesh(), worlds[ i ] );
@@ -116,7 +149,7 @@ for ( const C of CARS ) {
 	if ( C.splitWheels ) for ( const n of root.listNodes().filter( n => n.getMesh() ) ) {
 
 		const mat = n.getMesh().listPrimitives()[ 0 ].getMaterial()?.getName() || '';
-		if ( ! C.splitWheels.test( mat ) ) continue;
+		if ( typeof C.splitWheels === 'function' ? ! C.splitWheels( nameOf( n ), mat ) : ! C.splitWheels.test( mat ) ) continue;
 		const b = getBounds( n ), xm = ( b.min[ 0 ] + b.max[ 0 ] ) / 2, zm = ( b.min[ 2 ] + b.max[ 2 ] ) / 2;
 		for ( let k = 0; k < 4; k ++ ) {
 
@@ -138,11 +171,63 @@ for ( const C of CARS ) {
 
 			}
 
+			if ( ! keep0.some( x => x > 0 ) ) { m.dispose(); continue; } // nothing of this mesh at that corner
+			for ( const q of m.listPrimitives() ) if ( ! q.getIndices().getCount() ) { m.removePrimitive( q ); q.dispose(); }
 			const tn = doc.createNode( 'wheelpart_' + k ).setMesh( m ); scene.addChild( tn );
 
 		}
 
 		n.dispose();
+
+	}
+
+	// C.wheelVol (material regex of the tyres): the four tyres give four cylinders; every triangle of any mesh that lies
+	// wholly inside one (rim, spokes, disc, nuts) becomes part of that wheel. C.wheelKeep (material regex) stays on the
+	// body (calipers do not turn). Works whatever the export calls its wheel parts, merged or not.
+	if ( C.wheelVol ) {
+
+		const v = [], tri = [];
+		const nodes = root.listNodes().filter( n => n.getMesh() );
+		for ( const n of nodes ) for ( const p of n.getMesh().listPrimitives() ) {
+
+			const wm = p.getMaterial()?.getName() || '';
+			if ( ! ( typeof C.wheelVol === 'function' ? C.wheelVol( nameOf( n ), wm ) : C.wheelVol.test( wm ) ) || ! p.getIndices() ) continue;
+			const pos = p.getAttribute( 'POSITION' ), idx = p.getIndices().getArray();
+			for ( let t = 0; t < idx.length; t += 3 ) { const c = [ 0, 0, 0 ]; for ( let j = 0; j < 3; j ++ ) { pos.getElement( idx[ t + j ], v ); for ( let k = 0; k < 3; k ++ ) c[ k ] += v[ k ] / 3; } tri.push( c ); }
+
+		}
+
+		const xs = tri.map( c => c[ 0 ] ), zs = tri.map( c => c[ 2 ] );
+		const xm = ( Math.min( ...xs ) + Math.max( ...xs ) ) / 2, zm = ( Math.min( ...zs ) + Math.max( ...zs ) ) / 2;
+		const corner = c => ( c[ 2 ] > zm ? 0 : 2 ) + ( c[ 0 ] > xm ? 0 : 1 );
+		const cyl = [ 0, 1, 2, 3 ].map( () => ( { mn: [ 1e9, 1e9, 1e9 ], mx: [ - 1e9, - 1e9, - 1e9 ] } ) );
+		for ( const c of tri ) { const b = cyl[ corner( c ) ]; for ( let k = 0; k < 3; k ++ ) { b.mn[ k ] = Math.min( b.mn[ k ], c[ k ] ); b.mx[ k ] = Math.max( b.mx[ k ], c[ k ] ); } }
+		for ( const b of cyl ) { b.c = b.mn.map( ( x, k ) => ( x + b.mx[ k ] ) / 2 ); b.R = Math.max( b.mx[ 1 ] - b.mn[ 1 ], b.mx[ 2 ] - b.mn[ 2 ] ) / 2 * 1.04; const pad = b.R * 0.04; b.x0 = b.mn[ 0 ] - pad; b.x1 = b.mx[ 0 ] + pad; }
+		const inside = ( b, p ) => p[ 0 ] >= b.x0 && p[ 0 ] <= b.x1 && Math.hypot( p[ 1 ] - b.c[ 1 ], p[ 2 ] - b.c[ 2 ] ) <= b.R;
+		const parts = [ 0, 1, 2, 3 ].map( k => doc.createMesh( 'wvol' + k ) );
+		for ( const n of nodes ) for ( const p of n.getMesh().listPrimitives() ) {
+
+			if ( ! p.getIndices() ) continue;
+			const mname = p.getMaterial()?.getName() || '';
+			if ( C.wheelKeep && C.wheelKeep.test( mname ) ) continue;
+			const pos = p.getAttribute( 'POSITION' ), idx = p.getIndices().getArray(), stay = [], go = [ [], [], [], [] ];
+			for ( let t = 0; t < idx.length; t += 3 ) {
+
+				let k = - 1;
+				const P = [ 0, 1, 2 ].map( j => pos.getElement( idx[ t + j ], [] ) );
+				for ( let w = 0; w < 4 && k < 0; w ++ ) if ( P.every( q => inside( cyl[ w ], q ) ) ) k = w;
+				( k < 0 ? stay : go[ k ] ).push( idx[ t ], idx[ t + 1 ], idx[ t + 2 ] );
+
+			}
+
+			if ( stay.length === idx.length ) continue;
+			go.forEach( ( g, k ) => { if ( g.length ) { const q = p.clone(); q.setIndices( doc.createAccessor().setType( 'SCALAR' ).setArray( new Uint32Array( g ) ) ); parts[ k ].addPrimitive( q ); } } );
+			if ( stay.length ) p.setIndices( doc.createAccessor().setType( 'SCALAR' ).setArray( new Uint32Array( stay ) ) ); else { n.getMesh().removePrimitive( p ); p.dispose(); }
+
+		}
+
+		parts.forEach( ( m, k ) => { if ( m.listPrimitives().length ) scene.addChild( doc.createNode( 'wheelpart_' + k ).setMesh( m ) ); else m.dispose(); } );
+		for ( const n of nodes ) if ( ! n.getMesh().listPrimitives().length ) n.dispose();
 
 	}
 
@@ -389,7 +474,18 @@ for ( const C of CARS ) {
 	// bring the triangle count under the budget with an even ratio
 	let tris = countTris( doc );
 	
+	// C.renormal: faceted exports (a normal per face corner) cannot be welded, so nothing simplifies: drop the normals,
+	// weld, simplify, then make smooth normals again
+	if ( tris > C.tris && C.renormal ) {
+
+		for ( const p of root.listMeshes().flatMap( m => m.listPrimitives() ) ) { const n = p.getAttribute( 'NORMAL' ); if ( n ) { p.setAttribute( 'NORMAL', null ); } }
+		await doc.transform( weld() );
+		tris = countTris( doc );
+
+	}
+
 	if ( tris > C.tris ) await doc.transform( simplify( { simplifier: MeshoptSimplifier, ratio: C.tris / tris, error: C.err || 0.004, lockBorder: false } ) );
+	if ( C.renormal ) await doc.transform( normals( { overwrite: true } ) );
 	tris = countTris( doc );
 	const wb = getBounds( outScene );
 	await doc.transform(

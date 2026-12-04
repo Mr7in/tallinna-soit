@@ -74,6 +74,38 @@ export const CAR_SPECS = [
 	// Liberty Walk F40: 2.9 twin-turbo V8 F120A, rear drive, five-speed (shorter final drive than the factory 2.7)
 	{ id: 'f40', name: 'Ferrari F40 LB-Works', drive: 'rwd', split: 0, mass: 1250, axle: [ 1.42, - 1.03 ], track: 0.8, r: 0.33, turbo: true, redline: 7750, limit: 8000, final: 3.4, gears: [ 2.769, 1.722, 1.227, 0.963, 0.794 ],
 		curve: [ [ 800, 180 ], [ 2000, 300 ], [ 3000, 450 ], [ 4000, 577 ], [ 5500, 560 ], [ 6500, 520 ], [ 7250, 470 ], [ 8000, 400 ] ], hp: 478, grip: 1.12, lsd: 0.4, cda: 0.36, arb: [ 22000, 13000 ], arc: { aGrip: 17.4, aDrift: 10.5, b0: 25, b1: 20, power: 1.0, powerDrift: 1 } },
+	// ---- opened with XP levels (src/badges.js XP_UNLOCKS). Factory figures; game power and grip as the other cars ----
+	// VW Golf GTI 16V (Mk2, 1992): 1.8 16V KR, 136 hp, close-ratio five-speed
+	{ id: 'golf2', name: 'VW Golf GTI 16V Mk2', drive: 'fwd', split: 1, mass: 960, axle: [ 0.94, - 1.535 ], track: 0.714, r: 0.29, turbo: false, redline: 7000, limit: 7200, final: 3.67, gears: [ 3.45, 2.12, 1.44, 1.13, 0.91 ],
+		curve: [ [ 800, 110 ], [ 2500, 145 ], [ 3500, 155 ], [ 4600, 168 ], [ 5500, 163 ], [ 6300, 152 ], [ 7200, 125 ] ], hp: 136, grip: 0.97, lsd: 0, cda: 0.39, arb: [ 15000, 18000 ], arc: { aGrip: 16, aDrift: 10.5, b0: 19, b1: 13, power: 1.3, powerDrift: 0 } },
+	// BMW M3 E36 (1993): S50B30 3.0 straight six, 286 hp
+	{ id: 'm3e36', name: 'BMW M3 E36', drive: 'rwd', split: 0, mass: 1460, axle: [ 1.355, - 1.355 ], track: 0.714, r: 0.312, turbo: false, redline: 7000, limit: 7280, final: 3.15, gears: [ 4.2, 2.49, 1.66, 1.24, 1.0 ],
+		curve: [ [ 800, 210 ], [ 2500, 280 ], [ 3600, 320 ], [ 4500, 316 ], [ 5500, 300 ], [ 6200, 292 ], [ 7280, 250 ] ], hp: 286, grip: 1.01, lsd: 0.25, cda: 0.37, arb: [ 16000, 17000 ], arc: { aGrip: 16.8, aDrift: 10.5, b0: 25, b1: 20, power: 1.4, powerDrift: 1 } },
+	// Mercedes-Benz 190E 2.5-16 Evolution II (1990): Cosworth-headed 2.5 16V, 235 hp, dog-leg Getrag five-speed
+	{ id: 'evo190', name: 'Mercedes 190E 2.5-16 Evo II', drive: 'rwd', split: 0, mass: 1340, axle: [ 1.28, - 1.385 ], track: 0.723, r: 0.318, turbo: false, redline: 7700, limit: 7800, final: 3.27, gears: [ 3.86, 2.18, 1.38, 1.0, 0.8 ],
+		curve: [ [ 800, 150 ], [ 2500, 200 ], [ 4000, 232 ], [ 5000, 245 ], [ 6000, 240 ], [ 7200, 229 ], [ 7800, 205 ] ], hp: 235, grip: 1.0, lsd: 0.4, cda: 0.36, arb: [ 15000, 17500 ], arc: { aGrip: 16.6, aDrift: 10.5, b0: 25, b1: 20, power: 1.42, powerDrift: 1 } },
+	// Audi RS2 Avant (1995): 2.2 20V five-cylinder turbo built with Porsche, 315 hp, Torsen quattro, six-speed
+	{ id: 'rs2', name: 'Audi RS2 Avant', drive: 'awd', split: 0.42, mass: 1510, axle: [ 1.07, - 1.53 ], track: 0.725, r: 0.31, turbo: true, redline: 6800, limit: 7000, final: 4.11, gears: [ 3.5, 2.11, 1.43, 1.03, 0.84, 0.68 ],
+		curve: [ [ 800, 160 ], [ 2000, 300 ], [ 3000, 410 ], [ 4500, 405 ], [ 5500, 385 ], [ 6500, 340 ], [ 7000, 300 ] ], hp: 315, grip: 1.03, lsd: 0.45, cda: 0.42, arb: [ 16000, 17000 ], arc: { aGrip: 16.8, aDrift: 11.5, b0: 20, b1: 14, power: 1.35, powerDrift: 0 } },
+	// BMW M5 E39 (2003): S62 4.9 V8, 400 hp, six-speed
+	{ id: 'm5e39', name: 'BMW M5 E39', drive: 'rwd', split: 0, mass: 1795, axle: [ 1.39, - 1.44 ], track: 0.76, r: 0.325, turbo: false, redline: 7000, limit: 7200, final: 3.15, gears: [ 4.23, 2.53, 1.67, 1.23, 1.0, 0.83 ],
+		curve: [ [ 800, 300 ], [ 2500, 430 ], [ 3800, 500 ], [ 5000, 480 ], [ 6000, 460 ], [ 6600, 432 ], [ 7200, 380 ] ], hp: 400, grip: 1.02, lsd: 0.25, cda: 0.42, arb: [ 18000, 18000 ], arc: { aGrip: 16.8, aDrift: 10.5, b0: 25, b1: 20, power: 2.0, powerDrift: 1 } },
+	// Toyota Supra RZ (A80, 1998): 2JZ-GTE 3.0 twin turbo, 326 hp (JDM figure 280), Getrag six-speed
+	{ id: 'supra', name: 'Toyota Supra MK4 Turbo', drive: 'rwd', split: 0, mass: 1570, axle: [ 1.2, - 1.35 ], track: 0.76, r: 0.32, turbo: true, redline: 6800, limit: 7000, final: 3.27, gears: [ 3.83, 2.36, 1.69, 1.31, 1.0, 0.79 ],
+		curve: [ [ 800, 200 ], [ 2000, 330 ], [ 3000, 420 ], [ 4000, 441 ], [ 5000, 430 ], [ 5600, 410 ], [ 6400, 360 ], [ 7000, 310 ] ], hp: 326, grip: 1.02, lsd: 0.35, cda: 0.38, arb: [ 18000, 16000 ], arc: { aGrip: 16.8, aDrift: 10.5, b0: 25, b1: 20, power: 1.75, powerDrift: 1 } },
+	// Lancia Delta HF Integrale Group A (Martini, 1992): 2.0 turbo on a restrictor, about 295 hp, five-speed (road-car weight)
+	{ id: 'delta', name: 'Lancia Delta HF Integrale', drive: 'awd', split: 0.42, mass: 1360, axle: [ 1.0, - 1.48 ], track: 0.75, r: 0.315, turbo: true, redline: 7000, limit: 7400, final: 4.4, gears: [ 2.9, 2.05, 1.55, 1.2, 0.98 ],
+		curve: [ [ 800, 150 ], [ 2000, 300 ], [ 3000, 400 ], [ 4000, 420 ], [ 5000, 400 ], [ 6000, 360 ], [ 7000, 300 ], [ 7400, 260 ] ], hp: 295, grip: 1.06, lsd: 0.55, cda: 0.42, arb: [ 15000, 17000 ], arc: { aGrip: 17.2, aDrift: 12, b0: 20, b1: 14, power: 1.45, powerDrift: 0 } },
+	// Audi Sport Quattro S1 E2 (1986 Group B): 2.1 five-cylinder turbo, about 470 hp, wings and all
+	{ id: 'quattro', name: 'Audi Sport Quattro S1 E2', drive: 'awd', split: 0.36, mass: 1090, axle: [ 1.11, - 1.114 ], track: 0.75, r: 0.318, turbo: true, redline: 8000, limit: 8500, final: 4.6, gears: [ 3.0, 2.1, 1.6, 1.25, 1.0 ],
+		curve: [ [ 800, 180 ], [ 2500, 330 ], [ 4000, 450 ], [ 5000, 480 ], [ 6500, 470 ], [ 7500, 430 ], [ 8500, 360 ] ], hp: 470, grip: 1.0, lsd: 0.45, cda: 0.46, arb: [ 15000, 17000 ], arc: { aGrip: 17.2, aDrift: 12, b0: 20, b1: 14, power: 1.3, powerDrift: 0 } },
+	// Peugeot 205 T16 Pikes Peak (1988, Vatanen's car): 1.9 turbo, mid engine, about 600 hp
+	{ id: 'pikes', name: 'Peugeot 205 T16 Pikes Peak', drive: 'awd', split: 0.35, mass: 1000, axle: [ 1.4, - 1.14 ], track: 0.75, r: 0.319, turbo: true, redline: 7500, limit: 8000, final: 4.4, gears: [ 2.8, 1.9, 1.45, 1.15, 0.95 ],
+		curve: [ [ 800, 200 ], [ 2500, 400 ], [ 4000, 580 ], [ 5000, 600 ], [ 6000, 580 ], [ 7000, 520 ], [ 8000, 430 ] ], hp: 600, grip: 1.1, lsd: 0.6, cda: 0.5, arb: [ 17000, 15000 ], arc: { aGrip: 17.4, aDrift: 12, b0: 20, b1: 14, power: 1.05, powerDrift: 0 } },
+	// Ford Fiesta WRC (M-Sport, 2017 to 2019): 1.6 turbo on a 36 mm restrictor, 380 hp, six-speed sequential.
+	// Ott Tänak won his first world championship rallies in one (Sardinia and Germany 2017).
+	{ id: 'fiesta', name: 'Ford Fiesta WRC (Tänak)', drive: 'awd', split: 0.42, mass: 1190, axle: [ 1.05, - 1.44 ], track: 0.8, r: 0.318, turbo: true, redline: 8000, limit: 8500, final: 4.6, gears: [ 2.8, 2.05, 1.6, 1.32, 1.12, 0.96 ],
+		curve: [ [ 800, 200 ], [ 2000, 350 ], [ 3000, 440 ], [ 4500, 450 ], [ 5500, 440 ], [ 6500, 410 ], [ 7500, 360 ], [ 8500, 300 ] ], hp: 380, grip: 1.08, lsd: 0.55, cda: 0.47, arb: [ 15000, 18500 ], arc: { aGrip: 17.2, aDrift: 11.5, b0: 20, b1: 14, power: 1.25, powerDrift: 0 } },
 ];
 // Handling in the spirit of DiRT 2 / DiRT 3: half arcade, half sim. Every tyre makes its own force from a combined
 // slip curve (grip builds to a peak and falls off to ~80 % in a slide, so a slide is alive but catchable), the body

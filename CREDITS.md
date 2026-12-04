@@ -20,6 +20,17 @@
   - "Nissan R34 Brians Fast Furious | www.vecarz.com" by heynic (after ddiaz-design and DRIVER-FIRE), https://sketchfab.com/3d-models/nissan-r34-brians-fast-furious-wwwvecarzcom-412aa249c2f548eebf64bdb35f3553af
   - "Toyota GR Yaris Rally WRC | www.vecarz.com" by heynic (after BOOST7), https://sketchfab.com/3d-models/toyota-gr-yaris-rally-wrc-wwwvecarzcom-1c2ce5ff548f4ab49d72183d1e0f2afe
   - "LB-Works Ferrari F40 | www.vecarz.com" by heynic (after bohmerang), https://sketchfab.com/3d-models/lb-works-ferrari-f40-wwwvecarzcom-011cad3526e945799d6e98dde6390182
+  - Cars opened with XP levels (simplified, wheels separated, some recoloured):
+    - "1992 Volkswagen Golf GTI Mk2" by ddiaz-design, https://sketchfab.com/3d-models/1fb8f26b105445fbaa98ca2577f7067e
+    - "1993 BMW M3 Coupe (E36)" by ddiaz-design, https://sketchfab.com/3d-models/76401039fa80419ab036bea09acb898d
+    - "1990 Mercedes-Benz 190E 2.5-16 Evolution II" by outpiston, https://sketchfab.com/3d-models/2cb59dfa2f104d1385b184916a93ad6c
+    - "1995 Audi RS2 Avant" by outpiston, https://sketchfab.com/3d-models/a36e8d20554c4af1bea5170e43528aa3
+    - "2003 BMW M5 E39" by outpiston, https://sketchfab.com/3d-models/87a1187aa393464892810a314de62954
+    - "Toyota Supra MK4" by samydepapelo3, https://sketchfab.com/3d-models/3c6d255109cd4ecb882002d6fdccf71b
+    - "Lancia Delta HF Integrale Martini 1992" by niev, https://sketchfab.com/3d-models/4d40e8f2c6944bacb0d60e22aa0b75d8
+    - "Audi Sport Quattro S1 Group B" by Car2022, https://sketchfab.com/3d-models/2c3209a22a274cc389ce3b0c77caed6a
+    - "peugeot_205_pikes_peak" by Tyler_Dave, https://sketchfab.com/3d-models/67397a7d2165432cae3660abb6ef02f6
+    - "Ford Fiesta WRC" by sohyalebret, https://sketchfab.com/3d-models/8b3f0c6876c74c0480ca04e698582db3
 - Parked cars (Sketchfab, all CC BY 4.0, simplified and recoloured):
   - "Audi A4 B8", "Opel Astra G", "Volkswagen Passat B5", "Volkswagen Passat B6", "Skoda Octavia 2000", "Volvo S60 R" by Ruletă (romanian_guy_0069), https://sketchfab.com/romanian_guy_0069
   - "BMW E39 Free" by Black Snow (BlackSnow02), https://sketchfab.com/3d-models/bmw-e39-free-531a5a93da5d493d9918eb36f011c20d
@@ -45,17 +56,28 @@ The models in public/models were prepared with scripts/models/build-cars.mjs, bu
   - "Nissan 300ZX with modified exhaust - engine and exhaust sound (YouTube 7K9V2Wqq1WA)" by coor_custom (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Nissan_300ZX_with_modified_exhaust_-_engine_and_exhaust_sound_%28YouTube_7K9V2Wqq1WA%29.opus
   - "porsche 911 carrera s autobahn.mp3" by mrpeet (Attribution NonCommercial), https://freesound.org/people/mrpeet/sounds/148780/
   - "Clank Car Crash Collision" by qubodup (Creative Commons 0), https://freesound.org/people/qubodup/sounds/151624/
+  - "20050821.engine.VWGolf.mp3" by dobroide (Attribution), https://freesound.org/people/dobroide/sounds/18592/
   - "Interior Rally Racing Car.wav" by efksound (Attribution), https://freesound.org/people/efksound/sounds/193679/
   - "Car Crash" by squareal (Creative Commons 0), https://freesound.org/people/squareal/sounds/237375/
   - "Tires on Gravel Road 1" by OBXJohn (Creative Commons 0), https://freesound.org/people/OBXJohn/sounds/251661/
+  - "VW Golf GTI Pull Away (Zoom H2n M&S).wav" by EverydaySounds (Creative Commons 0), https://freesound.org/people/EverydaySounds/sounds/268623/
+  - "VW Golf GTI Drive By (Zoom H2n M&S).wav" by EverydaySounds (Creative Commons 0), https://freesound.org/people/EverydaySounds/sounds/268626/
+  - "Diesel V8 Engine Start.wav" by vanishing_points (Attribution NonCommercial), https://freesound.org/people/vanishing_points/sounds/276477/
+  - "Rally Car Idle Loop 14.wav" by Debsound (Attribution NonCommercial), https://freesound.org/people/Debsound/sounds/278188/
   - "Fast Collision" by qubodup (Creative Commons 0), https://freesound.org/people/qubodup/sounds/332056/
   - "idle_mitsubishi_lancer_exhaust_rear_side.wav" by gladkiy (Creative Commons 0), https://freesound.org/people/gladkiy/sounds/332387/
+  - "Rally Car Pulls away comes back.wav" by luminadii (Attribution), https://freesound.org/people/luminadii/sounds/336797/
   - "MitsubishiLancer_servicearea.wav" by jaromarsalek (Creative Commons 0), https://freesound.org/people/jaromarsalek/sounds/414250/
+  - "BMWM3_02.wav" by ikbenraar (Attribution), https://freesound.org/people/ikbenraar/sounds/415275/
+  - "BMWM3_01.wav" by ikbenraar (Attribution), https://freesound.org/people/ikbenraar/sounds/415276/
   - "Big Water Splash" by qubodup (Creative Commons 0), https://freesound.org/people/qubodup/sounds/442773/
   - "Big Tree Fall in Forest" by Kinoton (Creative Commons 0), https://freesound.org/people/Kinoton/sounds/494071/
+  - "Rally_Bohemia_V2_Sportcar_Passby_Opel_Ascona_A_Distant.wav" by eklensounds (Creative Commons 0), https://freesound.org/people/eklensounds/sounds/536281/
   - "Porsche 911 GT3 Cup Car Engine Ticking Over" by FritzSounds (Attribution NonCommercial), https://freesound.org/people/FritzSounds/sounds/570258/
   - "Car Crash (with Glass)" by magnuswaker (Creative Commons 0), https://freesound.org/people/magnuswaker/sounds/592388/
   - "gear select.wav" by greatsoundstube (Creative Commons 0), https://freesound.org/people/greatsoundstube/sounds/629324/
+  - "VEHDoor-MKH 60_BMW-90's Car Doors Open Close_Lukas Goldbach_KRZ.wav" by LukasGoldbach (Attribution), https://freesound.org/people/LukasGoldbach/sounds/697830/
+  - "V8 Dodge RAM 1500 Engine Starting, Idling, then Driving for around 1:30 minutes." by sketchy.dog (Attribution), https://freesound.org/people/sketchy.dog/sounds/760153/
   - "AE0090 Volvo 740 GLE handbrake turn 01.flac" by audible-edge (Creative Commons 0), https://freesound.org/people/audible-edge/sounds/76804/
   - "vehicle car porsche 911 revving engine motor boxer" by jerry.berumen (Attribution), https://freesound.org/people/jerry.berumen/sounds/772802/
   - "Nissan Skyline GT-R R34 - engine and exhaust sound (YouTube GWgYGT9IM4E)" by Wikimedia Commons (BY 3.0), https://commons.wikimedia.org/wiki/File:Nissan_Skyline_GT-R_R34_-_engine_and_exhaust_sound_(YouTube_GWgYGT9IM4E).webm

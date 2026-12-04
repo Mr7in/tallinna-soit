@@ -149,6 +149,27 @@ const DEFS = {
 
 };
 
+// ---- the cars opened with XP levels: their models load on demand (LAZY_CARS), the stand-in until then is another
+// car's profile stretched to this one's length. Exhausts measured on the models (TIPS), rear views on a 10 cm grid.
+const stand = ( base, o ) => {
+
+	const B = DEFS[ base ], k = z => z < 0 ? z * o.zR / B.zR : z * o.zF / B.zF, P = a => a.map( ( [ z, y ] ) => [ k( z ), y ] );
+	return { ...B, belt: P( B.belt ), hw: P( B.hw ), gh: [ k( B.gh[ 0 ] ), B.gh[ 1 ] ], roof: P( B.roof ), hwR: P( B.hwR ), topGlass: B.topGlass.map( r => r.map( k ) ), sideGlass: B.sideGlass.map( r => r.map( k ) ), extras: [], ...o };
+
+};
+Object.assign( DEFS, {
+	golf2: stand( 'coupe', { name: 'Golf GTI 16V', colors: [ 0xc4161c, 0xf1f1ee, 0x111214, 0x23407a, 0xa9adb2 ], accent: 0x111111, zR: - 2.25, zF: 1.75, axle: [ 0.94, - 1.535 ], track: 0.714, tyreR: 0.29, archR: 0.38, sill: 0.17, rim: 0xc3c7cc, spokes: 20, exhaust: [ [ 0.5, 0.22 ] ] } ),
+	m3e36: stand( 'coupe', { name: 'M3 E36', colors: [ 0x1e3f8f, 0xb3121b, 0xf1f1ee, 0x111214, 0xe0b62e ], accent: 0x111111, zR: - 2.34, zF: 2.12, axle: [ 1.355, - 1.355 ], track: 0.714, tyreR: 0.31, archR: 0.4, sill: 0.15, rim: 0xc3c7cc, spokes: 10, exhaust: [ [ 0.42, 0.22 ], [ 0.52, 0.22 ] ] } ),
+	evo190: stand( 'coupe', { name: '190E Evo II', fixed: true, colors: [ 0x16181d ], accent: 0x111111, zR: - 2.4, zF: 2.03, axle: [ 1.28, - 1.385 ], track: 0.723, tyreR: 0.32, archR: 0.41, sill: 0.15, rim: 0x2a2b2e, spokes: 5, exhaust: [ [ 0.351, 0.251 ] ] } ),
+	rs2: stand( 'touring', { name: 'RS2 Avant', colors: [ 0x1f3fb4, 0x2f4f3a, 0xb5b9be, 0x111214, 0xf1f1ee ], accent: 0x111111, zR: - 2.5, zF: 2.0, axle: [ 1.07, - 1.53 ], track: 0.725, tyreR: 0.31, archR: 0.4, sill: 0.15, rim: 0xc3c7cc, spokes: 5, exhaust: [ [ 0.38, 0.2 ], [ 0.46, 0.2 ] ] } ),
+	m5e39: stand( 'coupe', { name: 'M5 E39', colors: [ 0x14181f, 0xb5b9be, 0x7a0f17, 0x1e2f5c, 0xf1f1ee ], accent: 0x111111, zR: - 2.53, zF: 2.24, axle: [ 1.39, - 1.44 ], track: 0.76, tyreR: 0.33, archR: 0.42, sill: 0.15, rim: 0xc3c7cc, spokes: 10, exhaust: [ [ 0.39, 0.24 ], [ 0.46, 0.24 ], [ - 0.39, 0.24 ], [ - 0.46, 0.24 ] ] } ),
+	supra: stand( 'coupe', { name: 'Supra MK4 Turbo', colors: [ 0x9b0f1c, 0xf1f1ee, 0x111214, 0x3a3d42, 0xb5b9be ], accent: 0x111111, zR: - 2.36, zF: 2.13, axle: [ 1.2, - 1.35 ], track: 0.76, tyreR: 0.32, archR: 0.41, sill: 0.13, rim: 0xc3c7cc, spokes: 5, exhaust: [ [ 0.553, 0.281 ] ] } ),
+	delta: stand( 'rally', { name: 'Delta HF Integrale', fixed: true, colors: [ 0xf2f2f0 ], accent: 0xc8102e, zR: - 2.13, zF: 1.78, axle: [ 1.0, - 1.48 ], track: 0.75, tyreR: 0.32, archR: 0.41, sill: 0.17, rim: 0xe8e8e8, spokes: 8, exhaust: [ [ 0.619, 0.354 ] ] } ),
+	quattro: stand( 'rally', { name: 'Sport Quattro S1 E2', fixed: true, colors: [ 0xf2f2f0 ], accent: 0xf2a400, zR: - 2.05, zF: 2.2, axle: [ 1.11, - 1.114 ], track: 0.75, tyreR: 0.32, archR: 0.42, sill: 0.17, rim: 0xe8e8e8, spokes: 8, exhaust: [ [ - 0.15, 0.22 ], [ - 0.25, 0.22 ] ] } ),
+	pikes: stand( 'rally', { name: '205 T16 Pikes Peak', fixed: true, colors: [ 0xf2c200 ], accent: 0x111111, zR: - 1.73, zF: 2.42, axle: [ 1.4, - 1.14 ], track: 0.75, tyreR: 0.32, archR: 0.42, sill: 0.17, rim: 0xe8e8e8, spokes: 8, exhaust: [ [ 0, 0.3 ] ] } ),
+	fiesta: stand( 'rally', { name: 'Fiesta WRC', colors: [ 0x111214, 0xf1f1ee, 0x0a2f6b, 0xc8102e, 0x6f7377 ], accent: 0xc8102e, zR: - 2.19, zF: 1.91, axle: [ 1.05, - 1.44 ], track: 0.8, tyreR: 0.32, archR: 0.42, sill: 0.17, rim: 0x151517, spokes: 8, exhaust: [ [ 0.008, 0.37 ] ] } ),
+} );
+
 export const CAR_IDS = Object.keys( DEFS );
 export const carColors = id => ( DEFS[ id ] || DEFS.rally ).colors; // the factory paints, for the garage swatches
 export const carFixed = id => !! ( DEFS[ id ] && DEFS[ id ].fixed ); // livery and wheels as the model came: no paint or rim choice
@@ -166,6 +187,10 @@ export const carFixed = id => !! ( DEFS[ id ] && DEFS[ id ].fixed ); // livery a
 //   r34     - "Nissan R34 Brians Fast Furious | www.vecarz.com" by heynic (ddiaz-design / DRIVER-FIRE)
 //   gryaris - "Toyota GR Yaris Rally WRC | www.vecarz.com" by heynic (BOOST7)
 //   f40     - "LB-Works Ferrari F40 | www.vecarz.com" by heynic (bohmerang)
+//   XP cars (Sketchfab, downloadable): golf2 "1992 Volkswagen Golf GTI Mk2", m3e36 "1993 BMW M3 Coupe (E36)",
+//   evo190 "1990 Mercedes-Benz 190E 2.5-16 Evolution II", rs2 "1995 Audi RS2 Avant", m5e39 "2003 BMW M5 E39",
+//   supra "Toyota Supra MK4", delta "Lancia Delta HF Integrale Martini 1992", quattro "Audi Sport Quattro S1 Group B",
+//   pikes "peugeot_205_pikes_peak", fiesta "Ford Fiesta WRC" (see CREDITS.md)
 const MODELS = {};
 
 // Estonian number plates: front and rear plate centre (height, z) in the body frame of each model
@@ -238,22 +263,29 @@ function plateTexture( text ) {
 	return t;
 
 }
+// The cars opened with XP levels load on demand (garage peek, unlock, ghost): about 17 MB nobody needs at the start.
+export const LAZY_CARS = new Set( [ 'golf2', 'm3e36', 'evo190', 'rs2', 'm5e39', 'supra', 'delta', 'quattro', 'pikes', 'fiesta' ] );
+const loader = new GLTFLoader();
+loader.setMeshoptDecoder( MeshoptDecoder );
+const loading = {};
+// the model of one car (resolves when it is in, also when it failed: the procedural car stands in)
+export function carModel( id ) {
+
+	if ( MODELS[ id ] ) return Promise.resolve( true );
+	return loading[ id ] = loading[ id ] || loader.loadAsync( `./models/${id}.glb` ).then( g => {
+
+		g.scene.traverse( o => { if ( o.isMesh ) { o.userData.shared = true; if ( o.material.map ) o.material.map.anisotropy = 8; } } );
+		g.scene.updateMatrixWorld( true );
+		MODELS[ id ] = g.scene;
+		return true;
+
+	} ).catch( e => { console.warn( 'car model', id, e ); return false; } );
+
+}
+export const hasCarModel = id => !! MODELS[ id ];
 export const carModelsReady = ( async () => {
 
-	const loader = new GLTFLoader();
-	loader.setMeshoptDecoder( MeshoptDecoder );
-	await Promise.all( CAR_IDS.map( async id => {
-
-		try {
-
-			const g = await loader.loadAsync( `./models/${id}.glb` );
-			g.scene.traverse( o => { if ( o.isMesh ) { o.userData.shared = true; if ( o.material.map ) o.material.map.anisotropy = 8; } } );
-			g.scene.updateMatrixWorld( true );
-			MODELS[ id ] = g.scene;
-
-		} catch ( e ) { console.warn( 'car model', id, e ); }
-
-	} ) );
+	await Promise.all( CAR_IDS.filter( id => ! LAZY_CARS.has( id ) ).map( id => carModel( id ) ) );
 	return Object.keys( MODELS ).length;
 
 } )();
@@ -718,7 +750,10 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 	const LAMPS = { rally: [ 0.57, 0.7, 0.42, 0.18 ], touring: [ 0.65, 0.92, 0.22, 0.46 ], coupe: [ 0.52, 0.65, 0.42, 0.17 ], sierra: [ 0.6, 0.7, 0.4, 0.17 ], porsche: [ 0.56, 0.5, 0.36, 0.14 ], evo: [ 0.56, 0.83, 0.34, 0.11 ], zx: [ 0.512, 0.813, 0.39, 0.05 ],
 		// measured on the badge cars (rear view, 10 cm grid): the Celica's wide lamp clusters, the R34's pair of rings,
 		// the Rally1's high slim lamps, the F40's inner round red lamps (the outer ones are the amber indicators)
-		celica: [ 0.525, 0.76, 0.43, 0.15 ], r34: [ 0.57, 0.84, 0.35, 0.18 ], gryaris: [ 0.61, 1.04, 0.2, 0.2 ], f40: [ 0.546, 0.642, 0.14, 0.14 ] }[ id ] || [ 0.56, 0.9, 0.46, 0.26 ];
+		celica: [ 0.525, 0.76, 0.43, 0.15 ], r34: [ 0.57, 0.84, 0.35, 0.18 ], gryaris: [ 0.61, 1.04, 0.2, 0.2 ], f40: [ 0.546, 0.642, 0.14, 0.14 ],
+		// the XP cars (MEASURE on the red lens of each model)
+		golf2: [ 0.58, 0.78, 0.3, 0.09 ], m3e36: [ 0.53, 0.74, 0.42, 0.1 ], evo190: [ 0.5, 0.66, 0.44, 0.11 ], rs2: [ 0.65, 0.685, 0.2, 0.17 ], m5e39: [ 0.597, 0.712, 0.34, 0.13 ],
+		supra: [ 0.6, 0.78, 0.36, 0.1 ], delta: [ 0.665, 0.775, 0.18, 0.26 ], quattro: [ 0.6, 0.7, 0.26, 0.1 ], pikes: [ 0.55, 0.78, 0.3, 0.14 ], fiesta: [ 0.54, 0.84, 0.36, 0.13 ] }[ id ] || [ 0.56, 0.9, 0.46, 0.26 ];
 	// Each glow is a small grid that follows the lamp: a ray from behind finds the body under every point of the
 	// grid, so the glow wraps round the corner with the lens and floats 3 cm clear of it, never inside the body.
 	body.updateMatrixWorld( true );

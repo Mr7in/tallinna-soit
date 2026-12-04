@@ -1,146 +1,266 @@
 {
- "_note": "Engine sound search per car (id as in CAR_SPECS). q = search terms, most specific first; cyl = cylinders (sets the expected firing frequency); like = car whose engine to reuse when nothing usable is found. find_sounds.py adds an entry for every new car it sees. skip = recording keys to leave out (picked by ear).",
- "rally": {
-  "q": [
-   "subaru impreza 22b",
-   "subaru impreza sti",
-   "subaru impreza",
-   "subaru wrx",
-   "boxer engine"
-  ],
-  "cyl": 4,
-  "source": "owner clips (YouTube), scripts/audio/build.py"
- },
- "touring": {
-  "q": [
-   "volvo 850 t5r",
-   "volvo 850",
-   "volvo t5",
-   "volvo 5 cylinder",
-   "inline 5 engine"
-  ],
-  "cyl": 5,
-  "source": "owner clips (YouTube), scripts/audio/build.py"
- },
- "coupe": {
-  "q": [
-   "bmw m3 e30",
-   "bmw e30",
-   "bmw m3",
-   "bmw 4 cylinder"
-  ],
-  "cyl": 4,
-  "source": "owner clips (YouTube), scripts/audio/build.py"
- },
- "sierra": {
-  "q": [
-   "ford sierra cosworth",
-   "sierra cosworth",
-   "ford cosworth",
-   "cosworth yb",
-   "ford sierra",
-   "ford escort cosworth",
-   "turbo 4 cylinder"
-  ],
-  "cyl": 4,
-  "source": "Wikimedia Commons: Ford Sierra RS Cosworth (tuned, about 600 hp) - engine and exhaust sound (YouTube 7e3q50wwmNE); Ford Sierra - engine and exhaust sound (YouTube AB1nUdTS4JA) (CONF 3)"
- },
- "porsche": {
-  "q": [
-   "porsche 930 turbo",
-   "porsche 911 turbo",
-   "porsche 930",
-   "porsche 911",
-   "porsche flat six",
-   "flat six engine",
-   "air cooled porsche"
-  ],
-  "cyl": 6,
-  "source": "Openverse: freesound:148780, freesound:772802, freesound:570258"
- },
- "evo": {
-  "q": [
-   "mitsubishi lancer evolution",
-   "lancer evo",
-   "mitsubishi evo",
-   "4g63",
-   "mitsubishi lancer",
-   "eclipse gsx turbo",
-   "turbo 4 cylinder rally"
-  ],
-  "cyl": 4,
-  "source": "Openverse: openverse:ca6dc720-98ed-467e-a821-19ba328cfb8f, freesound:332387, freesound:414250"
- },
- "zx": {
-  "q": [
-   "nissan 300zx",
-   "300zx twin turbo",
-   "nissan 300zx exhaust",
-   "fairlady z",
-   "nissan fairlady",
-   "300zx",
-   "z32",
-   "vg30dett",
-   "nissan z",
-   "nissan skyline",
-   "nissan v6",
-   "v6 twin turbo",
-   "v6 engine"
-  ],
-  "cyl": 6,
-  "source": "Wikimedia Commons: Nissan 300ZX - engine and exhaust sound (YouTube L7KHDXrBl08); Nissan 300ZX with modified exhaust - engine and exhaust sound (YouTube 7K9V2Wqq1WA) (CONF 5)",
-  "skip": [
-   "freesound:540019"
-  ]
- },
- "celica": {
-  "q": [
-   "toyota celica gt-four",
-   "celica gt4",
-   "toyota celica",
-   "toyota 3sgte",
-   "toyota rally car",
-   "rally car engine",
-   "turbo 4 cylinder"
-  ],
-  "cyl": 4,
-  "source": "Wikimedia Commons: the Toyota Celica ST185 (1992) and ST205 (1995) works WRC cars on a stage"
- },
- "r34": {
-  "q": [
-   "nissan skyline r34",
-   "skyline gtr",
-   "nissan gtr rb26",
-   "rb26",
-   "nissan skyline",
-   "inline 6 turbo",
-   "straight six engine"
-  ],
-  "cyl": 6,
-  "source": "Openverse: openverse:99b9c623-e2e9-4687-9d95-fdf78e76fade"
- },
- "gryaris": {
-  "q": [
-   "toyota yaris wrc",
-   "gr yaris",
-   "yaris rally",
-   "wrc car",
-   "rally car",
-   "rally car engine"
-  ],
-  "cyl": 4,
-  "source": "Wikimedia Commons: Toyota GR Yaris Rally1 tests before WRC Croatia 2024, a Fiesta WRC 2023; Freesound: rally car interior"
- },
- "f40": {
-  "q": [
-   "ferrari f40",
-   "ferrari v8",
-   "ferrari engine",
-   "ferrari",
-   "twin turbo v8",
-   "v8 engine"
-  ],
-  "cyl": 8,
-  "source": "Wikimedia Commons: Ferrari F40 - engine and exhaust sound (YouTube yfF5gtwxBzY) (CONF 5)"
- }
+	"_note": "Engine sound search per car (id as in CAR_SPECS). q = search terms, most specific first; cyl = cylinders (sets the expected firing frequency); like = car whose engine to reuse when nothing usable is found. find_sounds.py adds an entry for every new car it sees. skip = recording keys to leave out (picked by ear).",
+	"rally": {
+		"q": [
+			"subaru impreza 22b",
+			"subaru impreza sti",
+			"subaru impreza",
+			"subaru wrx",
+			"boxer engine"
+		],
+		"cyl": 4,
+		"source": "owner clips (YouTube), scripts/audio/build.py"
+	},
+	"touring": {
+		"q": [
+			"volvo 850 t5r",
+			"volvo 850",
+			"volvo t5",
+			"volvo 5 cylinder",
+			"inline 5 engine"
+		],
+		"cyl": 5,
+		"source": "owner clips (YouTube), scripts/audio/build.py"
+	},
+	"coupe": {
+		"q": [
+			"bmw m3 e30",
+			"bmw e30",
+			"bmw m3",
+			"bmw 4 cylinder"
+		],
+		"cyl": 4,
+		"source": "owner clips (YouTube), scripts/audio/build.py"
+	},
+	"sierra": {
+		"q": [
+			"ford sierra cosworth",
+			"sierra cosworth",
+			"ford cosworth",
+			"cosworth yb",
+			"ford sierra",
+			"ford escort cosworth",
+			"turbo 4 cylinder"
+		],
+		"cyl": 4,
+		"source": "Wikimedia Commons: Ford Sierra RS Cosworth (tuned, about 600 hp) - engine and exhaust sound (YouTube 7e3q50wwmNE); Ford Sierra - engine and exhaust sound (YouTube AB1nUdTS4JA) (CONF 3)"
+	},
+	"porsche": {
+		"q": [
+			"porsche 930 turbo",
+			"porsche 911 turbo",
+			"porsche 930",
+			"porsche 911",
+			"porsche flat six",
+			"flat six engine",
+			"air cooled porsche"
+		],
+		"cyl": 6,
+		"source": "Openverse: freesound:148780, freesound:772802, freesound:570258"
+	},
+	"evo": {
+		"q": [
+			"mitsubishi lancer evolution",
+			"lancer evo",
+			"mitsubishi evo",
+			"4g63",
+			"mitsubishi lancer",
+			"eclipse gsx turbo",
+			"turbo 4 cylinder rally"
+		],
+		"cyl": 4,
+		"source": "Openverse: openverse:ca6dc720-98ed-467e-a821-19ba328cfb8f, freesound:332387, freesound:414250"
+	},
+	"zx": {
+		"q": [
+			"nissan 300zx",
+			"300zx twin turbo",
+			"nissan 300zx exhaust",
+			"fairlady z",
+			"nissan fairlady",
+			"300zx",
+			"z32",
+			"vg30dett",
+			"nissan z",
+			"nissan skyline",
+			"nissan v6",
+			"v6 twin turbo",
+			"v6 engine"
+		],
+		"cyl": 6,
+		"source": "Wikimedia Commons: Nissan 300ZX - engine and exhaust sound (YouTube L7KHDXrBl08); Nissan 300ZX with modified exhaust - engine and exhaust sound (YouTube 7K9V2Wqq1WA) (CONF 5)",
+		"skip": [
+			"freesound:540019"
+		]
+	},
+	"celica": {
+		"q": [
+			"toyota celica gt-four",
+			"celica gt4",
+			"toyota celica",
+			"toyota 3sgte",
+			"toyota rally car",
+			"rally car engine",
+			"turbo 4 cylinder"
+		],
+		"cyl": 4,
+		"source": "Wikimedia Commons: the Toyota Celica ST185 (1992) and ST205 (1995) works WRC cars on a stage"
+	},
+	"r34": {
+		"q": [
+			"nissan skyline r34",
+			"skyline gtr",
+			"nissan gtr rb26",
+			"rb26",
+			"nissan skyline",
+			"inline 6 turbo",
+			"straight six engine"
+		],
+		"cyl": 6,
+		"source": "Openverse: openverse:99b9c623-e2e9-4687-9d95-fdf78e76fade"
+	},
+	"gryaris": {
+		"q": [
+			"toyota yaris wrc",
+			"gr yaris",
+			"yaris rally",
+			"wrc car",
+			"rally car",
+			"rally car engine"
+		],
+		"cyl": 4,
+		"source": "Wikimedia Commons: Toyota GR Yaris Rally1 tests before WRC Croatia 2024, a Fiesta WRC 2023; Freesound: rally car interior"
+	},
+	"f40": {
+		"q": [
+			"ferrari f40",
+			"ferrari v8",
+			"ferrari engine",
+			"ferrari",
+			"twin turbo v8",
+			"v8 engine"
+		],
+		"cyl": 8,
+		"source": "Wikimedia Commons: Ferrari F40 - engine and exhaust sound (YouTube yfF5gtwxBzY) (CONF 5)"
+	},
+	"golf2": {
+		"q": [
+			"golf gti 16v",
+			"golf gti mk2",
+			"volkswagen golf gti",
+			"golf mk2",
+			"vw golf engine",
+			"inline 4 engine"
+		],
+		"cyl": 4,
+		"source": "Openverse: freesound:268626, freesound:268623, freesound:18592"
+	},
+	"m3e36": {
+		"q": [
+			"bmw m3 e36",
+			"bmw e36 m3",
+			"bmw s50",
+			"bmw m3",
+			"bmw inline 6",
+			"inline 6 engine"
+		],
+		"cyl": 6,
+		"source": "Openverse: freesound:415275, freesound:415276, freesound:697830"
+	},
+	"evo190": {
+		"q": [
+			"mercedes 190e 2.5-16",
+			"190e evo",
+			"mercedes 190e cosworth",
+			"mercedes 190e",
+			"mercedes 2.5 16v",
+			"inline 4 engine"
+		],
+		"cyl": 4,
+		"source": "nothing usable found, uses the coupe engine (BMW S14 four, the closest 16-valve four)",
+		"like": "coupe"
+	},
+	"rs2": {
+		"q": [
+			"audi rs2",
+			"audi s2",
+			"audi 5 cylinder turbo",
+			"audi quattro 5 cylinder",
+			"audi 20v turbo",
+			"inline 5 engine"
+		],
+		"cyl": 5,
+		"source": "nothing usable found, uses the touring engine"
+	},
+	"m5e39": {
+		"q": [
+			"bmw m5 e39",
+			"bmw e39 m5",
+			"bmw s62",
+			"bmw m5 v8",
+			"bmw v8",
+			"v8 engine"
+		],
+		"cyl": 8,
+		"source": "Openverse: freesound:276477, freesound:760153, freesound:697830"
+	},
+	"supra": {
+		"q": [
+			"toyota supra mk4",
+			"supra 2jz",
+			"toyota supra",
+			"2jz",
+			"toyota inline 6 turbo",
+			"inline 6 engine"
+		],
+		"cyl": 6,
+		"source": "nothing usable found, uses the m3e36 engine (straight six)",
+		"like": "m3e36"
+	},
+	"delta": {
+		"q": [
+			"lancia delta integrale",
+			"lancia delta hf",
+			"lancia delta",
+			"lancia rally car",
+			"rally car engine"
+		],
+		"cyl": 4,
+		"source": "Openverse: freesound:278188, freesound:336797, freesound:536281"
+	},
+	"quattro": {
+		"q": [
+			"audi sport quattro s1",
+			"audi quattro s1",
+			"audi quattro group b",
+			"audi quattro rally",
+			"audi quattro",
+			"inline 5 engine"
+		],
+		"cyl": 5,
+		"source": "nothing usable found, uses the touring engine"
+	},
+	"pikes": {
+		"q": [
+			"peugeot 205 t16",
+			"peugeot 205 turbo 16",
+			"peugeot 205 rally",
+			"group b rally car",
+			"rally car engine"
+		],
+		"cyl": 4,
+		"source": "Openverse: freesound:278188, freesound:336797, freesound:536281"
+	},
+	"fiesta": {
+		"q": [
+			"ford fiesta wrc",
+			"fiesta wrc",
+			"m-sport fiesta",
+			"wrc car",
+			"rally car anti-lag",
+			"rally car engine"
+		],
+		"cyl": 4,
+		"source": "Openverse: freesound:278188, freesound:336797, freesound:536281"
+	}
 }
