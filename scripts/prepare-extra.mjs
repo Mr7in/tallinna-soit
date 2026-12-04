@@ -777,6 +777,7 @@ try {
 	for ( const r of roads ) if ( r.tunnel && r.kind <= 2 && ( r.runLen || 0 ) < 130 ) { r.tunnel = 0; r.passage = 1; flat ++; }
 	console.log( 'short underpasses kept at ground level', flat );
 	const car = roads.filter( r => r.kind <= 3 && ! r.tunnel || r.tunnel && r.kind <= 2 );
+	car.forEach( ( r, i ) => { r.uid = i; } ); // the way id of every piece (it used to be set after the pieces were written: null in the map)
 	console.log( 'tunnel ways kept', car.filter( r => r.tunnel ).length, 'of', roads.filter( r => r.tunnel ).length );
 	const PX = [], PZ = [], PT = [], PTY = [], PF = [], PH = [], PB = [], adj = [];
 	const nodePid = new Map();
@@ -3302,8 +3303,8 @@ try {
 			if ( lastStop.some( ( [ a, b ] ) => Math.hypot( a - x, b - z ) < 12 ) ) continue;
 			lastStop.push( [ x, z ] );
 			const n = nearestRoad( x, z, 30 );
-			// shelter faces the road; place it a little behind the stop point
-			putProp( 3, x, z, n ? yawOf( n.px - x, n.pz - z ) : 0 );
+			// shelter faces the road; place it a little behind the stop point. A stop mapped without a shelter gets the stop sign on a pole
+			putProp( t.shelter === 'no' ? 30 : 3, x, z, n ? yawOf( n.px - x, n.pz - z ) : 0 );
 
 		} else if ( hw === 'speed_camera' ) {
 
@@ -3561,6 +3562,7 @@ try {
 
 	}
 
+	let nPark = 0;
 	for ( const [ refs, t ] of ways ) {
 
 		const isPark = t.amenity === 'parking' && ( ! t.parking || t.parking === 'surface' ) && ! ( + t.layer < 0 ) && t.location !== 'underground';
@@ -3576,6 +3578,45 @@ try {
 		for ( const p of pts ) { cx += nx[ p ]; cz += nz[ p ]; }
 		cx /= pts.length; cz /= pts.length;
 		if ( ! inside( cx, cz ) ) continue;
+		// parking sign (blue P) at the way in: where a car road crosses the edge of a public car park of 600 m2 or more,
+		// beside the road, facing the driver who arrives. At most two a car park.
+		if ( isPark && ! [ 'private', 'no', 'customers_only' ].includes( t.access ) ) {
+
+			let ar = 0;
+			for ( let k = 0; k < pts.length; k ++ ) { const a = pts[ k ], b = pts[ ( k + 1 ) % pts.length ]; ar += nx[ a ] * nz[ b ] - nx[ b ] * nz[ a ]; }
+			if ( Math.abs( ar ) / 2 >= 600 ) {
+
+				const put = [];
+				for ( let k = 0; k < pts.length && put.length < 2; k ++ ) {
+
+					const ax = nx[ pts[ k ] ], az = nz[ pts[ k ] ], bx = nx[ pts[ ( k + 1 ) % pts.length ] ], bz = nz[ pts[ ( k + 1 ) % pts.length ] ];
+					const L = Math.hypot( bx - ax, bz - az );
+					if ( L < 0.5 ) continue;
+					const ex = ( bx - ax ) / L, ez = ( bz - az ) / L;
+					for ( let d = 0; d <= L && put.length < 2; d += 2 ) {
+
+						const x = ax + ex * d, z = az + ez * d, n = nearestRoad( x, z, 1.5 );
+						if ( ! n || n.r.kind > 3 || n.r.tram || n.r.noCar ) continue;
+						const rl = Math.hypot( n.dx, n.dz ) || 1;
+						if ( Math.abs( ( n.dx * ex + n.dz * ez ) / rl ) > 0.5 ) continue; // the road runs along the edge, it does not come in here
+						if ( put.some( ( [ a, b ] ) => Math.hypot( a - x, b - z ) < 25 ) ) continue;
+						put.push( [ x, z ] );
+						// outwards: away from the middle of the car park
+						let ox = - ez, oz = ex;
+						if ( ox * ( cx - x ) + oz * ( cz - z ) > 0 ) { ox = - ox; oz = - oz; }
+						const side = ( n.r.width || 5 ) / 2 + 1.2;
+						// on the arriving driver's right: right of the inward direction ( -o ) is ( oz, -ox ) in x east, z south
+						putProp( 31, x + oz * side + ox * 1.0, z - ox * side + oz * 1.0, yawOf( ox, oz ) );
+						nPark ++;
+
+					}
+
+				}
+
+			}
+
+		}
+
 		const flat = [];
 		for ( const p of pts ) flat.push( r2( nx[ p ] ), r2( nz[ p ] ) );
 		if ( isStreet ) C( cx, cz ).a.push( [ 3, flat ] );
@@ -3583,6 +3624,7 @@ try {
 
 	}
 
+	console.log( 'parking signs', nPark );
 	// fences, hedges and walls: cut into ~2 m panels (each one can be knocked down)
 	let panels = 0;
 	for ( const [ refs, t ] of ways ) {

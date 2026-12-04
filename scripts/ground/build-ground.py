@@ -247,6 +247,10 @@ for fi, f in enumerate( files ):
 			area = unary_union( [ t.intersection( B ) for t in tq ] ) if tq else Polygon()
 			cut = unary_union( cw + other + [ greenish[ i ] for i in tGreen.query( B ) ] ) if ( cw or other ) else Polygon()
 			area = area.difference( cut ) if not cut.is_empty else area
+			# ETAK's traffic area is 1:10 000: it spills over lawns and yards. A pavement lies along a street: only what is within
+			# 5 m of a carriageway edge stays (inside Tallinn the base map's kerb-exact footways replace all of this below)
+			if cw and not area.is_empty: area = area.intersection( unary_union( cw ).buffer( 5.0 ) )
+			elif not cw: area = Polygon()
 			if iq: area = unary_union( [ area ] + [ i.intersection( B ) for i in iq ] )
 		if tq or iq or tarWalk:
 			if tarWalk:

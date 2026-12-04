@@ -179,6 +179,27 @@ export function models() {
 			part( Box( 0.62, 0.62, 0.02 ), 0x9a9ea2, 0, 2.35, 0.035 ),
 		] ), 2.7, 0.08 ],
 	};
+	// bus stop without a shelter (Estonian sign 541): blue plate, white field, a dark bus
+	MODELS[ 30 ] = [ mergeGeometries( [
+		part( Cyl( 0.04, 0.04, 2.7 ), POLE, 0, 1.35, 0 ),
+		face( Box( 0.5, 0.62, 0.03 ), 0x1f5fbf, 0, 2.38, 0.06 ),
+		face( Box( 0.38, 0.36, 0.004 ), 0xffffff, 0, 2.42, 0.078 ),
+		face( Box( 0.28, 0.16, 0.004 ), 0x141414, 0, 2.44, 0.082 ),
+		face( Box( 0.22, 0.05, 0.004 ), 0xffffff, 0, 2.47, 0.085 ),
+		face( new THREE.CircleGeometry( 0.03, 8 ), 0x141414, - 0.08, 2.35, 0.085 ),
+		face( new THREE.CircleGeometry( 0.03, 8 ), 0x141414, 0.08, 2.35, 0.085 ),
+		part( Box( 0.52, 0.64, 0.02 ), 0x9a9ea2, 0, 2.38, 0.035 ),
+	] ), 2.8, 0.08 ];
+	// parking (Estonian sign 571, the blue P) at the way into a car park
+	MODELS[ 31 ] = [ mergeGeometries( [
+		part( Cyl( 0.04, 0.04, 2.6 ), POLE, 0, 1.3, 0 ),
+		face( Box( 0.6, 0.6, 0.03 ), 0x1f5fbf, 0, 2.3, 0.06 ),
+		face( Box( 0.07, 0.4, 0.004 ), 0xffffff, - 0.09, 2.3, 0.08 ),
+		face( Box( 0.2, 0.065, 0.004 ), 0xffffff, 0.01, 2.47, 0.08 ),
+		face( Box( 0.2, 0.065, 0.004 ), 0xffffff, 0.01, 2.3, 0.08 ),
+		face( Box( 0.065, 0.2, 0.004 ), 0xffffff, 0.115, 2.385, 0.08 ),
+		part( Box( 0.62, 0.62, 0.02 ), 0x9a9ea2, 0, 2.3, 0.035 ),
+	] ), 2.7, 0.08 ];
 	// speed limits (Estonian sign 361): 30 to 90 km/h, types 23 to 29
 	for ( let v = 3; v <= 9; v ++ ) MODELS[ 20 + v ] = [ mergeGeometries( [
 		part( Cyl( 0.04, 0.04, 2.4 ), POLE, 0, 1.2, 0 ),

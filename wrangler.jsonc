@@ -11,7 +11,7 @@
 	// anonymous game events (src/telemetry.js -> POST /api/ev), queried with the Analytics Engine SQL API
 	"analytics_engine_datasets": [ { "binding": "EV", "dataset": "tallinn_racing_events" } ],
 	"r2_buckets": [ { "binding": "R2", "bucket_name": "tallinn-racing-eu" } ],
-	"vars": { "MAIL_FROM": "Tallinn Racing <racing@noclip.ee>", "R2_UPLOAD_SHA": "8f67e06f32f92645ee9a22d99a62a406cf4f51b1351561181c68db8e07c8d1a5" },
+	"vars": { "MAIL_FROM": "Tallinn Racing <racing@noclip.ee>", "R2_UPLOAD_SHA": "2f620f764d6760ab1c26df8f43e62282d2457857ee130489f073ac4a30348e3d" },
 	"triggers": { "crons": [ "17 3 * * *" ] },
 	"observability": { "enabled": true }
 	// secret: RESEND_API_KEY
