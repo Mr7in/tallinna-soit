@@ -7,10 +7,6 @@ import pickle, sys, json, math, heapq
 G = pickle.load( open( sys.argv[ 1 ], 'rb' ) ); N, W = G[ 'nodes' ], G[ 'ways' ]
 
 CIRCUITS = [
-	# Lasnamäe Linnaring: the Linnaring street race was held at the west end of the Lasnamäe canal (Laagna tee) until 2011.
-	# East along the canal under Kumu and Võidujooksu bridges, off at Smuuli tee, back west on Peterburi tee and up Pae.
-	{ 'id': 'linnaring', 'name': 'Lasnamäe Linnaring', 'prefer': [ 'Laagna tee', 'Juhan Smuuli tee', 'Peterburi tee', 'Pae', 'Juhan Smuuli sild', 'Võidujooksu' ],
-	  'via': [ ( 59.4385, 24.8130, 'Laagna tee' ), ( 59.4392, 24.8200, 'Laagna tee' ), ( 59.4330, 24.8290 ), ( 59.4275, 24.8150 ), ( 59.4290, 24.8085 ), ( 59.4345, 24.8125 ) ] },
 	# Toompea ring: round the hill. Up Komandandi tee and Falgi tee, down Toompuiestee, back along Kaarli pst
 	{ 'id': 'toompea', 'name': 'Toompea ring', 'prefer': [ 'Komandandi tee', 'Falgi tee', 'Toompuiestee', 'Kaarli pst', 'Paldiski mnt' ],
 	  'via': [ ( 59.4346, 24.7395, 'Komandandi tee' ), ( 59.4351, 24.7330, 'Falgi tee' ), ( 59.4335, 24.7322, 'Toompuiestee' ), ( 59.4318, 24.7390, 'Kaarli pst' ), ( 59.4329, 24.7440 ) ],

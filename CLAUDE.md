@@ -282,13 +282,22 @@
   handling-test.mjs takes CARS=id,id and OVR='{"id":{...}}' for tuning runs.
 
 ## Extra circuits without a map build (Dec 2026)
-- Linnaring (Laagna tee, Smuuli tee, Peterburi tee, Pae), Toompea ring, Nõmme metsaring and Rannamõisa pankrannik are an overlay:
+- Toompea ring, Nõmme metsaring, Rannamõisa pankrannik and Linnaring 2006 / 2007 are an overlay:
   src/tracks-data.json, appended in src/poi.js `applyPoi` to the map's own tracks (ids not in the map win nothing: the map's own wins).
-- Built from OSM: `python3 scripts/tracks/osm_graph.py Tallinn.osm.gz graph.pkl`, then `python3 scripts/tracks/route.py graph.pkl routes.json`
+- The routed three, from OSM: `python3 scripts/tracks/osm_graph.py Tallinn.osm.gz graph.pkl`, then `python3 scripts/tracks/route.py graph.pkl routes.json`
   (CIRCUITS: via points, optional street pin, `prefer`, `k` penalty, `rvia` when the reverse must take other streets; routing obeys oneway,
   turn restrictions, no U-turns), then `node scripts/tracks/build-tracks.mjs routes.json` snaps every point onto the published road pieces
-  in public/city (direction-aware, 18 m, height continuity), resamples at 5 m and puts a gate about every 350 m.
-- Rebuild after a new map version (pieces move): run build-tracks again and check that no point is off the road (it prints the count).
+  in public/city (direction-aware, 18 m, height continuity), resamples at 5 m and puts a gate about every 350 m. It keeps the
+  entries it did not build (`by`).
+- Linnaring 2006 (Smuuli tee) and Linnaring 2007 (Laagna tee) are laid by hand from Martin's drawings of the street race:
+  `python3 scripts/tracks/linnaring.py` (needs public/city only). They replaced the routed "Lasnamäe Linnaring" (id `linnaring`,
+  5 Dec 2026: Martin called it rubbish). 2006 runs forward the way the race ran, against today's one-way direction; its reverse is
+  the legal way round. 2007 runs between the two paved crossovers of Laagna tee's median, found in the map's own surfaces.
+- Gates (Martin, 5 Dec): never in a bend, and one stands ON every U-turn so the turn cannot be cut. `gws` (per gate, 0 = default)
+  gives such a gate its own width: modes.js draws it that wide and counts a pass only within width / 2 + 1.5 m of its middle.
+  linnaring.py fails when a plain gate stands in a bend of 4 degrees or more.
+- Rebuild after a new map version (pieces move): run build-tracks and linnaring.py again; build-tracks prints the points off the
+  road, linnaring.py stops when a road or a crossover is gone.
 - Leaderboards take any track id, so new circuits need no worker change.
 
 ## Design system and the menu (Dec 2026)

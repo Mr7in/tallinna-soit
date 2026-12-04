@@ -175,7 +175,7 @@ export class Game {
 	reverseOf( T ) {
 
 		if ( T.rev ) return T.rev;
-		if ( T.r ) { T.rev = { ...T, id: T.id + '.r', pts: T.r.pts, gates: T.r.gates, len: T.r.len, r: null, rev: null, turns: null, cum: null, isRev: true }; return T.rev; }
+		if ( T.r ) { T.rev = { ...T, id: T.id + '.r', pts: T.r.pts, gates: T.r.gates, gws: T.r.gws, len: T.r.len, r: null, rev: null, turns: null, cum: null, isRev: true }; return T.rev; }
 		const P = T.pts, n = P.length / 3, Q = new Array( P.length );
 		for ( let k = 0; k < n; k ++ ) { const s = ( n - k ) % n; Q[ k * 3 ] = P[ s * 3 ]; Q[ k * 3 + 1 ] = P[ s * 3 + 1 ]; Q[ k * 3 + 2 ] = P[ s * 3 + 2 ]; }
 		const gates = T.gates.map( g => ( n - g ) % n ).sort( ( a, b ) => a - b );
@@ -254,7 +254,9 @@ export class Game {
 		if ( ! T ) return;
 		if ( reverse ) T = this.reverseOf( T );
 		const P = T.pts, n = P.length / 3;
-		const gates = T.gates.map( k => { const a = Math.max( 0, k - 1 ), b = Math.min( n - 1, k + 1 ); return { x: P[ k * 3 ], z: P[ k * 3 + 1 ], y: P[ k * 3 + 2 ], yaw: Math.atan2( P[ b * 3 ] - P[ a * 3 ], P[ b * 3 + 1 ] - P[ a * 3 + 1 ] ) }; } );
+		// T.gws (scripts/tracks/linnaring.py): a gate with a width of its own stands ON a U-turn and is only as wide as the turn,
+		// so the turn cannot be cut across the median
+		const gates = T.gates.map( ( k, i ) => { const a = Math.max( 0, k - 1 ), b = Math.min( n - 1, k + 1 ); return { x: P[ k * 3 ], z: P[ k * 3 + 1 ], y: P[ k * 3 + 2 ], yaw: Math.atan2( P[ b * 3 ] - P[ a * 3 ], P[ b * 3 + 1 ] - P[ a * 3 + 1 ] ), w: ( T.gws && T.gws[ i ] ) || 0 }; } );
 		const b = this.best( T.id );
 		if ( T.gym && this.onGymStart ) this.onGymStart();
 		this.run = { type: 'circuit', idx: i, rev: reverse, T, gates, next: 1, lap: 0, t: 0, total: 0, laps: [], splits: [], best: b, pb0: b ? b.t : null, ghost: null, rival: null, rec: [], recT: 0, state: 'spawn', count: 0, side: null, last: 0, turns: this.turnsOf( T ), prog: 0 };
@@ -447,7 +449,7 @@ export class Game {
 		// signed distance along the gate's direction; a pass = from behind to in front, close to the gate
 		const dx = p.x - g.x, dz = p.z - g.z;
 		const along = dx * Math.sin( g.yaw ) + dz * Math.cos( g.yaw ), across = Math.abs( dx * Math.cos( g.yaw ) - dz * Math.sin( g.yaw ) );
-		const near = across < ( r.T && r.T.gw ? r.T.gw * 0.6 + 2 : 22 ) && Math.abs( p.y - g.y ) < 8;
+		const near = across < ( g.w ? g.w / 2 + 1.5 : r.T && r.T.gw ? r.T.gw * 0.6 + 2 : 22 ) && Math.abs( p.y - g.y ) < 8;
 		const hit = near && r.side !== null && r.side < 0 && along >= 0 && along < 25;
 		r.side = near ? along : null;
 		return hit;
@@ -458,10 +460,10 @@ export class Game {
 
 		const v = this.vehicle, p = v.pos, G = r.gates, n = G.length;
 		const g = G[ r.next % n ];
-		this.placeGate( r.next % n === 0 ? this.gateF : this.gateA, g, r.T.gw || 16, r.T.gh );
+		this.placeGate( r.next % n === 0 ? this.gateF : this.gateA, g, g.w || r.T.gw || 16, r.T.gh );
 		( r.next % n === 0 ? this.gateA : this.gateF ).visible = false;
 		const g2 = G[ ( r.next + 1 ) % n ];
-		this.placeGate( this.gateB, g2, r.T.gw || 16, r.T.gh );
+		this.placeGate( this.gateB, g2, g2.w || r.T.gw || 16, r.T.gh );
 		this.showArrows( r );
 		r.dist = Math.hypot( p.x - g.x, p.z - g.z );
 		for ( const m of [ this.mini, this.big ] ) m.marks = [ { E: g.x + ORIGIN_E, N: - g.z + ORIGIN_N, color: r.next % n === 0 ? '#e0442e' : '#f4c27a' } ];
