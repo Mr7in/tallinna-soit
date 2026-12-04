@@ -99,10 +99,10 @@ const S = {
 	exhaust: store.get( 'exhaust', 0 ),
 	tacho: store.get( 'tacho', 0 ),
 	fps: store.get( 'fps', 0 ),
-	phys: store.get( 'phys', 'classic' ), // 'classic' or 'jolt' (full simulation)
+	phys: store.get( 'phys', 'classic' ), // 'classic', 'jolt' (full simulation) or 'wreck' (Wreckfest's tyres and steering on the Jolt body)
 	tune: store.get( 'tune', {} ), // the player's car setups for the Jolt model, per car id (carsetup.js)
 };
-if ( ! [ 'classic', 'jolt' ].includes( S.phys ) ) S.phys = 'classic';
+if ( ! [ 'classic', 'jolt', 'wreck' ].includes( S.phys ) ) S.phys = 'classic';
 // the old on/off sound switch became two levels (game sound, music): "off" there means both at zero
 if ( store.get( 'muted', false ) ) { S.sfx = 0; S.music = 0; store.set( 'sfx', 0 ); store.set( 'music', 0 ); store.set( 'muted', false ); }
 if ( ! CAR_SPECS.find( c => c.id === S.car ) ) S.car = 'rally';
@@ -540,7 +540,7 @@ const OPTS = {
 	esc: { label: 'Stabiilsuskontroll', values: [ 2, 1, 0 ], names: [ 'Täis', 'Sport', 'Väljas' ], get: () => S.aid.esc, set: v => setAid( { esc: v } ) },
 	steer: { label: 'Roolimisabi', values: [ 2, 1, 0 ], names: [ 'Täis', 'Osaline', 'Väljas' ], get: () => S.aid.steer, set: v => setAid( { steer: v } ) },
 	brake: { label: 'Pidurdusabi', values: [ true, false ], names: [ 'Sees', 'Väljas' ], get: () => S.aid.brake, set: v => setAid( { brake: v } ) },
-	phys: { label: 'Füüsika', values: [ 'classic', 'jolt' ], names: [ 'Klassikaline', 'Jolt (simulatsioon)' ], get: () => S.phys, set: v => setPhys( v ) },
+	phys: { label: 'Füüsika', values: [ 'classic', 'jolt', 'wreck' ], names: [ 'Klassikaline', 'Jolt (simulatsioon)', 'Wreckfest' ], get: () => S.phys, set: v => setPhys( v ) },
 	box: { label: 'Käigukast', values: [ 'auto', 'semi', 'manual' ], names: [ 'Automaat', 'Poolautomaat', 'Manuaal' ], get: () => S.aid.box, set: v => setAid( { box: v } ) },
 	car: { label: 'Auto', get values() { return CAR_SPECS.filter( c => carOpen( c.id ) ).map( c => c.id ); }, get names() { return CAR_SPECS.filter( c => carOpen( c.id ) ).map( c => c.name ); }, get: () => S.car, set: v => selectCar( v ) },
 	color: { label: 'Värv', values: [ 0, 1, 2, 3, 4, 'x' ], names: [ 'Tehase', 'Värv 2', 'Värv 3', 'Värv 4', 'Värv 5', 'Oma' ], get: () => typeof S.colors[ S.car ] === 'string' ? 'x' : S.colors[ S.car ] || 0, set: v => { setPaint( v === 'x' ? $( 'g-color' ).value : v ); } },
@@ -582,7 +582,7 @@ function setPhys( v, quiet ) {
 	if ( ! quiet ) track( 'set', 'phys', v );
 	if ( v === 'classic' ) {
 
-		if ( vehicle.physics === 'jolt' ) {
+		if ( vehicle.physics !== 'classic' ) {
 
 			// carry on from where the simulation left the car: wheels rolling at road speed
 			const roll = vehicle.speed / vehicle.radius;
@@ -597,10 +597,10 @@ function setPhys( v, quiet ) {
 
 	loadJolt().then( () => {
 
-		if ( S.phys !== 'jolt' ) return;
+		if ( S.phys !== v ) return;
 		if ( ! vehicle.sim ) vehicle.sim = new JoltSim( vehicle );
-		vehicle.physics = 'jolt';
-		if ( ! quiet ) toast( t( 'Füüsika: Jolt (simulatsioon)' ) );
+		vehicle.physics = v; // the simulation rebuilds itself for the model (JoltSim.stale)
+		if ( ! quiet ) toast( t( v === 'wreck' ? 'Füüsika: Wreckfest' : 'Füüsika: Jolt (simulatsioon)' ) );
 
 	} ).catch( e => { console.error( e ); toast( t( 'Jolti ei saanud laadida' ) ); S.phys = 'classic'; refreshUI(); } );
 
@@ -697,7 +697,7 @@ buildOpts( $( 'mopts' ), [ 'cam', 'tacho' ] );
 buildOpts( $( 'msound' ), [ 'music', 'sfx' ] );
 buildOpts( $( 'mgfx' ), [ 'detail', 'fps' ] );
 buildOpts( $( 'paids' ), AIDS );
-if ( S.phys === 'jolt' ) setPhys( 'jolt', true );
+if ( S.phys !== 'classic' ) setPhys( S.phys, true );
 buildOpts( $( 'pdrive' ), [ 'cam', 'tacho' ] );
 buildOpts( $( 'popts' ), [ 'car', 'color', 'rim', 'height', 'exhaust' ] );
 buildOpts( $( 'pgfx' ), [ 'detail', 'fps' ] );

@@ -76,6 +76,23 @@
   full lock across a 4.5 cm kerb and off a 15 cm road edge at 50 / 90 / 130 km/h without going over, two wheels
   off a 14 cm road edge at 90 km/h without rocking.
 
+## Wreckfest handling (5 Dec 2026): the third physics model
+- Martin: the target is the handling of Wreckfest. Settings > Juhiabid > Füüsika has a third value `wreck` (S.phys, `vehicle.physics`);
+  the default stays as it was, he compares the three. src/wreck.js, run by JoltSim (`this.wf`, `step()` hands over to `wreckStep`).
+- Jolt gives the body, the suspension rays and the wheel pads only. In this mode Jolt's tyres return no impulse, its engine is in
+  neutral and its brakes are zero; wreck.js has its own engine, clutch, differentials (preload + lock on power / overrun), brakes,
+  a brush tyre with a static and a sliding friction value, relaxation, the steering profile and the aids (ABS, TC, ESC).
+- The numbers are Wreckfest's own (`WF` in wreck.js), read from Martin's installed game and the unpacked vehicle settings from
+  Nexus Mods (project doc `claude/wreckfest-juhitavus-andmed.md` has the tables and how the files were decoded). The game's physics
+  code is not in those files: same kind of model, the game's parameters, not its code. The tyre temperature model is left out.
+- Without traction control a soft limit keeps wheelspin around slip 0.4 x surface grip once the car moves (`WF.spin`): otherwise a
+  rear-drive car on full throttle just turns round. The steering never goes further than 1.5 x the tyres' peak angle + a margin
+  either side of where the front axle is going (that is also the automatic counter-steer).
+- The wheel is integrated implicitly against the tyre (4 substeps a step); tyre forces on the body are capped at what would stop the
+  slip in two steps. Do not make either explicit: the tyre is far stiffer than a 120 Hz step can take.
+- `node scripts/wreck-test.mjs [carId]` (part of npm test): the Jolt checks on this model (AWD handbrake turn needs 14 deg, not 20:
+  the front wheels keep driving).
+
 ## Streets: lanes, paint, surfaces (Nov 2026)
 - Everything comes from the OpenStreetMap tags of each way (scripts/prepare-extra.mjs): `lanes`, `lanes:forward/backward`,
   `turn:lanes`, `lane_markings`, `surface`, traffic signal and crossing nodes. Do not invent paint: a street is painted

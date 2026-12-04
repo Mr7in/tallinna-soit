@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { IDLE, GRIP, DRAG } from './vehicle.js';
 import { setupOf } from './carsetup.js';
+import { wreckSetup, wreckReset, wreckStep } from './wreck.js';
 
 // Full car simulation on Jolt Physics (WASM, MIT): a rigid body with a wheeled-vehicle constraint (suspension
 // springs and dampers, anti-roll bars, engine torque curve, clutch, gearbox, limited-slip differentials, tyre
@@ -84,8 +85,12 @@ export class JoltSim {
 	build() {
 
 		const v = this.v, spec = v.spec, S = this.setup = setupOf( spec, v.tune || {} );
-		this.built = { spec, rest: v.rest, tune: JSON.stringify( v.tune || {} ) };
+		this.built = { spec, rest: v.rest, tune: JSON.stringify( v.tune || {} ), mode: v.physics };
 		this.dispose();
+		// 'wreck': the Wreckfest model (wreck.js) uses Jolt for the body and the suspension only; tyres, driveline,
+		// steering and aids are its own, so Jolt's tyres give no force and its engine and brakes stay idle
+		const wf = this.wf = v.physics === 'wreck', P = this.ws = wf ? wreckSetup( spec, S ) : null;
+		this.droop = DROOP;
 
 		const zc = ( spec.axle[ 0 ] + spec.axle[ 1 ] ) / 2, l = spec.axle[ 0 ] - spec.axle[ 1 ] + 1.8;
 		// body: a box the size of the car, centre of mass at the body origin (the classic model's origin)
@@ -121,14 +126,14 @@ export class JoltSim {
 			w.mSuspensionForcePoint = new J.Vec3( ( i % 2 ? - 1 : 1 ) * spec.track, - 0.25, spec.axle[ front ? 0 : 1 ] );
 			w.mSuspensionMinLength = 0.05 + DROOP;
 			w.mSuspensionMaxLength = v.rest + DROOP;
-			w.mSuspensionSpring.mFrequency = front ? S.freqF : S.freqR;
-			w.mSuspensionSpring.mDamping = S.damp;
+			w.mSuspensionSpring.mFrequency = wf ? ( front ? P.freqF : P.freqR ) : front ? S.freqF : S.freqR;
+			w.mSuspensionSpring.mDamping = wf ? P.damp : S.damp;
 			w.mRadius = spec.r || 0.31;
 			w.mWidth = 0.22;
 			w.mInertia = 1.0; w.mAngularDamping = 0.2;
 			w.mMaxSteerAngle = front ? lock : 0;
-			w.mMaxBrakeTorque = front ? S.brake : S.brake * ( 100 - S.brakeBal ) / S.brakeBal;
-			w.mMaxHandBrakeTorque = front ? 0 : S.hand;
+			w.mMaxBrakeTorque = wf ? 0 : front ? S.brake : S.brake * ( 100 - S.brakeBal ) / S.brakeBal;
+			w.mMaxHandBrakeTorque = front || wf ? 0 : S.hand;
 			// tyres: grip builds to a peak, then falls away in a slide (longitudinal against slip ratio, lateral against degrees)
 			const g = S.grip, sg = S.slideGrip / 100, gl = g * ( 1 + ( front ? 1 : - 1 ) * S.gripBal / 200 );
 			const lo = w.mLongitudinalFriction; lo.Clear();
@@ -202,6 +207,7 @@ export class JoltSim {
 		tc.OnTireMaxImpulseCallback = ( i, res, susp, lonF, latF, lonS, latS, dt ) => {
 
 			res = J.wrapPointer( res, J.TireMaxImpulseCallbackResult );
+			if ( this.wf ) { res.mLongitudinalImpulse = 0; res.mLateralImpulse = 0; return; }
 			const peak = this.setup.grip * this.grip[ i ];
 			let lon = lonF, lat = latF;
 			if ( this.bd[ i ] > 0 ) {
@@ -234,6 +240,7 @@ export class JoltSim {
 		// switched over while driving: the wheels already roll at road speed
 		const roll = v.vel.dot( new V3( 0, 0, 1 ).applyQuaternion( v.quat ) ) / ( spec.r || 0.31 );
 		for ( const w of this.jw ) w.SetAngularVelocity( roll );
+		if ( wf ) wreckReset( this, roll );
 		this.write();
 
 	}
@@ -252,7 +259,7 @@ export class JoltSim {
 	stale() {
 
 		const v = this.v, b = this.built;
-		return ! b || b.spec !== v.spec || b.rest !== v.rest || b.tune !== JSON.stringify( v.tune || {} );
+		return ! b || b.spec !== v.spec || b.rest !== v.rest || b.mode !== v.physics || b.tune !== JSON.stringify( v.tune || {} );
 
 	}
 
@@ -265,6 +272,7 @@ export class JoltSim {
 		this.engine.SetCurrentRPM( IDLE );
 		this.box.Set( 1, 1 );
 		this.clutch = 1; this.acc = 0; this.boost = 0;
+		if ( this.wf ) wreckReset( this );
 
 	}
 
@@ -330,6 +338,7 @@ export class JoltSim {
 
 	step( dt, inp ) {
 
+		if ( this.wf ) return wreckStep( this, J, dt, inp );
 		const v = this.v, t = this._t, spec = v.spec, AS = v.assist, world = v.world;
 		const up = t.up.set( 0, 1, 0 ).applyQuaternion( v.quat );
 		const fwd = t.fwd.set( 0, 0, 1 ).applyQuaternion( v.quat );

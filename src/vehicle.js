@@ -253,7 +253,7 @@ export class Vehicle {
 
 	update( dt, input ) {
 
-		if ( this.physics === 'jolt' && this.sim ) { this.sim.update( dt, input ); return; }
+		if ( this.physics !== 'classic' && this.sim ) { this.sim.update( dt, input ); return; } // 'jolt' or 'wreck'
 		this.trees = this.world.treesNear( this.pos.x, this.pos.z, 7, this.trees || [] );
 		if ( this.world.inBush( this.pos.x, this.pos.z ) ) this.vel.multiplyScalar( 1 - Math.min( 0.5, 1.2 * dt ) );
 
