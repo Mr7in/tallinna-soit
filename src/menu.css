@@ -41,6 +41,15 @@ body.sub #tabs { display:flex; }
 .ubtn:hover { background:rgba(224,68,46,.35); }
 .ubtn.txt { font:600 .85rem 'Barlow Condensed',sans-serif; letter-spacing:.14em; text-transform:uppercase; max-width:11rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .ubtn.txt.on { color:var(--acc2); }
+/* the XP level in the menu header */
+#u-xp { display:flex; align-items:center; gap:.45rem; height:2.4rem; padding:0 .6rem 0 .3rem; border:1px solid var(--line); background:var(--bg); box-sizing:border-box; }
+#u-xp .lv { min-width:1.7rem; height:1.7rem; display:grid; place-items:center; background:#ffb400; color:#111; border-radius:3px; font:700 1rem 'Barlow Condensed',sans-serif; }
+#u-xp small { display:block; font:600 .72rem 'Barlow Condensed',sans-serif; letter-spacing:.12em; text-transform:uppercase; white-space:nowrap; max-width:9rem; overflow:hidden; text-overflow:ellipsis; }
+#u-xp .tr { margin-top:.2rem; height:.25rem; width:7rem; background:rgba(255,255,255,.14); border-radius:2px; overflow:hidden; }
+#u-xp .tr i { display:block; height:100%; width:0; background:#ffb400; }
+@media (max-width:760px) { #u-xp small, #u-xp .tr { display:none; } #u-xp { padding:0 .3rem; } }
+/* a player's XP level next to the name on the boards */
+.lbline .lvl { display:inline-block; min-width:1.3rem; margin-right:.4rem; padding:0 .2rem; text-align:center; background:rgba(255,180,0,.2); border:1px solid rgba(255,180,0,.55); color:#ffd47a; border-radius:3px; font:700 .78rem/1.25rem 'Barlow Condensed',sans-serif; vertical-align:.1em; }
 #u-sound .mute { display:none; } #u-sound.off .wave { display:none; } #u-sound.off .mute { display:block; }
 .langs { display:flex; gap:.25rem; }
 .langs button { all:unset; cursor:pointer; box-sizing:border-box; height:2.4rem; display:grid; place-items:center; padding:0 .7rem; font:600 .82rem 'Barlow Condensed',sans-serif; letter-spacing:.14em; border:1px solid var(--line); background:var(--bg); color:var(--dim); }

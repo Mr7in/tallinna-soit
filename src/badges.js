@@ -8,10 +8,25 @@ export const UNLOCKS = [
 	{ id: 'f40', n: 100 },
 ];
 
+// Cars that open with XP levels (src/xp.js). Ids of cars not in the game yet are simply skipped.
+export const XP_UNLOCKS = [
+	{ id: 'golf2', lv: 5 },
+	{ id: 'm3e36', lv: 8 },
+	{ id: 'evo190', lv: 11 },
+	{ id: 'rs2', lv: 14 },
+	{ id: 'm5e39', lv: 17 },
+	{ id: 'supra', lv: 20 },
+	{ id: 'delta', lv: 23 },
+	{ id: 'quattro', lv: 25 },
+	{ id: 'pikes', lv: 27 },
+	{ id: 'fiesta', lv: 30 },
+];
+export const levelFor = id => { const u = XP_UNLOCKS.find( x => x.id === id ); return u ? u.lv : 0; };
+
 // how many badges a car needs (0 = always open); never more than the map has
 export const needFor = ( id, total = 100 ) => { const u = UNLOCKS.find( x => x.id === id ); return u ? Math.min( u.n, total || u.n ) : 0; };
 
-export const isOpen = ( id, found, total ) => found >= needFor( id, total );
+export const isOpen = ( id, found, total, level = 99 ) => found >= needFor( id, total ) && level >= levelFor( id );
 
 // the next car still to come, or null when everything is open
 export const nextUnlock = ( found, total ) => UNLOCKS.find( u => found < needFor( u.id, total ) ) || null;

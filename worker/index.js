@@ -195,6 +195,25 @@ async function foundOf( env, id ) {
 
 }
 
+// the xp and ghosts tables (migration 0005) may not be there yet: the boards then work without levels and ghosts.
+// Checked once per isolate (a miss is checked again after a minute, so applying the migration takes effect quickly).
+let tablesAt = 0, tables = null;
+async function has( env, name ) {
+
+	if ( ! tables || ( ! tables.has( 'xp' ) && Date.now() - tablesAt > 60000 ) ) {
+
+		const { results } = await env.DB.prepare( "select name from sqlite_master where type = 'table' and name in ('xp', 'ghosts')" ).all();
+		tables = new Set( results.map( r => r.name ) ); tablesAt = Date.now();
+
+	}
+
+	return tables.has( name );
+
+}
+
+// the level column of a board query, or a zero when there is no xp table
+const xpCols = ( on, alias ) => on ? [ ', coalesce(x.total, 0) as xp', ` left join xp x on x.user_id = ${alias}.user_id` ] : [ ', 0 as xp', '' ];
+
 const session = async ( env, user ) => ( { token: await issue( env, user.id, 'session', SESSION_TTL ), username: user.username, email: user.email } );
 
 // ---------- routes ----------
@@ -412,6 +431,64 @@ const routes = {
 
 	},
 
+	// XP: a device adds what it earned since its last sync. A real player earns about 3 000 XP an hour (src/xp.js), so
+	// one call adds at most what could be earned since the last one (4 XP a second, plus 2 000 for races and finds,
+	// up to a day's worth); the first sync of an account may bring up to 40 000 from before signing in.
+	async 'POST /api/xp'( request, env ) {
+
+		const user = await signedIn( env, request );
+		const j = await body( request );
+		const add = Number.isInteger( j.add ) && j.add > 0 ? j.add : 0;
+		if ( ! await has( env, 'xp' ) ) throw new ApiError( 'not_found', 404 );
+		await rateLimit( env, 'xp:' + user.id, 90, 3600000 );
+		const now = Date.now(), row = await env.DB.prepare( 'select total, updated_at from xp where user_id = ?' ).bind( user.id ).first();
+		const max = row ? Math.min( 80000, 2000 + Math.floor( ( now - row.updated_at ) / 1000 ) * 4 ) : 40000;
+		const n = Math.min( add, max );
+		const r = await env.DB.prepare( 'insert into xp (user_id, total, updated_at) values (?1, ?2, ?3) on conflict (user_id) do update set total = total + excluded.total, updated_at = excluded.updated_at returning total' ).bind( user.id, n, now ).first();
+		// what was not counted is dropped on the device too (added = everything sent), so it is not sent again and again
+		return json( { total: r.total, added: add } );
+
+	},
+
+	async 'GET /api/xp'( request, env ) {
+
+		const user = await signedIn( env, request );
+		if ( ! await has( env, 'xp' ) ) throw new ApiError( 'not_found', 404 );
+		const row = await env.DB.prepare( 'select total from xp where user_id = ?' ).bind( user.id ).first();
+		return board( { total: row ? row.total : 0, added: 0 }, true );
+
+	},
+
+	// ghost cars: the recording of a player's best run on a board (kept when it beats their earlier one) ...
+	async 'POST /api/ghost'( request, env ) {
+
+		const user = await signedIn( env, request );
+		const j = await body( request );
+		const [ track, car, ms ] = cleanTime( j );
+		const data = str( j.data, 1200000 );
+		if ( ! /^[A-Za-z0-9+/]+=*$/.test( data ) || ! env.R2 ) throw new ApiError( 'bad_request' );
+		if ( ! await has( env, 'ghosts' ) ) return json( { ok: true, kept: false } );
+		await rateLimit( env, 'ghost:' + user.id, 60, 3600000 );
+		const r = await env.DB.prepare( 'insert into ghosts (track, user_id, ms, car, set_at) values (?1, ?2, ?3, ?4, ?5) on conflict (track, user_id) do update set ms = excluded.ms, car = excluded.car, set_at = excluded.set_at where excluded.ms < ghosts.ms returning ms' ).bind( track, user.id, ms, car, Date.now() ).first();
+		if ( r ) await env.R2.put( 'ghosts/' + track + '/' + user.id, data );
+		return json( { ok: true, kept: !! r } );
+
+	},
+
+	// ... and the fastest one on a board, for racing against it
+	async 'GET /api/ghost'( request, env ) {
+
+		const track = new URL( request.url ).searchParams.get( 'track' ) || '';
+		if ( ! track || track.length > 40 ) throw new ApiError( 'bad_request' );
+		if ( ! await has( env, 'ghosts' ) ) return board( { data: null }, false );
+		const g = await env.DB.prepare( 'select g.user_id, g.ms, g.car, u.username from ghosts g join users u on u.id = g.user_id where g.track = ? order by g.ms asc limit 1' ).bind( track ).first();
+		if ( ! g || ! env.R2 ) return board( { data: null }, false );
+		const o = await env.R2.get( 'ghosts/' + track + '/' + g.user_id );
+		if ( ! o ) return board( { data: null }, false );
+		return new Response( JSON.stringify( { username: g.username, ms: g.ms, car: g.car, data: await o.text() } ), { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=60' } } );
+
+	},
+
 	// one board. ?track= is the short form of the mode intro (top ten times); ?id= is the full board with your place
 	async 'GET /api/board'( request, env ) {
 
@@ -426,10 +503,10 @@ const routes = {
 
 		const id = u.searchParams.get( 'id' ) || '';
 		if ( ! id || id.length > 40 ) throw new ApiError( 'bad_request' );
-		const me = await maybeUser( env, request );
-		const { results } = await env.DB.prepare( `${RANKED} select r.rk as rank, u.username, r.v, r.car, r.assist, r.n, r.user_id = ?2 as mine from r join users u on u.id = r.user_id where r.board = ?1 and (r.rk <= 50 or r.user_id = ?2) order by r.rk, u.username_lower` ).bind( id, me ? me.id : '' ).all();
+		const me = await maybeUser( env, request ), [ xc, xj ] = xpCols( await has( env, 'xp' ), 'r' );
+		const { results } = await env.DB.prepare( `${RANKED} select r.rk as rank, u.username, r.v, r.car, r.assist, r.n, r.user_id = ?2 as mine${xc} from r join users u on u.id = r.user_id${xj} where r.board = ?1 and (r.rk <= 50 or r.user_id = ?2) order by r.rk, u.username_lower` ).bind( id, me ? me.id : '' ).all();
 		const mine = results.find( r => r.mine ) || null;
-		const rows = results.filter( r => r.rank <= 50 ).map( ( { rank, username, v, car, assist, mine } ) => ( { rank, username, v, car, assist, mine: !! mine } ) );
+		const rows = results.filter( r => r.rank <= 50 ).map( ( { rank, username, v, car, assist, mine, xp } ) => ( { rank, username, v, car, assist, mine: !! mine, xp } ) );
 		return board( { id, n: results.length ? results[ 0 ].n : 0, rows, me: mine && { rank: mine.rank, v: mine.v, car: mine.car, assist: mine.assist } }, !! me );
 
 	},
@@ -437,20 +514,20 @@ const routes = {
 	// the front page of the leaderboards: the leader of every board, your place on each, and the overall standings
 	async 'GET /api/leaders'( request, env ) {
 
-		const me = await maybeUser( env, request ), uid = me ? me.id : '';
+		const me = await maybeUser( env, request ), uid = me ? me.id : '', xon = await has( env, 'xp' ), [ xc, xj ] = xpCols( xon, 'r' ), [ oc, oj ] = xpCols( xon, 'ro' );
 		const [ L, O ] = await env.DB.batch( [
-			env.DB.prepare( `${RANKED} select r.board, r.rk, u.username, r.v, r.car, r.assist, r.n, r.user_id = ?1 as mine from r join users u on u.id = r.user_id where r.rk = 1 or r.user_id = ?1 order by r.board, r.rk, u.username_lower` ).bind( uid ),
-			env.DB.prepare( `${OVERALL} select ro.rank, u.username, ro.pts, ro.wins, ro.podiums, ro.boards, ro.user_id = ?1 as mine from ro join users u on u.id = ro.user_id where ro.rank <= 20 or ro.user_id = ?1 order by ro.rank, u.username_lower` ).bind( uid ),
+			env.DB.prepare( `${RANKED} select r.board, r.rk, u.username, r.v, r.car, r.assist, r.n, r.user_id = ?1 as mine${xc} from r join users u on u.id = r.user_id${xj} where r.rk = 1 or r.user_id = ?1 order by r.board, r.rk, u.username_lower` ).bind( uid ),
+			env.DB.prepare( `${OVERALL} select ro.rank, u.username, ro.pts, ro.wins, ro.podiums, ro.boards, ro.user_id = ?1 as mine${oc} from ro join users u on u.id = ro.user_id${oj} where ro.rank <= 20 or ro.user_id = ?1 order by ro.rank, u.username_lower` ).bind( uid ),
 		] );
 		const boards = {}, mine = {};
 		for ( const r of L.results ) {
 
-			if ( r.rk === 1 && ! boards[ r.board ] ) boards[ r.board ] = { username: r.username, v: r.v, car: r.car, assist: r.assist, n: r.n };
+			if ( r.rk === 1 && ! boards[ r.board ] ) boards[ r.board ] = { username: r.username, v: r.v, car: r.car, assist: r.assist, n: r.n, xp: r.xp };
 			if ( r.mine ) mine[ r.board ] = { rank: r.rk, v: r.v, car: r.car, assist: r.assist };
 
 		}
 
-		const ov = O.results.map( ( { rank, username, pts, wins, podiums, boards, mine } ) => ( { rank, username, pts, wins, podiums, boards, mine: !! mine } ) );
+		const ov = O.results.map( ( { rank, username, pts, wins, podiums, boards, mine, xp } ) => ( { rank, username, pts, wins, podiums, boards, mine: !! mine, xp } ) );
 		return board( { boards, me: me ? mine : null, overall: ov.filter( r => r.rank <= 20 ), myOverall: ov.find( r => r.mine ) || null }, !! me );
 
 	},
@@ -462,13 +539,15 @@ const routes = {
 		if ( ! name || name.length > 20 ) throw new ApiError( 'bad_request' );
 		const user = await env.DB.prepare( 'select id, username from users where username_lower = ? and confirmed = 1' ).bind( name ).first();
 		if ( ! user ) throw new ApiError( 'not_found', 404 );
-		const [ R, O, F ] = await env.DB.batch( [
+		const xon = await has( env, 'xp' );
+		const [ R, O, F, X ] = await env.DB.batch( [
 			env.DB.prepare( `${RANKED} select board, v, car, assist, rk as rank, n from r where user_id = ? order by rk, board` ).bind( user.id ),
 			env.DB.prepare( `${OVERALL} select rank, pts, wins, podiums, boards from ro where user_id = ?` ).bind( user.id ),
 			env.DB.prepare( 'select kind, count(*) as n from found where user_id = ? group by kind' ).bind( user.id ),
+			xon ? env.DB.prepare( 'select total from xp where user_id = ?' ).bind( user.id ) : env.DB.prepare( 'select 0 as total' ),
 		] );
 		const fc = k => ( F.results.find( r => r.kind === k ) || { n: 0 } ).n;
-		return board( { username: user.username, rows: R.results, overall: O.results[ 0 ] || null, found: { views: fc( 'view' ), tokens: fc( 'token' ) } }, false );
+		return board( { username: user.username, xp: ( X.results[ 0 ] || { total: 0 } ).total, rows: R.results, overall: O.results[ 0 ] || null, found: { views: fc( 'view' ), tokens: fc( 'token' ) } }, false );
 
 	},
 

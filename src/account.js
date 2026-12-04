@@ -3,6 +3,17 @@
 // its records in the browser only.
 
 import { getLang } from './i18n.js';
+import { levelOf } from './xp.js';
+
+// players' XP levels as the boards report them (username -> level), for the chip next to a name
+const levels = new Map();
+const harvest = j => {
+
+	const walk = ( o, d ) => { if ( ! o || typeof o !== 'object' || d > 4 ) return; if ( Array.isArray( o ) ) { for ( const x of o ) walk( x, d + 1 ); return; } if ( typeof o.username === 'string' && Number.isFinite( o.xp ) && o.xp > 0 ) levels.set( o.username, levelOf( o.xp ) ); for ( const k in o ) if ( o[ k ] && typeof o[ k ] === 'object' ) walk( o[ k ], d + 1 ); };
+	walk( j, 0 );
+	return j;
+
+};
 
 const LS = 'tsoit2.session';
 
@@ -77,11 +88,29 @@ export const account = {
 
 	},
 	// the leaderboards page: { boards, me, overall, myOverall }, or null
-	async leaders() { try { return await call( 'leaders', { auth: !! session } ); } catch { return null; } },
-	// one full board: { id, n, rows: [ { rank, username, v, car, mine } ], me }, or null
-	async boardFull( id ) { try { return await call( 'board?id=' + encodeURIComponent( id ), { auth: !! session } ); } catch { return null; } },
-	// one player's records: { username, rows: [ { board, v, car, rank, n } ], overall }, or null
-	async player( name ) { try { return await call( 'player?u=' + encodeURIComponent( name ) ); } catch { return null; } },
+	async leaders() { try { return harvest( await call( 'leaders', { auth: !! session } ) ); } catch { return null; } },
+	// one full board: { id, n, rows: [ { rank, username, v, car, mine, xp } ], me }, or null
+	async boardFull( id ) { try { return harvest( await call( 'board?id=' + encodeURIComponent( id ), { auth: !! session } ) ); } catch { return null; } },
+	// one player's records: { username, rows: [ { board, v, car, rank, n } ], overall, xp }, or null
+	async player( name ) { try { return harvest( await call( 'player?u=' + encodeURIComponent( name ) ) ); } catch { return null; } },
+	// the XP level next to a name on the boards (0 = not known)
+	levelOf( name ) { return levels.get( name ) || 0; },
+	// add the XP this device earned since the last sync; answers { total, added } (every device's XP), or null
+	async xp( add ) {
+
+		if ( ! session ) return null;
+		try { const r = add > 0 ? await call( 'xp', { method: 'POST', auth: true, body: { add: Math.round( add ) } } ) : await call( 'xp', { auth: true } ); if ( r && session.username ) levels.set( session.username, levelOf( r.total ) ); return { total: r.total, added: r.added || 0 }; } catch { return null; }
+
+	},
+	// the fastest ghost on a board: { username, ms, car, data (base64 Float32: x, y, z, quaternion every 0.1 s) }, or null
+	async ghost( track ) { try { const r = await call( 'ghost?track=' + encodeURIComponent( track ) ); return r && r.data ? r : null; } catch { return null; } },
+	// a new personal best's recording; the server keeps it when it is the player's best on that board
+	async putGhost( track, ms, car, data ) {
+
+		if ( ! session || ! data || data.length > 1200000 ) return false;
+		try { await call( 'ghost', { method: 'POST', auth: true, body: { track, ms, car, data } } ); return true; } catch { return false; }
+
+	},
 	// top ten of a track, or null when it cannot be read
 	async board( track ) {
 

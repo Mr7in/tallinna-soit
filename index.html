@@ -188,6 +188,30 @@
   #touch { position:fixed; inset:auto 0 0 0; height:220px; z-index:6; display:none; pointer-events:none; }
   #touch .pad { pointer-events:auto; position:absolute; bottom:22px; width:80px; height:80px; border-radius:50%; border:1px solid rgba(255,255,255,.3); background:rgba(13,16,22,.55); font:600 24px 'Barlow Condensed',sans-serif; color:#fff; display:grid; place-items:center; }
   #touch .pad.on { background:rgba(230,59,46,.75); }
+  /* ---------- XP: level chip over the minimap, +XP lines, level-up banner ---------- */
+  #xpchip { position:absolute; left:14px; top:62px; width:202px; display:flex; align-items:center; gap:8px; padding:4px 8px 4px 4px; background:rgba(13,16,22,.72); border:1px solid rgba(255,255,255,.18); border-radius:6px; opacity:.6; transition:opacity .4s; pointer-events:none; box-sizing:border-box; }
+  #xpchip.on { opacity:1; }
+  #xpchip .lv { flex:none; min-width:30px; height:30px; display:grid; place-items:center; background:#ffb400; color:#111; border-radius:4px; font:700 17px 'Barlow Condensed',sans-serif; }
+  #xpchip .bx { flex:1; min-width:0; }
+  #xpchip .tr { height:6px; background:rgba(255,255,255,.14); border-radius:3px; overflow:hidden; }
+  #xpchip .tr i { display:block; height:100%; width:0; background:linear-gradient(90deg,#ff8a00,#ffb400 70%,#ffe29a); transition:width .8s cubic-bezier(.2,.8,.2,1); }
+  #xpchip small { display:block; margin-top:3px; font:600 11px 'Barlow Condensed',sans-serif; letter-spacing:.12em; color:#c9cdd3; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  #xpfeed { position:absolute; left:14px; top:106px; width:280px; display:flex; flex-direction:column; gap:3px; pointer-events:none; }
+  #xpfeed div { display:flex; align-items:baseline; gap:8px; font:600 15px 'Barlow Condensed',sans-serif; letter-spacing:.06em; text-shadow:0 1px 3px rgba(0,0,0,.8); animation:xpin .35s ease-out; transition:opacity .5s, transform .5s; }
+  #xpfeed div.out { opacity:0; transform:translateY(-8px); }
+  #xpfeed b { color:#ffb400; font-size:18px; } #xpfeed span { color:#fff; text-transform:uppercase; }
+  @keyframes xpin { from { opacity:0; transform:translateX(-14px); } }
+  #lvlup { position:absolute; left:50%; top:30%; transform:translate(-50%,-10px) scale(.95); opacity:0; pointer-events:none; transition:opacity .4s, transform .4s; text-align:center; padding:12px 34px 14px; background:radial-gradient(120% 100% at 50% 0%,rgba(255,180,0,.35),rgba(13,16,22,.9) 65%); border:1px solid rgba(255,180,0,.75); border-radius:10px; box-shadow:0 10px 40px rgba(0,0,0,.55); }
+  #lvlup.on { opacity:1; transform:translate(-50%,0) scale(1); }
+  #lvlup small { display:block; font:600 14px 'Barlow Condensed',sans-serif; letter-spacing:.3em; color:#ffd47a; text-transform:uppercase; }
+  #lvlup b { display:block; font:400 54px/1.05 'Michroma',sans-serif; color:#fff; }
+  #lvlup p { margin:2px 0 0; font:500 14px 'Barlow',sans-serif; color:#e6e8eb; }
+  #mode em.rival { display:block; margin-top:3px; font:700 12px 'Barlow Condensed',sans-serif; font-style:normal; letter-spacing:.14em; color:#9fd0ff; }
+  body.touch #xpchip { top:66px; width:150px; }
+  body.touch #xpchip small { display:none; }
+  body.touch #xpfeed { top:106px; width:220px; }
+  body.touch #xpfeed div { font-size:13px; } body.touch #xpfeed b { font-size:15px; }
+  body.cine #xpchip, body.cine #xpfeed { opacity:0 !important; }
   body.touch #mapframe { width:124px; height:124px; left:auto; right:14px; bottom:auto; top:30px; }
   body.touch #mapframe .key { display:none; }
   body.touch #tacho { width:170px; height:170px; right:50%; transform:translateX(50%); bottom:4px; }
@@ -293,6 +317,7 @@
     <div id="util">
       <button class="ubtn nav" id="u-sound" aria-label="Heli"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="mute" d="M16 9l5 6M21 9l-5 6"/></svg></button>
       <div class="langs"><button data-lang="et">ET</button><button data-lang="en">EN</button></div>
+      <div id="u-xp" title="XP"><span class="lv" id="ux-lv">1</span><div><small id="ux-title">Õpilasjuht</small><div class="tr"><i id="ux-fill"></i></div></div></div>
       <button class="ubtn txt nav" id="u-acct">Logi sisse</button>
     </div>
   </header>
@@ -333,6 +358,7 @@
         <div class="scroll dbody"><p id="in-text"></p><div id="in-lb"></div></div>
         <div class="dact">
           <button class="act nav" id="in-dir" style="display:none"></button>
+          <button class="act nav" id="in-rival" style="display:none"></button>
           <button class="act primary nav" id="in-go">Alusta</button>
         </div>
       </div>
@@ -478,6 +504,9 @@
   <div id="mode"></div>
   <div id="pop"></div>
   <div id="count"></div>
+  <div id="xpchip"><span class="lv" id="xp-lv">1</span><div class="bx"><div class="tr"><i id="xp-fill"></i></div><small id="xp-tot">0 XP</small></div></div>
+  <div id="xpfeed"></div>
+  <div id="lvlup"><small>Uus tase</small><b id="lu-n">2</b><p id="lu-sub"></p></div>
   <div id="card"></div>
   <div id="tlnbar"><div class="hd"><b>TLN-märgid</b><em id="tb-n">0 / 100</em></div><div class="trk"><i id="tb-fill"></i><span data-c="celica" style="left:25%"><img src="/cars/celica.webp" alt=""></span><span data-c="r34" style="left:50%"><img src="/cars/r34.webp" alt=""></span><span data-c="gryaris" style="left:75%"><img src="/cars/gryaris.webp" alt=""></span><span data-c="f40" style="left:100%"><img src="/cars/f40.webp" alt=""></span></div><small id="tb-next"></small></div>
   <div id="mapframe"><canvas id="mini"></canvas><svg class="car" id="minicar" viewBox="-10 -12.5 20 23"><path d="M0-11L8 8L0 3L-8 8Z" fill="#ffb400" stroke="#111" stroke-width="2" stroke-linejoin="round"/></svg><span class="key">M</span><i id="mapgrip"></i></div>

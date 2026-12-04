@@ -5,7 +5,8 @@ import { World, toWorld } from './world.js';
 import { Vehicle, CAR_SPECS, IDLE, ASSIST_PRESETS, presetOf } from './vehicle.js';
 import { loadJolt, JoltSim } from './jolt-vehicle.js';
 import { buildCar, rumble, carModelsReady, carColors, carFixed } from './car.js';
-import { UNLOCKS, needFor, isOpen, nextUnlock, DISTRICTS } from './badges.js';
+import { UNLOCKS, XP_UNLOCKS, levelFor, needFor, isOpen, nextUnlock, DISTRICTS } from './badges.js';
+import { Ledger, levelFrac, xpFor, titleOf, titleAt, MAX_LEVEL } from './xp.js';
 import './menu.css';
 import { toLest } from './lest.js';
 import { Roads } from './roads.js';
@@ -104,7 +105,9 @@ if ( ! CAR_SPECS.find( c => c.id === S.car ) ) S.car = 'rally';
 let gameRef = null; // set once the Game exists
 const tokensAll = () => ( gameRef && gameRef.data && gameRef.data.tokens.length ) || 100;
 const tokensFound = () => gameRef ? gameRef.found.tokens.size : store.get( 'tokens2', [] ).length;
-const carOpen = id => isOpen( id, tokensFound(), tokensAll() );
+// XP (src/xp.js): every drive earns it; levels open the XP cars (badges.js XP_UNLOCKS) and titles
+const xp = new Ledger( store, { gain: ( n, label ) => xpGain( n, label ), level: L => xpLevelUp( L ), changed: () => xpChanged() } );
+const carOpen = id => isOpen( id, tokensFound(), tokensAll(), xp.level );
 if ( ! carOpen( S.car ) ) S.car = 'rally';
 // the garage can show a locked car (look, don't drive): gview is that car, otherwise the garage shows the car you drive
 let gview = null;
@@ -722,7 +725,7 @@ function refreshUI() {
 		const id = b.dataset.car, open = carOpen( id ), sp = specOf( id );
 		b.setAttribute( 'aria-pressed', id === vid );
 		b.classList.toggle( 'locked', ! open );
-		b.querySelector( 'small' ).textContent = open ? `${sp.hp} HJ · ${DRIVE[ sp.drive ]}` : `${Math.min( nF, needFor( id, nAll ) )} / ${needFor( id, nAll )} ${t( 'märki' )}`;
+		b.querySelector( 'small' ).textContent = open ? `${sp.hp} HJ · ${DRIVE[ sp.drive ]}` : levelFor( id ) ? `${t( 'Tase' )} ${levelFor( id )}` : `${Math.min( nF, needFor( id, nAll ) )} / ${needFor( id, nAll )} ${t( 'märki' )}`;
 
 	}
 
@@ -730,7 +733,14 @@ function refreshUI() {
 	$( 'v-garage' ).classList.toggle( 'lockv', lockv );
 	$( 'v-garage' ).classList.toggle( 'fixed', carFixed( vid ) );
 	document.body.classList.toggle( 'carfixed', carFixed( S.car ) );
-	if ( lockv ) {
+	if ( lockv && levelFor( vid ) ) {
+
+		const L = levelFor( vid ), need = xpFor( L );
+		$( 'gl-txt' ).textContent = `${t( 'Tase' )} ${xp.level} / ${L}`;
+		$( 'gl-bar' ).style.width = Math.min( 100, xp.total / need * 100 ) + '%';
+		$( 'gl-sub' ).textContent = t( 'Veel %n XP-d. XP-d annavad sõidetud kilomeetrid, driftid, hüpped, võidusõidud, rekordid, märgid ja vaatekohad.' ).replace( '%n', ( need - xp.total ).toLocaleString( 'et-EE' ) );
+
+	} else if ( lockv ) {
 
 		const need = needFor( vid, nAll );
 		$( 'gl-txt' ).textContent = `${nF} / ${need} ${t( 'Tallinna märki' )}`;
@@ -1068,6 +1078,16 @@ function showDetail( o ) {
 	for ( const [ v, l ] of o.stats || [] ) { const d = document.createElement( 'div' ); d.innerHTML = '<b></b><small></small>'; d.children[ 0 ].textContent = v; d.children[ 1 ].textContent = l; $( 'in-stats' ).append( d ); }
 	$( 'in-dir' ).style.display = o.dir ? '' : 'none';
 	if ( o.dir ) { $( 'in-dir' ).textContent = t( 'Suund' ) + ': ' + t( o.dir.rev ? 'Tagurpidi' : 'Õigetpidi' ) + '  ⇄'; $( 'in-dir' ).onclick = o.dir.flip; }
+	// the ghost car to race: your own best, the leaderboard's best (when it beats yours) or none
+	$( 'in-rival' ).style.display = o.rival ? '' : 'none';
+	if ( o.rival ) {
+
+		const MODES = [ [ 'top', 'Edetabeli parim' ], [ 'own', 'Minu parim' ], [ 'off', 'Puudub' ] ];
+		const paint = () => { $( 'in-rival' ).textContent = t( 'Kummitus' ) + ': ' + t( ( MODES.find( m => m[ 0 ] === game.rivalMode ) || MODES[ 0 ] )[ 1 ] ) + '  ⇄'; };
+		paint();
+		$( 'in-rival' ).onclick = () => { const i = MODES.findIndex( m => m[ 0 ] === game.rivalMode ); game.setRivalMode( MODES[ ( i + 1 ) % MODES.length ][ 0 ] ); paint(); };
+
+	}
 	introMap.zones = o.zones ? big.zones : null;
 	introMap.route = o.route || null; introMap.marks = o.marks || [];
 	const pts = [ ...( o.route || [] ) ]; for ( const m of o.marks || [] ) pts.push( m.E, m.N );
@@ -1144,9 +1164,9 @@ function evCatalog() {
 				const U = rev ? game.reverseOf( T ) : T, bb = game.best( U.id ), ukm = ( U.len / 1000 ).toFixed( 1 ) + ' km';
 				const route = []; for ( let k = 0; k < U.pts.length; k += 3 ) route.push( ...EN_( U.pts[ k ], U.pts[ k + 1 ] ) );
 				route.push( route[ 0 ], route[ 1 ] );
-				openIntro( { kind: t( T.gym ? 'Gymkhana' : 'Ringrada' ), title: t( T.name ), board: U.id, text: T.intro ? t( T.intro ) : T.gym ? t( T.id === 'terminal' ? 'Pikk koonustega rada otse Tallinna lennujaama terminali ees. Slaalom, tagasipööre lennukite sabade taga, siis Eesti lennuki tiiva alt läbi ja kõigi kolme Balti lennuki ninade alt, nina- ja peatelikute vahelt. Põhjaküljel täisring ümber posti ja lõpuks veel üks slaalom. Iga maha sõidetud koonus lisab ajale ühe sekundi.' : 'Koonustega rada Tallinna lennujaama lõunapoolsel betoonplatsil. Sõida läbi väravate: slaalom koonuste vahelt, tagasipööre, täisring ümber posti ja uus tagasipööre. Valged jooned näitavad rada. Iga maha sõidetud koonus lisab ajale ühe sekundi. Käsipidur (tühik) aitab pöördeid driftiga võtta.' ) : t( 'Sõida läbi kollaste väravate nende järjekorras. Punane värav on start ja finiš. Kollane nool ristmiku kohal näitab, kuhu pöörata, ja rada on sinise joonena minikaardil. Ringe võid sõita nii palju kui tahad: iga ringi aeg läheb kirja ja sinu parima ringi kummitus sõidab sinuga kaasa.' ),
+				openIntro( { kind: t( T.gym ? 'Gymkhana' : 'Ringrada' ), title: t( T.name ), board: U.id, text: T.intro ? t( T.intro ) : T.gym ? t( T.id === 'terminal' ? 'Pikk koonustega rada otse Tallinna lennujaama terminali ees. Slaalom, tagasipööre lennukite sabade taga, siis Eesti lennuki tiiva alt läbi ja kõigi kolme Balti lennuki ninade alt, nina- ja peatelikute vahelt. Põhjaküljel täisring ümber posti ja lõpuks veel üks slaalom. Iga maha sõidetud koonus lisab ajale ühe sekundi.' : 'Koonustega rada Tallinna lennujaama lõunapoolsel betoonplatsil. Sõida läbi väravate: slaalom koonuste vahelt, tagasipööre, täisring ümber posti ja uus tagasipööre. Valged jooned näitavad rada. Iga maha sõidetud koonus lisab ajale ühe sekundi. Käsipidur (tühik) aitab pöördeid driftiga võtta.' ) : t( 'Sõida läbi kollaste väravate nende järjekorras. Punane värav on start ja finiš. Kollane nool ristmiku kohal näitab, kuhu pöörata, ja rada on sinise joonena minikaardil. Ringe võid sõita nii palju kui tahad: iga ringi aeg läheb kirja ja kummitusauto sõidab sinuga kaasa: sinu enda parim ring või edetabeli kiireim, kui see on sinust kiirem. Vastase alistamine annab lisa-XP-d.' ),
 					stats: [ [ ukm, t( 'pikkus' ) ], [ String( U.gates.length ), t( 'väravat' ) ], [ bb ? fmtTime( bb.t ) : '-:--', t( 'parim' ) ] ], route,
-					dir: { rev, flip: () => show( ! rev ) },
+					dir: { rev, flip: () => show( ! rev ) }, rival: true,
 					marks: [ mk( U.pts[ 0 ], U.pts[ 1 ], '#e0442e', t( 'START' ) + ' / ' + t( 'FINIŠ' ), 10, true ) ], go: () => { startGame(); game.startCircuit( i, rev ); } } );
 
 			};
@@ -1161,7 +1181,7 @@ function evCatalog() {
 
 		const sid = s.id || 'sprint.' + i, b = game.best( sid ), km = ( s.air / 1000 ).toFixed( 1 ) + ' km';
 		row( s.name, b ? fmtTime( b.t ) : '-:--', `${km} ${t( 'linnulennult' )}`, () => openIntro( { kind: t( 'Sprint' ), title: s.name, board: sid, text: t( 'Sõida stardist finišisse nii kiiresti kui saad. Tee valid ise, väravaid ei ole, aga sõita tuleb mööda tänavaid: murul, hoovis ja platsil jookseb kell kolm korda kiiremini. Finiš on punane märk minikaardil ja punane värav tänaval. Kaardi saad lahti M-klahviga.' ),
-			stats: [ [ km, t( 'linnulennult' ) ], [ b ? fmtTime( b.t ) : '-:--', t( 'parim' ) ] ],
+			stats: [ [ km, t( 'linnulennult' ) ], [ b ? fmtTime( b.t ) : '-:--', t( 'parim' ) ] ], rival: true,
 			marks: [ mk( s.a[ 0 ], s.a[ 1 ], '#3ecf6a', t( 'START' ), 13, true ), mk( s.b[ 0 ], s.b[ 1 ], '#e0442e', t( 'FINIŠ' ), 13, true ) ], go: () => { startGame(); game.startSprint( i ); } } ) );
 
 	} );
@@ -1313,7 +1333,7 @@ function refreshAccount( msg ) {
 	$( 'ac-on' ).style.display = account.user ? '' : 'none';
 	$( 'ac-name' ).textContent = account.user || '';
 	$( 'u-acct' ).textContent = account.user || t( 'Logi sisse' ); $( 'u-acct' ).classList.toggle( 'on', !! account.user );
-	let fnd = ''; try { if ( account.user && game.data ) fnd = `${t( 'Vaatekohad' )} ${game.found.views.size}/${game.views.length} · ${t( 'TLN-märgid' )} ${game.found.tokens.size}/${game.data.tokens.length}`; } catch { /* game not ready */ }
+	let fnd = ''; try { if ( account.user && game.data ) fnd = `${t( 'Tase' )} ${xp.level} · ${t( titleOf( xp.level ) )} · ${xp.total.toLocaleString( 'et-EE' )} XP · ${t( 'Vaatekohad' )} ${game.found.views.size}/${game.views.length} · ${t( 'TLN-märgid' )} ${game.found.tokens.size}/${game.data.tokens.length}`; } catch { /* game not ready */ }
 	$( 'ac-msg' ).textContent = msg !== undefined ? msg : account.enabled ? ( account.user ? fnd : t( 'Logi sisse, et sinu ajad läheksid edetabelisse.' ) ) : t( 'Kontod ei ole veel sisse lülitatud.' );
 
 }
@@ -1342,6 +1362,7 @@ function syncRecords() {
 	account.sync( { times, scores } );
 	// what this device has found goes up, what the account found elsewhere comes down
 	account.found( [ ...game.found.views ], [ ...game.found.tokens ] ).then( r => { if ( r ) { game.mergeFound( r.views, r.tokens ); refreshAccount(); checkUnlocks(); refreshUI(); } } );
+	xpSync().then( () => refreshAccount() );
 
 }
 
@@ -1415,6 +1436,8 @@ function lbLine( rank, name, value, sub, mine, fn, assist, into = lbEl() ) {
 	b.className = 'lbline' + ( fn ? ' nav' : '' ) + ( mine ? ' mine' : '' ) + ( rank <= 3 ? ' p' + rank : '' );
 	b.innerHTML = '<i></i><b></b><em></em><small></small>';
 	b.children[ 0 ].textContent = rank; b.children[ 1 ].textContent = name; b.children[ 2 ].textContent = value; b.children[ 3 ].textContent = sub;
+	const lv = account.levelOf( name );
+	if ( lv ) { const c = document.createElement( 'span' ); c.className = 'lvl'; c.textContent = lv; c.title = t( 'Tase' ) + ' ' + lv; b.children[ 1 ].prepend( c ); }
 	if ( assist ) b.children[ 2 ].insertAdjacentHTML( 'afterbegin', aidBadge( assist ) );
 	if ( fn ) b.onclick = fn;
 	into.append( b ); return b;
@@ -2914,7 +2937,10 @@ big.places = PLACES.map( p => { const { E, N } = toLest( p.lat, p.lon ); return 
 big.cursor = true;
 big.bound = mini.bound = 1; // in colour: where you can drive and teleport; grey: outside the game
 let mapOpen = false;
-const game = new Game( { scene, world, roads, vehicle, store, audio, mini, big,
+const game = new Game( { scene, world, roads, vehicle, store, audio, mini, big, xp,
+	makeGhost: id => makeGhostCar( id ),
+	fetchRival: id => account.ghost( id ),
+	onGhost: ( id, secs, car, data ) => { account.putGhost( id, Math.round( secs * 1000 ), car, data ); },
 	toast: t => toast( t ),
 	goTo: ( x, z, yaw ) => { keepYaw = yaw === undefined ? null : yaw; spawnAt( new THREE.Vector3( x, 0, z ) ); },
 		onMap: () => { miniFW = 0; },
@@ -2923,6 +2949,84 @@ const game = new Game( { scene, world, roads, vehicle, store, audio, mini, big,
 	onScore: ( board, v, car ) => { if ( ! /^(speed|drift)$/.test( board ) ) track( 'record', board, car, v ); account.score( board, v, car, presetOf( S.aid ) ); },
 	el: { mode: $( 'mode' ), pop: $( 'pop' ), count: $( 'count' ), card: $( 'card' ), flash: $( 'flash' ) } } );
 gameRef = game;
+
+// ---------- XP: the bar under the level chip, the +XP lines, the level-up banner, the sync with the account ----------
+// The ghost car: a see-through copy of a car model, one per car id
+const ghostCars = new Map();
+function makeGhostCar( id ) {
+
+	if ( ghostCars.has( id ) ) return ghostCars.get( id );
+	if ( ! specOf( id ) ) return null;
+	const c = buildCar( id, 0 ), root = c.root;
+	const mats = new Map();
+	root.traverse( o => {
+
+		if ( ! o.isMesh ) return;
+		o.castShadow = o.receiveShadow = false; o.renderOrder = 9; o.userData.sh = 1;
+		const ghostOf = m => { if ( ! mats.has( m ) ) mats.set( m, new THREE.MeshBasicMaterial( { color: 0xbfe3ff, transparent: true, opacity: 0.36, depthWrite: false } ) ); return mats.get( m ); };
+		o.material = Array.isArray( o.material ) ? o.material.map( ghostOf ) : ghostOf( o.material );
+
+	} );
+	ghostCars.set( id, root );
+	return root;
+
+}
+
+const xpFloats = [];
+let xpChipT = 0, xpLvT = 0;
+function xpChanged() {
+
+	const f = levelFrac( xp.total );
+	for ( const [ lv, bar, tot ] of [ [ 'xp-lv', 'xp-fill', 'xp-tot' ], [ 'ux-lv', 'ux-fill', null ] ] ) {
+
+		$( lv ).textContent = xp.level; $( bar ).style.width = ( f * 100 ).toFixed( 1 ) + '%';
+		if ( tot ) $( tot ).textContent = xp.level >= MAX_LEVEL ? xp.total.toLocaleString( 'et-EE' ) + ' XP' : `${( xp.total - xpFor( xp.level ) ).toLocaleString( 'et-EE' )} / ${( xpFor( xp.level + 1 ) - xpFor( xp.level ) ).toLocaleString( 'et-EE' )} XP`;
+
+	}
+
+	$( 'ux-title' ).textContent = t( titleOf( xp.level ) );
+
+}
+
+// a gain: "+150 XP · Ring läbitud" above the chip (the kilometre ticks only move the bar)
+function xpGain( n, label ) {
+
+	const chip = $( 'xpchip' );
+	chip.classList.add( 'on' ); clearTimeout( xpChipT ); xpChipT = setTimeout( () => chip.classList.remove( 'on' ), 3500 );
+	if ( ! label ) return;
+	const box = $( 'xpfeed' ), e = document.createElement( 'div' );
+	e.innerHTML = '<b></b><span></span>'; e.firstChild.textContent = '+' + n + ' XP'; e.lastChild.textContent = t( label );
+	box.prepend( e ); xpFloats.push( e );
+	while ( box.children.length > 4 ) box.lastChild.remove();
+	setTimeout( () => { e.classList.add( 'out' ); setTimeout( () => e.remove(), 600 ); }, 2600 );
+
+}
+
+function xpLevelUp( L ) {
+
+	track( 'level', String( L ) );
+	const el = $( 'lvlup' ), ttl = titleAt( L ), car = XP_UNLOCKS.find( u => u.lv === L && specOf( u.id ) );
+	$( 'lu-n' ).textContent = L;
+	$( 'lu-sub' ).textContent = [ ttl ? t( 'Uus tiitel' ) + ': ' + t( ttl ) : '', car ? t( 'Uus auto' ) + ': ' + specOf( car.id ).name : '' ].filter( Boolean ).join( ' · ' ) || t( titleOf( L ) );
+	el.classList.add( 'on' ); clearTimeout( xpLvT ); xpLvT = setTimeout( () => el.classList.remove( 'on' ), 4200 );
+	audio.bov && audio.bov( 1 );
+	checkUnlocks(); refreshUI();
+
+}
+
+// what this device earned goes up every two minutes and when the tab is hidden; the answer is every device's total
+let xpBusy = false;
+async function xpSync() {
+
+	if ( ! account.user || xpBusy ) return;
+	xpBusy = true;
+	try { const n = xp.pending(), r = await account.xp( n ); if ( r && Number.isFinite( r.total ) ) xp.synced( r.total, r.added ); } finally { xpBusy = false; }
+
+}
+
+setInterval( xpSync, 120000 );
+addEventListener( 'visibilitychange', () => { if ( document.visibilityState === 'hidden' ) xpSync(); } );
+xpChanged();
 
 // ---------- Tallinn badges: the bar after a claim, the unlock card, hints on the minimap and the big map ----------
 let tbT = 0;
@@ -2962,7 +3066,7 @@ function badgeClaimed() {
 // every car the badge count has opened gets its card once (also for badges found earlier or on another device)
 function checkUnlocks() {
 
-	for ( const u of UNLOCKS ) if ( carOpen( u.id ) && ! shownUnlocks.has( u.id ) ) { shownUnlocks.add( u.id ); pendingUnlocks.push( u.id ); track( 'unlock', u.id, String( tokensFound() ) ); }
+	for ( const u of [ ...UNLOCKS, ...XP_UNLOCKS ] ) if ( specOf( u.id ) && carOpen( u.id ) && ! shownUnlocks.has( u.id ) ) { shownUnlocks.add( u.id ); pendingUnlocks.push( u.id ); track( 'unlock', u.id, String( u.lv ? xp.level : tokensFound() ) ); }
 	store.set( 'unlocksShown', [ ...shownUnlocks ] );
 
 }
@@ -2973,7 +3077,7 @@ function showUnlock( id ) {
 	ulId = id; ulT = 10;
 	$( 'ul-img' ).src = `/cars/${id}.webp`;
 	$( 'ul-name' ).textContent = specOf( id ).name;
-	$( 'ul-sub' ).textContent = t( '%n Tallinna märki leitud. Auto ootab garaažis.' ).replace( '%n', needFor( id, tokensAll() ) );
+	$( 'ul-sub' ).textContent = levelFor( id ) ? t( 'Tase %n käes. Auto ootab garaažis.' ).replace( '%n', levelFor( id ) ) : t( '%n Tallinna märki leitud. Auto ootab garaažis.' ).replace( '%n', needFor( id, tokensAll() ) );
 	$( 'ul-key' ).textContent = padSeen ? '▼' : 'Enter';
 	$( 'unlock' ).classList.add( 'on' );
 	audio.bov && audio.bov( 1 );
@@ -3694,4 +3798,4 @@ if ( import.meta.env.DEV ) window.__tr = { game, vehicle, airport, structures, c
 boot();
 
 // test hooks
-window.__game = { structures, streets, layout, placeWidgets, game, startGame, get inMenu() { return inMenu; }, audio, renderer, scene, camera, sun, openMap, closeMap, teleport, big, mini, orbit, get mapOpen() { return mapOpen; }, vehicle, world, roads, facades, ctl, keys, skids, CAR_SPECS, S, selectCar, setPaused, cycle, get car() { return car; }, get spawning() { return spawning; }, get paused() { return paused; } };
+window.__game = { xp, structures, streets, layout, placeWidgets, game, startGame, get inMenu() { return inMenu; }, audio, renderer, scene, camera, sun, openMap, closeMap, teleport, big, mini, orbit, get mapOpen() { return mapOpen; }, vehicle, world, roads, facades, ctl, keys, skids, CAR_SPECS, S, selectCar, setPaused, cycle, get car() { return car; }, get spawning() { return spawning; }, get paused() { return paused; } };
