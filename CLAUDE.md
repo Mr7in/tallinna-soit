@@ -436,7 +436,7 @@
   camera should stand on the cutting's floor.
 
 ## Fuel stations as a game (5 Dec 2026)
-- src/fuel-stations.js: `STATIONS` (94: the roofs of fuel-data.json within 90 m with the same chain are one station; key = 64 m
+- src/fuel-stations.js: `STATIONS` (97 since the Kristiine roof was found: the roofs of fuel-data.json within 90 m with the same chain are one station; key = 64 m
   grid cell x 16 + chain number, stable across rebuilds of the roof list), `CHAIN_TOTAL`, `stationAt( x, z )` (under a roof).
 - modes.js: standing still (3 km/h or less) under a roof for 1.2 s, outside a race, is a fill (`refuel`): a new station goes into
   `found.fuel` (store `fuel1`, synced like views and tokens: /api/found takes and returns `fuel`, table `found` kind 'fuel') and
@@ -451,3 +451,11 @@
   the distance to the nearest station and an arrow turned towards it (`nearestStation`). No red: red is brand only.
 - Shown: yellow / grey squares on the minimap (420 m) and the big map (map.js `fuel`), the row "Tanklad" in Sõida > Avastused
   (index 2, the TLN badges moved to 3: hub.js openEvent), a tile on the career page, the profile line. Event `fuel` (chain, count).
+- Roofs OSM does not call roofs (5 Dec): fuel.py also takes an `amenity=fuel` area of 60..700 m2 that is nearly its own rectangle,
+  no building, with no mapped roof on it (the Circle K at Kristiine keskus, the game's start, was missing for that reason). Not
+  when its name says CNG / LNG / gaas (those stand in the open) or when it takes in most of a building (the shop drawn into the
+  outline). `PYLON` in fuel.py sets a price pylon by hand (Kristiine: on the lawn towards Endla).
+- fuel.js also draws: the forecourt as cast concrete bays under the roof and 1.6 m beyond (`slab`, laid on the ground point by
+  point), the pump number on every pillar, and the shop's front (`shopFront`): rays from under the roof find the wall of the
+  building that really stands along one side (6 m or more of straight wall within 8 m), then glazing with the lit shop behind it,
+  a plinth and the chain's fascia with its name. It runs when the car is within 160 m, up to 12 tries while the buildings load.

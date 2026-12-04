@@ -14,7 +14,7 @@ tr = Transformer.from_crs( 4326, 3301, always_xy = True )
 AREA = json.load( open( os.path.join( os.path.dirname( __file__ ), '..', 'area.json' ) ) )
 play = Polygon( [ ( e - 542000, - ( n - 6589000 ) ) for e, n in AREA ] )
 
-nodes = {}; fuelNodes = []; ways = []; hways = []; pways = []
+nodes = {}; fuelNodes = []; ways = []; hways = []; pways = []; bways = []
 cur = None; tags = None; nid = None; kind = 0
 rx = lambda k: re.compile( ' ' + k + '="([^"]*)"' )
 RID, RLAT, RLON, RREF, RK, RV = rx( 'id' ), rx( 'lat' ), rx( 'lon' ), rx( 'ref' ), rx( 'k' ), rx( 'v' )
@@ -33,6 +33,7 @@ for line in gzip.open( os.path.join( CACHE, 'Tallinn.osm.gz' ), 'rt', encoding =
 		if len( cur ) > 3 and cur[ 0 ] == cur[ - 1 ] and ( tags.get( 'amenity' ) == 'fuel' or tags.get( 'building' ) in ( 'roof', 'canopy' ) or tags.get( 'man_made' ) == 'canopy' ):
 			ways.append( ( cur, dict( tags ) ) )
 		if tags.get( 'amenity' ) == 'parking' and len( cur ) > 3: pways.append( list( cur ) )
+		if tags.get( 'building' ) and tags.get( 'building' ) not in ( 'roof', 'canopy' ) and len( cur ) > 3 and cur[ 0 ] == cur[ - 1 ]: bways.append( list( cur ) )
 		if tags.get( 'highway' ) and tags.get( 'highway' ) not in ( 'footway', 'cycleway', 'path', 'steps', 'pedestrian', 'platform', 'proposed', 'construction' ) and tags.get( 'area' ) != 'yes' and len( cur ) > 1: hways.append( ( cur, tags.get( 'highway' ) ) )
 		kind = 0
 
@@ -48,6 +49,26 @@ for refs, t in ways:
 	if t.get( 'amenity' ) == 'fuel': fuel.append( ( g, t.get( 'brand' ) or t.get( 'name' ) or '' ) )
 	# a canopy is often the fuel station itself in the map (amenity=fuel on the roof's outline)
 	if t.get( 'building' ) in ( 'roof', 'canopy' ) or t.get( 'man_made' ) == 'canopy': roofs.append( g )
+blds = []
+for refs in bways:
+	try:
+		g = Polygon( [ xy( *nodes[ r ] ) for r in refs ] )
+		if g.is_valid: blds.append( g )
+	except ( KeyError, ValueError ): pass
+BT = STRtree( blds )
+# hand-set price pylons, by the roof's place: [ x, z, radius, pylon x, z, yaw ]
+PYLON = [ [ -901, 1034, 30, -905, 1012, 1.97 ] ] # Kristiine Circle K (the game's start): on the lawn towards Endla
+# a fuel station drawn as the outline of its roof without saying so (amenity=fuel on a small, nearly rectangular area that is
+# no building and has no mapped roof on it): that outline is the roof (the Circle K at Kristiine keskus)
+for refs, t in ways:
+	if t.get( 'amenity' ) != 'fuel' or t.get( 'building' ) or t.get( 'man_made' ): continue
+	try: g = Polygon( [ xy( *nodes[ r ] ) for r in refs ] )
+	except KeyError: continue
+	if not g.is_valid or not 60 <= g.area <= 700 or g.area < 0.85 * g.minimum_rotated_rectangle.area: continue
+	if any( g.intersects( r ) for r in roofs ): continue
+	if re.search( 'cng|lng|gaas', ( t.get( 'name' ) or '' ) + ( t.get( 'brand' ) or '' ), re.I ): continue # gas filling points stand in the open
+	if any( g.intersection( b ).area > 0.6 * b.area and g.intersection( b ).area > 0.1 * g.area for b in ( blds[ i ] for i in BT.query( g ) ) ): continue # the outline takes in the shop: not a roof (a building drawn around the roof too is fine)
+	roofs.append( g ); print( 'roof from a fuel area:', t.get( 'name' ) or t.get( 'brand' ), round( g.area ), [ round( v ) for v in g.centroid.coords[ 0 ] ] )
 for nid, brand in fuelNodes:
 	fuel.append( ( Point( xy( *nodes[ nid ] ) ).buffer( 25 ), brand ) )
 
@@ -111,6 +132,8 @@ for r in roofs:
 				a = best[ 1 ].project( q ); q2 = best[ 1 ].interpolate( min( best[ 1 ].length, a + 2 ) ); q1 = best[ 1 ].interpolate( max( 0, a - 2 ) )
 				item[ 't' ] = [ round( px, 2 ), round( pz, 2 ), round( math.atan2( q2.x - q1.x, q2.y - q1.y ), 3 ) ]; break
 			if 't' in item: pylons.append( ( cx, cz ) ); break
+	for hx, hz, hr, px, pz, yw in PYLON:
+		if math.hypot( cx - hx, cz - hz ) < hr: item[ 't' ] = [ px, pz, yw ]
 	out.append( item )
 json.dump( out, open( os.path.join( os.path.dirname( __file__ ), '..', '..', 'src', 'fuel-data.json' ), 'w' ), separators = ( ',', ':' ) )
 print( 'fuel canopies', len( out ), 'stations', len( fuel ), 'in line', sum( 1 for i in out if i[ 'lane' ] == 0 ), 'pylons', sum( 1 for i in out if 't' in i ) )
