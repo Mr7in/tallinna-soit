@@ -199,7 +199,20 @@
   #xpchip .tr { height:6px; background:rgba(255,255,255,.14); border-radius:3px; overflow:hidden; }
   #xpchip .tr i { display:block; height:100%; width:0; background:linear-gradient(90deg,#ff8a00,#ffb400 70%,#ffe29a); transition:width .8s cubic-bezier(.2,.8,.2,1); }
   #xpchip small { display:block; margin-top:3px; font:600 11px 'Barlow Condensed',sans-serif; letter-spacing:.12em; color:#c9cdd3; font-variant-numeric:tabular-nums; white-space:nowrap; }
-  #xpfeed { position:absolute; left:14px; top:106px; width:280px; display:flex; flex-direction:column; gap:3px; pointer-events:none; }
+  #fuelchip { position:absolute; left:14px; top:104px; width:202px; display:flex; align-items:center; gap:8px; padding:4px 8px; background:rgba(13,16,22,.72); border:1px solid rgba(255,255,255,.18); border-radius:6px; opacity:.6; transition:opacity .4s; pointer-events:none; box-sizing:border-box; }
+  #fuelchip span, #fuelchip small { flex:none; font:600 12px 'Barlow Condensed',sans-serif; letter-spacing:.12em; text-transform:uppercase; color:#c9cdd3; white-space:nowrap; }
+  #fuelchip .tr { flex:1; height:6px; background:rgba(255,255,255,.14); border-radius:3px; overflow:hidden; }
+  #fuelchip .tr i { display:block; height:100%; width:100%; background:#e6e8ec; transition:width 1s linear; }
+  #fuelchip small, #fuelchip b { display:none; }
+  #fuelchip b { flex:none; font:700 13px 'Barlow Condensed',sans-serif; color:#ffb400; }
+  #fuelchip.low { opacity:1; border-color:#ffb400; }
+  #fuelchip.low .tr i { background:#ffb400; }
+  #fuelchip.low small, #fuelchip.low b { display:block; color:#ffb400; }
+  #fuelchip.low .tr { flex:.6; }
+  body.cine #fuelchip, body.rs-open #fuelchip { opacity:0 !important; }
+  body.touch #fuelchip { top:106px; width:150px; }
+  body.touch #fuelchip.low span { display:none; }
+  #xpfeed { position:absolute; left:14px; top:134px; width:280px; display:flex; flex-direction:column; gap:3px; pointer-events:none; }
   #xpfeed div { display:flex; align-items:baseline; gap:8px; font:600 15px 'Barlow Condensed',sans-serif; letter-spacing:.06em; text-shadow:0 1px 3px rgba(0,0,0,.8); animation:xpin .35s ease-out; transition:opacity .5s, transform .5s; }
   #xpfeed div.out { opacity:0; transform:translateY(-8px); }
   #xpfeed b { color:#ffb400; font-size:18px; } #xpfeed span { color:#fff; text-transform:uppercase; }
@@ -212,7 +225,7 @@
   #mode em.rival { display:block; margin-top:3px; font:700 12px 'Barlow Condensed',sans-serif; font-style:normal; letter-spacing:.14em; color:#9fd0ff; }
   body.touch #xpchip { top:66px; width:150px; }
   body.touch #xpchip small { display:none; }
-  body.touch #xpfeed { top:106px; width:220px; }
+  body.touch #xpfeed { top:136px; width:220px; }
   body.touch #xpfeed div { font-size:13px; } body.touch #xpfeed b { font-size:15px; }
   body.cine #xpchip, body.cine #xpfeed { opacity:0 !important; }
   body.touch #mapframe { width:124px; height:124px; left:auto; right:14px; bottom:auto; top:30px; }
@@ -528,6 +541,7 @@
   <div id="pop"></div>
   <div id="count"></div>
   <div id="xpchip"><span class="lv" id="xp-lv">1</span><div class="bx"><div class="tr"><i id="xp-fill"></i></div><small id="xp-tot">0 XP</small><b id="xp-boost"></b></div></div>
+  <div id="fuelchip"><span>Kütus</span><div class="tr"><i id="fuel-fill"></i></div><small id="fuel-tip"></small><b id="fuel-arrow">▲</b></div>
   <div id="xpfeed"></div>
   <div id="lvlup"><small>Uus tase</small><b id="lu-n">2</b><p id="lu-sub"></p></div>
   <div id="card"></div>

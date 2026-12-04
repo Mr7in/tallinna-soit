@@ -35,3 +35,12 @@ export function stationAt( x, z ) {
 	return null;
 
 }
+
+// the nearest station to a point: { s, d } (for the fuel gauge's hint when the tank runs low)
+export function nearestStation( x, z ) {
+
+	let best = null, bd = 1e9;
+	for ( const s of STATIONS ) { const d = Math.hypot( s.x - x, s.z - z ); if ( d < bd ) { bd = d; best = s; } }
+	return { s: best, d: bd };
+
+}

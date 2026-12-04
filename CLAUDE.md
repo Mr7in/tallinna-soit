@@ -386,6 +386,12 @@
   `found.fuel` (store `fuel1`, synced like views and tokens: /api/found takes and returns `fuel`, table `found` kind 'fuel') and
   gives XP.fuel 75, a whole chain 300 more, all stations 1 000; a later fill 10 (once in ten minutes a station). Every fill
   starts the full-tank boost (xp.js `boost()`, XP.boost: all XP x 1.25 for 300 s, this session only, shown on the XP chip).
-  No fuel gauge and no empty tank on purpose: free roam must never punish.
+  The boost was first built without a tank; Martin asked for the tank the same night (below).
+- The tank (modes.js `tank` 0..1, store `tank`, constants TANK_M / TANK_LOW): free roam burns it with the distance driven,
+  x ( 0.55 + 0.9 x throttle ), a full tank is 38 km at that factor 1 (about 35 km of normal driving). Races (`run`), the air and
+  standing still burn nothing. At 15 % a pop-up names the nearest station; at 0 `game.empty`: main.js readInput caps the throttle
+  (0.45 up to 30 km/h, none above), so the car creeps on its reserve and can always reach a station; it never stops dead.
+  A fill sets the tank to 1. Gauge: #fuelchip under the XP chip (main.js interval, 300 ms): when low it turns yellow and shows
+  the distance to the nearest station and an arrow turned towards it (`nearestStation`). No red: red is brand only.
 - Shown: yellow / grey squares on the minimap (420 m) and the big map (map.js `fuel`), the row "Tanklad" in Sõida > Avastused
   (index 2, the TLN badges moved to 3: hub.js openEvent), a tile on the career page, the profile line. Event `fuel` (chain, count).

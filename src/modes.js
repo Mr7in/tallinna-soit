@@ -3,7 +3,11 @@ import { ORIGIN_E, ORIGIN_N } from './world.js';
 import { t } from './i18n.js';
 import { DriftScore } from './driftscore.js';
 import { makeLogoToken, logoTime } from './logo.js';
-import { STATIONS, CHAIN_TOTAL, stationAt } from './fuel-stations.js';
+import { STATIONS, CHAIN_TOTAL, stationAt, nearestStation } from './fuel-stations.js';
+
+// The tank: a full one lasts about 35 km of free roam (more when you lift, less flat out). Races never burn fuel.
+// Low at 15 %: a hint to the nearest station. Empty: the car creeps on its reserve at 30 km/h (main.js readInput), it never stops dead.
+const TANK_M = 38000, TANK_LOW = 0.15;
 const tr = t;
 
 // Game modes on top of free roam. Every mode is there from the first second; everything you do earns XP (src/xp.js,
@@ -46,6 +50,8 @@ export class Game {
 		// the TLN tokens and the viewpoints found (new lists in Dec 2026, so new keys); a signed-in player's lists also live on the server
 		this.found = { tokens: new Set( this.store.get( 'tokens2', [] ) ), views: new Set( this.store.get( 'views3', [] ) ), fuel: new Set( this.store.get( 'fuel1', [] ) ) };
 		this.fuelT = 0; this.fuelAt = null; this.fuelDone = null; this.fuelCool = {};
+		{ const k = this.store.get( 'tank', 1 ); this.tank = Number.isFinite( k ) ? Math.max( 0, Math.min( 1, k ) ) : 1; }
+		this.empty = this.tank <= 0; this.gas = 0; this.tankSaved = this.tank; this.tankWarn = this.tank <= TANK_LOW;
 		this.camBest = this.store.get( 'cams', {} );
 		this.zoneBest = this.store.get( 'zones', {} );
 		// jumps: personal records for the longest jump, the most airtime and the highest one, each with the car
@@ -416,6 +422,16 @@ export class Game {
 		this.always( dt, kmh, spawning );
 		// XP for the kilometres: on the road, wheels down, really moving (not while the car is held on a start line)
 		if ( this.xp && ! spawning && ! this.hold && kmh > 5 && kmh < 400 && v.wheels.some( w => w.contact ) ) this.xp.award( 'dist', Math.abs( v.speed ) * dt );
+		// the tank empties with the distance driven, faster on a heavy foot; not in a race, not in the air
+		if ( ! spawning && ! this.hold && ! this.run && this.tank > 0 && kmh > 5 && kmh < 400 && v.wheels.some( w => w.contact ) ) {
+
+			this.tank = Math.max( 0, this.tank - Math.abs( v.speed ) * dt * ( 0.55 + 0.9 * ( this.gas || 0 ) ) / TANK_M );
+			if ( Math.abs( this.tank - this.tankSaved ) > 0.01 || this.tank === 0 ) { this.tankSaved = this.tank; this.store.set( 'tank', + this.tank.toFixed( 3 ) ); }
+			if ( this.tank <= TANK_LOW && ! this.tankWarn ) { this.tankWarn = true; const n = nearestStation( p.x, p.z ); this.pop( t( 'KÜTUS OTSAKORRAL' ), '', 3.5, n.s ? `${t( 'Lähim tankla' )}: ${n.s.chain}, ${Math.round( n.d / 10 ) * 10} m` : '' ); }
+			if ( this.tank <= 0 && ! this.empty ) { this.empty = true; this.pop( t( 'PAAK TÜHI' ), '', 4.5, t( 'Varuga saad roomata lähima tanklani' ) ); }
+
+		}
+
 		// spin the tokens, pulse the gates
 		logoTime( this.t );
 		for ( const m of this.near.tokens.values() ) { const h = m.userData.holo; h.rotation.y += dt * 1.5; h.position.y = 2.2 + Math.sin( this.t * 1.6 + m.userData.ph ) * 0.12; }
@@ -777,6 +793,7 @@ export class Game {
 
 		} else if ( ( this.fuelCool[ st.k ] || 0 ) <= this.t ) this.xp && this.xp.award( 'refuel' );
 		this.fuelCool[ st.k ] = this.t + 600;
+		this.tank = 1; this.empty = false; this.tankWarn = false; this.tankSaved = 1; this.store.set( 'tank', 1 );
 		this.onMap && this.onMap(); // the station's mark on the minimap turns grey
 		this.xp && this.xp.boost();
 		this.audio.bov && this.audio.bov( 0.6 );

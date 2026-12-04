@@ -26,7 +26,7 @@ import { Fuel } from './fuel.js';
 import { Signs } from './signs.js';
 import { CarMeet, MEET_ZONE, isMeetLot } from './carmeet.js';
 import { CityCars } from './citycars.js';
-import { STATIONS, CHAIN_TOTAL } from './fuel-stations.js';
+import { STATIONS, CHAIN_TOTAL, nearestStation } from './fuel-stations.js';
 import { Tabasalu } from './tabasalu.js';
 import { applyPoi } from './poi.js';
 import { telemetry, track } from './telemetry.js';
@@ -1289,7 +1289,7 @@ function evCatalog() {
 	row( t( 'Tanklad' ), `${P.fuel}/${P.fuelAll}`, Object.keys( CHAIN_TOTAL ).filter( c => CHAIN_TOTAL[ c ] > 1 ).map( c => `${c} ${STATIONS.filter( q => q.chain === c && game.found.fuel.has( q.k ) ).length}/${CHAIN_TOTAL[ c ]}` ).slice( 0, 4 ).join( ' · ' ), () => {
 
 		const near = STATIONS.filter( q => ! game.found.fuel.has( q.k ) ).sort( ( a, b ) => Math.hypot( a.x - vehicle.pos.x, a.z - vehicle.pos.z ) - Math.hypot( b.x - vehicle.pos.x, b.z - vehicle.pos.z ) )[ 0 ] || STATIONS[ 0 ];
-		openIntro( { kind: t( 'Avastused' ), title: t( 'Tanklad' ), text: t( 'Linnas ja selle ümber on ligi sada tanklat. Sõida varikatuse alla tankuri kõrvale ja jää hetkeks seisma: paak saab täis. Uus tankla läheb kogusse ja annab XP-d, terve keti kõik tanklad annavad lisaboonuse. Iga tankimine teeb viieks minutiks kogu teenitava XP veerandi võrra suuremaks. Kaardil on käimata tanklad kollased ja käidud hallid.' ),
+		openIntro( { kind: t( 'Avastused' ), title: t( 'Tanklad' ), text: t( 'Linnas ja selle ümber on ligi sada tanklat. Vabasõidus kulub kütust: täis paak kestab umbes 35 kilomeetrit, võidusõidus kütust ei kulu. Kui paak saab tühjaks, roomab auto varuga 30 km/h, kuni tangid. Sõida varikatuse alla tankuri kõrvale ja jää hetkeks seisma: paak saab täis. Uus tankla läheb kogusse ja annab XP-d, terve keti kõik tanklad annavad lisaboonuse. Iga tankimine teeb viieks minutiks kogu teenitava XP veerandi võrra suuremaks. Kaardil on käimata tanklad kollased ja käidud hallid.' ),
 			stats: [ [ `${P.fuel}/${P.fuelAll}`, t( 'leitud' ) ], [ '+25 %', t( 'XP 5 minutiks' ) ] ],
 			marks: STATIONS.map( q => mk( q.x, q.z, game.found.fuel.has( q.k ) ? '#8a8f98' : '#ffb400', q === near ? t( 'START' ) : '', q === near ? 9 : 5, q === near ) ), go: () => { game.stop(); startGame(); game.goTo( near.x, near.z ); } } );
 
@@ -1904,6 +1904,9 @@ function readInput( dt ) {
 	// at a viewpoint the car just stands on the handbrake. No brake input: standing still it would select reverse and the engine
 	// would rev against the handbrake (what used to be heard); the engine is also muted for the length of the shot
 	if ( game.cine ) { ctl.throttle = 0; ctl.brake = 0; ctl.handbrake = true; ctl.steer = 0; }
+	// an empty tank (free roam only): the car creeps on its reserve, 30 km/h at most, so the next station can always be reached
+	if ( game.empty && ! game.run && vehicle.gear !== - 1 ) ctl.throttle = Math.abs( vehicle.speed ) * 3.6 > 30 ? 0 : Math.min( ctl.throttle, 0.45 );
+	game.gas = ctl.throttle;
 	return ctl;
 
 }
@@ -3212,6 +3215,22 @@ function fuelMarks( E, N, r ) {
 	return out;
 
 }
+
+// the fuel gauge: how full, and when the tank is low the way to the nearest station (distance, an arrow turned towards it)
+setInterval( () => {
+
+	const chip = $( 'fuelchip' ), low = game.tank <= 0.15;
+	$( 'fuel-fill' ).style.width = ( game.tank * 100 ).toFixed( 1 ) + '%';
+	chip.classList.toggle( 'low', low );
+	if ( ! low ) return;
+	const n = nearestStation( vehicle.pos.x, vehicle.pos.z );
+	if ( ! n.s ) return;
+	$( 'fuel-tip' ).textContent = n.d < 1000 ? Math.round( n.d / 10 ) * 10 + ' m' : ( n.d / 1000 ).toFixed( 1 ).replace( '.', ',' ) + ' km';
+	// forward is ( sin yaw, cos yaw ), +x is the car's left: a station to the left turns the arrow anticlockwise
+	const rel = Math.atan2( n.s.x - vehicle.pos.x, n.s.z - vehicle.pos.z ) - vehicle.yaw;
+	$( 'fuel-arrow' ).style.transform = `rotate(${( - rel * 180 / Math.PI ).toFixed( 0 )}deg)`;
+
+}, 300 );
 
 // the full-tank boost on the XP chip: what is left of it, once a second
 setInterval( () => {
