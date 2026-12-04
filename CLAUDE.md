@@ -229,8 +229,7 @@
 - Wheel tracks: the game draws a faint dark band 0.6 .. 1.3 m either side of every line (`wear`), only inwards on a kerb line.
 - Not planned yet: paint on streets OSM calls unmarked.
 - Parked cars traced in the Dec pilot (Mustamäe tee box) live in scripts/paint/cars/p_*.json and are copied into the packs (`c`).
-- Known bug in the published map: piece index 12 (way id) is null because prepare-extra sets `uid` after writing the pieces
-  (the planner does not need it; fix the order before the next map build).
+- Since map 2026-12-05a every car piece carries its way id (index 12); in the maps before it was null.
 - Game from above for checks: scripts/paint/topview.py (slow: software WebGL, minutes a picture).
 
 ## Tallinn badges unlock cars (Dec 2026)
@@ -331,3 +330,16 @@
   parks. Lawn (ground class 0) is a calmer green.
 - Background jobs in a cloud session: start long runs with the Bash tool's run_in_background, not `nohup ... &` (those were
   killed while the session waited on a slow tool call).
+
+## Map 2026-12-05a: pavements along streets, parking and stop signs (Dec 2026)
+- build-ground.py: outside the base map's footways, ETAK's traffic area (1:10 000, it spills over lawns and yards) is a pavement
+  only within 5 m of a carriageway edge.
+- prepare-extra: prop 31 (blue P, props.js) where a car road crosses the edge of a public surface car park of 600 m2 or more
+  (not access private / no / customers_only), at most two a car park, on the arriving driver's right (about 1 700 signs);
+  prop 30 (bus stop sign on a pole) instead of a shelter where OSM says `shelter=no` (267 stops).
+- Full rebuild as run on 5 Dec (2 cores, 8 GB): Tallinn.osm.gz (bbbike), kataster zip, fetch-tar.py (only road, walk, yard, square
+  are used: stop it after `square`, about 45 min) + export-tar.py, ETAK from
+  `https://geoportaal.maaruum.ee/index.php?lang_id=1&plugin_act=otsing&andmetyyp=ETAK&dl=1&f=ETAK_Eesti_SHP_<transport|kolvikud>.zip&page_id=609`
+  + export-etak.py, fetch-dsm.py (5 min), prepare-extra (90 s), build-ground.py (11 min), pack-city, then plan-paint.py (17 min),
+  build-tracks.mjs, build-poi.mjs, build-signs.py. The paint plan came out the same as on 2026-12-04b (the roads did not move).
+- `pkill -f <script>` also kills the background shell that runs it; stop a step some other way.
