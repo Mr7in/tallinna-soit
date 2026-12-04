@@ -167,7 +167,7 @@ Object.assign( DEFS, {
 	delta: stand( 'rally', { name: 'Delta HF Integrale', fixed: true, colors: [ 0xf2f2f0 ], accent: 0xc8102e, zR: - 2.13, zF: 1.78, axle: [ 1.0, - 1.48 ], track: 0.75, tyreR: 0.32, archR: 0.41, sill: 0.17, rim: 0xe8e8e8, spokes: 8, exhaust: [ [ 0.619, 0.354 ] ] } ),
 	quattro: stand( 'rally', { name: 'Sport Quattro S1 E2', fixed: true, colors: [ 0xf2f2f0 ], accent: 0xf2a400, zR: - 2.05, zF: 2.2, axle: [ 1.11, - 1.114 ], track: 0.75, tyreR: 0.32, archR: 0.42, sill: 0.17, rim: 0xe8e8e8, spokes: 8, exhaust: [ [ - 0.15, 0.22 ], [ - 0.25, 0.22 ] ] } ),
 	pikes: stand( 'rally', { name: '205 T16 Pikes Peak', fixed: true, colors: [ 0xf2c200 ], accent: 0x111111, zR: - 1.73, zF: 2.42, axle: [ 1.4, - 1.14 ], track: 0.75, tyreR: 0.32, archR: 0.42, sill: 0.17, rim: 0xe8e8e8, spokes: 8, exhaust: [ [ 0, 0.3 ] ] } ),
-	fiesta: stand( 'rally', { name: 'Fiesta WRC', colors: [ 0x111214, 0xf1f1ee, 0x0a2f6b, 0xc8102e, 0x6f7377 ], accent: 0xc8102e, zR: - 2.19, zF: 1.91, axle: [ 1.05, - 1.44 ], track: 0.8, tyreR: 0.32, archR: 0.42, sill: 0.17, rim: 0x151517, spokes: 8, exhaust: [ [ 0.008, 0.37 ] ] } ),
+	fiesta: stand( 'rally', { name: 'Fiesta WRC', livery: 'tanak', colors: [ 0xf1f1ee, 0x111214, 0x0a2f6b, 0xc8102e, 0x6f7377 ], accent: 0xc8102e, zR: - 2.19, zF: 1.91, axle: [ 1.05, - 1.44 ], track: 0.8, tyreR: 0.32, archR: 0.42, sill: 0.17, rim: 0x151517, spokes: 8, exhaust: [ [ 0.008, 0.37 ] ] } ),
 } );
 
 export const CAR_IDS = Object.keys( DEFS );
@@ -193,10 +193,47 @@ export const carFixed = id => !! ( DEFS[ id ] && DEFS[ id ].fixed ); // livery a
 //   pikes "peugeot_205_pikes_peak", fiesta "Ford Fiesta WRC" (see CREDITS.md)
 const MODELS = {};
 
+// Painted liveries for models that came without one, drawn in the paint shader from the body-frame position
+// (colour 0; any other colour repaints). tanak: Ott Tänak and Martin Järveoja's 2017 M-Sport Fiesta WRC, white with
+// the blue facets of the 'disguise' test livery, thickest low down and towards the nose and tail.
+const LIVERY_GLSL = {
+	tanak: `
+	vec3 livery( vec3 p, vec3 n ) {
+		bool top = abs( n.y ) > 0.7, end = ! top && abs( n.z ) > abs( n.x );
+		vec2 q = ( top ? vec2( p.z, abs( p.x ) ) : end ? vec2( abs( p.x ) + p.z, p.y ) : vec2( p.z, p.y ) ) * 3.0;
+		vec2 s = vec2( q.x + q.y * 0.57735, q.y * 1.1547 ), c = floor( s ), f = fract( s );
+		vec2 id = c * 2.0 + step( 1.0, f.x + f.y );
+		float h = fract( sin( dot( id, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ), h2 = fract( h * 17.31 + 0.13 );
+		float d = top ? 0.08 + 0.35 * smoothstep( 1.1, 1.9, abs( p.z + 0.1 ) )
+			: 0.06 + 0.7 * smoothstep( 0.9, 0.3, p.y ) + 0.3 * smoothstep( 0.9, 1.9, abs( p.z + 0.1 ) );
+		if ( h > d ) return vec3( 0.86, 0.87, 0.86 );
+		return h2 < 0.35 ? vec3( 0.0, 0.017, 0.12 ) : h2 < 0.7 ? vec3( 0.006, 0.07, 0.45 ) : h2 < 0.9 ? vec3( 0.07, 0.34, 0.74 ) : vec3( 0.36, 0.6, 0.85 );
+	}`,
+};
+function livery( mat, toBody, name ) {
+
+	const liv = { value: 1 };
+	mat.userData.liv = liv;
+	mat.onBeforeCompile = sh => {
+
+		sh.uniforms.uLiv = liv; sh.uniforms.uLM = { value: toBody };
+		sh.vertexShader = sh.vertexShader.replace( '#include <common>', '#include <common>\nuniform mat4 uLM; varying vec3 vLP; varying vec3 vLN;' )
+			.replace( '#include <begin_vertex>', '#include <begin_vertex>\nvLP = ( uLM * vec4( position, 1.0 ) ).xyz; vLN = normalize( mat3( uLM ) * objectNormal );' );
+		sh.fragmentShader = sh.fragmentShader.replace( '#include <common>', '#include <common>\nuniform float uLiv; varying vec3 vLP; varying vec3 vLN;' + LIVERY_GLSL[ name ] )
+			.replace( '#include <color_fragment>', '#include <color_fragment>\nif ( uLiv > 0.5 ) diffuseColor.rgb = livery( vLP, normalize( vLN ) );' );
+
+	};
+	mat.customProgramCacheKey = () => 'livery-' + name;
+
+}
+
 // Estonian number plates: front and rear plate centre (height, z) in the body frame of each model
 const PLATES = { rally: { f: [ 0.47, 1.975 ], r: [ 0.66, - 2.345 ] }, touring: { f: [ 0.396, 2.003 ], r: [ 0.73, - 2.598 ] }, coupe: { f: [ 0.4, 2.021 ], r: [ 0.605, - 2.19 ] }, sierra: { f: [ 0.42, 2.11 ], r: [ 0.7, - 2.43 ] }, porsche: { f: [ 0.42, 2.345 ], r: [ 0.45, - 1.905 ] },
 	// the Tommi Makinen Edition carries its front plate on a pad off to the left of the bumper (third number: x)
-	evo: { f: [ 0.368, 1.888, 0.407 ], r: [ 0.55, - 2.428 ] }, zx: { f: [ 0.36, 2.012 ], r: [ 0.42, - 2.308 ] } }; // the 300ZX's rear recess is cut for a short US plate: the EU plate sits over it
+	evo: { f: [ 0.368, 1.888, 0.407 ], r: [ 0.55, - 2.428 ] }, zx: { f: [ 0.36, 2.012 ], r: [ 0.42, - 2.308 ] }, // the 300ZX's rear recess is cut for a short US plate: the EU plate sits over it
+	// XP cars, read off orthographic front and rear views with a 5 cm grid and ray-cast depth (Dec 2026)
+	golf2: { f: [ 0.43, 1.757 ], r: [ 0.83, - 2.145 ] }, m3e36: { f: [ 0.34, 2.088 ], r: [ 0.758, - 2.25 ] }, rs2: { f: [ 0.43, 2.006 ], r: [ 0.38, - 2.45 ] },
+	m5e39: { f: [ 0.39, 2.245 ], r: [ 0.61, - 2.455 ] }, supra: { f: [ 0.41, 2.135 ], r: [ 0.565, - 2.31 ] }, fiesta: { f: [ 0.53, 1.818 ], r: [ 0.756, - 2.022 ] } };
 // the player's Volvo is Martin's own car (white 1996 850 T-5 estate): it wears its real plate
 const OWN_PLATE = { touring: '676 BHX' };
 const plateText = id => {
@@ -624,6 +661,7 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 
 		for ( const o of body.children.slice() ) if ( ! flames.includes( o ) ) body.remove( o );
 		const src = model.children.find( c => c.name === 'body' ).clone();
+		src.updateMatrixWorld( true ); // no parent yet: matrixWorld = mesh to body frame
 		src.traverse( o => {
 
 			if ( ! o.isMesh ) return;
@@ -633,7 +671,8 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 
 				// paint_tint: the paint lives in a texture atlas (made white where the body colour was), so a colour
 				// tints it and the map stays on
-				paints.push( { m: o.material, color: o.material.color.clone(), map: o.material.map, tint: o.material.name === 'paint_tint' } );
+				if ( D.livery ) livery( o.material, o.matrixWorld.clone(), D.livery );
+				paints.push( { m: o.material, color: o.material.color.clone(), map: o.material.map, tint: o.material.name === 'paint_tint', liv: o.material.userData.liv } );
 
 			}
 
@@ -900,6 +939,7 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 			for ( const p of paints ) {
 
 				if ( ci === 0 ) { p.m.color.copy( p.color ); p.m.map = p.map; } else { p.m.color.setHex( D.colors[ ci ] ); p.m.map = p.tint ? p.map : null; }
+				if ( p.liv ) p.liv.value = ci === 0 ? 1 : 0;
 				p.m.needsUpdate = true;
 
 			}
@@ -917,7 +957,7 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 		setHex( hex ) {
 
 			M.paint.color.set( hex );
-			for ( const p of paints ) { p.m.color.set( hex ); p.m.map = p.tint ? p.map : null; p.m.needsUpdate = true; }
+			for ( const p of paints ) { p.m.color.set( hex ); p.m.map = p.tint ? p.map : null; if ( p.liv ) p.liv.value = 0; p.m.needsUpdate = true; }
 
 		},
 		nextColor() { return car.setColor( ci + 1 ); },

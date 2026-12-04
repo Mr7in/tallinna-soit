@@ -177,8 +177,7 @@
 			"inline 4 engine"
 		],
 		"cyl": 4,
-		"source": "nothing usable found, uses the coupe engine (BMW S14 four, the closest 16-valve four)",
-		"like": "coupe"
+		"source": "Wikimedia Commons: Mercedes-Benz 190E - engine and exhaust sound (YouTube hqtXFWBBU64)"
 	},
 	"rs2": {
 		"q": [
@@ -190,7 +189,8 @@
 			"inline 5 engine"
 		],
 		"cyl": 5,
-		"source": "nothing usable found, uses the touring engine"
+		"source": "nothing usable found (Commons has no RS2 or 20V turbo five), uses the touring engine (Volvo turbo five)",
+		"like": "touring"
 	},
 	"m5e39": {
 		"q": [
@@ -214,7 +214,7 @@
 			"inline 6 engine"
 		],
 		"cyl": 6,
-		"source": "nothing usable found, uses the m3e36 engine (straight six)",
+		"source": "Commons has one Supra A80 clip (YouTube YlRjnMnHRO4) but it only revs to about 2 000 rpm and builds no loops: uses the m3e36 engine (straight six)",
 		"like": "m3e36"
 	},
 	"delta": {
@@ -238,7 +238,7 @@
 			"inline 5 engine"
 		],
 		"cyl": 5,
-		"source": "nothing usable found, uses the touring engine"
+		"source": "Wikimedia Commons: Audi Sport Quattro S1 (1985); Slovenija - Hill climb car race - Gorjanci - Audi quattro S1 - 22.6.2014 (audio)"
 	},
 	"pikes": {
 		"q": [

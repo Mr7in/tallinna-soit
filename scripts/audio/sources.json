@@ -470,5 +470,29 @@
   "url": "https://cdn.freesound.org/previews/536/536281_11929777-hq.mp3",
   "page": "https://freesound.org/people/eklensounds/sounds/536281/",
   "via": "Openverse (Freesound)"
+ },
+ "commons:mb190e": {
+  "title": "Mercedes-Benz 190E - engine and exhaust sound (YouTube hqtXFWBBU64)",
+  "creator": "Luciano's Classics (YouTube)",
+  "license": "CC BY 3.0",
+  "url": "https://upload.wikimedia.org/wikipedia/commons/8/8f/Mercedes-Benz_190E_-_engine_and_exhaust_sound_%28YouTube_hqtXFWBBU64%29.opus",
+  "page": "https://commons.wikimedia.org/wiki/File:Mercedes-Benz_190E_-_engine_and_exhaust_sound_(YouTube_hqtXFWBBU64).webm",
+  "via": "Wikimedia Commons"
+ },
+ "commons:quattro-s1-gorjanci": {
+  "title": "Slovenija - Hill climb car race - Gorjanci - Audi quattro S1 - 22.6.2014 (audio)",
+  "creator": "Jan Šefran",
+  "license": "CC BY 3.0",
+  "url": "https://upload.wikimedia.org/wikipedia/commons/3/32/Slovenija_-_Hill_climb_car_race_-_Gorjanci_-_Audi_quattro_S1_-_22.6.2014.webm",
+  "page": "https://commons.wikimedia.org/wiki/File:Slovenija_-_Hill_climb_car_race_-_Gorjanci_-_Audi_quattro_S1_-_22.6.2014.webm",
+  "via": "Wikimedia Commons"
+ },
+ "commons:quattro-s1": {
+  "title": "Audi Sport Quattro S1 (1985)",
+  "creator": "Edvvc",
+  "license": "CC BY-SA 3.0",
+  "url": "https://upload.wikimedia.org/wikipedia/commons/3/3e/Audi_Sport_Quattro_S1_%281985%29.ogg",
+  "page": "https://commons.wikimedia.org/wiki/File:Audi_Sport_Quattro_S1_(1985).ogg",
+  "via": "Wikimedia Commons"
  }
 }

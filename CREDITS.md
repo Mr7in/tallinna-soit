@@ -48,6 +48,9 @@ The models in public/models were prepared with scripts/models/build-cars.mjs, bu
   - "Toyota WRC Celica ST185 GT-Four (1992)" by Edvvc (CC BY-SA 3.0), https://commons.wikimedia.org/wiki/File:Toyota_WRC_Celica_ST185_GT-Four_(1992).ogg
   - "Toyota WRC Celica ST205 GT-Four (1995)" by Edvvc (CC BY-SA 3.0), https://commons.wikimedia.org/wiki/File:Toyota_WRC_Celica_ST205_GT-Four_(1995).ogg
   - "Ferrari F40 - engine and exhaust sound (YouTube yfF5gtwxBzY)" by Car Trends (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Ferrari_F40_-_engine_and_exhaust_sound_%28YouTube_yfF5gtwxBzY%29.opus
+  - "Mercedes-Benz 190E - engine and exhaust sound (YouTube hqtXFWBBU64)" by Luciano's Classics (YouTube) (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Mercedes-Benz_190E_-_engine_and_exhaust_sound_(YouTube_hqtXFWBBU64).webm
+  - "Audi Sport Quattro S1 (1985)" by Edvvc (CC BY-SA 3.0), https://commons.wikimedia.org/wiki/File:Audi_Sport_Quattro_S1_(1985).ogg
+  - "Slovenija - Hill climb car race - Gorjanci - Audi quattro S1 - 22.6.2014 (audio)" by Jan Šefran (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Slovenija_-_Hill_climb_car_race_-_Gorjanci_-_Audi_quattro_S1_-_22.6.2014.webm
   - "Ford Sierra - engine and exhaust sound (YouTube AB1nUdTS4JA)" by LordTheodore04 (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Ford_Sierra_-_engine_and_exhaust_sound_%28YouTube_AB1nUdTS4JA%29.opus
   - "Ford Sierra RS Cosworth (tuned, about 600 hp) - engine and exhaust sound (YouTube 7e3q50wwmNE)" by hggi.car (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Ford_Sierra_RS_Cosworth_%28tuned%2C_about_600_hp%29_-_engine_and_exhaust_sound_%28YouTube_7e3q50wwmNE%29.opus
   - "Evans & Scott test before WRC Croatia 2024 (Toyota GR Yaris Rally1)" by komiknm (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Evans_%26_Scott_test_before_WRC_Croatia_2024.webm

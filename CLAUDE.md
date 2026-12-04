@@ -271,10 +271,14 @@
   wholly inside one tyre's cylinder into that wheel (rims, discs, nuts), whatever the export calls them; `wheelKeep` keeps
   calipers on the body. `rot` turns Z-up exports (Delta). `renormal` drops faceted normals so the 1.5 M-triangle Delta and
   Quattro can simplify. Supra: the two people in the cabin are dropped (Object_62/222, Material.011, Dookgt, Material.008).
-- Fixed liveries (no repaint): evo190, delta, quattro, pikes. The Fiesta export has no textures: plain paint (no Tänak livery yet).
-- No Estonian plates on the XP cars yet (plates not measured).
-- Sounds: golf2, m3e36, m5e39 from Freesound; delta, pikes, fiesta share rally recordings (278188 is CC BY-NC); evo190 borrows
-  the coupe (S14), supra the m3e36 (straight six), rs2 and quattro the touring (five-cylinder).
+- Fixed liveries (no repaint): evo190, delta, quattro, pikes. The Fiesta export has no textures: colour 0 is Tänak's 2017 M-Sport livery
+  (white with blue facets) drawn in the paint shader from the body-frame position (car.js `LIVERY_GLSL`, DEFS `livery`); other colours repaint.
+- Estonian plates on golf2, m3e36, rs2, m5e39, supra, fiesta (PLATES), read off orthographic end views with a 5 cm grid and
+  ray-cast depth (.cache/view/plates.html). The fixed-livery cars carry none, like the badge cars.
+- Sounds: golf2, m3e36, m5e39 from Freesound; delta, pikes, fiesta share rally recordings (278188 is CC BY-NC); evo190 from a
+  Commons 190E recording (a plain 190E, no 2.5-16 on Commons), quattro from two Commons Quattro S1 recordings (1985 car, Gorjanci
+  hill climb 2014). supra borrows the m3e36 (the only Commons A80 clip revs to ~2 000 rpm and builds no loops), rs2 the touring
+  (Volvo turbo five; Commons has no RS2). Feed staged Commons files to do_car by serving them from .cache/audio under the record key.
 - Tuning against the tests: rs2 mass 1510, delta 1360 (road car weight), m5e39 power 2.0, supra 1.75, quattro split 0.36.
   handling-test.mjs takes CARS=id,id and OVR='{"id":{...}}' for tuning runs.
 
