@@ -16,8 +16,8 @@
 //   GET  /api/board?id=...                                  (Bearer optional) -> { rows: [ { rank, username, v, car } ], n, me }
 //   GET  /api/leaders                                       (Bearer optional) -> { boards, me, overall, myOverall }
 //   GET  /api/player?u=...                                  -> { username, rows: [ { board, v, car, rank, n } ], overall, found: { views, tokens } }
-//   GET  /api/found                                         (Bearer) -> { views: [ k ], tokens: [ k ] }
-//   POST /api/found    { views: [ k ], tokens: [ k ] }      (Bearer) -> { ok: true, views, tokens }   viewpoints and TLN tokens found
+//   GET  /api/found                                         (Bearer) -> { views: [ k ], tokens: [ k ], fuel: [ k ] }
+//   POST /api/found    { views: [ k ], tokens: [ k ], fuel: [ k ] } (Bearer) -> { ok: true, views, tokens, fuel }   viewpoints, TLN tokens, fuel stations found
 //   POST /api/ev       { pid, sid, device, input, lang, ev: [ [ name, a, b, n, v ] ] }  -> 204   anonymous game events
 
 import { sendMail } from './email.js';
@@ -191,7 +191,7 @@ const UPSERT_SCORE = 'insert into scores (user_id, board, car, v, assist, set_at
 async function foundOf( env, id ) {
 
 	const { results } = await env.DB.prepare( 'select kind, k from found where user_id = ? order by k' ).bind( id ).all();
-	return { views: results.filter( r => r.kind === 'view' ).map( r => r.k ), tokens: results.filter( r => r.kind === 'token' ).map( r => r.k ) };
+	return { views: results.filter( r => r.kind === 'view' ).map( r => r.k ), tokens: results.filter( r => r.kind === 'token' ).map( r => r.k ), fuel: results.filter( r => r.kind === 'fuel' ).map( r => r.k ) };
 
 }
 
@@ -404,6 +404,9 @@ const routes = {
 		const now = Date.now(), q = [];
 		for ( const k of ok( j.views, 64 ) ) q.push( env.DB.prepare( 'insert or ignore into found (user_id, kind, k, found_at) values (?, ?, ?, ?)' ).bind( user.id, 'view', k, now ) );
 		for ( const k of ok( j.tokens, 512 ) ) q.push( env.DB.prepare( 'insert or ignore into found (user_id, kind, k, found_at) values (?, ?, ?, ?)' ).bind( user.id, 'token', k, now ) );
+		// fuel stations: the key is a place on the map (src/fuel-stations.js), at most 256 of them
+		const fuel = Array.isArray( j.fuel ) ? [ ...new Set( j.fuel.filter( i => Number.isInteger( i ) && i >= 0 && i < 16777216 ) ) ].slice( 0, 256 ) : [];
+		for ( const k of fuel ) q.push( env.DB.prepare( 'insert or ignore into found (user_id, kind, k, found_at) values (?, ?, ?, ?)' ).bind( user.id, 'fuel', k, now ) );
 		if ( q.length ) await env.DB.batch( q );
 		return json( { ok: true, ...await foundOf( env, user.id ) } );
 

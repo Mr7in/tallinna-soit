@@ -190,7 +190,10 @@
   #touch .pad.on { background:rgba(230,59,46,.75); }
   /* ---------- XP: level chip over the minimap, +XP lines, level-up banner ---------- */
   #xpchip { position:absolute; left:14px; top:62px; width:202px; display:flex; align-items:center; gap:8px; padding:4px 8px 4px 4px; background:rgba(13,16,22,.72); border:1px solid rgba(255,255,255,.18); border-radius:6px; opacity:.6; transition:opacity .4s; pointer-events:none; box-sizing:border-box; }
-  #xpchip.on { opacity:1; }
+  #xpchip.on, #xpchip.boost { opacity:1; }
+  #xp-boost { display:none; float:right; margin-top:-1px; font:700 13px 'Barlow Condensed',sans-serif; letter-spacing:.04em; color:#ffb400; }
+  #xpchip.boost #xp-boost { display:block; }
+  #xpchip.boost #xp-tot { float:left; }
   #xpchip .lv { flex:none; min-width:30px; height:30px; display:grid; place-items:center; background:#ffb400; color:#111; border-radius:4px; font:700 17px 'Barlow Condensed',sans-serif; }
   #xpchip .bx { flex:1; min-width:0; }
   #xpchip .tr { height:6px; background:rgba(255,255,255,.14); border-radius:3px; overflow:hidden; }
@@ -524,7 +527,7 @@
   <div id="mode"></div>
   <div id="pop"></div>
   <div id="count"></div>
-  <div id="xpchip"><span class="lv" id="xp-lv">1</span><div class="bx"><div class="tr"><i id="xp-fill"></i></div><small id="xp-tot">0 XP</small></div></div>
+  <div id="xpchip"><span class="lv" id="xp-lv">1</span><div class="bx"><div class="tr"><i id="xp-fill"></i></div><small id="xp-tot">0 XP</small><b id="xp-boost"></b></div></div>
   <div id="xpfeed"></div>
   <div id="lvlup"><small>Uus tase</small><b id="lu-n">2</b><p id="lu-sub"></p></div>
   <div id="card"></div>

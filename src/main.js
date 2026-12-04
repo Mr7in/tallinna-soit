@@ -26,6 +26,7 @@ import { Fuel } from './fuel.js';
 import { Signs } from './signs.js';
 import { CarMeet, MEET_ZONE, isMeetLot } from './carmeet.js';
 import { CityCars } from './citycars.js';
+import { STATIONS, CHAIN_TOTAL } from './fuel-stations.js';
 import { Tabasalu } from './tabasalu.js';
 import { applyPoi } from './poi.js';
 import { telemetry, track } from './telemetry.js';
@@ -1285,6 +1286,14 @@ function evCatalog() {
 			stats: [ [ `${P.views}/${P.viewsAll}`, t( 'leitud' ) ] ], marks: d.views.map( ( q, k ) => mk( q[ 1 ], q[ 2 ], game.found.views.has( k ) ? '#3ecf6a' : '#6fd6ff', ( k + 1 ) + '. ' + q[ 0 ], k === i ? 10 : 7, k === i ) ), go: () => { game.stop(); startGame(); game.goTo( v[ 1 ], v[ 2 ] ); } } );
 
 	} );
+	row( t( 'Tanklad' ), `${P.fuel}/${P.fuelAll}`, Object.keys( CHAIN_TOTAL ).filter( c => CHAIN_TOTAL[ c ] > 1 ).map( c => `${c} ${STATIONS.filter( q => q.chain === c && game.found.fuel.has( q.k ) ).length}/${CHAIN_TOTAL[ c ]}` ).slice( 0, 4 ).join( ' · ' ), () => {
+
+		const near = STATIONS.filter( q => ! game.found.fuel.has( q.k ) ).sort( ( a, b ) => Math.hypot( a.x - vehicle.pos.x, a.z - vehicle.pos.z ) - Math.hypot( b.x - vehicle.pos.x, b.z - vehicle.pos.z ) )[ 0 ] || STATIONS[ 0 ];
+		openIntro( { kind: t( 'Avastused' ), title: t( 'Tanklad' ), text: t( 'Linnas ja selle ümber on ligi sada tanklat. Sõida varikatuse alla tankuri kõrvale ja jää hetkeks seisma: paak saab täis. Uus tankla läheb kogusse ja annab XP-d, terve keti kõik tanklad annavad lisaboonuse. Iga tankimine teeb viieks minutiks kogu teenitava XP veerandi võrra suuremaks. Kaardil on käimata tanklad kollased ja käidud hallid.' ),
+			stats: [ [ `${P.fuel}/${P.fuelAll}`, t( 'leitud' ) ], [ '+25 %', t( 'XP 5 minutiks' ) ] ],
+			marks: STATIONS.map( q => mk( q.x, q.z, game.found.fuel.has( q.k ) ? '#8a8f98' : '#ffb400', q === near ? t( 'START' ) : '', q === near ? 9 : 5, q === near ) ), go: () => { game.stop(); startGame(); game.goTo( near.x, near.z ); } } );
+
+	} );
 	row( t( 'TLN-märgid' ), `${P.tokens}/${P.tokensAll}`, '', () => openIntro( { kind: t( 'Avastused' ), title: t( 'TLN-märgid' ), text: t( 'Üle kogu mängualal hõljub 100 Tallinna logo kujulist sinivalget hologrammi, peamiselt suurtel teedel. Märk ilmub minikaardile, kui oled sellest umbes 300 meetri kaugusel, ja suurel kaardil näed linnaosade kaupa, mitu on veel leidmata. Sõida märgist läbi, et see kokku korjata. 25 märki avab Toyota Celica GT-Four WRC, 50 Nissan Skyline GT-R R34, 75 Toyota GR Yaris Rally1 ja kõik 100 Ferrari F40 LB-Works.' ),
 		stats: [ [ `${P.tokens}/${P.tokensAll}`, t( 'leitud' ) ] ], marks: [ mk( vehicle.pos.x, vehicle.pos.z, '#ffb400', t( 'START' ), 8 ) ], go: () => { game.stop(); startGame(); } } ) );
 
@@ -1403,7 +1412,7 @@ function refreshAccount( msg ) {
 	$( 'u-acct' ).textContent = account.user || t( 'Logi sisse' ); $( 'u-acct' ).classList.toggle( 'on', !! account.user );
 	$( 'ux-name' ).textContent = account.user || t( 'Külaline' );
 	if ( hub && inMenu && menuView === 'home' ) hub.home();
-	let fnd = ''; try { if ( account.user && game.data ) fnd = `${t( 'Tase' )} ${xp.level} · ${t( titleOf( xp.level ) )} · ${xp.total.toLocaleString( 'et-EE' )} XP · ${t( 'Vaatekohad' )} ${game.found.views.size}/${game.views.length} · ${t( 'TLN-märgid' )} ${game.found.tokens.size}/${game.data.tokens.length}`; } catch { /* game not ready */ }
+	let fnd = ''; try { if ( account.user && game.data ) fnd = `${t( 'Tase' )} ${xp.level} · ${t( titleOf( xp.level ) )} · ${xp.total.toLocaleString( 'et-EE' )} XP · ${t( 'Vaatekohad' )} ${game.found.views.size}/${game.views.length} · ${t( 'TLN-märgid' )} ${game.found.tokens.size}/${game.data.tokens.length} · ${t( 'Tanklad' )} ${game.progress().fuel}/${STATIONS.length}`; } catch { /* game not ready */ }
 	$( 'ac-msg' ).textContent = msg !== undefined ? msg : account.enabled ? ( account.user ? fnd : t( 'Logi sisse, et sinu ajad läheksid edetabelisse.' ) ) : t( 'Kontod ei ole veel sisse lülitatud.' );
 
 }
@@ -1431,7 +1440,7 @@ function syncRecords() {
 	if ( top ) scores.push( { board: 'speed', v: top, car: S.car } );
 	account.sync( { times, scores } );
 	// what this device has found goes up, what the account found elsewhere comes down
-	account.found( [ ...game.found.views ], [ ...game.found.tokens ] ).then( r => { if ( r ) { game.mergeFound( r.views, r.tokens ); refreshAccount(); checkUnlocks(); refreshUI(); } } );
+	account.found( [ ...game.found.views ], [ ...game.found.tokens ], [ ...game.found.fuel ] ).then( r => { if ( r ) { game.mergeFound( r.views, r.tokens, r.fuel ); refreshAccount(); checkUnlocks(); refreshUI(); } } );
 	xpSync().then( () => refreshAccount() );
 
 }
@@ -3026,7 +3035,7 @@ const game = new Game( { scene, world, roads, vehicle, store, audio, mini, big, 
 	onRun: () => hub && hub.runReset(),
 	onFinish: o => setTimeout( () => openResults( { ...o, car: vehicle.spec.id, again: () => game.startSprint( o.idx ) } ), 1500 ),
 	onTime: ( id, secs, car ) => { track( 'finish', id, car, secs, presetOf( S.aid ) === 'pro' ? 1 : 0 ); account.submit( id, secs, car, presetOf( S.aid ) ); },
-	onFound: ( kind, i ) => { if ( kind === 'view' ) account.found( [ i ], [] ); else { account.found( [], [ i ] ); badgeClaimed(); } },
+	onFound: ( kind, i ) => { if ( kind === 'view' ) account.found( [ i ], [] ); else if ( kind === 'fuel' ) { account.found( [], [], [ i ] ); const st = STATIONS.find( q => q.k === i ); track( 'fuel', st ? st.chain : '', '', game.found.fuel.size ); } else { account.found( [], [ i ] ); badgeClaimed(); } },
 	onScore: ( board, v, car ) => { if ( ! /^(speed|drift)$/.test( board ) ) track( 'record', board, car, v ); account.score( board, v, car, presetOf( S.aid ) ); },
 	el: { mode: $( 'mode' ), pop: $( 'pop' ), count: $( 'count' ), card: $( 'card' ), flash: $( 'flash' ) } } );
 gameRef = game;
@@ -3195,6 +3204,24 @@ function nearBadges( E, N, r ) {
 
 }
 
+// fuel stations within r metres of a point (L-EST), for the minimap and the big map: { E, N, done }
+function fuelMarks( E, N, r ) {
+
+	const out = [];
+	for ( const q of STATIONS ) { const p = worldToEN( q.x, q.z ); if ( Math.hypot( p.E - E, p.N - N ) < r ) out.push( { E: p.E, N: p.N, done: game.found.fuel.has( q.k ) } ); }
+	return out;
+
+}
+
+// the full-tank boost on the XP chip: what is left of it, once a second
+setInterval( () => {
+
+	const left = xp.boostLeft(), chip = $( 'xpchip' );
+	chip.classList.toggle( 'boost', left > 0 );
+	if ( left > 0 ) $( 'xp-boost' ).textContent = `+25 % ${Math.floor( left / 60 )}:${String( Math.floor( left % 60 ) ).padStart( 2, '0' )}`;
+
+}, 1000 );
+
 // badges still to find in each district, for the big map
 const DIST_EN = DISTRICTS.map( q => ( { name: q.name, ...toLest( q.lat, q.lon ) } ) );
 function districtBadges() {
@@ -3231,6 +3258,7 @@ function renderMinimap( dt ) {
 		mini.E = miniE = E; mini.N = miniN = N;
 		miniGen = tileGen();
 		mini.tokens = nearBadges( E, N, 300 );
+		mini.fuel = fuelMarks( E, N, 420 );
 		mini.draw();
 		miniDrawT = 0.25;
 
@@ -3257,6 +3285,7 @@ function openMap() {
 	big.E = E; big.N = N; big.mpp = 2.2;
 	big.car = { E, N, yaw: vehicle.yaw };
 	big.districts = districtBadges();
+	big.fuel = fuelMarks( E, N, 1e9 );
 	clearTimeout( mapNoteT ); delete $( 'bm-tip' ).dataset.was; $( 'bm-tip' ).classList.remove( 'warn' );
 	$( 'bigmap' ).querySelector( '.title small' ).textContent = t( isTouch ? 'Puuduta kohta, kuhu tahad sõita' : 'Kliki kohta, kuhu tahad sõita' );
 	$( 'bm-tip' ).innerHTML = t( isTouch ? 'Lohista · näpista suumiks · <b>puuduta kohta</b> = teleport' : padSeen ? 'Kang liigutab · RT/LT suumib · <b>A</b> = teleport · <b>B</b> sulgeb' : 'Lohista · rullik suumib · <b>kliki</b> = teleport · <b>M</b> sulgeb' );

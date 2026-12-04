@@ -80,11 +80,11 @@ export const account = {
 		try { await call( 'sync', { method: 'POST', auth: true, body: data } ); return true; } catch { return false; }
 
 	},
-	// viewpoints and TLN tokens found so far; both calls answer with the server's full lists, or null
-	async found( views, tokens ) {
+	// viewpoints, TLN tokens and fuel stations found so far; both calls answer with the server's full lists, or null
+	async found( views, tokens, fuel ) {
 
 		if ( ! session ) return null;
-		try { return views || tokens ? await call( 'found', { method: 'POST', auth: true, body: { views: views || [], tokens: tokens || [] } } ) : await call( 'found', { auth: true } ); } catch { return null; }
+		try { return views || tokens || fuel ? await call( 'found', { method: 'POST', auth: true, body: { views: views || [], tokens: tokens || [], fuel: fuel || [] } } ) : await call( 'found', { auth: true } ); } catch { return null; }
 
 	},
 	// the leaderboards page: { boards, me, overall, myOverall }, or null

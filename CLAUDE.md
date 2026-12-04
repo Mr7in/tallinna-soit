@@ -378,3 +378,14 @@
 - scripts/bridges/view.py: `PRE="<js using g>"` runs before the picture (e.g. `g.roads.group.visible=false`; the streets are a
   child of `g.world.group`). For a mouth: target the `tm` point, azimuth against its direction, `dy` about -4.5 when the
   camera should stand on the cutting's floor.
+
+## Fuel stations as a game (5 Dec 2026)
+- src/fuel-stations.js: `STATIONS` (94: the roofs of fuel-data.json within 90 m with the same chain are one station; key = 64 m
+  grid cell x 16 + chain number, stable across rebuilds of the roof list), `CHAIN_TOTAL`, `stationAt( x, z )` (under a roof).
+- modes.js: standing still (3 km/h or less) under a roof for 1.2 s, outside a race, is a fill (`refuel`): a new station goes into
+  `found.fuel` (store `fuel1`, synced like views and tokens: /api/found takes and returns `fuel`, table `found` kind 'fuel') and
+  gives XP.fuel 75, a whole chain 300 more, all stations 1 000; a later fill 10 (once in ten minutes a station). Every fill
+  starts the full-tank boost (xp.js `boost()`, XP.boost: all XP x 1.25 for 300 s, this session only, shown on the XP chip).
+  No fuel gauge and no empty tank on purpose: free roam must never punish.
+- Shown: yellow / grey squares on the minimap (420 m) and the big map (map.js `fuel`), the row "Tanklad" in Sõida > Avastused
+  (index 2, the TLN badges moved to 3: hub.js openEvent), a tile on the career page, the profile line. Event `fuel` (chain, count).

@@ -214,6 +214,17 @@ export class TileMap {
 
 		}
 
+		// fuel stations: a small square, yellow until the player has filled up there, grey after
+		for ( const q of this.fuel || [] ) {
+
+			const x = ( q.E - this.E ) * k, y = ( this.N - q.N ) * k;
+			if ( Math.abs( x ) > this.w / 2 + 10 || Math.abs( y ) > this.h / 2 + 10 ) continue;
+			ctx.fillStyle = q.done ? '#8a8f98' : '#ffb400'; ctx.strokeStyle = q.done ? 'rgba(255,255,255,.7)' : '#fff'; ctx.lineWidth = 2;
+			ctx.beginPath(); ctx.rect( x - 5, y - 5, 10, 10 ); ctx.fill(); ctx.stroke();
+			ctx.fillStyle = q.done ? '#e6e8ec' : '#111'; ctx.fillRect( x - 2, y - 2.5, 4, 5 );
+
+		}
+
 		// badges still to find, district by district (big map)
 		for ( const q of this.districts || [] ) {
 

@@ -3,6 +3,7 @@ import { ORIGIN_E, ORIGIN_N } from './world.js';
 import { t } from './i18n.js';
 import { DriftScore } from './driftscore.js';
 import { makeLogoToken, logoTime } from './logo.js';
+import { STATIONS, CHAIN_TOTAL, stationAt } from './fuel-stations.js';
 const tr = t;
 
 // Game modes on top of free roam. Every mode is there from the first second; everything you do earns XP (src/xp.js,
@@ -43,7 +44,8 @@ export class Game {
 		this.combo = new DriftScore();
 		this._v = [ new THREE.Vector3(), new THREE.Vector3() ]; this.wallT = 0; this.wallNear = null;
 		// the TLN tokens and the viewpoints found (new lists in Dec 2026, so new keys); a signed-in player's lists also live on the server
-		this.found = { tokens: new Set( this.store.get( 'tokens2', [] ) ), views: new Set( this.store.get( 'views3', [] ) ) };
+		this.found = { tokens: new Set( this.store.get( 'tokens2', [] ) ), views: new Set( this.store.get( 'views3', [] ) ), fuel: new Set( this.store.get( 'fuel1', [] ) ) };
+		this.fuelT = 0; this.fuelAt = null; this.fuelDone = null; this.fuelCool = {};
 		this.camBest = this.store.get( 'cams', {} );
 		this.zoneBest = this.store.get( 'zones', {} );
 		// jumps: personal records for the longest jump, the most airtime and the highest one, each with the car
@@ -141,13 +143,14 @@ export class Game {
 	}
 
 	// what a signed-in player has found on the server joins what this device has found (both lists only ever grow)
-	mergeFound( views, tokens ) {
+	mergeFound( views, tokens, fuel ) {
 
 		let n = 0;
 		for ( const i of views || [] ) if ( Number.isInteger( i ) && ! this.found.views.has( i ) ) { this.found.views.add( i ); n ++; }
 		for ( const i of tokens || [] ) if ( Number.isInteger( i ) && ! this.found.tokens.has( i ) ) { this.found.tokens.add( i ); n ++; }
+		for ( const i of fuel || [] ) if ( Number.isInteger( i ) && ! this.found.fuel.has( i ) ) { this.found.fuel.add( i ); n ++; }
 		if ( ! n ) return;
-		this.store.set( 'views3', [ ...this.found.views ] ); this.store.set( 'tokens2', [ ...this.found.tokens ] );
+		this.store.set( 'views3', [ ...this.found.views ] ); this.store.set( 'tokens2', [ ...this.found.tokens ] ); this.store.set( 'fuel1', [ ...this.found.fuel ] );
 		this.paintViews();
 		// holograms already standing on the road for a token that was found on another device
 		for ( const [ i, m ] of this.near.tokens ) if ( this.found.tokens.has( i ) ) { this.group.remove( m ); this.near.tokens.delete( i ); }
@@ -234,7 +237,7 @@ export class Game {
 	progress() {
 
 		const d = this.data || { tokens: [], views: [], cams: [], zones: [] };
-		return { tokens: this.found.tokens.size, tokensAll: d.tokens.length, views: this.found.views.size, viewsAll: d.views.length, cams: Object.keys( this.camBest ).length, camsAll: d.cams.length, zones: Object.keys( this.zoneBest ).length, zonesAll: d.zones.length };
+		return { fuel: STATIONS.filter( s => this.found.fuel.has( s.k ) ).length, fuelAll: STATIONS.length, tokens: this.found.tokens.size, tokensAll: d.tokens.length, views: this.found.views.size, viewsAll: d.views.length, cams: Object.keys( this.camBest ).length, camsAll: d.cams.length, zones: Object.keys( this.zoneBest ).length, zonesAll: d.zones.length };
 
 	}
 
@@ -642,6 +645,15 @@ export class Game {
 
 		}
 
+		// ---- fuel stations: stop under the roof for a moment and the tank is full ----
+		const st = ! this.run && ! this.cine ? stationAt( p.x, p.z ) : null;
+		if ( st && kmh <= 3 ) {
+
+			this.fuelT = this.fuelAt === st ? this.fuelT + dt : 0; this.fuelAt = st;
+			if ( this.fuelT >= 1.2 && this.fuelDone !== st ) { this.fuelDone = st; this.refuel( st ); }
+
+		} else { this.fuelT = 0; if ( ! st ) this.fuelDone = null; }
+
 		if ( this.cine ) { this.cine.t += dt; if ( this.cine.t > this.cine.dur || kmh > 12 ) { this.cine = null; this.el.card.style.opacity = 0; document.body.classList.remove( 'cine' ); } }
 
 	}
@@ -743,6 +755,32 @@ export class Game {
 
 		if ( this.wallNear && ( ! best || this.wallNear.d < best.d ) ) best = this.wallNear;
 		return best;
+
+	}
+
+	// A full tank: a station new to the player goes into the collection (XP, more for a whole chain and for all of them),
+	// any fill makes XP worth a quarter more for five minutes.
+	refuel( st ) {
+
+		const have = k => STATIONS.filter( s => ( ! k || s.chain === k ) && this.found.fuel.has( s.k ) ).length;
+		const first = ! this.found.fuel.has( st.k );
+		if ( first ) {
+
+			this.found.fuel.add( st.k ); this.store.set( 'fuel1', [ ...this.found.fuel ] ); this.onFound && this.onFound( 'fuel', st.k );
+			if ( this.xp ) {
+
+				this.xp.award( 'fuel' );
+				if ( have( st.chain ) === CHAIN_TOTAL[ st.chain ] && CHAIN_TOTAL[ st.chain ] > 1 ) this.xp.award( 'chain', 1, t( 'Kett täis' ) + ': ' + st.chain );
+				if ( have() === STATIONS.length ) this.xp.award( 'fuelall' );
+
+			}
+
+		} else if ( ( this.fuelCool[ st.k ] || 0 ) <= this.t ) this.xp && this.xp.award( 'refuel' );
+		this.fuelCool[ st.k ] = this.t + 600;
+		this.onMap && this.onMap(); // the station's mark on the minimap turns grey
+		this.xp && this.xp.boost();
+		this.audio.bov && this.audio.bov( 0.6 );
+		this.pop( `${t( first ? 'UUS TANKLA' : 'TÄISPAAK' )} · ${have()}/${STATIONS.length}`, 'good', 3.2, `${st.chain} ${have( st.chain )}/${CHAIN_TOTAL[ st.chain ]} · +25 % XP 5 min` );
 
 	}
 

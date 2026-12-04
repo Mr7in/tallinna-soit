@@ -29,9 +29,15 @@ export const XP = {
 	token: 50, // a TLN badge
 	view: 100, // a viewpoint found for the first time
 	daily: 200, // the first kilometre of a new day
+	fuel: 75, // a fuel station filled up at for the first time
+	refuel: 10, // any later fill (once in ten minutes a station)
+	chain: 300, // every station of one chain
+	fuelAll: 1000, // every station on the map
+	boost: [ 1.25, 300 ], // a full tank: everything earned is worth a quarter more for five minutes
 	capPerMin: 450,
 };
 const CAPPED = new Set( [ 'km', 'drift', 'air', 'cam' ] );
+const NOBOOST = new Set( [ 'fuel', 'daily' ] );
 
 // Titles shown in the profile and next to the name. The level where each one starts.
 export const TITLES = [
@@ -56,14 +62,20 @@ export class Ledger {
 		this.day = s.d || '';
 		this.capMin = 0; this.capUsed = 0; this.kmAcc = 0; this.km = 0; this.dailyKm = 0;
 		this.level = levelOf( this.total );
+		this.boostT = 0; // performance.now() when the full-tank boost runs out (this session only)
 
 	}
+
+	// a full tank: XP is worth more for a while
+	boost() { this.boostT = performance.now() + XP.boost[ 1 ] * 1000; this.on.changed && this.on.changed(); }
+	boostLeft() { return Math.max( 0, ( this.boostT - performance.now() ) / 1000 ); }
 
 	save() { this.store.set( 'xp', { t: this.total, s: this.sent, d: this.day } ); }
 
 	// add XP; returns what was actually given (after the cap)
 	add( n, label = '', kind = '' ) {
 
+		if ( this.boostT > performance.now() && ! NOBOOST.has( kind ) ) n *= XP.boost[ 0 ]; // a full tank
 		n = Math.round( n );
 		if ( ! ( n > 0 ) ) return 0;
 		if ( CAPPED.has( kind ) ) {
@@ -107,6 +119,10 @@ export class Ledger {
 			case 'rival': return this.add( XP.rival, label || 'Vastane alistatud', 'rival' );
 			case 'token': return this.add( XP.token, label || 'TLN-märk', 'token' );
 			case 'view': return this.add( XP.view, label || 'Uus vaatekoht', 'view' );
+			case 'fuel': return this.add( XP.fuel, label || 'Uus tankla', 'fuel' );
+			case 'refuel': return this.add( XP.refuel, label || 'Tangitud', 'fuel' );
+			case 'chain': return this.add( XP.chain, label || 'Kett täis', 'fuel' );
+			case 'fuelall': return this.add( XP.fuelAll, label || 'Kõik tanklad', 'fuel' );
 			default: return this.add( n, label, kind );
 
 		}

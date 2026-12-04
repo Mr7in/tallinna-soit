@@ -182,8 +182,9 @@ export function initHub( c ) {
 		const driven = d.tracks.filter( T => game.best( T.id ) || game.best( T.id + '.r' ) ).length + d.sprints.filter( ( q, i ) => game.best( q.id || 'sprint.' + i ) ).length, all = d.tracks.length + d.sprints.length;
 		const dist = c.districts().filter( x => x.all ).sort( ( a, b ) => b.all - a.all ).slice( 0, 3 ).map( x => `${x.name} ${x.all - x.left}/${x.all}` ).join( ' · ' );
 		const coll = ( name, n, of, sub, fn ) => { const b = el( 'button', 'ui-tile nav' ); b.append( el( 'span', 'ui-label', name ), el( 'b', 'n', `${n} / ${of}` ), bar( of ? n / of : 0, 'collect' ), el( 'small', '', sub ) ); b.onclick = fn; grid.append( b ); };
-		coll( t( 'TLN-märgid' ), P.tokens, P.tokensAll, dist, () => c.openEvent( 'find', 2 ) );
+		coll( t( 'TLN-märgid' ), P.tokens, P.tokensAll, dist, () => c.openEvent( 'find', 3 ) );
 		coll( t( 'Vaatekohad' ), P.views, P.viewsAll, t( 'Sinised valgussambad üle linna' ), () => c.openEvent( 'find', 1 ) );
+		coll( t( 'Tanklad' ), P.fuel, P.fuelAll, t( 'Tangi: +25 % XP viieks minutiks' ), () => c.openEvent( 'find', 2 ) );
 		coll( t( 'Kiiruskaamerad' ), P.cams, P.camsAll, t( 'Suurim kiirus' ) + ' ' + Math.max( 0, ...Object.values( game.camBest || {} ) ) + ' km/h', () => c.openEvent( 'find', 0 ) );
 		coll( t( 'Rajad sõidetud' ), driven, all, t( 'Ringrajad, gymkhana ja sprindid' ), () => c.showView( 'modes' ) );
 		row.append( bb, grid );
