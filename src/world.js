@@ -64,17 +64,18 @@ export const CLASS_GRIP = Uint8Array.from( [ 0, 0, 0, 5, 5, 3, 1, 2, 4, 0, 5, 0,
 const GROUND_GLSL = `
 	vec3 groundColour( float cl, vec2 p, float dn, float big ) {
 
-		vec3 grass = mix( vec3( 0.075, 0.17, 0.034 ), vec3( 0.15, 0.26, 0.055 ), big ) * ( 0.82 + dn * 0.4 );
+		// lawn: a summer green that sits with the trees and the meadow (it used to glow against everything else)
+		vec3 grass = mix( vec3( 0.068, 0.138, 0.036 ), vec3( 0.122, 0.198, 0.056 ), big ) * ( 0.84 + dn * 0.36 );
 		if ( cl < 0.5 ) return grass;
 		if ( cl < 1.5 ) return mix( vec3( 0.16, 0.2, 0.06 ), vec3( 0.24, 0.26, 0.09 ), big ) * ( 0.8 + dn * 0.45 ); // meadow
 		if ( cl < 2.5 ) return mix( vec3( 0.06, 0.08, 0.03 ), vec3( 0.11, 0.1, 0.045 ), big ) * ( 0.75 + dn * 0.5 ); // forest floor
 		if ( cl < 3.5 ) { float row = 0.85 + 0.15 * sin( p.x * 2.1 + p.y * 0.4 ); return vec3( 0.2, 0.15, 0.085 ) * row * ( 0.85 + dn * 0.3 ); } // field
 		if ( cl < 4.5 ) return vec3( 0.42, 0.36, 0.24 ) * ( 0.9 + dn * 0.2 ); // sand
 		if ( cl < 5.5 ) return vec3( 0.26, 0.245, 0.215 ) * ( 0.7 + dn * 0.6 ); // gravel
-		if ( cl < 6.5 ) return vec3( 0.085, 0.087, 0.092 ) * ( 0.85 + dn * 0.3 ); // asphalt
+		if ( cl < 6.5 ) return vec3( 0.088, 0.09, 0.095 ) * ( 0.93 + dn * 0.14 ) * ( 0.96 + big * 0.08 ); // asphalt: even, with slow tone shifts (no blotches)
 		if ( cl < 7.5 ) { // pavement slabs, 0.5 m
 			vec2 f = abs( fract( p * 2.0 ) - 0.5 ); float j = smoothstep( 0.47, 0.5, max( f.x, f.y ) );
-			return vec3( 0.3, 0.295, 0.285 ) * ( 0.92 + dn * 0.16 ) * ( 1.0 - j * 0.25 ); }
+			return vec3( 0.29, 0.285, 0.275 ) * ( 0.93 + dn * 0.14 ) * ( 1.0 - j * 0.16 ); }
 		if ( cl < 8.5 ) { // setts
 			vec2 q = p * vec2( 7.0, 9.0 ); q.x += floor( q.y ) * 0.5; vec2 f = abs( fract( q ) - 0.5 );
 			return vec3( 0.2, 0.18, 0.16 ) * ( 0.8 + dn * 0.4 ) * ( 1.0 - smoothstep( 0.38, 0.5, max( f.x, f.y ) ) * 0.45 ); }

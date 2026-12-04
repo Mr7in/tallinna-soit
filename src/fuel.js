@@ -10,6 +10,35 @@ import DATA from './fuel-data.json';
 
 const NEAR = 600, FAR = 1100, CLEAR = 4.8, DEPTH = 0.75;
 
+// Brand looks of the canopy edge (fascia): [ fascia colour, band colour along its lower edge, lettering colour, name on the fascia ].
+// Only chains whose colours are certain; every other station keeps the plain white roof with its name in dark letters.
+const BRANDS = [
+	[ /circle\s*k/i, 0xd8261c, 0xf2f2ef, '#ffffff', 'CIRCLE K' ],
+	[ /neste/i, 0xf2f2ef, 0x0a5fa8, '#0a5fa8', 'NESTE' ],
+	[ /alexela/i, 0x0b3d82, 0xf2f2ef, '#ffffff', 'ALEXELA' ],
+	[ /olerex/i, 0xf2f2ef, 0x2b2f36, '#2b2f36', 'OLEREX' ],
+	[ /krooning/i, 0xf2f2ef, 0x2b2f36, '#2b2f36', 'KROONING' ],
+	[ /jetoil/i, 0xf2f2ef, 0x2b2f36, '#2b2f36', 'JETOIL' ],
+	[ /terminal/i, 0xf2f2ef, 0x2b2f36, '#2b2f36', 'TERMINAL' ],
+	[ /eesti gaas/i, 0xf2f2ef, 0x2b2f36, '#2b2f36', 'EESTI GAAS' ],
+];
+const brandOf = n => BRANDS.find( b => b[ 0 ].test( n || '' ) ) || null;
+const LABELS = new Map();
+function label( text, colour ) {
+
+	const k = text + colour;
+	if ( LABELS.has( k ) ) return LABELS.get( k );
+	const c = document.createElement( 'canvas' ); c.width = 512; c.height = 64;
+	const g = c.getContext( '2d' );
+	g.clearRect( 0, 0, 512, 64 ); g.fillStyle = colour; g.font = '700 46px Arial, Helvetica, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+	g.fillText( text, 256, 35 );
+	const t = new THREE.CanvasTexture( c ); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+	const m = new THREE.MeshBasicMaterial( { map: t, transparent: true, alphaTest: 0.35, side: THREE.DoubleSide, toneMapped: true } );
+	LABELS.set( k, m );
+	return m;
+
+}
+
 export class Fuel {
 
 	constructor( world, scene ) {
@@ -109,8 +138,25 @@ export class Fuel {
 		const grp = new THREE.Group();
 		grp.add( new THREE.Mesh( geo( top ), this.mats.roof ), new THREE.Mesh( geo( bot ), this.mats.under ) );
 		const edge = new THREE.Mesh( geo( side ), this.mats.roof );
+		const br = brandOf( it.d.n );
 		edge.material = this.mats.roof.clone(); edge.material.side = THREE.DoubleSide;
+		if ( br ) edge.material.color.setHex( br[ 1 ] );
 		grp.add( edge );
+		if ( br ) {
+
+			// the band along the lower edge of the fascia, a finger's width proud of it
+			const band = [], cxm = it.cx, czm = it.cz;
+			for ( let i = 0; i < shape.length; i ++ ) {
+
+				const out = ( p ) => { const dx = p.x - cxm, dz = p.y - czm, l = Math.hypot( dx, dz ) || 1; return [ p.x + dx / l * 0.03, p.y + dz / l * 0.03 ]; };
+				const [ px, pz ] = out( shape[ i ] ), [ qx, qz ] = out( shape[ ( i + 1 ) % shape.length ] ), y1 = yb + 0.16;
+				band.push( px, yb, pz, qx, yb, qz, qx, y1, qz, px, yb, pz, qx, y1, qz, px, y1, pz );
+
+			}
+
+			grp.add( new THREE.Mesh( geo( band ), new THREE.MeshStandardMaterial( { color: br[ 2 ], roughness: 0.6, side: THREE.DoubleSide } ) ) );
+
+		}
 
 		// main axis: the longest span of the outline
 		let ax = 1, az = 0, best = 0;
@@ -125,6 +171,22 @@ export class Fuel {
 		let a0 = 1e9, a1 = - 1e9, c0 = 1e9, c1 = - 1e9;
 		for ( const [ x, z ] of O ) { const a = ( x - it.cx ) * ax + ( z - it.cz ) * az, c = ( x - it.cx ) * cx + ( z - it.cz ) * cz; a0 = Math.min( a0, a ); a1 = Math.max( a1, a ); c0 = Math.min( c0, c ); c1 = Math.max( c1, c ); }
 		const len = a1 - a0, wid = c1 - c0;
+		if ( br ) {
+
+			// the name on both long sides of the fascia
+			const w = Math.min( 7, len * 0.55 ), h = w / 8;
+			for ( const sgn of [ - 1, 1 ] ) {
+
+				const c = ( sgn < 0 ? c0 : c1 ) + sgn * 0.05, px = it.cx + cx * c, pz = it.cz + cz * c;
+				const m = new THREE.Mesh( new THREE.PlaneGeometry( w, h ), label( br[ 4 ], br[ 3 ] ) );
+				m.position.set( px, yb + 0.16 + ( DEPTH - 0.16 ) / 2, pz );
+				m.rotation.y = Math.atan2( cx * sgn, cz * sgn );
+				grp.add( m );
+
+			}
+
+		}
+
 		const rows = wid > 15 ? [ c0 + wid * 0.28, c1 - wid * 0.28 ] : [ ( c0 + c1 ) / 2 ];
 		const n = Math.max( 1, Math.round( ( len - 4 ) / 8 ) + 1 );
 		const yaw = Math.atan2( ax, az );
@@ -150,7 +212,7 @@ export class Fuel {
 			for ( const s of [ - 1.6, 1.6 ] ) {
 
 				box( 0.55, 1.75, 0.9, a + s, c, yg + 0.16, this.mats.pump );
-				box( 0.57, 0.22, 0.92, a + s, c, yg + 1.45, this.mats.stripe );
+				box( 0.57, 0.22, 0.92, a + s, c, yg + 1.45, br && br[ 1 ] !== 0xf2f2ef ? ( this.mats[ 'b' + br[ 1 ] ] ||= new THREE.MeshStandardMaterial( { color: br[ 1 ], roughness: 0.5 } ) ) : br && br[ 2 ] !== 0xf2f2ef ? ( this.mats[ 'b' + br[ 2 ] ] ||= new THREE.MeshStandardMaterial( { color: br[ 2 ], roughness: 0.5 } ) ) : this.mats.stripe );
 
 			}
 

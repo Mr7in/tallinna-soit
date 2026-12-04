@@ -23,6 +23,7 @@ import { account } from './account.js';
 import { Airport, gymkhanaTracks, ZONES } from './airport.js';
 import { Structures } from './structures.js';
 import { Fuel } from './fuel.js';
+import { Signs } from './signs.js';
 import { CarMeet, MEET_ZONE, isMeetLot } from './carmeet.js';
 import { Tabasalu } from './tabasalu.js';
 import { applyPoi } from './poi.js';
@@ -327,6 +328,7 @@ const skids = new Skids( scene );
 const airport = new Airport( world, scene );
 const structures = new Structures( world, scene );
 const fuel = new Fuel( world, scene ); // fuel station canopies you can drive under
+const signs = new Signs( world, scene ); // town signs and distance boards at the city limit
 const carMeet = new CarMeet( world, scene, c => setEnv( c, envTex, 0.9 ) );
 roads.parked.skip = isMeetLot;
 const tabasalu = new Tabasalu( world, scene, c => setEnv( c, envTex, 0.9 ) );
@@ -2451,6 +2453,7 @@ function trySpawn( dt ) {
 	airport.update( 0, spawning.at.x, spawning.at.z );
 	structures.update( spawning.at.x, spawning.at.z );
 	fuel.update( spawning.at.x, spawning.at.z );
+	signs.update( spawning.at.x, spawning.at.z );
 	carMeet.update( spawning.at.x, spawning.at.z );
 	tabasalu.update( 0, spawning.at.x, spawning.at.z );
 	const raster = roads.rasterAt( spawning.at.x, spawning.at.z ), places = ! airport.pending( spawning.at.x, spawning.at.z ) && ! tabasalu.pending( spawning.at.x, spawning.at.z );
@@ -3806,6 +3809,7 @@ function loop( now ) {
 	airport.update( dt, vehicle.pos.x, vehicle.pos.z );
 	structures.update( vehicle.pos.x, vehicle.pos.z );
 	fuel.update( vehicle.pos.x, vehicle.pos.z );
+	signs.update( vehicle.pos.x, vehicle.pos.z );
 	carMeet.update( vehicle.pos.x, vehicle.pos.z );
 	tabasalu.update( dt, vehicle.pos.x, vehicle.pos.z );
 	roads.names.update( dt, vehicle.pos.x, vehicle.pos.z );

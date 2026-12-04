@@ -210,10 +210,16 @@
   - The line is drawn again from those numbers along the smooth axis: the photo says where, the axis gives the shape.
   - Where the photo shows nothing (trees, worn paint) or a car queue hides the road, lanes are computed from the piece (same rules
     as before: lanes by width, 3.6 m cap) on the same axis; computed lines stop where another painted chain crosses, solid for 20 m before.
-  - One 0.3 m grid for the whole map: no line within a cell or two of an earlier one (photo lines first, bigger roads first).
+  - Tidying (v3, 4 Dec): (1) the photo is not read in tunnels or under a bridge deck 2.5 m or more above (`hidden`), lanes there
+    are computed; (2) every line belongs to one carriageway: where it lies on another parallel chain's carriageway that is nearer
+    in half widths, it is cut (that chain reads it itself); (3) lines stop at the map's junction boxes (`jb`), a one-axis box lets
+    lines along its axis run on; (4) no two parallel lines within MINLAT = 2.5 m across the road (a computed line needs 3.1 m
+    beside a photo line): the better one stays (photo first, then length x strength). v2 only dropped lines within 0.3 m and had
+    198 of 1 340 km of line lying 0.5 .. 1.7 m beside another one (old paint, rails, the neighbour carriageway's line read twice).
+    Check with a script that samples every line and counts parallel neighbours within 1.7 m: now under 1 km.
   - Map crossings (OSM `x`) are added where the photo has no zebra within 9 m.
 - Photo sheets: all 410 km squares with painted roads have a 10 cm sheet (also outside Tallinn; `scripts/paint/fetch-ortho.sh`,
-  11 GB, 15 min). Run: `OF=<sheets> J=2 python3 scripts/paint/plan-paint.py` (15 min, needs public/city), writes
+  11 GB, 15 min). Run: `OF=<sheets> J=2 python3 scripts/paint/plan-paint.py` (17 min, needs public/city and 7 GB of memory: run nothing heavy beside it), writes
   public/paint/q_<Ekm>_<Nkm>.json + index.json (447 packs, about 6 MB). Preview without the game:
   `DEBUG=out.jpg python3 scripts/paint/plan-paint.py E N SIZE` (plan over the photo, and out-g.jpg as the game would paint it).
 - src/paint.js loads the packs; roads.js draws `l` (polyline, dash on / period / phase so dashes carry on across chunks, flags:
@@ -221,7 +227,7 @@
 - Arrows: the map's turn-lane arrows (`ar`) moved to the middle between the planned lines (or line and kerb) and turned along the
   axis; dropped when no lane fits, on a line, on a zebra or within 4 m of another (about 1 500 kept).
 - Wheel tracks: the game draws a faint dark band 0.6 .. 1.3 m either side of every line (`wear`), only inwards on a kerb line.
-- Not planned yet: paint on streets OSM calls unmarked; lines are not cut at junction boxes (the photo decides where they stop).
+- Not planned yet: paint on streets OSM calls unmarked.
 - Parked cars traced in the Dec pilot (Mustamäe tee box) live in scripts/paint/cars/p_*.json and are copied into the packs (`c`).
 - Known bug in the published map: piece index 12 (way id) is null because prepare-extra sets `uid` after writing the pieces
   (the planner does not need it; fix the order before the next map build).
@@ -308,3 +314,16 @@
   `gate` (then press a key); about 3.5 minutes to load. `__game.showView( id )`, `__game.openResults( o )`, `__game.hub`.
 - Still to do (plan in the project doc `claude/menuu-overhaul-skoop.md`): the garage (thumbnail grid in groups, preload and cache of
   models), the races screen as picture tiles, camera travel between sections, menu sounds, thumbnails for the ten starter cars.
+
+## Fuel brands, city limit signs, ground tones (Dec 2026)
+- src/fuel.js `BRANDS`: canopy fascia colour, a band along its lower edge, the name on both long sides (canvas label), pump
+  stripe. Only Circle K (red), Neste (white, blue band) and Alexela (blue) have brand colours; the others keep the white roof with
+  their name in dark letters until their colours are checked against the real stations.
+- `python3 scripts/street/build-signs.py $CITY_CACHE` (needs Tallinn.osm.gz and public/city) -> src/signs-data.json, drawn by
+  src/signs.js: where OSM's trunk / primary / secondary ways cross the Tallinn boundary relation, inbound traffic gets the white
+  TALLINN sign, outbound the same struck through, and on roads 1, 2, 4, 8, 15 a blue distance board 150 m on (road kilometres
+  from the centre in `DEST` less the straight line from the centre x 1.12). 31 signs, on the right-hand verge, not solid.
+- The asphalt tile (roads.js `textures`) has no dark patches any more: on a 4 m tile they repeated as rows of spots across car
+  parks. Lawn (ground class 0) is a calmer green.
+- Background jobs in a cloud session: start long runs with the Bash tool's run_in_background, not `nohup ... &` (those were
+  killed while the session waited on a slow tool call).

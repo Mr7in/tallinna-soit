@@ -54,17 +54,8 @@ export function textures() {
 	TEX.asphalt = canvasTex( 512, 4, ( x, s ) => {
 
 		noise( x, s, '#5c5e62', 55, 30000, 1.8 );
-		// faint patches and cracks
-		for ( let i = 0; i < 6; i ++ ) {
-
-			x.fillStyle = `rgba(0,0,0,${ 0.012 + Math.random() * 0.018 })`;
-			x.beginPath();
-			x.ellipse( Math.random() * s, Math.random() * s, 40 + Math.random() * 90, 20 + Math.random() * 60, Math.random() * 3, 0, 7 );
-			x.fill();
-
-		}
-
-		x.strokeStyle = 'rgba(25,25,25,0.35)';
+		// a few hairline cracks (no patches: on a 4 m tile they repeated as rows of dark spots across every car park)
+		x.strokeStyle = 'rgba(25,25,25,0.2)';
 		x.lineWidth = 1.2;
 		for ( let i = 0; i < 3; i ++ ) {
 

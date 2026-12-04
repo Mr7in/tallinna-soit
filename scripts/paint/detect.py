@@ -175,7 +175,7 @@ def lines( thin, valid, v, zb, win = 20.0, step = 5.0 ):
 		if not parts: continue
 		tot = sum( p[ 1 ] - p[ 0 ] for p in parts )
 		if tot < 12: continue
-		out.append( dict( u0 = parts[ 0 ][ 0 ], u1 = parts[ -1 ][ 1 ], ku = bu * PX, kv = v[ 0 ] - bv * PX, parts = parts, wide = float( wd ) ) )
+		out.append( dict( u0 = parts[ 0 ][ 0 ], u1 = parts[ -1 ][ 1 ], ku = bu * PX, kv = v[ 0 ] - bv * PX, parts = parts, wide = float( wd ), s = float( np.median( val[ msk ] ) ) ) )
 	return out
 
 def fitline( ku, kv, tol = 0.14, minlen = 30.0 ):
