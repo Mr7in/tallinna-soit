@@ -8,6 +8,8 @@ import { buildCar, rumble, carModelsReady, carColors, carFixed, carModel, hasCar
 import { UNLOCKS, XP_UNLOCKS, levelFor, needFor, isOpen, nextUnlock, DISTRICTS } from './badges.js';
 import { Ledger, levelFrac, xpFor, titleOf, titleAt, MAX_LEVEL } from './xp.js';
 import './menu.css';
+import './ui.css';
+import { initHub } from './hub.js';
 import { toLest } from './lest.js';
 import { Roads } from './roads.js';
 import { Facades } from './facades.js';
@@ -106,7 +108,8 @@ let gameRef = null; // set once the Game exists
 const tokensAll = () => ( gameRef && gameRef.data && gameRef.data.tokens.length ) || 100;
 const tokensFound = () => gameRef ? gameRef.found.tokens.size : store.get( 'tokens2', [] ).length;
 // XP (src/xp.js): every drive earns it; levels open the XP cars (badges.js XP_UNLOCKS) and titles
-const xp = new Ledger( store, { gain: ( n, label ) => xpGain( n, label ), level: L => xpLevelUp( L ), changed: () => xpChanged() } );
+let hub = null; // src/hub.js: the home tiles, the career screen and the results screen (set once the Game exists)
+const xp = new Ledger( store, { gain: ( n, label, kind ) => { xpGain( n, label ); hub && hub.runGain( n, label, kind ); }, level: L => xpLevelUp( L ), changed: () => xpChanged() } );
 const carOpen = id => isOpen( id, tokensFound(), tokensAll(), xp.level );
 if ( ! carOpen( S.car ) ) S.car = 'rally';
 // the garage can show a locked car (look, don't drive): gview is that car, otherwise the garage shows the car you drive
@@ -413,6 +416,16 @@ function menuContent() {
 
 	const W = innerWidth, H = innerHeight, tb = $( 'topbar' ).offsetHeight;
 	const scr = document.querySelector( '#menu .screen.on' ), pan = scr && scr.querySelector( '.panel' );
+	if ( menuView === 'home' && scr ) {
+
+		// the hub: right of the buttons and above the tiles (a phone: above the sheet)
+		const m = scr.querySelector( '.hub-main' ).getBoundingClientRect(), tl = $( 'hub-tiles' ).getBoundingClientRect(), hb = scr.querySelector( '.hub' ).getBoundingClientRect();
+		if ( document.body.classList.contains( 'nrw' ) ) return { x: 0, y: tb, w: W, h: Math.max( 120, hb.top - tb ) };
+		const bottom = tl.height && tl.top > m.top ? tl.top : H;
+		return { x: m.right, y: tb, w: Math.max( 160, W - m.right ), h: Math.max( 160, bottom - tb ) };
+
+	}
+
 	if ( ! pan || ! pan.offsetWidth ) return { x: 0, y: tb, w: W, h: Math.max( 120, H - tb ) };
 	const r = pan.getBoundingClientRect(), gc = menuView === 'garage' ? $( 'gcars' ).getBoundingClientRect() : null, gi = menuView === 'garage' ? $( 'gi' ).getBoundingClientRect() : null;
 	if ( r.width >= W - 2 ) {
@@ -781,6 +794,7 @@ const isNarrow = () => document.body.classList.contains( 'nrw' );
 const isShown = el => el.offsetParent !== null;
 function navRoot() {
 
+	if ( hub && hub.open ) return $( 'results' );
 	if ( paused ) return $( 'pause' );
 	if ( ! inMenu ) return null;
 	if ( document.body.classList.contains( 'detail-open' ) ) return $( menuView === 'boards' ? 'lb-detail' : 'ev-detail' );
@@ -819,7 +833,7 @@ function navSide( d ) {
 
 	const el = navItems()[ focusIdx ];
 	if ( ! el ) return;
-	if ( el.closest( '.mplayer' ) ) return moveFocus( d );
+	if ( el.closest( '.mplayer, .hub-tiles, .cr-cars, .cr-grid, .rs-acts' ) ) return moveFocus( d );
 	if ( el.dataset.opt ) return cycle( el.dataset.opt, d );
 	if ( el.getAttribute( 'role' ) === 'tab' ) {
 
@@ -920,6 +934,7 @@ document.addEventListener( 'click', e => {
 
 function setPaused( on ) {
 
+	if ( hub && hub.open ) { if ( ! on ) resultsEnd(); return; } // the results screen holds the game; leaving it is free roam
 	if ( ! started || inMenu || spawning && on ) return;
 	paused = on;
 	if ( on && document.pointerLockElement ) document.exitPointerLock();
@@ -955,7 +970,7 @@ function pauseView( v, focusId ) {
 }
 
 // back one level: a sub page returns to the main list, the main list resumes the drive
-function pauseBack() { if ( pauseAt !== 'main' ) pauseView( 'main', 'p-' + pauseAt ); else setPaused( false ); }
+function pauseBack() { if ( hub && hub.open ) return resultsEnd(); if ( pauseAt !== 'main' ) pauseView( 'main', 'p-' + pauseAt ); else setPaused( false ); }
 $( 'p-settings' ).onclick = () => pauseView( 'settings' );
 $( 'p-sound' ).onclick = () => pauseView( 'sound' );
 $( 'p-back' ).onclick = () => pauseBack();
@@ -963,14 +978,45 @@ $( 'p-resume' ).onclick = () => setPaused( false );
 $( 'p-reset' ).onclick = () => { setPaused( false ); resetCar(); };
 $( 'p-menu' ).onclick = () => { setPaused( false ); openMenu(); };
 $( 'p-garage' ).onclick = () => { setPaused( false ); game.stop(); openMenu(); showView( 'garage' ); };
-$( 'p-stop' ).onclick = () => { game.stop(); setPaused( false ); toast( t( 'Vaba sõit' ) ); };
+$( 'p-stop' ).onclick = () => { const o = circuitResult( game.run ); game.stop(); setPaused( false ); if ( o ) openResults( o ); else toast( t( 'Vaba sõit' ) ); };
+
+// ---------- results: after a sprint's finish line, or when a circuit session is ended from the pause menu ----------
+// The screen holds the game like the pause menu does (paused = true) and has its own focus list (navRoot).
+function circuitResult( r ) {
+
+	if ( ! r || r.type !== 'circuit' || ! r.laps.length ) return null;
+	const best = Math.min( ...r.laps ), idx = r.idx, rev = r.rev;
+	return { kind: 'circuit', gym: !! r.T.gym, id: r.T.id, name: t( game.data.tracks[ idx ].name ) + ( rev ? ' · ' + t( 'tagurpidi' ) : '' ), t: best, prev: r.pb0, isBest: r.pb0 === null || best < r.pb0, laps: r.laps.length, car: vehicle.spec.id, again: () => game.startCircuit( idx, rev ) };
+
+}
+
+function openResults( o ) {
+
+	if ( ! started || inMenu || ( hub && hub.open ) ) return;
+	if ( paused ) setPaused( false );
+	paused = true; keys.clear();
+	if ( document.pointerLockElement ) document.exitPointerLock();
+	track( 'results', o.id, o.car, o.t );
+	document.body.classList.add( 'rs-open' );
+	hub.show( o );
+	focusOn( $( 'rs-again' ) );
+
+}
+
+function closeResults() { document.body.classList.remove( 'rs-open' ); hub.close(); paused = false; last = performance.now(); }
+function resultsEnd() { closeResults(); game.stop(); toast( t( 'Vaba sõit' ) ); }
+$( 'rs-again' ).onclick = () => { const again = hub.again; closeResults(); skids.clear(); pendingPlace = null; again && again(); };
+$( 'rs-races' ).onclick = () => { closeResults(); game.stop(); openMenu(); showView( 'modes' ); };
+$( 'rs-garage' ).onclick = () => { closeResults(); game.stop(); openMenu(); showView( 'garage' ); };
+$( 'rs-free' ).onclick = resultsEnd;
 $( 'p-restart' ).onclick = () => { pendingPlace = null; setPaused( false ); skids.clear(); game.restart(); };
 $( 'pbtn' ).onclick = () => { setPaused( ! paused ); $( 'pbtn' ).blur(); }; // touch screens only: with a keyboard ESC pauses
 
 // ---------- main menu: the car parked in the city. Drive, Races, Leaderboards, Garage, Settings ----------
 let menuView = 'home', menuAng = 0.6, stTab = 'drive';
-const VIEWS = [ 'home', 'modes', 'boards', 'garage', 'settings' ];
-const SCREEN = { home: 'home', modes: 'v-modes', boards: 'v-boards', garage: 'v-garage', settings: 'v-settings' };
+const VIEWS = [ 'home', 'modes', 'garage', 'career', 'boards', 'settings' ];
+const SECTIONS = [ 'home', 'modes', 'garage', 'career', 'boards' ]; // LB / RB and Q / E walk these; settings is the gear
+const SCREEN = { home: 'home', modes: 'v-modes', boards: 'v-boards', garage: 'v-garage', career: 'v-career', settings: 'v-settings' };
 const setStTab = initTabs( $( 'st-tabs' ), { drive: $( 'st-drive' ), sound: $( 'st-sound' ), gfx: $( 'st-gfx' ), acct: $( 'st-acct' ), ctrl: $( 'st-ctrl' ) }, id => { stTab = id; document.body.classList.toggle( 'st-drive', id === 'drive' ); } );
 setStTab( 'drive' );
 function showView( v, o = {} ) {
@@ -985,6 +1031,8 @@ function showView( v, o = {} ) {
 	if ( v !== 'modes' ) intro = null;
 	if ( v === 'modes' ) buildModeList( true );
 	if ( v === 'boards' ) buildBoards();
+	if ( v === 'home' && hub ) hub.home();
+	if ( v === 'career' && hub ) hub.career();
 	if ( v === 'garage' ) { showIdle = 99; }
 	if ( v === 'settings' ) { setStTab( o.tab || stTab ); placeWidgets(); } // the rev counter is on screen here as a preview
 	refreshUI();
@@ -1003,6 +1051,19 @@ function openMenu() {
 }
 
 for ( const b of document.querySelectorAll( '[data-view]' ) ) b.onclick = () => showView( b.dataset.view );
+// LB / RB, Q / E: the next section of the main menu
+function cycleSection( d ) {
+
+	const i = SECTIONS.indexOf( menuView );
+	showView( SECTIONS[ i < 0 ? ( d > 0 ? 0 : SECTIONS.length - 1 ) : ( i + d + SECTIONS.length ) % SECTIONS.length ] );
+
+}
+
+// from a tile or a career card: the garage with that car on the turntable (an open car becomes the one you drive)
+function peekCar( id ) { showView( 'garage' ); garagePick( id ); focusOn( document.querySelector( '.gcard[aria-pressed=true]' ) ); }
+// from a tile: the races screen with that event chosen
+function openEvent( cat, i ) { evCat = cat; store.set( 'evcat', cat ); evKey = cat + ':' + i; showView( 'modes' ); }
+
 $( 'u-sound' ).onclick = () => showView( 'settings', { tab: 'sound' } );
 $( 'u-acct' ).onclick = () => showView( 'settings', { tab: 'acct' } );
 // back: a detail page on a phone closes, a player goes back to its board, anything else to the main menu
@@ -1336,6 +1397,8 @@ function refreshAccount( msg ) {
 	$( 'ac-on' ).style.display = account.user ? '' : 'none';
 	$( 'ac-name' ).textContent = account.user || '';
 	$( 'u-acct' ).textContent = account.user || t( 'Logi sisse' ); $( 'u-acct' ).classList.toggle( 'on', !! account.user );
+	$( 'ux-name' ).textContent = account.user || t( 'Külaline' );
+	if ( hub && inMenu && menuView === 'home' ) hub.home();
 	let fnd = ''; try { if ( account.user && game.data ) fnd = `${t( 'Tase' )} ${xp.level} · ${t( titleOf( xp.level ) )} · ${xp.total.toLocaleString( 'et-EE' )} XP · ${t( 'Vaatekohad' )} ${game.found.views.size}/${game.views.length} · ${t( 'TLN-märgid' )} ${game.found.tokens.size}/${game.data.tokens.length}`; } catch { /* game not ready */ }
 	$( 'ac-msg' ).textContent = msg !== undefined ? msg : account.enabled ? ( account.user ? fnd : t( 'Logi sisse, et sinu ajad läheksid edetabelisse.' ) ) : t( 'Kontod ei ole veel sisse lülitatud.' );
 
@@ -1636,6 +1699,8 @@ function applyLang() {
 	refreshAccount();
 	if ( menuView === 'modes' ) buildModeList( false );
 	if ( menuView === 'boards' ) lbRedraw();
+	if ( menuView === 'home' && hub ) hub.home();
+	if ( menuView === 'career' && hub ) hub.career();
 	for ( const el of document.querySelectorAll( '[data-mp] .ctl button' ) ) el.setAttribute( 'aria-label', t( { prev: 'Eelmine lugu', play: 'Esita / paus', next: 'Järgmine lugu', shuf: 'Juhuslik järjestus', list: 'Esitusloend' }[ el.dataset.a ] ) );
 	for ( const el of document.querySelectorAll( '[data-mp]' ) ) { el.querySelector( '.pl h4' ).textContent = t( 'Esitusloend' ); el.querySelector( '.sk' ).setAttribute( 'aria-label', t( 'Loo asukoht' ) ); el.querySelector( '.vl' ).setAttribute( 'aria-label', t( 'Muusika' ) ); }
 	updateMiniPlayer();
@@ -1684,8 +1749,9 @@ addEventListener( 'keydown', e => {
 		const s = { ArrowLeft: - 1, ArrowRight: 1, KeyA: - 1, KeyD: 1 }[ e.code ];
 		if ( s ) { navSide( s ); e.preventDefault(); return; }
 		if ( e.code === 'Enter' || e.code === 'Space' ) { navOk(); e.preventDefault(); return; }
-		const tb = { KeyQ: - 1, PageUp: - 1, KeyE: 1, PageDown: 1 }[ e.code ];
-		if ( tb ) { cycleTabs( tb ); e.preventDefault(); return; }
+		const sec = { KeyQ: - 1, KeyE: 1 }[ e.code ], tb = { PageUp: - 1, PageDown: 1, BracketLeft: - 1, BracketRight: 1 }[ e.code ];
+		if ( sec && inMenu && ! paused ) { cycleSection( sec ); e.preventDefault(); return; }
+		if ( sec || tb ) { cycleTabs( sec || tb ); e.preventDefault(); return; }
 		if ( e.code === 'Escape' && paused ) pauseBack();
 		else if ( e.code === 'Escape' && inMenu && menuView !== 'home' ) menuBack();
 		return;
@@ -1721,7 +1787,7 @@ function pollPad( dt ) {
 	const b = i => gp.buttons[ i ] || { value: 0, pressed: false };
 	const edge = i => { const p = b( i ).pressed, was = padPrev[ i ]; padPrev[ i ] = p; return p && ! was; };
 	const ev = {};
-	for ( const i of [ 0, 1, 2, 3, 4, 5, 8, 9, 12, 13, 14, 15 ] ) ev[ i ] = edge( i );
+	for ( const i of [ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15 ] ) ev[ i ] = edge( i );
 
 	if ( mapOpen ) {
 
@@ -1751,8 +1817,12 @@ function pollPad( dt ) {
 		if ( v ) moveFocus( v );
 		if ( h ) navSide( h );
 		if ( ev[ 0 ] ) { audio.unlock(); navOk(); }
-		if ( ev[ 4 ] ) cycleTabs( - 1 );
-		if ( ev[ 5 ] ) cycleTabs( 1 );
+		// main menu: LB / RB walk the sections, LT / RT the tabs inside one. Pause menu: LB / RB are its tabs
+		const menu = inMenu && ! paused;
+		if ( ev[ 4 ] ) menu ? cycleSection( - 1 ) : cycleTabs( - 1 );
+		if ( ev[ 5 ] ) menu ? cycleSection( 1 ) : cycleTabs( 1 );
+		if ( ev[ 6 ] && menu ) cycleTabs( - 1 );
+		if ( ev[ 7 ] && menu ) cycleTabs( 1 );
 		if ( ev[ 1 ] && paused ) pauseBack();
 		else if ( ev[ 9 ] && paused ) setPaused( false );
 		else if ( ev[ 1 ] && inMenu && menuView !== 'home' ) menuBack();
@@ -2947,11 +3017,15 @@ const game = new Game( { scene, world, roads, vehicle, store, audio, mini, big, 
 	toast: t => toast( t ),
 	goTo: ( x, z, yaw ) => { keepYaw = yaw === undefined ? null : yaw; spawnAt( new THREE.Vector3( x, 0, z ) ); },
 		onMap: () => { miniFW = 0; },
+	onRun: () => hub && hub.runReset(),
+	onFinish: o => setTimeout( () => openResults( { ...o, car: vehicle.spec.id, again: () => game.startSprint( o.idx ) } ), 1500 ),
 	onTime: ( id, secs, car ) => { track( 'finish', id, car, secs, presetOf( S.aid ) === 'pro' ? 1 : 0 ); account.submit( id, secs, car, presetOf( S.aid ) ); },
 	onFound: ( kind, i ) => { if ( kind === 'view' ) account.found( [ i ], [] ); else { account.found( [], [ i ] ); badgeClaimed(); } },
 	onScore: ( board, v, car ) => { if ( ! /^(speed|drift)$/.test( board ) ) track( 'record', board, car, v ); account.score( board, v, car, presetOf( S.aid ) ); },
 	el: { mode: $( 'mode' ), pop: $( 'pop' ), count: $( 'count' ), card: $( 'card' ), flash: $( 'flash' ) } } );
 gameRef = game;
+hub = initHub( { $, game, xp, account, store, specOf, tokensFound, tokensAll, pathThumb, fmtTime, boardInfo, showView, peekCar, openEvent,
+	leaders: () => leadersNow(), districts: () => districtBadges(), carId: () => S.car } );
 
 // ---------- XP: the bar under the level chip, the +XP lines, the level-up banner, the sync with the account ----------
 // The ghost car: a see-through copy of a car model, one per car id
@@ -2990,6 +3064,7 @@ function xpChanged() {
 	}
 
 	$( 'ux-title' ).textContent = t( titleOf( xp.level ) );
+	$( 'ux-name' ).textContent = account.user || t( 'Külaline' );
 
 }
 
@@ -3592,6 +3667,7 @@ async function boot() {
 	game.onGymStart = () => airport.resetCones();
 	syncRecords();
 	started = true;
+	if ( inMenu && menuView === 'home' ) hub.home(); // the tiles need the tracks, which have just arrived
 	// parked cars load after the city is up, so they never hold back the start
 	setTimeout( () => roads.parked.load().catch( e => console.warn( 'parked cars', e ) ), 2500 );
 	goPlace( S.place );
@@ -3605,6 +3681,7 @@ function startGame() {
 	audio.unlock();
 	audio.nextTrack( true ); // a new song every time the drive starts
 	track( 'drive', S.car, presetOf( S.aid ), S.place );
+	store.set( 'played', true );
 	inMenu = false;
 	document.body.classList.remove( 'sub', 'detail-open', 'st-drive', ...VIEWS.map( n => 'view-' + n ) );
 	menuView = 'home'; intro = null;
@@ -3803,4 +3880,4 @@ if ( import.meta.env.DEV ) window.__tr = { game, vehicle, airport, structures, c
 boot();
 
 // test hooks
-window.__game = { xp, structures, streets, layout, placeWidgets, game, startGame, get inMenu() { return inMenu; }, audio, renderer, scene, camera, sun, openMap, closeMap, teleport, big, mini, orbit, get mapOpen() { return mapOpen; }, vehicle, world, roads, facades, ctl, keys, skids, CAR_SPECS, S, selectCar, setPaused, cycle, get car() { return car; }, get spawning() { return spawning; }, get paused() { return paused; } };
+window.__game = { openResults, get hub() { return hub; }, showView, xp, structures, streets, layout, placeWidgets, game, startGame, get inMenu() { return inMenu; }, audio, renderer, scene, camera, sun, openMap, closeMap, teleport, big, mini, orbit, get mapOpen() { return mapOpen; }, vehicle, world, roads, facades, ctl, keys, skids, CAR_SPECS, S, selectCar, setPaused, cycle, get car() { return car; }, get spawning() { return spawning; }, get paused() { return paused; } };

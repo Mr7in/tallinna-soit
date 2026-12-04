@@ -308,30 +308,31 @@
     <button class="tb-back nav" id="m-back" aria-label="Tagasi">‹</button>
     <div id="brand"><h1>Tallinn Racing</h1><div class="ver">05:00 · V19</div></div>
     <nav id="tabs" role="tablist" data-ptabs="main">
-      <button class="tab nav" role="tab" data-view="modes">Võidusõidud</button>
-      <button class="tab nav" role="tab" data-view="boards">Edetabelid</button>
+      <button class="tab nav" role="tab" data-view="home">Avaleht</button>
+      <button class="tab nav" role="tab" data-view="modes">Sõida</button>
       <button class="tab nav" role="tab" data-view="garage">Garaaž</button>
-      <button class="tab nav" role="tab" data-view="settings">Seaded</button>
+      <button class="tab nav" role="tab" data-view="career">Karjäär</button>
+      <button class="tab nav" role="tab" data-view="boards">Edetabelid</button>
     </nav>
     <div class="sp"></div>
     <div id="util">
       <button class="ubtn nav" id="u-sound" aria-label="Heli"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="mute" d="M16 9l5 6M21 9l-5 6"/></svg></button>
       <div class="langs"><button data-lang="et">ET</button><button data-lang="en">EN</button></div>
-      <div id="u-xp" title="XP"><span class="lv" id="ux-lv">1</span><div><small id="ux-title">Õpilasjuht</small><div class="tr"><i id="ux-fill"></i></div></div></div>
+      <button class="ui-player nav" id="u-xp" data-view="career" title="Karjäär"><span class="ui-lv" id="ux-lv">1</span><span class="who"><span class="l1"><b id="ux-name"></b><small id="ux-title">Õpilasjuht</small></span><span class="ui-bar"><i id="ux-fill"></i></span></span></button>
       <button class="ubtn txt nav" id="u-acct">Logi sisse</button>
+      <button class="ubtn nav" id="u-set" data-view="settings" aria-label="Seaded"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></button>
     </div>
   </header>
 
   <section class="screen" id="home">
-    <div class="panel">
-      <nav id="homenav">
-        <button class="big go nav" id="go"><b>Sõida</b><small id="go-sub"></small></button>
-        <button class="big nav" data-view="modes"><b>Võidusõidud</b><small>Ringrajad · Sprint · Drift · Hüpped · Avastused</small></button>
-        <button class="big nav" data-view="boards"><b>Edetabelid</b><small>Sinu kohad maailmas</small></button>
-        <button class="big nav" data-view="garage"><b>Garaaž</b><small>Auto, värv, veljed, numbrimärk</small></button>
-        <button class="big nav" data-view="settings"><b>Seaded</b><small>Juhiabid · Heli · Graafika · Konto</small></button>
+    <div class="hub">
+      <div class="hub-main">
+        <button class="ui-cta nav" id="go"><b id="go-b">Sõida</b><small id="go-sub"></small></button>
+        <button class="ui-cta2 nav" data-view="modes"><b>Vali võidusõit</b><small>Ringrajad · Sprint · Drift · Gymkhana · Hüpped</small></button>
+        <div class="ui-tile hub-daily" id="hub-daily"><div><span class="ui-label">Päeva boonus</span><b id="hd-txt"></b></div><em id="hd-xp"></em></div>
         <div id="hopts"></div>
-      </nav>
+      </div>
+      <div class="hub-tiles" id="hub-tiles"></div>
     </div>
   </section>
 
@@ -407,6 +408,10 @@
     <div id="gcars" role="listbox" aria-label="Auto"></div>
   </section>
 
+  <section class="screen" id="v-career">
+    <div class="scroll career" id="career"></div>
+  </section>
+
   <section class="screen" id="v-settings">
     <div class="panel">
       <div class="tabs" id="st-tabs" role="tablist" data-ptabs="st">
@@ -453,7 +458,7 @@
     </div>
   </section>
 
-  <footer id="hintbar"><span><kbd>↑</kbd><kbd>↓</kbd> Vali</span><span><kbd>←</kbd><kbd>→</kbd> Muuda</span><span><kbd>Q</kbd><kbd>E</kbd> Vaheleht</span><span><kbd>ENTER</kbd> Kinnita</span><span><kbd>ESC</kbd> Tagasi</span></footer>
+  <footer id="hintbar"><span><kbd>↑</kbd><kbd>↓</kbd> Vali</span><span><kbd>←</kbd><kbd>→</kbd> Muuda</span><span><kbd>Q</kbd><kbd>E</kbd> Jaotis</span><span><kbd>ENTER</kbd> Kinnita</span><span><kbd>ESC</kbd> Tagasi</span></footer>
 </div>
 
 <div id="loading"><img src="/loading-cars.jpg" alt="" width="1200" height="234" decoding="async" onload="this.classList.add('on')"><h1>Tallinn Racing</h1><div class="bar"><i id="loadbar"></i></div><small id="loadmsg">Laen linna</small></div>
@@ -490,6 +495,21 @@
       </div>
     </div>
     <button class="back nav" id="p-back" style="display:none">‹ Tagasi</button>
+  </div>
+</div>
+
+<div id="results" role="dialog" aria-modal="true">
+  <div class="rs-head"><span class="ui-label" id="rs-kind"></span><h1 id="rs-title"></h1></div>
+  <div class="rs-cols">
+    <div class="ui-tile"><span class="ui-label" id="rs-tl">Sinu aeg</span><b class="ui-hero" id="rs-time"></b><div class="rs-badge"><span class="ui-chip" id="rs-pb"></span><em id="rs-delta"></em></div><div class="sp"></div><div class="ui-stats" id="rs-stats"></div></div>
+    <div class="ui-tile"><span class="ui-label">Edetabel</span><div class="rs-rank"><b class="ui-hero" id="rs-rank"></b><span id="rs-of"></span></div><p id="rs-note"></p><div class="sp"></div><div class="ui-rows" id="rs-rows"></div></div>
+    <div class="ui-tile"><span class="ui-label">Teenitud</span><b class="ui-hero xp" id="rs-xp"></b><div class="ui-stats" id="rs-xpl"></div><div class="sp"></div><div class="rs-next" id="rs-next"><img id="rs-nimg" alt=""><div><div class="l1"><b id="rs-lv"></b><span id="rs-ncar"></span></div><span class="ui-bar lg"><i id="rs-bar"></i><u id="rs-bar2"></u></span><small id="rs-left"></small></div></div></div>
+  </div>
+  <div class="rs-acts">
+    <button class="ui-btn primary nav" id="rs-again">Uuesti</button>
+    <button class="ui-btn nav" id="rs-races">Vali võidusõit</button>
+    <button class="ui-btn nav" id="rs-garage">Vaheta autot</button>
+    <button class="ui-btn nav" id="rs-free">Vaba sõit</button>
   </div>
 </div>
 

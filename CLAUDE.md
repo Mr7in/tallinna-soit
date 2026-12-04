@@ -281,3 +281,30 @@
   in public/city (direction-aware, 18 m, height continuity), resamples at 5 m and puts a gate about every 350 m.
 - Rebuild after a new map version (pieces move): run build-tracks again and check that no point is off the road (it prints the count).
 - Leaderboards take any track id, so new circuits need no worker change.
+
+## Design system and the menu (Dec 2026)
+- Tokens and component classes: `src/ui.css` (`--ui-*`, `.ui-btn`, `.ui-tile`, `.ui-bar`, `.ui-car`, `.ui-lv`, `.ui-label`, `.ui-hero`, `.ui-chip`,
+  `.ui-stats`, `.ui-rows`). The brand book with the same tokens is the Claude Design System artifact "Tallinn Racing". Build every new
+  menu, pause page, overlay and HUD panel from these; do not add new colours or one-off button styles. `src/menu.css` is the older
+  layout (races, garage, settings, pause); the block at the end of ui.css keeps it on the same rules until those screens are rebuilt.
+- Rules: yellow (`--ui-focus`) is focus, the active tab, the ONE primary action of a screen, and XP. Red (`--ui-accent`) is brand only
+  (level badge, logo): never a button, a selected state or an error. Blue (`--ui-collect`) is collectibles. Panels are opaque
+  `--ui-surface`, never over the car. No gradients, glows, shadows or blur in new work. No text under 12 px. Pad first: every screen
+  works with D-pad + A/B; nothing is hover-only. Locked things say their condition ("Tase 11", "50 märki"), never just "locked".
+  No medals or grades (Martin: casual and fun). Sizes in rem (fitUI: 1rem = 14 px at 1440 x 810); check 5120 x 1440 and a phone.
+- Never name a class `.big` (menu.css has an old `all:unset` rule for it).
+- Sections (top bar, `SECTIONS` in main.js): Avaleht (`home`), Sõida (`modes`), Garaaž, Karjäär (`career`), Edetabelid (`boards`);
+  settings is the gear. LB / RB and Q / E walk the sections (`cycleSection`), LT / RT and PageUp / PageDown the tabs inside one
+  (`cycleTabs`); in the pause menu LB / RB stay its tabs.
+- `src/hub.js` (`initHub( c )`, `hub` in main.js): `home()` fills the four tiles (next XP car, next badge car, rival from the boards,
+  a track not driven yet), `career()` the profile, `show( o )` the results screen. Every string goes through `t()`; add the English
+  to the first line of EN in i18n.js.
+- Results screen (`openResults( o )`, #results): after a sprint's finish (Game `onFinish`), and for a circuit when the session is
+  ended from the pause menu with at least one lap (`circuitResult`); circuits are endless hot-lapping, so never after each lap.
+  It holds the game like the pause menu (`paused = true`, `hub.open`, `body.rs-open` hides the HUD); B / ESC leaves to free roam.
+  The XP shown is what the ledger gave since the run began (`hub.runReset` on Game `onRun`, `hub.runGain` from the ledger's gain).
+- Menu check without a GPU: `npx vite build && npx vite preview --port 4173`, then Playwright with Chrome
+  (`--use-angle=swiftshader --enable-unsafe-swiftshader`), set `__game.loadBudget = 400`, wait for #loading to hide or get the class
+  `gate` (then press a key); about 3.5 minutes to load. `__game.showView( id )`, `__game.openResults( o )`, `__game.hub`.
+- Still to do (plan in the project doc `claude/menuu-overhaul-skoop.md`): the garage (thumbnail grid in groups, preload and cache of
+  models), the races screen as picture tiles, camera travel between sections, menu sounds, thumbnails for the ten starter cars.

@@ -248,7 +248,8 @@ export class Game {
 		const gates = T.gates.map( k => { const a = Math.max( 0, k - 1 ), b = Math.min( n - 1, k + 1 ); return { x: P[ k * 3 ], z: P[ k * 3 + 1 ], y: P[ k * 3 + 2 ], yaw: Math.atan2( P[ b * 3 ] - P[ a * 3 ], P[ b * 3 + 1 ] - P[ a * 3 + 1 ] ) }; } );
 		const b = this.best( T.id );
 		if ( T.gym && this.onGymStart ) this.onGymStart();
-		this.run = { type: 'circuit', idx: i, rev: reverse, T, gates, next: 1, lap: 0, t: 0, total: 0, laps: [], splits: [], best: b, ghost: null, rival: null, rec: [], recT: 0, state: 'spawn', count: 0, side: null, last: 0, turns: this.turnsOf( T ), prog: 0 };
+		this.run = { type: 'circuit', idx: i, rev: reverse, T, gates, next: 1, lap: 0, t: 0, total: 0, laps: [], splits: [], best: b, pb0: b ? b.t : null, ghost: null, rival: null, rec: [], recT: 0, state: 'spawn', count: 0, side: null, last: 0, turns: this.turnsOf( T ), prog: 0 };
+		this.onRun && this.onRun();
 		this.pickGhost( this.run, T.id );
 		// start a little before the line
 		const g0 = gates[ 0 ];
@@ -265,6 +266,7 @@ export class Game {
 		if ( ! S ) return;
 		const id = S.id || 'sprint.' + i;
 		this.run = { type: 'sprint', S, t: 0, best: this.best( id ), id, state: 'spawn', count: 0, ghost: null, rival: null, rec: [], recT: 0 };
+		this.onRun && this.onRun();
 		this.pickGhost( this.run, id );
 		// start along the street (a[3]), else towards the finish
 		this.goTo( S.a[ 0 ], S.a[ 1 ], S.a[ 3 ] !== undefined ? S.a[ 3 ] : Math.atan2( S.b[ 0 ] - S.a[ 0 ], S.b[ 1 ] - S.a[ 1 ] ) );
@@ -531,7 +533,7 @@ export class Game {
 		if ( r.state === 'run' && ! this.hold ) this.record( r, dt );
 		if ( r.state === 'run' && r.dist < 16 && Math.abs( p.y - b[ 2 ] ) < 8 ) {
 
-			const t = r.t, isBest = ! r.best || t < r.best.t;
+			const t = r.t, isBest = ! r.best || t < r.best.t, prev = r.best ? r.best.t : null;
 			r.hadBest = !! r.best;
 			this.finishXp( r, t, ( r.S.air || 1000 ) * 1.3 / 1000, isBest );
 			if ( isBest ) { r.best = { t, car: this.vehicle.spec.id }; this.store.set( 'best.' + r.id, r.best ); this.saveGhost( r.id, r.rec, t, this.vehicle.spec.id ); }
@@ -540,6 +542,7 @@ export class Game {
 			this.audio.bov && this.audio.bov( 1 );
 			r.state = 'done';
 			this.result = { name: r.S.name, t, best: r.best.t };
+			this.onFinish && this.onFinish( { kind: 'sprint', id: r.id, name: r.S.name, t, prev, isBest, pen: r.pen || 0, idx: this.data.sprints.indexOf( r.S ) } );
 			setTimeout( () => { if ( this.run === r ) this.stop(); }, 4200 );
 
 		}
