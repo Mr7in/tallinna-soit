@@ -1058,7 +1058,12 @@ export class Roads {
 				if ( i === 0 && ( j & 7 ) === 0 && tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 				const k = j * N + i, v = V[ k ];
 				if ( v === undefined || v !== v ) continue;
-				if ( W.height( ox + i + 0.5, oz - j - 0.5 ) < v + 5.4 ) { data[ k * 4 ] = 255; any = true; }
+				// the ground mesh is a 5 m grid: between a point down in the cutting and one up on the surface it slopes through
+				// the tunnel box. So the lowest ground within a grid step decides, not the ground right here.
+				const gx = ox + i + 0.5, gz = oz - j - 0.5;
+				const low = Math.min( W.height( gx, gz ), W.heightSmooth( gx, gz ), W.height( gx - 5, gz ), W.height( gx + 5, gz ), W.height( gx, gz - 5 ), W.height( gx, gz + 5 ),
+					W.height( gx - 5, gz - 5 ), W.height( gx + 5, gz - 5 ), W.height( gx - 5, gz + 5 ), W.height( gx + 5, gz + 5 ) );
+				if ( low < v + 5.4 ) { data[ k * 4 ] = 255; any = true; }
 
 			}
 

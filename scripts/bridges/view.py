@@ -22,6 +22,7 @@ JS = """async ([spec, W, H]) => {
   cam.fov = 60; cam.aspect = W / H; cam.near = 0.3; cam.far = 4000; cam.up.set(0, 1, 0);
   cam.position.set(x + Math.sin(az) * Math.cos(el) * d, y0 + dy + Math.sin(el) * d, z + Math.cos(az) * Math.cos(el) * d); cam.lookAt(x, y0 + dy, z); }
  cam.updateProjectionMatrix();
+ if (window.__pre) (new Function('g', window.__pre))(g);
  g.renderer.setSize(W, H, false); g.renderer.render(g.scene, cam);
  return g.renderer.domElement.toDataURL('image/jpeg', 0.9);
 }"""
@@ -38,6 +39,7 @@ async def main():
             await pg.evaluate("() => window.__game.startGame()")
             await pg.wait_for_timeout(1000)
             if not await pg.evaluate("() => window.__game.inMenu || !!window.__game.spawning"): break
+        if os.environ.get('PRE'): await pg.evaluate('p => { window.__pre = p }', os.environ['PRE'])
         for i, s in enumerate(SPECS):
             url = await pg.evaluate(JS, [s, W, H])
             open(f'{PREFIX}-{i}.jpg', 'wb').write(base64.b64decode(url.split(',')[1]))

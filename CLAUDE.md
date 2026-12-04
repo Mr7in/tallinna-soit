@@ -371,3 +371,10 @@
   `npm i --no-save @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions meshoptimizer sharp`).
   Brand colours were checked on the chains' own sites: Olerex yellow with a red band, Terminal teal, Jetoil red, Krooning
   green with a yellow band, Eesti Gaas / Elenger blue, Premium 7 red. Names are plain lettering, never the chains' logos.
+- Tunnel mouths (roads.js, "tunnel mouths: where the ground would hang into the tunnel"): the ground is cut out of the tunnel box
+  where the lowest ground within one 5 m grid step (not only the ground right there) is under the ceiling; the mesh slopes
+  between a point in the cutting and one on the surface and used to hang into the tube as green and grey shards.
+  Looking into a mouth you see the ceiling coming down: the tunnel drops at 7 % from its mouths.
+- scripts/bridges/view.py: `PRE="<js using g>"` runs before the picture (e.g. `g.roads.group.visible=false`; the streets are a
+  child of `g.world.group`). For a mouth: target the `tm` point, azimuth against its direction, `dy` about -4.5 when the
+  camera should stand on the cutting's floor.
