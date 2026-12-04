@@ -552,6 +552,7 @@ export class Roads {
 		this.mats.sleeper = new THREE.MeshLambertMaterial( { color: 0x5b4b3d, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 0.5, polygonOffsetUnits: - 4 } );
 		world.barrier = ( p, n ) => this.barrier( p, n );
 		this.mats.tunnel =  new THREE.MeshLambertMaterial( { color: 0x8d8f8c, emissive: 0x23221f, side: THREE.DoubleSide } );
+		this.mats.rwall = new THREE.MeshLambertMaterial( { color: 0xb4b2ab, emissive: 0x34332f, side: THREE.DoubleSide } ); // retaining walls: light concrete
 		this.time = { value: 0 };
 
 	}
@@ -665,7 +666,7 @@ export class Roads {
 		const B = {
 			asphalt: new Builder( W, 4 ), parking: new Builder( W, 4 ), walk: new Builder( W, 4 ), paving: new Builder( W, 2.4 ), cobble: new Builder( W, 2 ),
 			gravel: new Builder( W, 3 ), sand: new Builder( W, 3.4 ), turf: new Builder( W, 3 ), kerb: new Builder( W, 1 ), mark: new Builder( W, 1 ), iron: new Builder( W, 1 ),
-			rail: new Builder( W, 1 ), sleeper: new Builder( W, 1 ), tunnel: new Builder( W, 3 ), wear: new Builder( W, 2 ),
+			rail: new Builder( W, 1 ), sleeper: new Builder( W, 1 ), tunnel: new Builder( W, 3 ), rwall: new Builder( W, 3 ), wear: new Builder( W, 2 ),
 		};
 		// junction lookup (this chunk); markings and kerbs stop short of junctions
 		const J = d.j || [], JS = 5;
@@ -937,49 +938,118 @@ export class Roads {
 		c.surf = ras; c.up = raisedMask; c.roadY = LV[ 0 ]; c.deck = LV[ 1 ]; c.tun = LV[ 2 ]; c.walls = walls.length ? walls : null;
 		yield; if ( ! c.alive ) return;
 		// ---- the ground takes the shape of the streets: raised or cut to the road, blending out over 12 m ----
-		if ( LV[ 0 ] ) {
+		// Retaining walls (d.rw, prepare-extra): a street on an embankment or in a cutting with no room for a bank. Outside a
+		// wall the ground stays the terrain (a strip of cells seeded with no offset), so the bank does not spread onto the street
+		// beside it. The ground mesh (5 m) cannot show a wall, so for the picture the walled street's own cells do not shape the
+		// ground at all (c.vadj): it lies flat at the foot of the wall, and in a cutting it is cut away (mask) to show the floor.
+		const RW = d.rw && d.rw.length ? d.rw : null;
+		let seedRW = null, seedY = null, corr = null, corrY = null, seedP = null, seedPY = null, seedPO = null;
+		if ( RW && LV[ 0 ] ) {
+
+			const V = LV[ 0 ];
+			seedRW = new Uint8Array( N * N ); seedY = new Float32Array( N * N ); corr = new Uint8Array( N * N ); corrY = new Float32Array( N * N ).fill( 1e9 ); seedP = new Uint8Array( N * N ); seedPY = new Float32Array( N * N ); seedPO = new Float32Array( N * N ); // corr: 1 walled street, 2 walled street in a cutting
+			const band = ( ax, az, bx, bz, o0, o1, fn ) => {
+
+				// cells between lateral offsets o0..o1 (outside positive) of the wall segment a -> b
+				const l = Math.hypot( bx - ax, bz - az ) || 1, ux = ( bx - ax ) / l, uz = ( bz - az ) / l, lx = uz, lz = - ux;
+				const xs = [ ax + lx * o0, ax + lx * o1, bx + lx * o0, bx + lx * o1 ], zs = [ az + lz * o0, az + lz * o1, bz + lz * o0, bz + lz * o1 ];
+				const [ i0, j1 ] = cell( Math.min( ...xs ), Math.min( ...zs ) ), [ i1, j0 ] = cell( Math.max( ...xs ), Math.max( ...zs ) );
+				for ( let j = Math.max( 0, Math.floor( j0 ) ); j <= Math.min( N - 1, Math.ceil( j1 ) ); j ++ ) for ( let i = Math.max( 0, Math.floor( i0 ) ); i <= Math.min( N - 1, Math.ceil( i1 ) ); i ++ ) {
+
+					const x = ox + i + 0.5, z = oz - j - 0.5, t = ( x - ax ) * ux + ( z - az ) * uz, o = ( x - ax ) * lx + ( z - az ) * lz;
+					if ( t < - 0.5 || t > l + 0.5 || o < o0 || o > o1 ) continue;
+					fn( j * N + i, x, z, o, t / l );
+
+				}
+
+			};
+
+			// outside first (all walls), then inside, where no wall's outside is
+			for ( let pass = 0; pass < 2; pass ++ ) for ( let k = 0; k < RW.length; k += 8 ) {
+
+				const ax = RW[ k ], az = RW[ k + 1 ], ay = RW[ k + 2 ], bx = RW[ k + 3 ], bz = RW[ k + 4 ], by = RW[ k + 5 ], fy = RW[ k + 6 ], room = RW[ k + 7 ];
+				// outside: the ground at the level found there (a street beside a ramp, the ground over a cutting), 15 m out at
+				// least: the smoothed terrain model spreads a bank about that far
+				if ( pass === 0 ) band( ax, az, bx, bz, 0.3, Math.max( 15, Math.abs( room ) + 6 ), ( q, x, z ) => { if ( V[ q ] !== V[ q ] ) { seedRW[ q ] = 1; seedY[ q ] = fy - W.smoothAt( x, z ); } } );
+				// inside: the walled street. Between its kerb and the wall (and between two carriageways in one cutting or on one
+				// bank) the ground is at the street's own level, for driving and for what lies on the ground
+				else band( ax, az, bx, bz, - 22, 0.3, ( q, x, z, o, t ) => {
+
+					if ( seedRW[ q ] ) return;
+					const own = V[ q ] !== V[ q ], yw = ay + ( by - ay ) * t, y = own ? ( o > - 16 ? yw : NaN ) : V[ q ];
+					if ( y !== y ) return;
+					// corr: 1 walled street (on a bank or beside a lower one), 2 in a cutting
+					if ( o > - 1.2 || Math.abs( y - fy ) > 0.8 ) { corr[ q ] = Math.max( corr[ q ], y < fy - 0.5 ? 2 : 1 ); corrY[ q ] = Math.min( corrY[ q ], fy ); }
+					if ( own && Math.abs( yw - fy ) > 0.8 && ( ! seedP[ q ] || o > seedPO[ q ] ) ) { seedP[ q ] = 1; seedPO[ q ] = o; seedPY[ q ] = yw - W.smoothAt( x, z ); }
+
+				} );
+				if ( ( k / 8 & 3 ) === 3 && tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
+
+			}
+
+		}
+
+		// two-pass chamfer distance transform that carries the height offset of the nearest source cell; returns the
+		// offset blended out over 12 m (null when nothing moves)
+		const spread = function* ( use, phys = false ) {
 
 			const V = LV[ 0 ], dist = new Float32Array( N * N ).fill( 1e9 ), del = new Float32Array( N * N );
 			let any = false;
 			for ( let j = 0; j < N; j ++ ) for ( let i = 0; i < N; i ++ ) {
 
-				if ( i === 0 && ( j & 1 ) === 0 && tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
+				if ( i === 0 && ( j & 1 ) === 0 && tick() ) { yield; if ( ! c.alive ) return null; sliceT = performance.now(); }
 				const k = j * N + i, v = V[ k ];
-				if ( v !== v ) continue;
+				if ( phys && seedP && seedP[ k ] ) { dist[ k ] = 0; del[ k ] = seedPY[ k ]; any = true; continue; }
+				if ( seedRW && seedRW[ k ] ) { dist[ k ] = 0; del[ k ] = seedY[ k ]; if ( Math.abs( seedY[ k ] ) > 0.03 ) any = true; continue; }
+				if ( v !== v || ! use( k ) ) continue;
 				const dl = v - W.smoothAt( ox + i + 0.5, oz - j - 0.5 );
 				dist[ k ] = 0; del[ k ] = dl;
 				if ( Math.abs( dl ) > 0.03 ) any = true;
 
 			}
 
-			if ( any ) {
+			if ( ! any ) return null;
+			yield; if ( ! c.alive ) return null;
+			const relax = ( k, k2, w ) => { const dd = dist[ k2 ] + w; if ( dd < dist[ k ] ) { dist[ k ] = dd; del[ k ] = del[ k2 ]; } };
+			for ( let j = 0; j < N; j ++ ) for ( let i = 0; i < N; i ++ ) {
+
+				if ( i === 0 && ( j & 1 ) === 0 && tick() ) { yield; if ( ! c.alive ) return null; }
+				const k = j * N + i;
+				if ( i > 0 ) relax( k, k - 1, 1 );
+				if ( j > 0 ) { relax( k, k - N, 1 ); if ( i > 0 ) relax( k, k - N - 1, 1.414 ); if ( i < N - 1 ) relax( k, k - N + 1, 1.414 ); }
+
+			}
+
+			yield; if ( ! c.alive ) return null;
+			for ( let j = N - 1; j >= 0; j -- ) for ( let i = N - 1; i >= 0; i -- ) {
+
+				if ( i === 0 && ( j & 1 ) === 0 && tick() ) { yield; if ( ! c.alive ) return null; }
+				const k = j * N + i;
+				if ( i < N - 1 ) relax( k, k + 1, 1 );
+				if ( j < N - 1 ) { relax( k, k + N, 1 ); if ( i < N - 1 ) relax( k, k + N + 1, 1.414 ); if ( i > 0 ) relax( k, k + N - 1, 1.414 ); }
+
+			}
+
+			yield; if ( ! c.alive ) return null;
+			const adj = new Float32Array( N * N );
+			for ( let k = 0; k < N * N; k ++ ) { if ( ( k & 8191 ) === 8191 && tick() ) { yield; if ( ! c.alive ) return null; } const t = Math.min( 1, dist[ k ] / 12 ); adj[ k ] = del[ k ] * ( 1 - t * t * ( 3 - 2 * t ) ); }
+			return adj;
+
+		};
+
+		if ( LV[ 0 ] ) {
+
+			c.adj = yield* spread( () => true, true );
+			if ( ! c.alive ) return;
+			if ( corr ) {
 
 				yield; if ( ! c.alive ) return;
-				// two-pass chamfer distance transform that carries the height offset of the nearest street cell
-				const relax = ( k, k2, w ) => { const dd = dist[ k2 ] + w; if ( dd < dist[ k ] ) { dist[ k ] = dd; del[ k ] = del[ k2 ]; } };
-				for ( let j = 0; j < N; j ++ ) for ( let i = 0; i < N; i ++ ) {
-
-					if ( i === 0 && ( j & 1 ) === 0 && tick() ) { yield; if ( ! c.alive ) return; }
-					const k = j * N + i;
-					if ( i > 0 ) relax( k, k - 1, 1 );
-					if ( j > 0 ) { relax( k, k - N, 1 ); if ( i > 0 ) relax( k, k - N - 1, 1.414 ); if ( i < N - 1 ) relax( k, k - N + 1, 1.414 ); }
-
-				}
-
-				yield; if ( ! c.alive ) return;
-				for ( let j = N - 1; j >= 0; j -- ) for ( let i = N - 1; i >= 0; i -- ) {
-
-					if ( i === 0 && ( j & 1 ) === 0 && tick() ) { yield; if ( ! c.alive ) return; }
-					const k = j * N + i;
-					if ( i < N - 1 ) relax( k, k + 1, 1 );
-					if ( j < N - 1 ) { relax( k, k + N, 1 ); if ( i < N - 1 ) relax( k, k + N + 1, 1.414 ); if ( i > 0 ) relax( k, k + N - 1, 1.414 ); }
-
-				}
-
-				yield; if ( ! c.alive ) return;
-				const adj = new Float32Array( N * N );
-				for ( let k = 0; k < N * N; k ++ ) { if ( ( k & 8191 ) === 8191 && tick() ) { yield; if ( ! c.alive ) return; } const t = Math.min( 1, dist[ k ] / 12 ); adj[ k ] = del[ k ] * ( 1 - t * t * ( 3 - 2 * t ) ); }
-				c.adj = adj;
+				const A = ( yield* spread( k => ! corr[ k ] ) ) || new Float32Array( N * N );
+				if ( ! c.alive ) return;
+				// under a walled street the ground lies at the lowest foot of its walls: a mesh vertex in there must not stand
+				// higher than the ground outside, or its triangles show past the wall
+				for ( let j = 0; j < N; j ++ ) for ( let i = 0; i < N; i ++ ) { const k = j * N + i; if ( corr[ k ] === 1 && corrY[ k ] < 1e8 ) A[ k ] = corrY[ k ] - W.smoothAt( ox + i + 0.5, oz - j - 0.5 ); }
+				c.vadj = A; c.corr = corr;
 
 			}
 
@@ -987,20 +1057,87 @@ export class Roads {
 
 		yield; if ( ! c.alive ) return;
 		// tunnel mouths: where the ground would hang into the tunnel, it is cut away
-		if ( LV[ 2 ] ) {
+		if ( LV[ 2 ] || corr ) {
 
-			const V = LV[ 2 ], data = new Uint8Array( N * N * 4 );
+			const V = LV[ 2 ] || new Float32Array( 0 ), data = new Uint8Array( N * N * 4 );
 			let any = false;
+			if ( corr ) for ( let k = 0; k < N * N; k ++ ) if ( corr[ k ] >= 2 ) { data[ k * 4 ] = 255; any = true; }
 			for ( let j = 0; j < N; j ++ ) for ( let i = 0; i < N; i ++ ) {
 
 				if ( i === 0 && ( j & 7 ) === 0 && tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 				const k = j * N + i, v = V[ k ];
-				if ( v !== v ) continue;
+				if ( v === undefined || v !== v ) continue;
 				if ( W.height( ox + i + 0.5, oz - j - 0.5 ) < v + 5.4 ) { data[ k * 4 ] = 255; any = true; }
 
 			}
 
 			if ( any ) { c.mask = new THREE.DataTexture( data, N, N ); c.mask.needsUpdate = true; W.setMask( key, c.mask ); }
+
+		}
+
+		// retaining walls: concrete from below the foot to a parapet over the street (or a lip over the cutting), solid
+		// (c.rwb: ax, az, bx, bz, bottom, top per segment, for barrier()); a segment is drawn in the chunk of its middle
+		if ( RW ) {
+
+			const rwb = [], cx0 = ox, cz1 = oz;
+			const ends = ( y, g ) => [ Math.min( y, g ) - 5, Math.max( y + 0.95, g + 0.35 ) ]; // the foot goes deep: the ground beside it may dip
+			for ( let k = 0; k < RW.length; k += 8 ) {
+
+				const ax = RW[ k ], az = RW[ k + 1 ], ay = RW[ k + 2 ], bx = RW[ k + 3 ], bz = RW[ k + 4 ], by = RW[ k + 5 ], fy = RW[ k + 6 ], abut = RW[ k + 7 ] < 0;
+				const l = Math.hypot( bx - ax, bz - az ) || 1, lx = ( bz - az ) / l, lz = - ( bx - ax ) / l;
+				let [ a0, a1 ] = ends( ay, fy ), [ b0, b1 ] = ends( by, fy );
+				if ( abut ) { a1 = ay - 0.12; b1 = by - 0.12; } // an abutment: up to just under the street that runs on onto the deck
+				rwb.push( ax, az, bx, bz, Math.min( a0, b0 ), Math.max( a1, b1 ) );
+				const mx = ( ax + bx ) / 2, mz = ( az + bz ) / 2;
+				if ( mx < cx0 || mx >= cx0 + 250 || mz > cz1 || mz <= cz1 - 250 ) continue;
+				const T = B.rwall, e = 0.05; // a hair longer, so segments meet on a bend
+				const ux = ( bx - ax ) / l * e, uz = ( bz - az ) / l * e;
+				for ( const [ o, top ] of [ [ 0.2, true ], [ - 0.2, false ] ] ) {
+
+					const p0 = T.v( ax + lx * o - ux, az + lz * o - uz, 0, a0 ), p1 = T.v( bx + lx * o + ux, bz + lz * o + uz, 0, b0 );
+					const q0 = T.v( ax + lx * o - ux, az + lz * o - uz, 0, a1 ), q1 = T.v( bx + lx * o + ux, bz + lz * o + uz, 0, b1 );
+					T.quad( p0, p1, q1, q0 );
+
+				}
+
+				// in a cutting: a strip of floor along the foot (the map's surfaces stop short of the wall)
+				if ( fy > Math.max( ay, by ) + 0.5 ) {
+
+					const f0 = T.v( ax - ux, az - uz, 0.02, ay ), f1 = T.v( bx + ux, bz + uz, 0.02, by );
+					const g0 = T.v( ax - lx * 1.4 - ux, az - lz * 1.4 - uz, 0.02, ay ), g1 = T.v( bx - lx * 1.4 + ux, bz - lz * 1.4 + uz, 0.02, by );
+					T.quad( g0, g1, f1, f0 );
+
+				}
+
+				// the coping on top, wider to the outside (it covers the ground's edge over a cutting)
+				const c0 = T.v( ax - lx * 0.25 - ux, az - lz * 0.25 - uz, 0, a1 ), c1 = T.v( bx - lx * 0.25 + ux, bz - lz * 0.25 + uz, 0, b1 );
+				const d0 = T.v( ax + lx * 0.7 - ux, az + lz * 0.7 - uz, 0, a1 ), d1 = T.v( bx + lx * 0.7 + ux, bz + lz * 0.7 + uz, 0, b1 );
+				T.quad( c0, c1, d1, d0 );
+
+			}
+
+			c.rwb = rwb;
+
+		}
+
+		// tunnel mouths: the head wall over the opening, from the tunnel roof up to the ground above it
+		for ( let k = 0, M = d.tm || []; k < M.length; k += 6 ) {
+
+			const x = M[ k ], z = M[ k + 1 ], y = M[ k + 2 ], ux = M[ k + 3 ], uz = M[ k + 4 ], hw = M[ k + 5 ];
+			const g = Math.max( W.smoothAt( x + ux * 4, z + uz * 4 ), W.smoothAt( x - ux * 2, z - uz * 2 ) );
+			if ( g < y + 5.1 ) continue;
+			const lx = uz, lz = - ux, T = B.rwall, top = g + 0.4;
+			for ( const o of [ 0, 0.5 ] ) {
+
+				const p0 = T.v( x + lx * ( hw + 0.4 ) + ux * o, z + lz * ( hw + 0.4 ) + uz * o, 0, y + 4.9 ), p1 = T.v( x - lx * ( hw + 0.4 ) + ux * o, z - lz * ( hw + 0.4 ) + uz * o, 0, y + 4.9 );
+				const q0 = T.v( x + lx * ( hw + 0.4 ) + ux * o, z + lz * ( hw + 0.4 ) + uz * o, 0, top ), q1 = T.v( x - lx * ( hw + 0.4 ) + ux * o, z - lz * ( hw + 0.4 ) + uz * o, 0, top );
+				T.quad( p0, p1, q1, q0 );
+
+			}
+
+			const c0 = T.v( x + lx * ( hw + 0.4 ), z + lz * ( hw + 0.4 ), 0, top ), c1 = T.v( x - lx * ( hw + 0.4 ), z - lz * ( hw + 0.4 ), 0, top );
+			const d0 = T.v( x + lx * ( hw + 0.4 ) + ux * 0.5, z + lz * ( hw + 0.4 ) + uz * 0.5, 0, top ), d1 = T.v( x - lx * ( hw + 0.4 ) + ux * 0.5, z - lz * ( hw + 0.4 ) + uz * 0.5, 0, top );
+			T.quad( c0, c1, d1, d0 );
 
 		}
 
@@ -1348,12 +1485,13 @@ export class Roads {
 		// ---- paint traced from the orthophoto: lines, zebra stripes and stop lines, arrows, and the darker wheel tracks ----
 		if ( PT ) {
 
-			const RY = LV[ 0 ], DY = LV[ 1 ];
+			const RY = LV[ 0 ], DY = LV[ 1 ], TY = LV[ 2 ];
 			// the street's own height under the paint (1 m raster of the drawn carriageway), the ground where there is none
+			// (a line along a tunnel is on the tunnel's floor, not on the ground above it)
 			const yAt = ( x, z ) => {
 
 				const fi = x - ox - 0.5, fj = oz - z - 0.5, i = Math.max( 0, Math.min( N - 2, Math.floor( fi ) ) ), j = Math.max( 0, Math.min( N - 2, Math.floor( fj ) ) );
-				for ( const V of [ RY, DY ] ) {
+				for ( const V of [ RY, DY, TY ] ) {
 
 					if ( ! V ) continue;
 					const a = V[ j * N + i ], b = V[ j * N + i + 1 ], c2 = V[ ( j + 1 ) * N + i ], e = V[ ( j + 1 ) * N + i + 1 ];
@@ -1482,7 +1620,7 @@ export class Roads {
 		}
 
 		yield; if ( ! c.alive ) return;
-		const order = { parking: 1, walk: 1, iron: 5, gravel: 1, sand: 1, turf: 1, paving: 2, cobble: 2, asphalt: 3, wear: 4, kerb: 4, mark: 5, rail: 5, sleeper: 2, tunnel: 4 };
+		const order = { parking: 1, walk: 1, iron: 5, gravel: 1, sand: 1, turf: 1, paving: 2, cobble: 2, asphalt: 3, wear: 4, kerb: 4, mark: 5, rail: 5, sleeper: 2, tunnel: 4, rwall: 4 };
 		for ( const k in B ) {
 			if ( tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 
@@ -1505,7 +1643,7 @@ export class Roads {
 
 				const [ x, z, yaw, half, bot, top ] = PR.slice( k, k + 6 ), ux = Math.sin( yaw ), uz = Math.cos( yaw );
 				const BEAM = 0.8, nc = Math.max( 2, Math.round( ( half * 2 - 1.4 ) / 4.2 ) + 1 );
-				for ( let q = 0; q < nc; q ++ ) { const e = nc === 1 ? 0 : ( - half + 0.9 ) + ( half * 2 - 1.8 ) * q / ( nc - 1 ); cols.push( x + ux * e, z + uz * e, bot, top - BEAM ); }
+				for ( let q = 0; q < nc; q ++ ) { const e = nc === 1 ? 0 : ( - half + 0.9 ) + ( half * 2 - 1.8 ) * q / ( nc - 1 ), px = x + ux * e, pz = z + uz * e; cols.push( px, pz, Math.min( bot, W.heightSmooth( px, pz ) - 0.3 ), top - BEAM ); } // down to the ground as drawn (beside a retaining wall it lies lower than the map build thought)
 				beams.push( x, z, yaw, half + 0.35, top - BEAM, top );
 
 			}
@@ -1897,6 +2035,18 @@ export class Roads {
 
 	}
 
+	// the same for the picture: beside a retaining wall the ground mesh lies at the wall's foot (c.vadj). Things drawn on
+	// the ground (areas, paths: cut = true) lie in a cutting on its floor, where the ground mesh is cut away.
+	visAdjAt( x, z, cut = false ) {
+
+		const c = this.at( x, z );
+		if ( ! c ) return 0;
+		let A = c.vadj || c.adj;
+		if ( cut && c.corr ) { const i = Math.max( 0, Math.min( 249, Math.floor( this._fx ) ) ), j = Math.max( 0, Math.min( 249, Math.floor( this._fy ) ) ); if ( c.corr[ j * 250 + i ] === 2 ) A = c.adj; }
+		return A ? this.sample( A, this._fx, this._fy ) : 0;
+
+	}
+
 	// height of the driving surface under yRef: bridge deck, tunnel floor or street; null off the roads
 	driveY( x, z, yRef ) {
 
@@ -1967,6 +2117,21 @@ export class Roads {
 			// out through the nearer face (the long sides, or round the end of the row)
 			if ( ea > ec ) { const pen = 0.62 - ea; if ( pen > best ) { best = pen; const sg = Math.sign( al ) || 1; n.set( ux * sg, 0, uz * sg ); } }
 			else { const pen = 0.62 - ec; if ( pen > best ) { best = pen; const sg = Math.sign( ac ) || 1; n.set( uz * sg, 0, - ux * sg ); } }
+
+		}
+
+		// retaining walls: a slab 0.4 m thick from foot to top
+		if ( c.rwb ) for ( let k = 0, R = c.rwb; k < R.length; k += 6 ) {
+
+			if ( p.y < R[ k + 4 ] - 0.6 || p.y > R[ k + 5 ] + 0.3 ) continue;
+			const ax = R[ k ], az = R[ k + 1 ], dx = R[ k + 2 ] - ax, dz = R[ k + 3 ] - az, l2 = dx * dx + dz * dz;
+			if ( l2 < 0.01 ) continue;
+			const t = ( ( p.x - ax ) * dx + ( p.z - az ) * dz ) / l2;
+			if ( t < - 0.02 || t > 1.02 ) continue;
+			const l = Math.sqrt( l2 ), sx = dz / l, sz = - dx / l, dl = ( p.x - ax ) * sx + ( p.z - az ) * sz;
+			const pen = 0.62 + 0.2 - Math.abs( dl );
+			if ( pen <= best ) continue;
+			best = pen; const sg = Math.sign( dl ) || 1; n.set( sx * sg, 0, sz * sg );
 
 		}
 

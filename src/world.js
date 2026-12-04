@@ -419,7 +419,9 @@ export class World {
 
 	heightRaw( x, z ) { return this.sample( x, z, false ); }
 
-	heightSmooth( x, z ) { return this.height( x, z ); }
+	// for drawing things that lie on the ground (areas, paths): the ground as it is drawn (beside a retaining wall the
+	// picture's ground lies at the wall's foot, see roads.js c.vadj)
+	heightSmooth( x, z ) { return this.roads ? this.sample( x, z, true ) + this.roads.visAdjAt( x, z, true ) : this.height( x, z ); }
 
 	// smoothed terrain before the streets shape it
 	smoothAt( x, z ) { return this.sample( x, z, true ); }
@@ -519,7 +521,7 @@ export class World {
 	// height of the ground photo: a little below the terrain, and well below any street drawn on top
 	visGround( x, z ) {
 
-		const h = this.height( x, z ) - GROUND_SINK;
+		const h = ( this.roads ? this.sample( x, z, true ) + this.roads.visAdjAt( x, z ) : this.height( x, z ) ) - GROUND_SINK;
 		// under water the ground drops away, so the water surface always shows; only well inside the water
 		// does it drop deep (the ground mesh is coarse: a deep drop at the shore would show as a trench)
 		const R = this.roads;

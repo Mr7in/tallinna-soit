@@ -1,4 +1,4 @@
-# Surface model (DSM, 1 m, Maa- ja Ruumiamet geoportal, 1 km sheets NNNEEE) around every bridge of the map: the lidar surface
+# Surface model (DSM, 1 m, Maa- ja Ruumiamet geoportal, 1 km sheets NNNEEE) around every bridge and street tunnel of the map: the lidar surface
 # has the bridge decks and their ramps on it, which the 5 m terrain model and the flat-topped 3D structure blocks do not.
 # Writes $CITY_CACHE/dsm/<sheet>.tif and $CITY_CACHE/dsm-bridges.bin for prepare-extra:
 #   'DSM1', block size (m), count, then per block: E0, N0 (int32, metres) and size*size int16 heights in cm, rows from the south.
@@ -8,6 +8,7 @@ from pyproj import Transformer
 CACHE = sys.argv[ 1 ]; D = CACHE + '/dsm'; os.makedirs( D, exist_ok = True )
 T = Transformer.from_crs( 4326, 3301, always_xy = True )
 BS = 50
+CARW = ( 'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'motorway_link', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link', 'unclassified', 'residential' )
 nodes, ways, cur = {}, [], None
 with gzip.open( CACHE + '/Tallinn.osm.gz', 'rt', encoding = 'utf8' ) as f:
 	for l in f:
@@ -23,6 +24,8 @@ with gzip.open( CACHE + '/Tallinn.osm.gz', 'rt', encoding = 'utf8' ) as f:
 			elif l == '</way>':
 				t = cur[ 't' ]
 				if t.get( 'bridge' ) not in ( None, 'no' ) and ( 'highway' in t or 'railway' in t ): ways.append( cur )
+				# street tunnels too: their approaches run in cuttings (prepare-extra reads the cutting's floor)
+				elif t.get( 'tunnel' ) not in ( None, 'no', 'building_passage' ) and t.get( 'highway' ) in CARW: ways.append( cur )
 				cur = None
 area = [ ( 526000, 6570000 ), ( 562000, 6606000 ) ]
 blocks = set()
@@ -38,7 +41,7 @@ for w in ways:
 			for bn in range( int( ( nn - R ) // BS ), int( ( nn + R ) // BS ) + 1 ):
 				if ( ( be + 0.5 ) * BS - e ) ** 2 + ( ( bn + 0.5 ) * BS - nn ) ** 2 < ( R + BS ) ** 2: blocks.add( ( be, bn ) )
 sheets = sorted( { ( be * BS // 1000, bn * BS // 1000 ) for be, bn in blocks } )
-print( len( ways ), 'bridge ways', len( blocks ), 'blocks', len( sheets ), 'sheets', flush = True )
+print( len( ways ), 'bridge and tunnel ways', len( blocks ), 'blocks', len( sheets ), 'sheets', flush = True )
 data = {}
 for ek, nk in sheets:
 	s = f'{nk - 6000}{ek}'; f = f'{D}/{s}.tif'

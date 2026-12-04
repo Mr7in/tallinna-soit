@@ -1316,6 +1316,71 @@ try {
 
 	}
 
+	// Tunnel approaches. A street tunnel is reached through a cutting between retaining walls (Ülemiste: Peterburi tee dives
+	// under the railway, Tartu mnt and Järvevana tee). The mouth used to be pinned to the terrain, so the tunnel ran a few
+	// metres under the surface, the ground was cut open over it and the cars on the roads above ran into its walls. Now each
+	// approach takes the surface model's height outwards from the mouth while the reading continues the road and lies below
+	// the terrain (the cutting); the mouth sits on the cutting's floor.
+	const trench = new Uint8Array( NP ), mouthY = new Map();
+	if ( DSM.size ) {
+
+		const ptW = new Float32Array( NP );
+		for ( const r of car ) for ( const i of r.chain ) ptW[ i ] = ptW[ i ] ? Math.min( ptW[ i ], r.width ) : r.width;
+		const mouths = new Set();
+		for ( const r of car ) if ( r.type === 2 ) for ( const e of [ r.chain[ 0 ], r.chain[ r.chain.length - 1 ] ] ) if ( PTY[ e ] === 0 ) mouths.add( e );
+		let cut = 0, pts = 0;
+		for ( const m of mouths ) {
+
+			const A0 = adj[ m ];
+			for ( let k0 = 0; k0 < A0.length; k0 += 2 ) {
+
+				let prev = m, cur = A0[ k0 ], dist = A0[ k0 + 1 ];
+				if ( PTY[ cur ] !== 0 ) continue;
+				const list = [];
+				for ( let step = 0; step < 60 && cur !== undefined; step ++ ) {
+
+					const tx = PX[ cur ] - PX[ prev ], tz = PZ[ cur ] - PZ[ prev ], tl = Math.hypot( tx, tz ) || 1;
+					const last = list.length ? list[ list.length - 1 ][ 1 ] : undefined;
+					const ds = dsmRoad( PX[ cur ], PZ[ cur ], tx / tl, tz / tl, ( ptW[ cur ] || 7 ) / 2, last );
+					if ( ds !== ds || last !== undefined && Math.abs( ds - last ) > 0.1 * tl + 0.35 ) break;
+					list.push( [ cur, ds, dist ] );
+					if ( ds > terrain( PX[ cur ], PZ[ cur ] ) - 0.4 ) break; // out of the cutting
+					// on along the road: the straightest next ground point
+					let next, bc = - 2;
+					const A = adj[ cur ];
+					for ( let k = 0; k < A.length; k += 2 ) {
+
+						const b = A[ k ]; if ( b === prev || PTY[ b ] !== 0 ) continue;
+						const c = ( ( PX[ b ] - PX[ cur ] ) * tx + ( PZ[ b ] - PZ[ cur ] ) * tz ) / tl / ( A[ k + 1 ] || 1 );
+						if ( c > bc && c > 0.7 ) { bc = c; next = b; }
+
+					}
+
+					if ( next === undefined ) break;
+					dist += Math.hypot( PX[ next ] - PX[ cur ], PZ[ next ] - PZ[ cur ] );
+					prev = cur; cur = next;
+
+				}
+
+				// a real cutting: the first readings at least 1.5 m under the terrain
+				if ( list.length < 2 || terrain( PX[ list[ 0 ][ 0 ] ], PZ[ list[ 0 ][ 0 ] ] ) - list[ 0 ][ 1 ] < 1.5 ) continue;
+				for ( const [ i, y ] of list ) { PT[ i ] = y; PH[ i ] = y; PF[ i ] = 1; trench[ i ] = 1; pts ++; }
+				// the mouth: the cutting's floor carried on to it
+				const [ , y1, d1 ] = list[ 0 ], [ , y2, d2 ] = list[ 1 ];
+				const g = Math.max( - 0.08, Math.min( 0.08, ( y1 - y2 ) / Math.max( 1, d2 - d1 ) ) );
+				const ym = y1 + g * d1;
+				mouthY.set( m, mouthY.has( m ) ? Math.min( mouthY.get( m ), ym ) : ym );
+				cut ++;
+
+			}
+
+		}
+
+		for ( const [ m, y ] of mouthY ) { PT[ m ] = y; PH[ m ] = y; PF[ m ] = 1; trench[ m ] = 1; }
+		console.log( 'tunnel approaches in a cutting (surface model)', cut, 'points', pts, 'mouths moved down', mouthY.size );
+
+	}
+
 	solve();
 	// stacked structures: the top closest to the first solution
 	for ( const [ i, c ] of cand ) { PH[ i ] = c.reduce( ( a, b ) => Math.abs( b - PH[ i ] ) < Math.abs( a - PH[ i ] ) ? b : a ); PF[ i ] = 1; measured ++; }
@@ -1394,6 +1459,60 @@ try {
 	};
 
 	for ( let round = 0; round < 4; round ++ ) { if ( ! headroom() ) break; solve(); }
+	// A tunnel stays under the ground: at least COVER below the terrain over it (the box is 5 m high), except where it
+	// cannot get down from its mouth at 7 %. The free points of a tunnel hang straight between their mouths and are held
+	// down by that limit (a chain over a ceiling: straight where it can, along the limit where it must).
+	{
+
+		const COVER = 6.4, cap = new Float32Array( NP ).fill( NaN ), md = new Float32Array( NP ).fill( 1e9 ), my = new Float32Array( NP );
+		const tun = [];
+		for ( let i = 0; i < NP; i ++ ) if ( PTY[ i ] === 2 ) tun.push( i );
+		// distance from the nearest mouth through the tunnel, and that mouth's height
+		const q = [];
+		for ( let i = 0; i < NP; i ++ ) {
+
+			if ( PTY[ i ] !== 0 ) continue;
+			const A = adj[ i ];
+			for ( let k = 0; k < A.length; k += 2 ) if ( PTY[ A[ k ] ] === 2 ) { md[ i ] = 0; my[ i ] = PH[ i ]; q.push( i ); break; }
+
+		}
+
+		while ( q.length ) {
+
+			const a = q.shift(), A = adj[ a ];
+			for ( let k = 0; k < A.length; k += 2 ) { const b = A[ k ], d = md[ a ] + A[ k + 1 ]; if ( PTY[ b ] !== 2 || d >= md[ b ] ) continue; md[ b ] = d; my[ b ] = my[ a ]; q.push( b ); }
+
+		}
+
+		let held = 0;
+		for ( const i of tun ) if ( md[ i ] < 1e9 ) cap[ i ] = Math.max( PT[ i ] - COVER, my[ i ] - 0.07 * md[ i ] );
+		for ( let it = 0; it < 3000; it ++ ) {
+
+			let mv = 0;
+			for ( const i of tun ) {
+
+				if ( PF[ i ] === 1 ) continue;
+				const A = adj[ i ];
+				let sum = 0, w = 0;
+				for ( let k = 0; k < A.length; k += 2 ) { sum += PH[ A[ k ] ] / A[ k + 1 ]; w += 1 / A[ k + 1 ]; }
+				if ( ! w ) continue;
+				let y = sum / w;
+				if ( cap[ i ] === cap[ i ] && y > cap[ i ] ) y = cap[ i ];
+				if ( PF[ i ] === 2 ) y = Math.min( y, PH[ i ] ); // held under a road above (headroom)
+				mv = Math.max( mv, Math.abs( y - PH[ i ] ) );
+				PH[ i ] = y;
+
+			}
+
+			if ( mv < 0.002 ) break;
+
+		}
+
+		for ( const i of tun ) if ( cap[ i ] === cap[ i ] && PH[ i ] > cap[ i ] - 0.05 ) held ++;
+		console.log( 'tunnel points', tun.length, 'held down by the ground over them', held );
+
+	}
+
 	// A road that had to be cut down under a bridge goes down and comes back up over a long, smooth curve (2 % at the
 	// steepest), not over the two points at the crossing: at speed a short pit throws the car into the air.
 	{
@@ -2455,6 +2574,273 @@ try {
 
 	}
 
+	// Retaining walls. A street on an embankment or in a cutting with no room for a bank beside it (another street or a
+	// railway a few metres away at another level) runs between vertical walls, as the ramps of the Ülemiste viaduct on
+	// Peterburi tee and the cuttings of the Ülemiste tunnel do. Before, the game blended the ground from the raised road down
+	// to the street beside it over its 5 m ground mesh: saw-tooth banks. A walled stretch has a wall on both sides, except
+	// where a road at the same height runs alongside (the other carriageway): that road is walled too and carries the wall
+	// on its far side. Chunk key `rw`: wall segments [ ax, az, ay, bx, bz, by, foot, room ] (y: the road at the wall; foot: the
+	// level outside, which holds for room metres), the outside to the left of a -> b; listed in every chunk within 16 m
+	// (roads.js draws a segment in the chunk of its middle).
+	{
+
+		const RG = new Map(), RC = 25;
+		for ( const [ refs, t ] of ways ) {
+
+			if ( ! RAIL.test( t.railway || '' ) || t.railway === 'tram' || ( t.tunnel && t.tunnel !== 'no' ) || ( t.bridge && t.bridge !== 'no' ) ) continue;
+			const pts = refs.map( find );
+			if ( pts.some( i => i < 0 ) ) continue;
+			for ( let k = 0; k + 1 < pts.length; k ++ ) {
+
+				const ax = nx[ pts[ k ] ], az = nz[ pts[ k ] ], bx = nx[ pts[ k + 1 ] ], bz = nz[ pts[ k + 1 ] ];
+				for ( let i = Math.floor( Math.min( ax, bx ) / RC ); i <= Math.floor( Math.max( ax, bx ) / RC ); i ++ ) for ( let j = Math.floor( Math.min( az, bz ) / RC ); j <= Math.floor( Math.max( az, bz ) / RC ); j ++ ) {
+
+					const key = i * 100003 + j; let c = RG.get( key ); if ( ! c ) RG.set( key, c = [] ); c.push( ax, az, bx, bz );
+
+				}
+
+			}
+
+		}
+
+		const segD = ( x, z, ax, az, bx, bz ) => { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max( 0, Math.min( 1, ( ( x - ax ) * dx + ( z - az ) * dz ) / l2 ) ); return [ Math.hypot( x - ax - dx * t, z - az - dz * t ), t ]; };
+		const nearRail = ( x, z, R ) => { const c = RG.get( Math.floor( x / RC ) * 100003 + Math.floor( z / RC ) ); if ( c ) for ( let k = 0; k < c.length; k += 4 ) if ( segD( x, z, c[ k ], c[ k + 1 ], c[ k + 2 ], c[ k + 3 ] )[ 0 ] < R ) return true; return false; };
+		// ground roads (not this one) whose carriageway covers (x, z): [ height there, road index, segment index ]
+		const kOf = new Map();
+		const segK = ( oi, c ) => { let m = kOf.get( oi ); if ( ! m ) { m = new Map(); car[ oi ].chain.forEach( ( p, k ) => { if ( ! m.has( p ) ) m.set( p, k ); } ); kOf.set( oi, m ); } return m.get( c ); };
+		const roadsAt = ( x, z, ri ) => {
+
+			const out = [], seen = new Set();
+			const gx = Math.floor( x / SG ), gz = Math.floor( z / SG );
+			for ( let i = gx - 1; i <= gx + 1; i ++ ) for ( let j = gz - 1; j <= gz + 1; j ++ ) {
+
+				const S = segGrid.get( i + ',' + j );
+				if ( ! S ) continue;
+				for ( let q = 0; q < S.length; q += 3 ) {
+
+					const c = S[ q ], d = S[ q + 1 ], oi = S[ q + 2 ], o = car[ oi ];
+					if ( oi === ri || o.type !== 0 || o.kind > 3 || o.tram ) continue;
+					const key = c + ',' + d; if ( seen.has( key ) ) continue; seen.add( key );
+					const [ dd, t ] = segD( x, z, PX[ c ], PZ[ c ], PX[ d ], PZ[ d ] );
+					if ( dd > o.width / 2 + 0.3 ) continue;
+					out.push( [ PH[ c ] + ( PH[ d ] - PH[ c ] ) * t, oi, segK( oi, c ) ] );
+
+				}
+
+			}
+
+			return out;
+
+		};
+
+		const hwAt = ( r, k ) => ( r.cs && r.tp ? widthAt( r, r.cs[ k ] ) : r.width ) / 2;
+		const W = new Map(); // road -> per segment: 1 walled
+		const live = r => r.type === 0 && r.kind <= 3 && ! r.tram && r.chain && r.chain.length > 1;
+		const geo = ( r, k ) => {
+
+			const a = r.chain[ k ], b = r.chain[ k + 1 ], l = Math.hypot( PX[ b ] - PX[ a ], PZ[ b ] - PZ[ a ] ) || 1;
+			return { a, b, l, mx: ( PX[ a ] + PX[ b ] ) / 2, mz: ( PZ[ a ] + PZ[ b ] ) / 2, my: ( PH[ a ] + PH[ b ] ) / 2, lx: ( PZ[ b ] - PZ[ a ] ) / l, lz: - ( PX[ b ] - PX[ a ] ) / l, hw: Math.max( hwAt( r, k ), hwAt( r, k + 1 ) ) };
+
+		};
+
+		// Which stretches: another ground road (or a railway) beside this one and more than 1 m below it, within the room a
+		// 1:1.6 bank would need. The wall belongs to the upper road (a street in a cutting beside a higher one gets it from
+		// that one; the cuttings to a tunnel are walled on their own). (The terrain model cannot tell: smoothed, it spreads an embankment 15 m to each side, so
+		// a ramp looks hardly raised above it.) foot: the level outside the wall, per segment and side (the other road's
+		// height where one was found, else the terrain 15 m out); room: how far out that level holds.
+		const foot = new Map(); // road -> Float32Array( 4 per segment: foot left, room left, foot right, room right )
+		let tested = 0;
+		car.forEach( ( r, ri ) => {
+
+			if ( ! live( r ) ) return;
+			const n = r.chain.length - 1, f = new Uint8Array( n ), F = new Float32Array( n * 4 ).fill( NaN );
+			for ( let k = 0; k < n; k ++ ) {
+
+				const g = geo( r, k );
+				const isTrench = trench[ g.a ] && trench[ g.b ] && g.my < terrain( g.mx, g.mz ) - 1.0;
+				// quick test first: any other ground road segment near at another height
+				let near = isTrench;
+				if ( ! near ) {
+
+					const S = [];
+					for ( let i = Math.floor( ( g.mx - 40 ) / SG ); i <= Math.floor( ( g.mx + 40 ) / SG ); i ++ ) for ( let j = Math.floor( ( g.mz - 40 ) / SG ); j <= Math.floor( ( g.mz + 40 ) / SG ); j ++ ) S.push( ...( segGrid.get( i + ',' + j ) || [] ) );
+					for ( let q = 0; q < S.length && ! near; q += 3 ) { const oi = S[ q + 2 ]; if ( oi === ri || car[ oi ].type !== 0 ) continue; const c = S[ q ]; if ( PH[ c ] < g.my - 1.0 && Math.hypot( PX[ c ] - g.mx, PZ[ c ] - g.mz ) < 40 ) near = true; }
+					if ( ! near && nearRail( g.mx, g.mz, 20 ) ) near = true;
+
+				}
+
+				if ( ! near ) continue;
+				tested ++;
+				for ( const sd of [ 1, - 1 ] ) {
+
+					const o = sd > 0 ? 0 : 2;
+					for ( let d = g.hw + 0.8; d <= g.hw + 14; d += 1 ) {
+
+						const px = g.mx + g.lx * sd * d, pz = g.mz + g.lz * sd * d, room = d - g.hw;
+						const R = roadsAt( px, pz, ri );
+						if ( R.some( q => Math.abs( q[ 0 ] - g.my ) <= 1.0 ) ) break; // a road at this level: the street goes on there
+						const lo = R.find( q => q[ 0 ] < g.my - 1.0 && room < 1.6 * ( g.my - q[ 0 ] ) + 2.5 && ! trench[ car[ q[ 1 ] ].chain[ q[ 2 ] ] ] ); // a cutting to a tunnel has its own walls
+						if ( lo ) { f[ k ] = 1; F[ k * 4 + o ] = lo[ 0 ]; F[ k * 4 + o + 1 ] = room; break; }
+						if ( nearRail( px, pz, 2.6 ) ) { const t = terrainRaw( px, pz ); if ( t < g.my - 1.0 && room < 1.6 * ( g.my - t ) + 2.5 ) { f[ k ] = 1; F[ k * 4 + o ] = t; F[ k * 4 + o + 1 ] = room; break; } }
+
+					}
+
+				}
+
+				if ( isTrench ) f[ k ] = 1;
+
+			}
+
+			// gaps of up to 3 segments are closed, stretches under 16 m dropped
+			for ( let k = 0; k < n; k ++ ) if ( ! f[ k ] ) { let e = k; while ( e < n && ! f[ e ] ) e ++; if ( k > 0 && e < n && e - k <= 3 ) for ( let q = k; q < e; q ++ ) f[ q ] = 1; k = e; }
+			for ( let k = 0; k < n; k ++ ) if ( f[ k ] ) { let e = k, L = 0; while ( e < n && f[ e ] ) { L += geo( r, e ).l; e ++; } if ( L < 16 ) for ( let q = k; q < e; q ++ ) f[ q ] = 0; k = e; }
+			foot.set( r, F );
+			if ( f.some( v => v ) ) W.set( r, f );
+
+		} );
+		// the other carriageway beside a walled one, at the same height: walled too (the pair shares one corridor)
+		const partners = ( r, ri, k, sd ) => {
+
+			const g = geo( r, k ), out = [];
+			for ( let d = g.hw + 0.3; d <= g.hw + 10; d += 0.8 ) for ( const o of roadsAt( g.mx + g.lx * sd * d, g.mz + g.lz * sd * d, ri ) ) if ( Math.abs( o[ 0 ] - g.my ) <= 0.8 ) out.push( o );
+			return out;
+
+		};
+
+		for ( let pass = 0; pass < 3; pass ++ ) for ( const [ r, f ] of [ ...W ] ) {
+
+			const ri = car.indexOf( r );
+			for ( let k = 0; k < f.length; k ++ ) {
+
+				if ( ! f[ k ] ) continue;
+				for ( const sd of [ 1, - 1 ] ) for ( const [ , oi, ok ] of partners( r, ri, k, sd ) ) {
+
+					const o = car[ oi ];
+					if ( ! live( o ) || ok === undefined || ok >= o.chain.length - 1 ) continue;
+					let of = W.get( o ); if ( ! of ) W.set( o, of = new Uint8Array( o.chain.length - 1 ) );
+					of[ ok ] = 1;
+
+				}
+
+			}
+
+		}
+
+		// the walls: a polyline per side along each walled stretch, 0.4 m beyond the kerb
+		let segs = 0, len = 0;
+		const put = ( ax, az, ay, bx, bz, by, fy, room ) => {
+
+			const pad = 16;
+			const [ c0x, c0y ] = chunkOfEN( Math.min( ax, bx ) - pad + OE, - ( Math.max( az, bz ) + pad ) + ON ), [ c1x, c1y ] = chunkOfEN( Math.max( ax, bx ) + pad + OE, - ( Math.min( az, bz ) - pad ) + ON );
+			for ( let cx = c0x; cx <= c1x; cx ++ ) for ( let cy = c0y; cy <= c1y; cy ++ ) {
+
+				const ex = GRID_E + cx * CHUNK + 125 - OE, ez = - ( GRID_N + cy * CHUNK + 125 - ON );
+				if ( ! inside( ex, ez ) ) continue;
+				const g = C( ex, ez );
+				( g.rw || ( g.rw = [] ) ).push( r2( ax ), r2( az ), r2( ay ), r2( bx ), r2( bz ), r2( by ), r2( fy ), r2( room ) );
+
+			}
+
+			segs ++; len += Math.hypot( bx - ax, bz - az );
+
+		};
+
+		for ( const [ r, f ] of W ) {
+
+			const ri = car.indexOf( r ), ch = r.chain, n = f.length;
+			for ( const sd of [ 1, - 1 ] ) {
+
+				const has = Array.from( f, ( v, k ) => v && ! partners( r, ri, k, sd ).length ? 1 : 0 );
+				// point k of the chain on this side's wall line
+				const at = k => {
+
+					let lx = 0, lz = 0;
+					for ( const q of [ k - 1, k ] ) if ( q >= 0 && q < n ) { const g = geo( r, q ); lx += g.lx; lz += g.lz; }
+					const l = Math.hypot( lx, lz ) || 1, o = hwAt( r, k ) + 0.4;
+					return [ PX[ ch[ k ] ] + lx / l * sd * o, PZ[ ch[ k ] ] + lz / l * sd * o, PH[ ch[ k ] ] ];
+
+				};
+
+				// the level outside: as measured on this segment, else the nearest measured one along this side (within 40 m),
+				// else the measured terrain 12 m out
+				const F = foot.get( r ), o = sd > 0 ? 0 : 2;
+				const footOf = k => {
+
+					if ( F && F[ k * 4 + o ] === F[ k * 4 + o ] ) return [ F[ k * 4 + o ], F[ k * 4 + o + 1 ] ];
+					for ( let d = 1; d <= 5; d ++ ) for ( const q of [ k - d, k + d ] ) if ( F && q >= 0 && q < n && F[ q * 4 + o ] === F[ q * 4 + o ] ) return [ F[ q * 4 + o ], F[ q * 4 + o + 1 ] ];
+					const g = geo( r, k ), t = terrainRaw( g.mx + g.lx * sd * ( g.hw + 12 ), g.mz + g.lz * sd * ( g.hw + 12 ) );
+					return [ t > - 1e8 ? t : terrain( g.mx, g.mz ), 8 ];
+
+				};
+
+				for ( let k = 0; k < n; k ++ ) {
+
+					if ( ! has[ k ] ) continue;
+					const A = at( k ), B = at( k + 1 ), [ fy, room ] = footOf( k );
+					if ( sd > 0 ) put( A[ 0 ], A[ 1 ], A[ 2 ], B[ 0 ], B[ 1 ], B[ 2 ], fy, room ); else put( B[ 0 ], B[ 1 ], B[ 2 ], A[ 0 ], A[ 1 ], A[ 2 ], fy, room );
+
+				}
+
+			}
+
+		}
+
+		// abutments: where a walled stretch runs onto a bridge, a wall across its end, under the deck's first span (it was a
+		// bank of ground sloping down from the road's end under the deck)
+		let abut = 0;
+		for ( const [ r, f ] of W ) {
+
+			const ch = r.chain, n = f.length;
+			for ( const [ k, e, sg ] of [ [ n - 1, n, 1 ], [ 0, 0, - 1 ] ] ) {
+
+				if ( ! f[ k ] || ! PB[ ch[ e ] ] ) continue;
+				const g = geo( r, k ), o = hwAt( r, e ) + 0.4;
+				// across the end, the outside (under the deck) to the left of a -> b: at the far end from the left side to the right
+				const px = PX[ ch[ e ] ], pz = PZ[ ch[ e ] ], y = PH[ ch[ e ] ];
+				const ax = px + g.lx * o * sg, az = pz + g.lz * o * sg, bx = px - g.lx * o * sg, bz = pz - g.lz * o * sg;
+				const F = foot.get( r ); let fy = Infinity;
+				if ( F ) for ( const q of [ 0, 2 ] ) for ( let d = 0; d < 4; d ++ ) { const kk = k - d * sg; if ( kk >= 0 && kk < n && F[ kk * 4 + q ] === F[ kk * 4 + q ] ) fy = Math.min( fy, F[ kk * 4 + q ] ); }
+				if ( fy === Infinity ) { const t = terrainRaw( px + ( PX[ ch[ e ] ] - PX[ ch[ e - sg ] ] ) / g.l * 8, pz + ( PZ[ ch[ e ] ] - PZ[ ch[ e - sg ] ] ) / g.l * 8 ); fy = t > - 1e8 ? t : y - 4; }
+				if ( fy > y - 1.5 ) continue;
+				// not where a street passes under the deck's end (the map's end of the bridge is then not its abutment)
+				let under = false;
+				for ( let q = 0; q <= 6 && ! under; q ++ ) for ( const d of [ 0.5, 2 ] ) { const t = q / 6, ex = ax + ( bx - ax ) * t + ( PX[ ch[ e ] ] - PX[ ch[ e - sg ] ] ) / g.l * d, ez = az + ( bz - az ) * t + ( PZ[ ch[ e ] ] - PZ[ ch[ e - sg ] ] ) / g.l * d; if ( roadsAt( ex, ez, car.indexOf( r ) ).some( o => o[ 0 ] < y - 1 ) ) under = true; }
+				if ( under ) continue;
+				put( ax, az, y, bx, bz, y, fy, - 6 ); // room < 0: an abutment, its top under the deck's end (the street runs on over it)
+				abut ++;
+
+			}
+
+		}
+
+		console.log( 'abutment walls', abut );
+
+		// tunnel mouths: the head wall over the opening is drawn from these (chunk key `tm`: x, z, floor, direction into the
+		// tunnel x, z, half width)
+		let tms = 0;
+		for ( const r of car ) {
+
+			if ( r.type !== 2 ) continue;
+			const ch = r.chain;
+			for ( const [ e, f ] of [ [ 0, 1 ], [ ch.length - 1, ch.length - 2 ] ] ) {
+
+				const i = ch[ e ], j = ch[ f ];
+				if ( PTY[ i ] !== 0 || j === undefined ) continue;
+				const l = Math.hypot( PX[ j ] - PX[ i ], PZ[ j ] - PZ[ i ] ) || 1;
+				if ( ! inside( PX[ i ], PZ[ i ] ) ) continue;
+				const g = C( PX[ i ], PZ[ i ] );
+				( g.tm || ( g.tm = [] ) ).push( r2( PX[ i ] ), r2( PZ[ i ] ), r2( PH[ i ] ), r2( ( PX[ j ] - PX[ i ] ) / l ), r2( ( PZ[ j ] - PZ[ i ] ) / l ), r2( r.width / 2 + 0.3 ) );
+				tms ++;
+
+			}
+
+		}
+
+		console.log( 'tunnel mouths', tms );
+		console.log( 'retaining walls: road segments off the ground tested', tested, 'walled ways', W.size, 'wall segments', segs, 'length', Math.round( len ), 'm' );
+
+	}
+
 	// car roads: pieces per chunk with a height for every point; pieces that reach into a neighbouring chunk are
 	// also listed there as "ghost" segments, so the driving surface and the shaped ground have no gaps at chunk borders
 	for ( const r of car ) {
@@ -3064,6 +3450,26 @@ try {
 		}
 
 		for ( const r of roads ) if ( r.bridge && r.kind > 3 ) for ( let k = 0; k + 1 < r.pts.length; k ++ ) { const a = r.pts[ k ], b = r.pts[ k + 1 ]; fpAdd( quadOf( nx[ a ], nz[ a ], nx[ b ], nz[ b ], r.width / 2 + 0.8, r.width / 2 + 0.8, 0.3 ) ); }
+		// a cutting to a tunnel: the map's surfaces are split along its walls, so what lies in the cutting is drawn on its floor
+		// and what lies beside it on the ground above (one piece across the wall was drawn as a slope up the wall)
+		for ( const r of car ) if ( r.type === 0 && r.chain ) for ( let k = 0; k + 1 < r.chain.length; k ++ ) {
+
+			const a = r.chain[ k ], b = r.chain[ k + 1 ];
+			if ( ! trench[ a ] || ! trench[ b ] ) continue;
+			const hw = ( r.cs && r.tp ? Math.max( widthAt( r, r.cs[ k ] ), widthAt( r, r.cs[ k + 1 ] ) ) : r.width ) / 2 + 0.4;
+			const Q = quadOf( PX[ a ], PZ[ a ], PX[ b ], PZ[ b ], hw - 0.6, hw - 0.6, 0.05 ); Q.keep = true; Q.big = quadOf( PX[ a ], PZ[ a ], PX[ b ], PZ[ b ], hw + 0.5, hw + 0.5, 0.05 ); fpAdd( Q );
+
+		}
+
+		// over a street tunnel the map shows its carriageway too (Ülemiste): cut it out where the tunnel is well under the ground
+		for ( const r of car ) if ( r.type === 2 ) for ( let k = 0; k + 1 < r.chain.length; k ++ ) {
+
+			const a = r.chain[ k ], b = r.chain[ k + 1 ];
+			if ( Math.min( terrain( PX[ a ], PZ[ a ] ) - PH[ a ], terrain( PX[ b ], PZ[ b ] ) - PH[ b ] ) < 4 ) continue;
+			fpAdd( quadOf( PX[ a ], PZ[ a ], PX[ b ], PZ[ b ], r.width / 2 + 1.5, r.width / 2 + 1.5, 0.3 ) );
+
+		}
+
 		try {
 
 			for ( const b of JSON.parse( readFileSync( new URL( '../src/structures-data.json', import.meta.url ), 'utf8' ) ).b ) {
@@ -3112,7 +3518,7 @@ try {
 
 			}
 
-			return [ res, rest.length >= 3 ? areaOf( rest ) : 0 ];
+			return [ res, rest.length >= 3 ? areaOf( rest ) : 0, rest ];
 
 		};
 
@@ -3133,8 +3539,9 @@ try {
 					let a0 = 1e9, a1 = - 1e9, b0 = 1e9, b1 = - 1e9;
 					for ( const q of P ) { a0 = Math.min( a0, q[ 0 ] ); a1 = Math.max( a1, q[ 0 ] ); b0 = Math.min( b0, q[ 1 ] ); b1 = Math.max( b1, q[ 1 ] ); }
 					if ( Q.bb[ 0 ] > a1 || Q.bb[ 2 ] < a0 || Q.bb[ 1 ] > b1 || Q.bb[ 3 ] < b0 ) { next.push( P ); continue; }
-					const [ res, gone ] = minus( P, Q );
+					const [ res, gone, rest ] = minus( P, Q );
 					if ( gone < 0.05 ) { next.push( P ); continue; } // only its bounding box touched the slab
+					if ( Q.keep ) { if ( gone > 0.3 ) next.push( rest ); next.push( ...minus( P, Q.big )[ 0 ] ); continue; } // a cutting: both sides stay, each on its own level (along the wall a strip is left out: the wall's foot and coping cover it)
 					lost += gone; next.push( ...res );
 
 				}
