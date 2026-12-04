@@ -402,17 +402,52 @@ const rim = new THREE.DirectionalLight( 0xb9d0ff, 1.3 ); rim.position.set( - 5, 
 const turntable = new THREE.Group();
 show.add( turntable );
 let showCar = null;
+// The garage keeps the cars it has built (the last SHOW_KEEP), so going back to one is instant, and never shows the procedural
+// stand-in: while a model is still loading the car's thumbnail stands in the free space (#gthumb) and the turntable is empty.
+const showCache = new Map(), SHOW_KEEP = 7;
 function makeShowCar() {
 
-	if ( showCar ) { turntable.remove( showCar.root ); showCar.dispose(); }
 	const vid = viewId();
-	if ( ! hasCarModel( vid ) ) carModel( vid ).then( ok => { if ( ok && showCar && showCar.id === vid && ! showCar.real ) makeShowCar(); } );
-	showCar = buildCar( vid, S.colors[ vid ] || 0 );
-	showCar.id = vid; showCar.real = hasCarModel( vid );
-	showCar.setRim( RIMS[ S.rims[ vid ] || 0 ] );
-	setEnv( showCar, studioEnv, 0.55 );
-	showCar.root.position.y = 0.56;
-	turntable.add( showCar.root );
+	if ( showCar ) { turntable.remove( showCar.root ); showCar = null; }
+	const th = $( 'gthumb' );
+	if ( ! hasCarModel( vid ) ) {
+
+		th.src = `./cars/${vid}.webp`; th.classList.add( 'on' );
+		carModel( vid ).then( ok => { if ( ok && inMenu && ! showCar && viewId() === vid ) makeShowCar(); } );
+		return;
+
+	}
+
+	th.classList.remove( 'on' );
+	let c = showCache.get( vid );
+	showCache.delete( vid );
+	if ( ! c ) {
+
+		c = buildCar( vid, S.colors[ vid ] || 0 );
+		c.id = vid; c.real = true;
+		setEnv( c, studioEnv, 0.55 );
+		c.root.position.y = 0.56;
+
+	} else if ( ! carFixed( vid ) ) { const v = S.colors[ vid ] || 0; if ( typeof v === 'string' ) c.setHex( v ); else c.setColor( v ); } // repainted while it was put away
+	c.setRim( RIMS[ S.rims[ vid ] || 0 ] );
+	showCache.set( vid, c ); // newest last
+	for ( const [ id, old ] of showCache ) { if ( showCache.size <= SHOW_KEEP ) break; showCache.delete( id ); old.dispose(); }
+	showCar = c;
+	turntable.add( c.root );
+	if ( renderer.compileAsync ) renderer.compileAsync( c.root, showCam, show ).catch( () => {} ); // shaders ready before the first frame needs them
+
+}
+
+// models the player is likely to look at next: the neighbours in the strip now, the rest of the group one by one while idle
+let warmT = 0;
+function warmGarage() {
+
+	clearTimeout( warmT );
+	if ( ! inMenu || menuView !== 'garage' ) return;
+	const ids = groupCars( ggroup ), i = Math.max( 0, ids.indexOf( viewId() ) );
+	const order = [ 1, - 1, 2, - 2 ].map( d => ids[ ( i + d + ids.length ) % ids.length ] ).concat( ids ).filter( ( id, k, a ) => id && ! hasCarModel( id ) && a.indexOf( id ) === k );
+	if ( ! order.length ) return;
+	carModel( order[ 0 ] ).then( () => { warmT = setTimeout( warmGarage, 250 ); } );
 
 }
 
@@ -438,14 +473,16 @@ function menuContent() {
 		// phone: below the title (and the car's name in the garage), above the car strip and the sheet
 		let top = tb, bottom = r.top;
 		if ( gi && gi.height ) top = gi.bottom + 4;
-		if ( gc && gc.height ) bottom = Math.min( bottom, gc.top - 2 );
+		if ( gc && gc.height ) bottom = Math.min( bottom, gc.top - 2, ( $( 'ggroups' ).getBoundingClientRect().top || H ) - 2 );
 		return { x: 0, y: top, w: W, h: Math.max( 120, bottom - top ) };
 
 	}
 
-	// the garage's car strip sits low in the free column: frame the car above it
-	const bottom = gc && gc.height ? gc.top - 6 : H;
-	return { x: r.right, y: tb, w: Math.max( 160, W - r.right ), h: Math.max( 160, bottom - tb ) };
+	// the garage: the car stands between the setup panel and the info panel, above the groups and the car strip
+	const gg = menuView === 'garage' ? $( 'ggroups' ).getBoundingClientRect() : null;
+	const bottom = gg && gg.height ? gg.top - 6 : gc && gc.height ? gc.top - 6 : H;
+	const right = gi && gi.width && gi.left > r.right + 160 ? gi.left : W;
+	return { x: r.right, y: tb, w: Math.max( 160, right - r.right ), h: Math.max( 160, bottom - tb ) };
 
 }
 
@@ -669,23 +706,30 @@ buildOpts( $( 'hopts' ), [ 'place' ] );
 buildOpts( $( 'gopts-c' ), [ 'color' ] );
 buildOpts( $( 'gopts' ), [ 'rim', 'height', 'exhaust' ] );
 
-// the garage's car strip
+// the garage's car strip: three groups (yours from the start, opened with XP, opened with TLN badges), one shown at a time
+const groupOf = id => levelFor( id ) ? 'xp' : UNLOCKS.some( u => u.id === id ) ? 'badge' : 'own';
+const groupCars = g => CAR_SPECS.filter( c => groupOf( c.id ) === g ).map( c => c.id );
+let ggroup = 'own';
 for ( const spec of CAR_SPECS ) {
 
 	const b = document.createElement( 'button' );
 	b.className = 'gcard nav';
 	b.dataset.car = spec.id;
-	b.style.setProperty( '--cc', '#' + carColors( spec.id )[ 0 ].toString( 16 ).padStart( 6, '0' ) );
-	b.innerHTML = `<b>${spec.name}</b><small>${spec.hp} HJ · ${spec.drive === 'awd' ? '4WD' : spec.drive.toUpperCase()}</small>`;
-	b.onclick = () => garagePick( spec.id );
+	b.innerHTML = `<img src="./cars/${spec.id}.webp" alt="" loading="lazy"><b>${spec.name}</b><small></small><span class="ui-bar"><i></i></span>`;
+	b.onclick = () => { garagePick( spec.id ); focusOn( b ); };
 	$( 'gcars' ).append( b );
 
 }
-// garage: an open car becomes the one you drive, a locked one is only shown (with how many badges are still missing)
+// a group chip only changes which cards the strip shows; focus goes to the group's chosen card, or its first
+for ( const b of $( 'ggroups' ).children ) b.onclick = () => { ggroup = b.dataset.g; refreshUI(); const c = document.querySelector( '.gcard[aria-pressed=true]:not([hidden])' ) || document.querySelector( '.gcard:not([hidden])' ); if ( c ) { c.scrollIntoView( { block: 'nearest', inline: 'start' } ); focusOn( c ); } warmGarage(); };
+$( 'g-go' ).onclick = () => $( 'go' ).click();
+// garage: an open car becomes the one you drive, a locked one is only shown (with what is still missing)
 function garagePick( id ) {
 
+	ggroup = groupOf( id );
 	if ( carOpen( id ) ) selectCar( id );
 	else { gview = id; track( 'set', 'peek', id ); refreshUI(); }
+	warmGarage();
 
 }
 const DRIVE = { awd: '4WD', fwd: 'FWD', rwd: 'RWD' };
@@ -746,7 +790,23 @@ function refreshUI() {
 		const id = b.dataset.car, open = carOpen( id ), sp = specOf( id );
 		b.setAttribute( 'aria-pressed', id === vid );
 		b.classList.toggle( 'locked', ! open );
-		b.querySelector( 'small' ).textContent = open ? `${sp.hp} HJ · ${DRIVE[ sp.drive ]}` : levelFor( id ) ? `${t( 'Tase' )} ${levelFor( id )}` : `${Math.min( nF, needFor( id, nAll ) )} / ${needFor( id, nAll )} ${t( 'märki' )}`;
+		b.hidden = groupOf( id ) !== ggroup;
+		if ( b.hidden ) b.classList.remove( 'focus' );
+		b.querySelector( 'small' ).textContent = open ? `${sp.hp} HJ · ${DRIVE[ sp.drive ]}` : levelFor( id ) ? `${t( 'Tase' )} ${levelFor( id )}` : `${needFor( id, nAll )} ${t( 'märki' )}`;
+		// the next car to open in its group shows how far it is
+		const nextUp = ! open && ( levelFor( id ) ? ( XP_UNLOCKS.find( u => u.lv > xp.level && specOf( u.id ) ) || {} ).id === id : ( UNLOCKS.find( u => nF < needFor( u.id, nAll ) && specOf( u.id ) ) || {} ).id === id );
+		const br = b.querySelector( '.ui-bar' );
+		br.style.visibility = nextUp ? '' : 'hidden';
+		br.classList.toggle( 'collect', ! levelFor( id ) );
+		if ( nextUp ) br.firstChild.style.width = Math.min( 100, ( levelFor( id ) ? xp.total / xpFor( levelFor( id ) ) : nF / needFor( id, nAll ) ) * 100 ) + '%';
+
+	}
+
+	for ( const b of $( 'ggroups' ).children ) {
+
+		const ids = groupCars( b.dataset.g ), n = ids.filter( carOpen ).length;
+		b.setAttribute( 'aria-selected', b.dataset.g === ggroup );
+		b.textContent = `${t( { own: 'Sinu autod', xp: 'XP autod', badge: 'Märgiautod' }[ b.dataset.g ] )} · ${b.dataset.g === 'own' ? ids.length : n + ' / ' + ids.length}`;
 
 	}
 
@@ -778,6 +838,9 @@ function refreshUI() {
 	$( 'ci-kg' ).textContent = sp.mass;
 	$( 'ci-rpm' ).textContent = sp.redline;
 	$( 'ci-drive' ).textContent = DRIVE[ sp.drive ];
+	// a car you do not drive yet is measured against the one you do
+	const mine = specOf( S.car ), sg = n => ( n > 0 ? '+' : '−' ) + Math.abs( n );
+	$( 'ci-cmp' ).textContent = vid === S.car ? '' : `${t( 'Võrreldes sinu autoga' )} (${mine.name}): ${sg( sp.hp - mine.hp )} ${t( 'hj' )}, ${sg( sp.mass - mine.mass )} kg${sp.drive !== mine.drive ? ', ' + DRIVE[ sp.drive ] : ''}`;
 	const mx = k => Math.max( ...CAR_SPECS.map( c => c[ k ] ) );
 	$( 'cb-hp' ).style.width = sp.hp / mx( 'hp' ) * 100 + '%'; $( 'cb-kg' ).style.width = sp.mass / mx( 'mass' ) * 100 + '%'; $( 'cb-rpm' ).style.width = sp.redline / mx( 'redline' ) * 100 + '%';
 	$( 'go-sub' ).textContent = sp.name + ' · ' + t( PLACES[ S.place ].name );
@@ -848,7 +911,7 @@ function navSide( d ) {
 
 	}
 
-	if ( el.dataset.car ) { const i = CAR_SPECS.findIndex( c => c.id === viewId() ); garagePick( CAR_SPECS[ ( i + d + CAR_SPECS.length ) % CAR_SPECS.length ].id ); focusOn( document.querySelector( '.gcard[aria-pressed=true]' ) ); return; }
+	if ( el.dataset.car ) { const ids = groupCars( ggroup ), i = Math.max( 0, ids.indexOf( el.dataset.car ) ); garagePick( ids[ ( i + d + ids.length ) % ids.length ] ); focusOn( document.querySelector( '.gcard[aria-pressed=true]' ) ); return; }
 	// races and leaderboards: right goes from the list to the detail, left comes back
 	const md = el.closest( '.md-list, .md-detail' );
 	if ( md && md.classList.contains( 'md-list' ) && d > 0 ) { const x = [ ...md.parentElement.querySelector( '.md-detail' ).querySelectorAll( '.nav' ) ].filter( isShown ).find( e => ! e.classList.contains( 'dback' ) ); if ( x ) focusOn( x ); }
@@ -863,7 +926,7 @@ function cycleTabs( d ) {
 
 	let list = null;
 	if ( paused ) list = pauseAt === 'settings' ? $( 'ps-tabs' ) : null;
-	else if ( inMenu ) list = { modes: $( 'ev-tabs' ), boards: $( 'lb-tabs' ), settings: $( 'st-tabs' ) }[ menuView ] || null;
+	else if ( inMenu ) list = { modes: $( 'ev-tabs' ), boards: $( 'lb-tabs' ), settings: $( 'st-tabs' ), garage: $( 'ggroups' ) }[ menuView ] || null;
 	if ( ! list || ! isShown( list ) ) return;
 	const tabs = [ ...list.querySelectorAll( '[role=tab]' ) ], i = Math.max( 0, tabs.findIndex( b => b.getAttribute( 'aria-selected' ) === 'true' ) );
 	tabs[ ( i + d + tabs.length ) % tabs.length ].click();
@@ -1038,7 +1101,7 @@ function showView( v, o = {} ) {
 	if ( v === 'boards' ) buildBoards();
 	if ( v === 'home' && hub ) hub.home();
 	if ( v === 'career' && hub ) hub.career();
-	if ( v === 'garage' ) { showIdle = 99; }
+	if ( v === 'garage' ) { showIdle = 99; ggroup = groupOf( viewId() ); refreshUI(); warmGarage(); }
 	if ( v === 'settings' ) { setStTab( o.tab || stTab ); placeWidgets(); } // the rev counter is on screen here as a preview
 	refreshUI();
 	if ( v !== 'modes' ) focusContent();

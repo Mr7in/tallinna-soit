@@ -315,8 +315,14 @@
 - Menu check without a GPU: `npx vite build && npx vite preview --port 4173`, then Playwright with Chrome
   (`--use-angle=swiftshader --enable-unsafe-swiftshader`), set `__game.loadBudget = 400`, wait for #loading to hide or get the class
   `gate` (then press a key); about 3.5 minutes to load. `__game.showView( id )`, `__game.openResults( o )`, `__game.hub`.
-- Still to do (plan in the project doc `claude/menuu-overhaul-skoop.md`): the garage (thumbnail grid in groups, preload and cache of
-  models), the races screen as picture tiles, camera travel between sections, menu sounds, thumbnails for the ten starter cars.
+- Garage (stage 2): the strip shows one of three groups (`groupOf`: own, xp, badge; chips #ggroups, LT / RT), cards carry the
+  thumbnail public/cars/<id>.webp (every car needs one: `npx vite --port 5199` + `python3 scripts/icons/render.py [id ...]` renders
+  the missing ones from the real model, 355 x 198, cropped to the car). The info panel (#gi) is on the right with the one primary
+  button; a locked car is compared with the one you drive. `makeShowCar` keeps the last 7 built cars (`showCache`), never shows the
+  procedural stand-in (the thumbnail #gthumb stands in while a model loads) and precompiles shaders; `warmGarage` loads the
+  neighbours' models, then the rest of the group one at a time while the garage is open.
+- Still to do (plan in the project doc `claude/menuu-overhaul-skoop.md`): the races screen as picture tiles, the setup tab for Jolt
+  tuning in the garage, camera travel between sections, menu sounds, phone polish.
 
 ## Fuel brands, city limit signs, ground tones (Dec 2026)
 - src/fuel.js `BRANDS`: canopy fascia colour, a band along its lower edge, the name on both long sides (canvas label), pump

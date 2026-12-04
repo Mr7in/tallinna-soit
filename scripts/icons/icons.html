@@ -1,0 +1,44 @@
+<!doctype html><meta charset="utf-8"><base href="/"><title>car icons</title><body style="margin:0;background:#12151a">
+<script type="module">
+// Garage thumbnails (public/cars/<id>.webp, 355 x 198, transparent): a 3/4 view from the front right, as the icons of the unlock cars.
+// Run: npx vite --port 5199, then python3 scripts/icons/render.py [id ...]
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { buildCar, carModel } from '/src/car.js';
+const W = 1420, H = 792;
+const renderer = new THREE.WebGLRenderer( { antialias: true, alpha: true, preserveDrawingBuffer: true } );
+renderer.setSize( W, H ); renderer.setClearColor( 0, 0 );
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+document.body.append( renderer.domElement );
+const scene = new THREE.Scene();
+const env = new THREE.PMREMGenerator( renderer ).fromScene( new RoomEnvironment(), 0.03 ).texture;
+scene.environment = env; scene.environmentIntensity = 0.45;
+const sun = new THREE.DirectionalLight( 0xffffff, 2.2 ); sun.position.set( - 3, 6, 4 ); scene.add( sun );
+scene.add( new THREE.HemisphereLight( 0xcfe0ff, 0x30343c, 0.9 ) );
+const cam = new THREE.PerspectiveCamera( 24, W / H, 0.1, 100 );
+window.shoot = async id => {
+
+	await carModel( id );
+	const car = buildCar( id, 0 );
+	scene.add( car.root );
+	car.root.updateMatrixWorld( true );
+	const box = new THREE.Box3().setFromObject( car.root ), c = box.getCenter( new THREE.Vector3() ), s = box.getSize( new THREE.Vector3() );
+	const dir = new THREE.Vector3( - 0.62, 0.24, 0.75 ).normalize();
+	// far enough that the whole box fits, then tightened from the projected corners
+	let d = 12;
+	for ( let k = 0; k < 6; k ++ ) {
+
+		cam.position.copy( c ).addScaledVector( dir, d ); cam.lookAt( c ); cam.updateMatrixWorld( true ); cam.updateProjectionMatrix();
+		let m = 0;
+		for ( let i = 0; i < 8; i ++ ) { const p = new THREE.Vector3( i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z ).project( cam ); m = Math.max( m, Math.abs( p.x ), Math.abs( p.y ) ); }
+		d *= m / 0.93;
+
+	}
+	renderer.render( scene, cam );
+	const url = renderer.domElement.toDataURL( 'image/png' );
+	scene.remove( car.root );
+	return url;
+
+};
+window.ready = true;
+</script>
