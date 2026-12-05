@@ -490,3 +490,10 @@
   point), the pump number on every pillar, and the shop's front (`shopFront`): rays from under the roof find the wall of the
   building that really stands along one side (6 m or more of straight wall within 8 m), then glazing with the lit shop behind it,
   a plinth and the chain's fascia with its name. It runs when the car is within 160 m, up to 12 tries while the buildings load.
+
+## Smoke playtest (5 Dec 2026)
+- `npm run playtest` (scripts/playtest/smoke.py, vite preview on :4173, about 5 min): Playwright opens the built game, starts a
+  free roam drive with real key presses and checks load, blank or frozen picture, script errors, files that fail to load,
+  throttle, brakes, steering and the car staying on the ground. `phys=jolt|wreck`, `car=<id>`; pictures and report.json in
+  .cache/playtest. Run it after changes to main.js, the loaders, the physics switch or the map version, and look at the
+  pictures, not only the exit code. Not part of `npm test` or the build (needs a browser and the map).
