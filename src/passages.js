@@ -227,12 +227,12 @@ export function passageCaps( cut, key ) {
 
 		const k = box.join( ',' ) + '|' + key( poly[ 0 ] );
 		let g = groups.get( k );
-		if ( ! g ) groups.set( k, g = { box, sample: poly[ 0 ], a0: 1e9, a1: - 1e9, c0: 1e9, c1: - 1e9, y0: 1e9 } );
+		if ( ! g ) groups.set( k, g = { box, sample: poly[ 0 ], a0: 1e9, a1: - 1e9, c0: 1e9, c1: - 1e9, y0: 1e9, y1: - 1e9 } );
 		const [ ox, oz, ux, uz ] = box;
 		for ( const p of poly ) {
 
 			const a = ( p[ 0 ] - ox ) * ux + ( p[ 2 ] - oz ) * uz, c = - ( p[ 0 ] - ox ) * uz + ( p[ 2 ] - oz ) * ux;
-			g.a0 = Math.min( g.a0, a ); g.a1 = Math.max( g.a1, a ); g.c0 = Math.min( g.c0, c ); g.c1 = Math.max( g.c1, c ); g.y0 = Math.min( g.y0, p[ 1 ] );
+			g.a0 = Math.min( g.a0, a ); g.a1 = Math.max( g.a1, a ); g.c0 = Math.min( g.c0, c ); g.c1 = Math.max( g.c1, c ); g.y0 = Math.min( g.y0, p[ 1 ] ); g.y1 = Math.max( g.y1, p[ 1 ] );
 
 		}
 
@@ -244,6 +244,20 @@ export function passageCaps( cut, key ) {
 		const [ ox, oz, ux, uz, , , c0, c1, top ] = g.box;
 		if ( g.a1 - g.a0 < 0.3 || g.c1 - g.c0 < 0.3 ) continue;
 		const P = ( a, c, y ) => [ ox + ux * a - uz * c, y, oz + uz * a + ux * c ];
+		if ( g.box[ 9 ] ) {
+
+			// an open cut (box[ 9 ]: a fuel station roof taken out of the building it was drawn into): no ceiling, and a
+			// wall on every side of the box where the building goes on beyond it, as high as what was taken away
+			const [ , , , , a0, a1 ] = g.box, yb = g.y0, yt = g.y1;
+			if ( yt - yb < 1 ) continue;
+			const W = ( p, q ) => quads.push( { ceiling: false, sample: g.sample, pts: [ P( p[ 0 ], p[ 1 ], yb ), P( q[ 0 ], q[ 1 ], yb ), P( q[ 0 ], q[ 1 ], yt ), P( p[ 0 ], p[ 1 ], yt ) ] } );
+			if ( g.c0 <= c0 + 0.05 ) W( [ g.a0, c0 ], [ g.a1, c0 ] );
+			if ( g.c1 >= c1 - 0.05 ) W( [ g.a0, c1 ], [ g.a1, c1 ] );
+			if ( g.a0 <= a0 + 0.05 ) W( [ a0, g.c0 ], [ a0, g.c1 ] );
+			if ( g.a1 >= a1 - 0.05 ) W( [ a1, g.c0 ], [ a1, g.c1 ] );
+			continue;
+
+		}
 		// only a building that reaches over the street gets a ceiling (a wall merely grazing the box does not)
 		if ( g.y0 < top - 0.5 && top - g.y0 > 1 ) {
 

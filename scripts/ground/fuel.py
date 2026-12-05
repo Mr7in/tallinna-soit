@@ -79,6 +79,10 @@ for refs, t in ways:
 	if re.search( 'cng|lng|gaas', ( t.get( 'name' ) or '' ) + ( t.get( 'brand' ) or '' ), re.I ): continue # gas filling points stand in the open
 	if any( g.intersection( b ).area > 0.6 * b.area and g.intersection( b ).area > 0.1 * g.area for b in ( blds[ i ] for i in BT.query( g ) ) ): continue # the outline takes in the shop: not a roof (a building drawn around the roof too is fine)
 	roofs.append( g ); print( 'roof from a fuel area:', t.get( 'name' ) or t.get( 'brand' ), round( g.area ), [ round( v ) for v in g.centroid.coords[ 0 ] ] )
+sys.path.insert( 0, os.path.dirname( __file__ ) )
+import fuel_fix
+for brand, o in fuel_fix.ROOFS: # roofs read off the photo where the map has none
+	g = Polygon( o ); roofs.append( g ); fuel.insert( 0, ( g.buffer( 2 ), brand, {} ) )
 for nid, brand, t in fuelNodes:
 	fuel.append( ( Point( xy( *nodes[ nid ] ) ).buffer( 25 ), brand, t ) )
 
@@ -113,7 +117,7 @@ def ortho( cx, cz ):
 out = []
 for r in roofs:
 	if not play.contains( r.centroid ) or r.area < 30 or r.area > 2500: continue
-	hits = [ fuel[ i ] for i in T.query( r ) if fuel[ i ][ 0 ].intersects( r ) ]
+	hits = [ fuel[ i ] for i in sorted( T.query( r ) ) if fuel[ i ][ 0 ].intersects( r ) ]
 	if not hits: continue
 	o = [ [ round( x, 2 ), round( z, 2 ) ] for x, z in list( r.exterior.coords )[ : - 1 ] ]
 	# the roof's rectangle: long axis u, short axis v
@@ -202,7 +206,6 @@ for i, it in enumerate( out ):
 	if lead == i or RANK[ lead ] <= RANK[ i ]: continue
 	o = out[ lead ]; dv = ( o[ 'u' ] if not o[ 'lane' ] else ( - o[ 'u' ][ 1 ], o[ 'u' ][ 0 ] ) ) # the leader's driving direction
 	it[ 'lane' ] = 0 if abs( dv[ 0 ] * it[ 'u' ][ 0 ] + dv[ 1 ] * it[ 'u' ][ 1 ] ) > 0.707 else 1
-sys.path.insert( 0, os.path.dirname( __file__ ) )
-import fuel_fix; out = fuel_fix.apply( out ) # hand corrections from the photo review
+out = fuel_fix.apply( out ) # hand corrections from the photo review
 json.dump( out, open( os.path.join( os.path.dirname( __file__ ), '..', '..', 'src', 'fuel-data.json' ), 'w' ), separators = ( ',', ':' ) )
 print( 'fuel canopies', len( out ), 'stations', len( fuel ), 'in line', sum( 1 for i in out if i[ 'lane' ] == 0 ), 'pylons', sum( 1 for i in out if 't' in i ), 'unmanned', sum( 1 for i in out if i.get( 'auto' ) ), 'lane by', WHY )

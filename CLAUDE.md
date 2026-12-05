@@ -642,3 +642,16 @@
 - Phones default to the 60 FPS cap (`fpsv` moved them once). The scaler judges the median frame of 1.5 s, floor 0.9 on touch.
 - Lite: instanced meshes cast no shadows, facades 512 px and one pack at a time, load slices max 2 ms.
 - fps event: a = 99th percentile frame ms, b = longest frame ms + 'L' when lite ran.
+
+## Stations the map has no roof for (5 Dec 2026, night)
+- Martin: "the Circle K at Mustamäe tee and Tammsaare is missing". Cause: fuel.py only knew roofs OSM maps as building=roof (or a
+  small fuel area). Where OSM draws the station as ONE building (shop + roof, e.g. way 26919091) or as a point, there was no station.
+- scripts/ground/fuel_fix.py `ROOFS`: 19 roofs read by hand off the 10 cm photo with the map's outline over it ([ chain, outline ];
+  9 Circle K incl. Tammsaare, Laagna, Nõmme, Peetri; 3 Alexela; 5 Olerex; Krooning Saue; Terminal Oil Jüri). fuel.py takes them in
+  before planning (lane, auto, pylon as for every roof) and fuel_fix marks them `cut`. Now 121 roofs, 116 stations (old keys kept).
+- `STATION_CUTS` (fuel-stations.js) are added to the map's passages in world.js: the map's building is cut away under such a roof.
+  The tenth number of a box marks an open cut (passages.js `passageCaps`): no ceiling, and a wall on each side of the box where
+  the building goes on (the shop), as high as what was removed. shopFront then finds that wall as usual.
+- Still without a station (roof not sure from the photo, or mapped as a point only): Olerex Kivila, Punane, Betooni, Tondi and
+  three more Olerex points, Alexela x 2 points, Jetoil Pilvetee, Neste (7257, 2175), Paljassaare, Terminal Oil Maardu.
+  To add one: its outline into ROOFS, `python3 scripts/ground/fuel.py $CITY_CACHE`, a picture with the proxy server.

@@ -49,3 +49,7 @@ export function nearestStation( x, z ) {
 // game builds the roofs itself (src/fuel.js), so the photo walls inside each roof's rectangle, a metre wider, are cut away
 // (src/facades.js; boxes in the passage format of src/passages.js: [ ox, oz, ux, uz, a0, a1, c0, c1, top ]).
 export const ROOF_CUTS = DATA.filter( d => d.c && d.u ).map( d => [ d.c[ 0 ], d.c[ 1 ], d.u[ 0 ], d.u[ 1 ], - d.l / 2 - 1, d.l / 2 + 1, - d.w / 2 - 1, d.w / 2 + 1, 1000 ] );
+
+// Roofs the map drew into a building (`cut`, scripts/ground/fuel_fix.py ROOFS): the map's building is cut away under them
+// (world.js adds these to the map's passages; the tenth number marks an open cut, see passageCaps), the shop beside stays.
+export const STATION_CUTS = DATA.filter( d => d.cut && d.c && d.u ).map( d => [ d.c[ 0 ], d.c[ 1 ], d.u[ 0 ], d.u[ 1 ], - d.l / 2 - 0.4, d.l / 2 + 0.4, - d.w / 2 - 0.4, d.w / 2 + 0.4, 1000, 1 ] );
