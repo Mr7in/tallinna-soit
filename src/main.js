@@ -9,7 +9,8 @@ import { UNLOCKS, XP_UNLOCKS, levelFor, needFor, isOpen, nextUnlock, DISTRICTS }
 import { Ledger, levelFrac, xpFor, titleOf, titleAt, MAX_LEVEL } from './xp.js';
 import './menu.css';
 import './ui.css';
-import { initHub, avatarSVG, avatarOf } from './hub.js';
+import { initHub } from './hub.js';
+import { avatarSVG, avatarOf } from './avatar.js';
 import { toLest } from './lest.js';
 import { Roads } from './roads.js';
 import { Facades } from './facades.js';

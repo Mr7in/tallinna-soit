@@ -397,8 +397,9 @@
   neighbours' models, then the rest of the group one at a time while the garage is open.
 - After Martin's first play (5 Dec): every car icon is rendered by scripts/icons/render.py at ONE angle (nose to the right); run it
   for all cars after the models change. Locked cars are black and white (colour = yours), no red level square any more: the
-  player is an avatar (hub.js `avatarSVG( n )`, 50 abstract squiggles; `avatarOf`: hash of the user name, a stored random one for
-  a guest) + name + "Tase N · tiitel". The header has no language switch (Seaded > Üldine > Keel) and no gear icon (Martin read
+  player is an avatar (src/avatar.js `avatarSVG( n )`: a cartoon racing driver put together from vector parts, see the lists
+  there; look them over with `node scripts/avatars-sheet.mjs 60 > sheet.svg`; `avatarOf`: hash of the user name, a stored random
+  one for a guest) + name + "Tase N · tiitel". The header has no language switch (Seaded > Üldine > Keel) and no gear icon (Martin read
   it as a sun): a text button "Seaded". Back returns to where a tile, card or the chip took you from (`viewStack`, `{ push: true }`);
   a section tab clears it. Selecting a car in the garage does not rebuild the street car (`carStale`, `syncCar()` on the way
   out): that rebuild was the 1-2 s wait. The badges are called "Tallinna märgid" in the menu (not "TLN-märgid").

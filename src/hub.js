@@ -7,6 +7,7 @@
 import { t } from './i18n.js';
 import { XP, xpFor, levelOf, levelFrac, titleOf, TITLES, MAX_LEVEL } from './xp.js';
 import { UNLOCKS, XP_UNLOCKS, needFor } from './badges.js';
+import { avatarSVG, avatarOf } from './avatar.js';
 
 const el = ( tag, cls, text ) => { const e = document.createElement( tag ); if ( cls ) e.className = cls; if ( text !== undefined && text !== null ) e.textContent = text; return e; };
 const num = n => Math.round( n ).toLocaleString( 'et-EE' );
@@ -14,29 +15,6 @@ const secs = ( s, sign ) => ( sign ? ( s < 0 ? '−' : '+' ) : '' ) + Math.abs( 
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + ( d.getMonth() + 1 ) + '-' + d.getDate(); };
 const bar = ( frac, cls = '' ) => { const b = el( 'span', 'ui-bar ' + cls ), i = el( 'i' ); i.style.width = Math.max( 0, Math.min( 100, frac * 100 ) ).toFixed( 1 ) + '%'; b.append( i ); return b; };
 const TIMED = id => ! /^(jump\.|drift$|zone\.|speed$)/.test( id );
-
-// ---------- avatars: fifty abstract squiggles, drawn from a number ----------
-// A signed-in player gets the one their name hashes to (the same on every device), a guest a random one kept on the device.
-const AV_N = 50, AV_BG = [ '#2a303a', '#1f3147', '#47292a', '#3d3622', '#23382c' ], AV_INK = [ '#f4c27a', '#e0442e', '#5aa9e6', '#7fd18b', '#eef0f2' ];
-export function avatarSVG( n ) {
-
-	let a = ( ( n % AV_N ) + 1 ) * 2654435761 >>> 0;
-	const r = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul( a ^ a >>> 15, 1 | a ); t = t + Math.imul( t ^ t >>> 7, 61 | t ) ^ t; return ( ( t ^ t >>> 14 ) >>> 0 ) / 4294967296; };
-	const P = () => ( 4 + r() * 40 ).toFixed( 1 ), bg = AV_BG[ Math.floor( r() * AV_BG.length ) ], k0 = Math.floor( r() * AV_INK.length );
-	let out = `<svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" fill="${bg}"/>`;
-	for ( let i = 0, n2 = 2 + Math.floor( r() * 2 ); i < n2; i ++ ) out += `<path d="M${P()} ${P()}C${P()} ${P()} ${P()} ${P()} ${P()} ${P()}S${P()} ${P()} ${P()} ${P()}" fill="none" stroke="${AV_INK[ ( k0 + i * 2 ) % AV_INK.length ]}" stroke-width="${( 4 + r() * 4 ).toFixed( 1 )}" stroke-linecap="round"/>`;
-	if ( r() > 0.4 ) out += `<circle cx="${P()}" cy="${P()}" r="${( 2.5 + r() * 3 ).toFixed( 1 )}" fill="${AV_INK[ ( k0 + 1 ) % AV_INK.length ]}"/>`;
-	return out + '</svg>';
-
-}
-export function avatarOf( user, store ) {
-
-	if ( user ) { let h = 0; for ( const ch of user.toLowerCase() ) h = ( h * 31 + ch.codePointAt( 0 ) ) >>> 0; return h % AV_N; }
-	let n = store.get( 'avatar', - 1 );
-	if ( ! ( n >= 0 ) ) { n = Math.floor( Math.random() * AV_N ); store.set( 'avatar', n ); }
-	return n;
-
-}
 
 export function initHub( c ) {
 
