@@ -15,9 +15,9 @@ const hash = ( x, z, s ) => { const h = Math.sin( x * 12.9898 + z * 78.233 + s *
 
 export class CityCars {
 
-	constructor( parked, scene, setEnv ) {
+	constructor( parked, scene, setEnv, warm ) {
 
-		this.scene = scene; this.setEnv = setEnv;
+		this.scene = scene; this.setEnv = setEnv; this.warm = warm; // warm( car ): a promise, the car's shaders compiled
 		this.spots = new Map(); // key -> { id, x, z, y, yaw, color, car, state }
 		this.max = 5;
 		const heroKey = new Map( HEROES.map( h => [ Math.round( h[ 1 ] ) + '_' + Math.round( h[ 2 ] ), h[ 0 ] ] ) );
@@ -79,8 +79,15 @@ export class CityCars {
 				car.root.rotation.y = best.yaw;
 				car.shadow.position.set( best.x, best.y + 0.03, best.z );
 				car.shadow.rotation.z = best.yaw;
-				this.scene.add( car.root, car.shadow );
-				best.car = car; best.state = 2;
+				// into the scene once its shaders are ready (compiled off the frame), if it is still wanted by then
+				const put = () => {
+
+					if ( best.state !== 1 || ! this.spots.has( best.key ) ) { car.dispose(); return; }
+					this.scene.add( car.root, car.shadow );
+					best.car = car; best.state = 2;
+
+				};
+				if ( this.warm ) this.warm( car ).then( put, put ); else put();
 
 			} );
 

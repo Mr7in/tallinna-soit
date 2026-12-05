@@ -342,7 +342,11 @@ const fuel = new Fuel( world, scene ); // fuel station canopies you can drive un
 const signs = new Signs( world, scene ); // town signs and distance boards at the city limit
 const carMeet = new CarMeet( world, scene, c => setEnv( c, envTex, 0.9 ) );
 roads.parked.skip = isMeetLot;
-const cityCars = new CityCars( roads.parked, scene, c => setEnv( c, envTex, 0.9 ) ); // the game's own cars among the parked ones
+// Shaders of something about to appear while driving are compiled ahead, off the frame (a new kind of material used to stop
+// the picture for 50 to 80 ms a program on Windows, 0.4 s for a car with five new kinds). Compiled for the target the city is
+// drawn into (`present`): a program is specific to it.
+const warmUp = root => { renderer.setRenderTarget( lookRT ); let p; try { p = renderer.compileAsync( root, camera, scene ); } catch { p = Promise.resolve(); } renderer.setRenderTarget( null ); return p; };
+const cityCars = new CityCars( roads.parked, scene, c => setEnv( c, envTex, 0.9 ), c => warmUp( c.root ) ); // the game's own cars among the parked ones
 const tabasalu = new Tabasalu( world, scene, c => setEnv( c, envTex, 0.9 ) );
 airport.vehicle = vehicle;
 tabasalu.vehicle = vehicle;
