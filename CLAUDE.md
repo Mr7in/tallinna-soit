@@ -186,7 +186,7 @@
   Junction caps are hulls of the arms (`jp`), not discs.
 - Fuel station canopies: scripts/ground/fuel.py -> src/fuel-data.json, src/fuel.js (see "Car parks and fuel stations" below).
 - Short covered streets (Tatari) are passages: the building is cut, the street stays on the ground.
-- Map build order: fetch-dsm.py (once), prepare-extra, build-ground.py, pack-city (rm public/city/pk_o_* first). Road checks: `npm run roads:check`.
+- Map build order: fetch-dsm.py (once), prepare-extra, build-ground.py, scripts/street/orient-props.py (benches and stops the right way round, below), pack-city (rm public/city/pk_o_* first). Road checks: `npm run roads:check`.
 
 ## Junctions, paint and street furniture (Dec 2026)
 - Junction discs (`j`), corner hulls (`jp`) and zebra crossings stand where the carriageways really are (PX/PZ after the base map
@@ -497,3 +497,30 @@
   point), the pump number on every pillar, and the shop's front (`shopFront`): rays from under the roof find the wall of the
   building that really stands along one side (6 m or more of straight wall within 8 m), then glazing with the lit shop behind it,
   a plinth and the chain's fascia with its name. It runs when the car is within 160 m, up to 12 tries while the buildings load.
+
+## Street furniture: which way it faces, and what happens when it is hit (5 Dec 2026)
+- Martin: benches and stops stood any way round, and knocked things flew through walls and each other. prepare-extra writes every
+  bench with yaw 0 and turns a stop towards the nearest OSM way (driveways included). `python3 scripts/street/orient-props.py
+  Tallinn.osm.gz [public/city]` puts that right on the finished chunks (loose files or packs; it also ran on the published map
+  2026-12-05a to make 2026-12-05b without a rebuild). Once a map: it sets `propsOriented` in manifest.json and refuses a second run
+  (a second run would move the shelters again). `DRY=1` only prints the counts, `DUMP=file` writes the new lists.
+  - Yaw: a model's +Z (a bench's seat side, a shelter's open side, a sign's face) points along ( sin yaw, cos yaw ), x east, z south.
+    OSM `direction` is a compass bearing of the way a sitter looks: yaw = pi - bearing.
+  - Bench: OSM `direction` (380 of 8 500); else along the nearest footway / path within 6 m and facing it (right for about 85 % of the
+    mapped ones when the path is within 4 m); else the kerb of a car road; a wall within 1.5 m behind wins (back to the wall).
+    A bench under a shelter's roof is dropped.
+  - Shelter (prop 3; the game draws it 1.4 m behind its stored point): on its own OSM outline when one is mapped (amenity=shelter /
+    building=roof under 45 m2, 450 of 1 320), else behind the mapped stop point, parallel to the carriageway the buses use (the
+    published pieces of kind 1..2, the tram track for a tram platform), never on a house or a carriageway; no room = the sign on a
+    pole (prop 30). Signs stand at the kerb with the plate across the pavement, facing arriving traffic.
+- Knocked furniture is a rigid body (src/debris.js, `roads.debris`, `world.debris`): a few capsules per type (`DEF`, with a mass),
+  inverse inertia from the capsules. `roads.fell` hands poles, lamps, signs, shelters, cameras, benches and bins to it (fence, hedge
+  and wall panels still tip over in place). A body collides with the ground, building meshes (the centre's path and a spoke from the
+  centre to every sample point are ray-tested against the BVH, so nothing ends up behind a wall at any speed or frame rate), bridge
+  parapets and walls (`world.barrier`), standing trees, parked cars and furniture (hit hard enough, that goes flying too), other
+  bodies (capsule against capsule) and the car (`debris.car` from `Vehicle.collide`, per body ball; works for all three physics
+  models). It goes to sleep after half a second at rest and stays solid: the car pushes it along and loses a little speed.
+  `p.fallen` stays true for a knocked prop (the car's tree loop skips it), `p.body` is its body; a chunk's bodies go with the chunk.
+- `node scripts/debris-test.mjs` (part of npm test): every type thrown at a house wall at 8..55 m/s and 30 / 60 / 144 fps, pairs
+  thrown at each other, a lamp post into a standing bin, the car into a lying bench, bin, lamp post and shelter.
+

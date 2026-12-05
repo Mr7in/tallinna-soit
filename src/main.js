@@ -335,6 +335,9 @@ roads.names.renderer = renderer; // new street name plates are sent to the card 
 const STREAMED = [ world.group, roads.group, facades.group ]; // groups whose children come and go with the map
 roads.names.facades = facades;
 roads.onPropFall = p => { audio.bang( p.type === 3 ? 0.8 : 0.35 ); rumble( 0.6, 0.4, 120 ); };
+// knocked furniture hitting a wall, the ground or each other: a knock that fades with the distance to the car
+roads.debris.onHit = ( s, at ) => { const d = at.distanceTo( vehicle.pos ); if ( d < 50 ) audio.bang( Math.min( 0.44, s * 0.6 ) * ( 1 - d / 50 ) ); };
+roads.debris.maxAwake = isTouch ? 12 : 28;
 const skids = new Skids( scene );
 const airport = new Airport( world, scene );
 const structures = new Structures( world, scene );

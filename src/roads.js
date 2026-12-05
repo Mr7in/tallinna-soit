@@ -3,6 +3,7 @@ import { ParkedCars } from './parked.js';
 import { StreetNames } from './streetnames.js';
 import { chunkJson } from './packs.js';
 import { paintFor, parkFor } from './paint.js';
+import { Debris } from './debris.js';
 import { models, LENS, LENS_Z } from './props.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ORIGIN_E, ORIGIN_N } from './world.js';
@@ -511,6 +512,8 @@ export class Roads {
 		world.roads = this;
 		this.chunks = new Map();
 		this.falling = [];
+		// knocked furniture as rigid bodies (debris.js): they bounce off walls, each other and the car
+		this.debris = world.debris = new Debris( world, p => this.place( p ) );
 		this.t = 0;
 		this.radius = 2;
 		this.asked = new Set(); // chunks waiting in the job queue to be started
@@ -1811,6 +1814,7 @@ export class Roads {
 
 	matrix( p, m ) {
 
+		if ( p.body ) { const q = new THREE.Quaternion(), v = new THREE.Vector3(); this.debris.pose( p.body, v, q ); return m.compose( v, q, ONE ); }
 		const q = new THREE.Quaternion().setFromAxisAngle( Y, p.yaw );
 		if ( p.fall ) q.premultiply( new THREE.Quaternion().setFromAxisAngle( p.fall.axis, p.fall.angle ) );
 		return m.compose( new THREE.Vector3( p.x, p.y, p.z ), q, p.len ? SC.set( p.len * 1.02, 1, 1 ) : ONE );
@@ -1862,8 +1866,27 @@ export class Roads {
 		}
 
 		if ( p.glow ) { p.glow.setMatrixAt( p.slot, new THREE.Matrix4().makeScale( 0, 0, 0 ) ); p.glow.instanceMatrix.needsUpdate = true; }
-		this.falling.push( p );
+		// poles, signs, shelters, benches and bins fly as rigid bodies; fence panels still tip over where they stand
+		if ( p.mesh && ! p.len && this.debris.can( p.type ) ) {
+
+			p.fall = null;
+			this.debris.spawn( p );
+			// the instances of a chunk are culled as one: while one of them is flying the sphere must take it in
+			if ( p.mesh.boundingSphere ) p.mesh.boundingSphere.radius += 60;
+
+		} else this.falling.push( p );
 		if ( this.onPropFall ) this.onPropFall( p );
+
+	}
+
+	// a knocked prop's instance (and a traffic light's lenses) where its body is now
+	place( p ) {
+
+		const m = this._pm || ( this._pm = new THREE.Matrix4() );
+		p.mesh.setMatrixAt( p.slot, this.matrix( p, m ) );
+		p.mesh.instanceMatrix.needsUpdate = true;
+		const c = p.chunk;
+		if ( p.type === 2 && c && c.lenses ) for ( const l of c.lenses ) { l.setMatrixAt( p.slot, this.lensMatrix( p, l.userData.y, m ) ); l.instanceMatrix.needsUpdate = true; }
 
 	}
 
@@ -2236,6 +2259,7 @@ export class Roads {
 
 		}
 
+		this.debris.step( dt );
 		this.sigT = ( this.sigT || 0 ) - dt;
 		if ( this.sigT <= 0 ) {
 
@@ -2266,6 +2290,7 @@ export class Roads {
 		}
 
 		this.falling = this.falling.filter( p => ! c.props.includes( p ) );
+		this.debris.drop( p => p.chunk === c );
 		if ( this._lc === c ) this._lc = null;
 		if ( c.mask ) { this.world.setMask( key, null ); c.mask.dispose(); }
 		if ( c.gcTex ) { this.world.setGroundClass( key, null ); c.gcTex.dispose(); }
