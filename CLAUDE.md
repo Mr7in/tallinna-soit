@@ -58,6 +58,11 @@
   rear-drive car on full throttle just turns round. The steering never goes further than 1.5 x the tyres' peak angle + a margin
   either side of where the front axle is going (that is also the automatic counter-steer), and turns less with speed
   (1 / 0.65 / 0.45 / 0.1 at 30 / 60 / 90 / 200 km/h).
+- Keyboard, throttle always flat (Martin, 5 Dec night: "the car cannot be got straight, it always pulls somewhere"). Two causes,
+  both fixed in wreck.js: (1) caster: with the steering let go the front wheels turn to where the car is going (body slip beyond
+  2 deg, weight 1 - |steer input|); with the wheels held straight a sliding car kept turning for as long as the throttle was down.
+  (2) the wheelspin limit follows what the driver asks for (`k.ask`: steering held or handbrake): slip 0.1 (`WF.spinCalm`, near
+  the tyre's peak) driven straight, up to 0.4 while steering. wreck-test.mjs has the two checks ("keys, flat out"); keep them.
 - The wheel is integrated implicitly against the tyre (4 substeps a step); tyre forces on the body are capped at what would stop the
   slip in two steps. Do not make either explicit: the tyre is far stiffer than a 120 Hz step can take.
 - Three kinds of car (`WF.cls`, picked by `spec.drive`), from the transmission and tyre files of the game's own cars: rwd = tyre

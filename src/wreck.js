@@ -20,7 +20,9 @@ export const WF = {
 	relax: 0.2, // m of rolling until the side force has built up
 	rr: 0.013, // rolling resistance
 	steerKmh: [ 0, 30, 60, 90, 200 ], steerK: [ 1, 1, 0.65, 0.45, 0.1 ], // default_*.vpst
-	spin: 0.4, // without traction control: wheelspin is held around this slip once the car moves
+	// without traction control wheelspin is still held: near the tyre's peak while the car is driven straight (spinCalm),
+	// up to `spin` while the driver asks for a slide (steering held or the handbrake just used)
+	spin: 0.4, spinCalm: 0.1,
 	abs: [ 0.15, 0.35 ], tc: [ 0.12, 0.2 ], // slip where ABS / TC step in: arcade, plain
 	damp: 0.5, arb: 12000,
 	brakeF: 1.5, brakeR: 0.64, // brake torque per wheel, Nm per kg of car (front axle 3 x mass, rear 43 % of that)
@@ -88,7 +90,7 @@ export function wreckReset( sim, roll = 0 ) {
 
 	const k = sim.wk || ( sim.wk = {} );
 	k.om = [ roll, roll, roll, roll ]; k.al = [ 0, 0, 0, 0 ]; k.absK = [ 1, 1, 1, 1 ];
-	k.we = Math.max( IDLE, sim.v.rpm || IDLE ) / RPM; k.clutch = 1; k.tcK = 1; k.kap = [ 0, 0, 0, 0 ];
+	k.we = Math.max( IDLE, sim.v.rpm || IDLE ) / RPM; k.clutch = 1; k.tcK = 1; k.ask = 0; k.kap = [ 0, 0, 0, 0 ];
 	sim.clutch = 1; sim.boost = 0;
 
 }
@@ -188,9 +190,14 @@ export function wreckStep( sim, J, dt, inp ) {
 	// (without it a soft limit still keeps the wheels from spinning far past the road speed once the car is moving: a
 	// tyre spinning three times too fast has no side grip left and the car just turns round; this way the throttle
 	// sets how far the tail steps out, like the game's own "arcade" antispin)
-	const spinAt = WF.spin * Math.min( ...driven.map( i => W[ i ].mu || 1 ) ); // earlier on a slippery surface
+	// A tyre spinning far past its peak has almost no side grip left, so with the throttle held flat (a key is all or
+	// nothing) the tail stayed out for good and the car could not be driven straight. So how much spin is allowed follows
+	// what the driver asks for: steering held = a power slide, steering let go = the tyres bite again and the car straightens.
+	const ask = Math.max( Math.abs( inp.steer ), v.handT );
+	k.ask += clamp( ask - k.ask, - dt / 0.35, dt / 0.12 );
+	const spinAt = ( WF.spinCalm + ( WF.spin - WF.spinCalm ) * k.ask ) * Math.min( ...driven.map( i => W[ i ].mu || 1 ) ); // earlier on a slippery surface
 	const tcT = v.gear > 0 && AS.tc && spin > tcAt ? clamp( 1 - ( spin - tcAt ) * 6, 0.15, 1 )
-		: v.gear > 0 && ! AS.tc && spin > spinAt && vF > 4 ? clamp( 1 - ( spin - spinAt ) * 1.6, 0.4, 1 ) : 1;
+		: v.gear > 0 && ! AS.tc && spin > spinAt && vF > 4 ? clamp( 1 - ( spin / spinAt - 1 ) * 0.9, 0.08, 1 ) : 1;
 	k.tcK += clamp( tcT - k.tcK, - dt * 20, dt * 5 );
 	let fwdIn = throttle * ( spec.turbo ? 0.7 + 0.3 * sim.boost : 1 ) * k.tcK;
 	if ( AS.tc && k.tcK < 0.95 ) v.aids.tc = 1;
@@ -207,6 +214,12 @@ export function wreckStep( sim, J, dt, inp ) {
 		const vf = t.b.crossVectors( v.angVel, ra ).add( v.vel );
 		const thF = Math.atan2( vf.dot( left ), Math.max( vf.dot( fwd ), 3 ) );
 		let delta = s * sim.lock * lerpTable( WF.steerKmh, WF.steerK, Math.abs( vF ) * 3.6 );
+		// caster: with the wheel let go the front wheels turn to where the car is actually going, as a real car's do. In a
+		// slide that is the counter-steer; without it a car sliding with the wheels held straight kept pulling into the turn
+		// for as long as the throttle was down (keyboard: it could not be driven straight again). Not in plain cornering
+		// (the first 2 degrees of body slip are left alone), and less the more steering the driver holds.
+		const beta = vF > 3 ? Math.atan2( vL, vF ) : 0;
+		delta += ( 1 - Math.abs( s ) ) * Math.sign( beta ) * Math.max( 0, Math.abs( beta ) - 0.035 ) * clamp( ( vF - 4 ) / 5, 0, 1 );
 		// the slip-angle limit: the wheels never turn much past what the front tyres can use, either side of where the
 		// axle is going. In a slide that is the counter-steer: stick centred, the wheels follow the road by themselves.
 		const fz = ( W[ 0 ].Fz + W[ 1 ].Fz ) / 2 || spec.mass * 9.81 * P.front / 2;

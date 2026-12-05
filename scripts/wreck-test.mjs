@@ -46,6 +46,23 @@ for ( const spec of CAR_SPECS ) {
 	for ( let t = 0; t < 2.5; t += DT ) { c.handbrake = t < 0.6; c.steer = t < 1.2 ? 1 : 0; c.throttle = t > 0.6 ? 0.6 : 0; v.update( DT, c ); mx = Math.max( mx, sig( v ) ); }
 	turned = Math.abs( ( ( v.yaw - y0 + 3 * Math.PI ) % ( 2 * Math.PI ) ) - Math.PI ) * 180 / Math.PI;
 	check( mx > ( spec.drive === 'fwd' ? 10 : spec.drive === 'awd' ? 14 : 20 ) && finite( v ), `pro: handbrake turn from 50 km/h: peak slide ${mx.toFixed( 0 )} deg, turned ${turned.toFixed( 0 )} deg` );
+	// keyboard, throttle held flat the whole time (Martin, 5 Dec: "the throttle is always down and the car cannot be got
+	// straight"): after a key press the car must come straight by itself, and a held key is a slide that ends when let go
+	for ( const [ sp, hold, label ] of [ [ 85, 0.5, 'a tap' ], [ 60, 2, 'a held key' ] ] ) {
+
+		v = mk( id, ASSIST_PRESETS.pro ); c = ctl(); c.analog = false; upTo( v, c, sp ); c.throttle = 1;
+		let pk = 0, settle = - 1;
+		for ( let t = 0; t < hold + 4; t += DT ) {
+
+			c.steer = t < hold ? 1 : 0; v.update( DT, c ); pk = Math.max( pk, sig( v ) );
+			if ( t >= hold ) { if ( sig( v ) < 2 && Math.abs( yawd( v ) ) < 3 ) { if ( settle < 0 ) settle = t - hold; } else settle = - 1; }
+
+		}
+
+		check( pk < 75 && settle >= 0 && settle < 2.5 && finite( v ), `keys, flat out, ${label} at ${sp} km/h: slide up to ${pk.toFixed( 0 )} deg, straight again ${settle < 0 ? 'never' : settle.toFixed( 1 ) + ' s after letting go'}` );
+
+	}
+
 	// reverse
 	v = mk( id, M ); c = ctl(); c.brake = 1; for ( let t = 0; t < 2; t += DT ) v.update( DT, c );
 	check( v.gear === - 1 && v.speed < - 1, `reverse: gear ${v.gear}, ${kmh( v ).toFixed( 0 )} km/h` );
