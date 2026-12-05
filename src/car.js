@@ -1009,6 +1009,80 @@ export function buildCar( id = 'rally', colorIndex = 0, opt = {} ) {
 
 }
 
+// ---------- parked copies ----------
+// The street cars standing in car parks around town are light copies (public/models/lod/<id>.glb, scripts/models/build-lod.mjs):
+// the whole car in one piece, a tenth to a third of the triangles, 3 to 15 draw calls instead of 45 to 90. No wheels that
+// turn, no lamp glows, no flames, nothing to compute when one appears: clone, paint, place.
+export const LOD_CARS = new Set( [ 'touring', 'golf2', 'm5e39', 'm3e36', 'rs2', 'coupe', 'sierra', 'zx', 'porsche', 'rally', 'evo', 'supra' ] );
+const LODS = {}, lodLoading = {};
+export function carLod( id ) {
+
+	if ( LODS[ id ] ) return Promise.resolve( true );
+	if ( ! LOD_CARS.has( id ) ) return Promise.resolve( false );
+	return lodLoading[ id ] = lodLoading[ id ] || loader.loadAsync( `./models/lod/${id}.glb` ).then( g => {
+
+		g.scene.traverse( o => { if ( o.isMesh ) { o.userData.shared = true; if ( o.material.map ) o.material.map.anisotropy = 4; } } );
+		g.scene.updateMatrixWorld( true );
+		LODS[ id ] = g.scene;
+		return true;
+
+	} ).catch( e => { console.warn( 'parked car model', id, e ); return false; } );
+
+}
+
+let stillShadow = null;
+// color: a colour string repaints the car, 0 leaves the model's own paint. Call after carLod( id ) said yes.
+export function buildStill( id, color = 0 ) {
+
+	const root = new THREE.Group(), body = LODS[ id ].clone();
+	body.position.y = GROUND;
+	const mats = [];
+	body.traverse( o => {
+
+		if ( ! o.isMesh ) return;
+		const m = o.material = o.material.clone(); // per car: the paint, and the caller sets the sky reflection on each
+		mats.push( m );
+		o.castShadow = ! m.transparent; o.receiveShadow = true;
+		if ( color && ( m.name === 'paint' || m.name === 'paint_tint' ) ) { m.color.set( color ); if ( m.name === 'paint' ) m.map = null; }
+
+	} );
+	const P = PLATES[ id ];
+	if ( P ) {
+
+		const mat = new THREE.MeshStandardMaterial( { map: plateTexture( plateText( id ) ), roughness: 0.45, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 4 } );
+		mats.push( mat );
+		stillShadow = stillShadow || { plate: new THREE.PlaneGeometry( 0.52, 0.112 ) };
+		for ( const [ y, z, back, x = 0 ] of [ [ P.f[ 0 ], P.f[ 1 ], false, P.f[ 2 ] ], [ P.r[ 0 ], P.r[ 1 ], true, P.r[ 2 ] ] ] ) {
+
+			const m = new THREE.Mesh( stillShadow.plate, mat );
+			m.position.set( x, y + GROUND, z );
+			if ( back ) m.rotation.y = Math.PI;
+			m.userData.shared = true;
+			root.add( m );
+
+		}
+
+	}
+
+	root.add( body );
+	// the soft contact shadow, one texture for all of them
+	if ( ! stillShadow || ! stillShadow.mat ) {
+
+		const sc = document.createElement( 'canvas' ); sc.width = sc.height = 128;
+		const ctx = sc.getContext( '2d' ), grd = ctx.createRadialGradient( 64, 64, 8, 64, 64, 62 );
+		grd.addColorStop( 0, 'rgba(0,0,0,0.55)' ); grd.addColorStop( 1, 'rgba(0,0,0,0)' );
+		ctx.fillStyle = grd; ctx.fillRect( 0, 0, 128, 128 );
+		stillShadow = Object.assign( stillShadow || {}, { geo: new THREE.PlaneGeometry( 2.4, 5.0 ), mat: new THREE.MeshBasicMaterial( { map: new THREE.CanvasTexture( sc ), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: - 6, polygonOffsetUnits: - 20 } ) } );
+
+	}
+
+	const shadow = new THREE.Mesh( stillShadow.geo, stillShadow.mat );
+	shadow.rotation.x = - Math.PI / 2;
+	shadow.renderOrder = 6;
+	return { id, root, body, shadow, still: true, dispose() { for ( const m of mats ) m.dispose(); } };
+
+}
+
 // haptics for exhaust pops: phone vibration (Android browsers) and gamepad rumble
 let buzzT = 0;
 function buzz( k ) {

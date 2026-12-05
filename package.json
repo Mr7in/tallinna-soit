@@ -9,7 +9,8 @@
     "sounds": "python3 scripts/audio/find_sounds.py",
     "sounds:pack": "python3 scripts/audio/pack.py",
     "city": "node --max-old-space-size=6000 scripts/prepare-city.mjs && node --max-old-space-size=6000 scripts/prepare-extra.mjs && node scripts/validate-map.mjs && node --max-old-space-size=6000 scripts/prepare-names.mjs && node scripts/pack-city.mjs",
-    "roads:check": "node scripts/road-glitches.mjs"
+    "roads:check": "node scripts/road-glitches.mjs",
+    "cars:lod": "node scripts/models/build-lod.mjs"
   },
   "dependencies": {
     "fflate": "0.8.3",

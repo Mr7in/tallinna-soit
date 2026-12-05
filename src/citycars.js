@@ -1,11 +1,12 @@
-import { buildCar, carModel, carColors, carFixed } from './car.js';
+import { buildCar, buildStill, carModel, carLod, carColors, carFixed } from './car.js';
 import HEROES from './citycars-data.json';
 
 // The game's own cars parked around town, among the everyday ones (src/parked.js asks `special` for every stall it fills).
 // - Street cars turn up now and then in any car park: about one parked car in 45, the plainer ones more often.
 // - The race and rally cars stand in one place each in the whole city (HEROES: [ id, x, z ], the stall nearest to a
 //   spot picked by hand; scripts/parking/heroes.py).
-// A full model is only built while the player is near; a handful at a time.
+// A car is only put up while the player is near, a handful at a time. The street cars are light parked copies (car.js
+// `buildStill`); the race and rally cars, one of each in the whole city, stand as their full models without lamp glows.
 const COMMON = [ [ 'touring', 6 ], [ 'golf2', 6 ], [ 'm5e39', 4 ], [ 'm3e36', 3 ], [ 'rs2', 3 ], [ 'coupe', 2 ], [ 'sierra', 2 ], [ 'zx', 2 ], [ 'porsche', 2 ], [ 'rally', 1 ], [ 'evo', 1 ], [ 'supra', 1 ] ];
 const TOTAL = COMMON.reduce( ( a, c ) => a + c[ 1 ], 0 );
 const ODDS = 1 / 45, NEAR = 130, FAR = 210;
@@ -48,7 +49,7 @@ export class CityCars {
 
 	hide( s ) {
 
-		if ( s.car ) { this.scene.remove( s.car.root, s.car.shadow ); s.car = null; }
+		if ( s.car ) { this.scene.remove( s.car.root, s.car.shadow ); s.car.dispose(); s.car = null; }
 		s.state = 0;
 
 	}
@@ -69,10 +70,10 @@ export class CityCars {
 		if ( best && live < this.max ) {
 
 			best.state = 1;
-			carModel( best.id ).then( () => {
+			carLod( best.id ).then( light => light || carModel( best.id ).then( () => false ) ).then( light => {
 
 				if ( best.state !== 1 || ! this.spots.has( best.key ) ) return;
-				const car = buildCar( best.id, best.color, { still: true } );
+				const car = light ? buildStill( best.id, best.color ) : buildCar( best.id, best.color, { still: true } );
 				if ( this.setEnv ) this.setEnv( car );
 				car.root.position.set( best.x, best.y + 0.56, best.z );
 				car.root.rotation.y = best.yaw;

@@ -458,8 +458,14 @@
   back to back (flag 4); parked.js fills the stalls (row fill from the photo, cap 110 a chunk on desktop) and, with a plan,
   lays no rows of its own (kerbside bays without planned stalls keep the old row). The Ülemiste car meet takes its spots
   from the same rows. Only lots OSM maps as amenity=parking have stalls: courtyards without one stay empty.
-- The game's own cars among the parked ones: src/citycars.js. Street cars about one parked car in 45 (`COMMON` weights), built
-  as full models only within 130 m, five at a time (two on phones). The race and rally cars stand in ONE stall each
+- The game's own cars among the parked ones: src/citycars.js. Street cars about one parked car in 45 (`COMMON` weights), put up
+  only within 130 m, five at a time (two on phones). They are light parked copies, not the full car: public/models/lod/<id>.glb
+  from `npm run cars:lod` (scripts/models/build-lod.mjs: one piece, 12 000 to 30 000 triangles, 5 to 17 draw calls, colours in the
+  vertices; car.js `carLod` / `buildStill`). Run it again for a car whenever its model in public/models changes, and add a new
+  street car to IDS there, `LOD_CARS` in car.js and `COMMON`.
+- Never build a full car while driving without `{ still: true }` (buildCar's third argument: no lamp glows). The glows cast about
+  150 rays at the model; before 5 Dec 2026 that was 0.2 to 0.9 s a car and froze the picture each time a city car appeared.
+  Now the model gets a bounds tree and the answers are kept per car id (`SURF`), so the player's car and the garage are fast too. The race and rally cars stand in ONE stall each
   (src/citycars-data.json from `python3 scripts/parking/heroes.py`: the stall nearest to a hand-picked place; run it again
   after every new parking plan, the game finds the stall by its rounded centre).
 - Fuel stations: scripts/ground/fuel.py gives every roof its own rectangle (`c`, `u`, `l`, `w`; the old code took the longest
