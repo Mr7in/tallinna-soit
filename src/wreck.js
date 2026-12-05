@@ -1,6 +1,6 @@
 import { IDLE, GRIP, DRAG } from './vehicle.js';
 
-// "Wreckfest" handling (Dec 2026, the third physics model): the car's body and suspension are Jolt's, but the tyres,
+// "Wreckfest" handling (Dec 2026; since 5 Dec 2026 the game's only handling model): the car's body and suspension are Jolt's, but the tyres,
 // the driveline, the steering and the driver aids are ours, built from the numbers of Wreckfest's own data files
 // (Martin's installed game and the unpacked vehicle settings; see the project doc "wreckfest-juhitavus-andmed").
 // The game's physics code itself is not in those files, so this is the same kind of model (a brush tyre with a static
@@ -129,6 +129,7 @@ export function wreckStep( sim, J, dt, inp ) {
 
 	}
 
+	for ( const a in v.aids ) v.aids[ a ] *= 1 - Math.min( 1, dt * 3 ); // the HUD's aid lamps fade
 	const hand = inp.handbrake;
 	v.handT = hand ? Math.min( 1, v.handT + dt / 0.12 ) : Math.max( 0, v.handT - dt / 0.08 );
 	v.escCut = 1; v.uCut = 1;
@@ -368,6 +369,7 @@ export function wreckStep( sim, J, dt, inp ) {
 
 			} else k.absK[ i ] = 1;
 
+			if ( i > 1 && AS.brake && Math.abs( inp.steer ) > 0.3 ) Tb *= 0.75; // braking aid: less rear brake while steering
 			if ( i > 1 ) Tb += P.hand * v.handT;
 			// the tyre's pull on the wheel is solved implicitly (it is far too stiff for a plain step)
 			const den = 1 + h / Iw * g;

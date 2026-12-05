@@ -23,9 +23,9 @@ const world = {
   treesNear:(x,z,r,o)=>{o.length=0;return o;}, inBush:()=>0, closest:()=>null };
 const at = s => { let i=1; while (i<P.length-1 && cum[i]<s) i++; const f=(s-cum[i-1])/(cum[i]-cum[i-1]||1); return {x:P[i-1].x+(P[i].x-P[i-1].x)*f, z:P[i-1].z+(P[i].z-P[i-1].z)*f}; };
 const args = Object.fromEntries(process.argv.slice(2).map(a=>a.split('=')));
-const CAR = args.car||'evo', PHYS = args.phys||'jolt', AID = args.aid||'pro', KM = +(args.km||1.9), TUNE = JSON.parse(args.tune||'{}'), TARGET=+(args.v||90);
-const sim = PHYS==='jolt' ? new JoltSim(null) : null;
-const v = new Vehicle(world); if (sim) { sim.v=v; v.sim=sim; v.physics='jolt'; } v.tune=TUNE; v.setSpec(CAR_SPECS.find(c=>c.id===CAR)); v.setAssist(ASSIST_PRESETS[AID]);
+const CAR = args.car||'evo', PHYS = 'wreck', AID = args.aid||'pro', KM = +(args.km||1.9), TUNE = JSON.parse(args.tune||'{}'), TARGET=+(args.v||90);
+const sim = new JoltSim(null);
+const v = new Vehicle(world); sim.v=v; v.sim=sim; v.tune=TUNE; v.setSpec(CAR_SPECS.find(c=>c.id===CAR)); v.setAssist(ASSIST_PRESETS[AID]);
 const p0=at(5), p1=at(15); v.place(p0.x,p0.z,Math.atan2(p1.x-p0.x,p1.z-p0.z));
 const V=v.pos.constructor, dt=1/144, inp={throttle:0,brake:0,steer:0,handbrake:false,analog:true};
 const MAN=(args.man||'350:flick,700:drift,1000:flick,1300:drift,1600:flick').split(',').filter(Boolean).map(q=>{const [a,b]=q.split(':');return [+a,b];});

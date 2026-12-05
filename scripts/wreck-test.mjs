@@ -1,12 +1,11 @@
-// Jolt car simulation check: every car on a flat asphalt plane. node scripts/jolt-test.mjs  (exits 1 on a miss)
+// Handling check (the Wreckfest model on the Jolt body): every car on a flat asphalt plane. node scripts/wreck-test.mjs [carId]  (exits 1 on a miss)
 import { Vehicle, CAR_SPECS, ASSIST_PRESETS } from '../src/vehicle.js';
 import { loadJolt, JoltSim } from '../src/jolt-vehicle.js';
-const PHYS = 'wreck';
 await loadJolt();
 const world = { ground: () => 0, height: () => 0, groundNormal: ( x, z, y, o ) => o.set( 0, 1, 0 ), surface: () => 1, treesNear: ( x, z, r, o ) => { o.length = 0; return o; }, inBush: () => 0, closest: () => null };
 const DT = 1 / 60;
 const sim = new JoltSim( null );
-const mk = ( id, aid ) => { const v = new Vehicle( world ); sim.v = v; sim.built = null; v.sim = sim; v.physics = PHYS; v.setSpec( CAR_SPECS.find( c => c.id === id ) ); v.setAssist( { ...aid, box: 'auto' } ); v.place( 0, 0, 0 ); for ( let i = 0; i < 90; i ++ ) v.update( DT, ctl() ); return v; };
+const mk = ( id, aid ) => { const v = new Vehicle( world ); sim.v = v; sim.built = null; v.sim = sim; v.setSpec( CAR_SPECS.find( c => c.id === id ) ); v.setAssist( { ...aid, box: 'auto' } ); v.place( 0, 0, 0 ); for ( let i = 0; i < 90; i ++ ) v.update( DT, ctl() ); return v; };
 const ctl = () => ( { throttle: 0, brake: 0, steer: 0, handbrake: false, analog: true } );
 const kmh = v => v.speed * 3.6, sig = v => Math.abs( v.slide ) * 180 / Math.PI, yawd = v => v.angVel.y * 180 / Math.PI;
 const finite = v => [ v.pos.x, v.pos.y, v.pos.z, v.vel.x, v.angVel.y ].every( Number.isFinite );

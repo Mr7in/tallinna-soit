@@ -108,10 +108,8 @@ const S = {
 	// phones are often 90 / 120 Hz screens that cannot hold that rate: 64 FPS there means frames of 8, 16 and 25 ms in
 	// turn, which reads as stutter. A steady 60 by default (fpsv: moved every phone onto it once).
 	fps: isTouch && store.get( 'fpsv', 0 ) < 1 ? 60 : store.get( 'fps', 0 ),
-	phys: store.get( 'phys', 'classic' ), // 'classic', 'jolt' (full simulation) or 'wreck' (Wreckfest's tyres and steering on the Jolt body)
-	tune: store.get( 'tune', {} ), // the player's car setups for the Jolt model, per car id (carsetup.js)
+	tune: store.get( 'tune', {} ), // the player's car setups, per car id (carsetup.js)
 };
-if ( ! [ 'classic', 'jolt', 'wreck' ].includes( S.phys ) ) S.phys = 'classic';
 // Where this device starts: the tier it settled on last time, else a guess from the graphics chip's name.
 const GPU = gpuName();
 if ( S.gfx !== 'auto' && ! TIERS[ S.gfx ] ) S.gfx = 'auto';
@@ -625,7 +623,6 @@ const OPTS = {
 	esc: { label: 'Stabiilsuskontroll', values: [ 2, 1, 0 ], names: [ 'Täis', 'Sport', 'Väljas' ], get: () => S.aid.esc, set: v => setAid( { esc: v } ) },
 	steer: { label: 'Roolimisabi', values: [ 2, 1, 0 ], names: [ 'Täis', 'Osaline', 'Väljas' ], get: () => S.aid.steer, set: v => setAid( { steer: v } ) },
 	brake: { label: 'Pidurdusabi', values: [ true, false ], names: [ 'Sees', 'Väljas' ], get: () => S.aid.brake, set: v => setAid( { brake: v } ) },
-	phys: { label: 'Füüsika', values: [ 'classic', 'jolt', 'wreck' ], names: [ 'Klassikaline', 'Jolt (simulatsioon)', 'Wreckfest' ], get: () => S.phys, set: v => setPhys( v ) },
 	box: { label: 'Käigukast', values: [ 'auto', 'semi', 'manual' ], names: [ 'Automaat', 'Poolautomaat', 'Manuaal' ], get: () => S.aid.box, set: v => setAid( { box: v } ) },
 	car: { label: 'Auto', get values() { return CAR_SPECS.filter( c => carOpen( c.id ) ).map( c => c.id ); }, get names() { return CAR_SPECS.filter( c => carOpen( c.id ) ).map( c => c.name ); }, get: () => S.car, set: v => selectCar( v ) },
 	color: { label: 'Värv', values: [ 0, 1, 2, 3, 4, 'x' ], names: [ 'Tehase', 'Värv 2', 'Värv 3', 'Värv 4', 'Värv 5', 'Oma' ], get: () => typeof S.colors[ S.car ] === 'string' ? 'x' : S.colors[ S.car ] || 0, set: v => { setPaint( v === 'x' ? $( 'g-color' ).value : v ); } },
@@ -662,36 +659,21 @@ function setAid( a ) {
 
 }
 
-// which physics drives the car: the classic model, or the full Jolt simulation (its WASM is loaded the first time)
-function setPhys( v, quiet ) {
+// The car's physics (the Wreckfest model on a Jolt body, jolt-vehicle.js + wreck.js) needs Jolt's WASM: it is fetched as
+// the page starts and the loading screen waits for it (`physReady`). Until `vehicle.sim` is set the car stands still.
+function startPhysics( tries = 3 ) {
 
-	S.phys = v; store.set( 'phys', v );
-	if ( ! quiet ) track( 'set', 'phys', v );
-	if ( v === 'classic' ) {
+	return loadJolt().then( () => { vehicle.sim = new JoltSim( vehicle ); } ).catch( e => {
 
-		if ( vehicle.physics !== 'classic' ) {
+		console.error( e );
+		if ( tries > 1 ) return new Promise( r => setTimeout( r, 1500 ) ).then( () => startPhysics( tries - 1 ) );
+		track( 'error', 'physics', String( e && e.message || e ).slice( 0, 80 ) );
+		toast( t( 'Sõidufüüsikat ei saanud laadida. Laadi leht uuesti.' ) );
 
-			// carry on from where the simulation left the car: wheels rolling at road speed
-			const roll = vehicle.speed / vehicle.radius;
-			for ( const w of vehicle.wheels ) { w.omega = roll; w.kappa = 0; w.comp = 0; }
-
-		}
-
-		vehicle.physics = 'classic';
-		return;
-
-	}
-
-	loadJolt().then( () => {
-
-		if ( S.phys !== v ) return;
-		if ( ! vehicle.sim ) vehicle.sim = new JoltSim( vehicle );
-		vehicle.physics = v; // the simulation rebuilds itself for the model (JoltSim.stale)
-		if ( ! quiet ) toast( t( v === 'wreck' ? 'Füüsika: Wreckfest' : 'Füüsika: Jolt (simulatsioon)' ) );
-
-	} ).catch( e => { console.error( e ); toast( t( 'Jolti ei saanud laadida' ) ); S.phys = 'classic'; refreshUI(); } );
+	} );
 
 }
+const physReady = startPhysics();
 
 function setPaint( v ) {
 
@@ -778,13 +760,12 @@ function buildOpts( el, keys ) {
 
 }
 
-const AIDS = [ 'phys', 'aid', 'abs', 'tc', 'esc', 'steer', 'brake', 'box' ];
+const AIDS = [ 'aid', 'abs', 'tc', 'esc', 'steer', 'brake', 'box' ];
 buildOpts( $( 'maids' ), AIDS );
 buildOpts( $( 'mopts' ), [ 'cam', 'tacho' ] );
 buildOpts( $( 'msound' ), [ 'music', 'sfx' ] );
 buildOpts( $( 'mgfx' ), [ 'lang', 'detail', 'fps' ] );
 buildOpts( $( 'paids' ), AIDS );
-if ( S.phys !== 'classic' ) setPhys( S.phys, true );
 buildOpts( $( 'pdrive' ), [ 'cam', 'tacho' ] );
 buildOpts( $( 'popts' ), [ 'car', 'color', 'rim', 'height', 'exhaust' ] );
 buildOpts( $( 'pgfx' ), [ 'lang', 'detail', 'fps' ] );
@@ -2814,13 +2795,19 @@ function trackStart() {
 	const day = new Date().toISOString().slice( 0, 10 );
 	if ( store.get( 'evday', '' ) === day ) return;
 	store.set( 'evday', day );
-	const snap = { car: S.car, phys: S.phys, aid: presetOf( S.aid ), box: S.aid.box, cam: S.cam, tacho: S.tacho, fps: S.fps, detail: S.detail, gfx: S.gfx, gpu: GPU.replace( /^ANGLE \(|, D3D.*$|Direct3D.*$/g, '' ).slice( 0, 60 ), sfx: S.sfx, music: S.music, shuffle: audio.shuffle, exhaust: S.exhaust, height: S.height, signedin: !! account.user };
+	const snap = { car: S.car, phys: 'wreck', aid: presetOf( S.aid ), box: S.aid.box, cam: S.cam, tacho: S.tacho, fps: S.fps, detail: S.detail, gfx: S.gfx, gpu: GPU.replace( /^ANGLE \(|, D3D.*$|Direct3D.*$/g, '' ).slice( 0, 60 ), sfx: S.sfx, music: S.music, shuffle: audio.shuffle, exhaust: S.exhaust, height: S.height, signedin: !! account.user };
 	for ( const k in snap ) track( 'daily', k, snap[ k ] );
 
 }
 addEventListener( 'gamepadconnected', () => telemetry.setInput( 'pad' ) );
 
 function finishLoading() {
+
+	physReady.then( loaded ); // the city is ready: the car's physics must be too
+
+}
+
+function loaded() {
 
 	trackStart();
 	const l = $( 'loading' );

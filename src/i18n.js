@@ -22,7 +22,7 @@ const EN = {
 	'Oih! Linna andmeid ei saanud laadida.': 'Oops! The city data could not be loaded.',
 	// options
 	'Käigukast': 'Gearbox', 'Automaat': 'Automatic', 'Manuaal': 'Manual', 'Poolautomaat': 'Semi-automatic',
-	'Füüsika': 'Physics', 'Klassikaline': 'Classic', 'Jolt (simulatsioon)': 'Jolt (simulation)', 'Füüsika: Jolt (simulatsioon)': 'Physics: Jolt (simulation)', 'Füüsika: Wreckfest': 'Physics: Wreckfest', 'Jolti ei saanud laadida': 'Could not load Jolt',
+	'Sõidufüüsikat ei saanud laadida. Laadi leht uuesti.': 'Could not load the driving physics. Reload the page.',
 	'Juhiabid': 'Driving aids', 'Algaja': 'Beginner', 'Keskmine': 'Intermediate', 'Pro': 'Pro', 'Kohandatud': 'Custom', 'ABS': 'ABS', 'Veojõukontroll': 'Traction control',
 	'Stabiilsuskontroll': 'Stability control', 'Roolimisabi': 'Steering assist', 'Osaline': 'Partial', 'Pidurdusabi': 'Braking assist', 'Tasakaalus': 'Balanced',
 	'Juhiabid: A = Algaja, K = Keskmine, P = Pro, C = Kohandatud': 'Driving aids: B = Beginner, I = Intermediate, P = Pro, C = Custom', 'Abid: Algaja': 'Aids: Beginner', 'Abid: Keskmine': 'Aids: Intermediate', 'Abid: Pro': 'Aids: Pro', 'Abid: Kohandatud': 'Aids: Custom', 'Värv': 'Colour', 'Tehase': 'Stock', 'Värv 2': 'Colour 2', 'Värv 3': 'Colour 3', 'Värv 4': 'Colour 4', 'Värv 5': 'Colour 5', 'Oma': 'Custom',
