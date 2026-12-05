@@ -148,8 +148,9 @@ SITES = [
 	dict( id = 'kristiine', name = 'Kristiine keskus', ids = [ 26866303 ], sign = 'KRISTIINE KESKUS',
 		style = dict( wall = '#d3d5d6', band = '#596068', accent = '#e33b6d', glass = '#5d7a92' ),
 		decks = [ ( - 860, 1080 ), ( - 820, 1185, 'full' ) ],
-		bridge = dict( way = 142529339, rev = False, w = 7.5, s0 = 3, s1 = 117 ),
-		links = [ ( ( - 905, 1125 ), ( - 820, 1190 ), ( - 868, 1152 ) ) ],
+		bridge = dict( way = 142529339, rev = False, w = 7.5, s0 = 3, s1 = 117, straight = True ),
+		# the ramp runs on into the south-east block: a covered parking floor level with the main roof under the 21.8 m deck
+		covered = [ ( ( - 820, 1185 ), 18.6 ) ],
 		anchors = [ ( 'Coop', ( - 994, 1130 ) ), ( 'H&M', ( - 1022, 1069 ) ), ( 'Apollo', ( - 869, 1189 ) ), ( 'JYSK', ( - 858, 1075 ) ), ( 'Deichmann', ( - 993, 1142 ) ), ( 'Apranga', ( - 930, 1104 ) ), ( 'MyFitness', ( - 825, 1215 ) ) ],
 		names = [ ( - 940, 1205 ), ( - 800, 1225 ), ( - 1010, 1110 ) ] ),
 	dict( id = 'rocca', name = 'Rocca al Mare keskus', ids = [ 26846079 ], sign = 'ROCCA AL MARE',
@@ -255,6 +256,21 @@ for S in SITES:
 			if merged: break
 	decks = set( terrace_at( T, *p[ : 2 ] ) for p in S.get( 'decks', [] ) )
 	full = set( terrace_at( T, *p[ : 2 ] ) for p in S.get( 'decks', [] ) if len( p ) > 2 )
+	# a car park roof has nothing standing on it but stair and lift heads: small terraces on or against a whole deck
+	# (lidar spots, cars, skylights read as blocks) are folded into the deck
+	if full:
+		keep = []
+		for k in range( len( T ) ):
+			if k in full: continue
+			y, P = T[ k ]
+			for f in full:
+				yf, Pf = T[ f ]
+				if P.area < 1000 and Pf.convex_hull.buffer( 2 ).contains( P.representative_point() ) and P.distance( Pf ) < 1.0:
+					T[ f ] = ( yf, Pf.union( P ).buffer( 0.05, join_style = 2 ).buffer( - 0.05, join_style = 2 ) ); P = None; break
+			if P is not None: keep.append( k )
+		order = sorted( keep + list( full ) )
+		idx = { k: i for i, k in enumerate( order ) }
+		T = [ T[ k ] for k in order ]; decks = set( idx[ k ] for k in decks if k in idx ); full = set( idx[ k ] for k in full )
 	# where the bays are painted: the mapped roof car parks and 9 m either side of the mapped aisles on the roof
 	bays = [ Polygon( p ).buffer( 0 ) for p, t, r in D[ 'ways' ].values() if t.get( 'amenity' ) == 'parking' and t.get( 'parking' ) in ( 'rooftop', 'multi-storey' ) and len( p ) > 3 ]
 	bays += [ LineString( p ).buffer( 9, cap_style = 2 ) for p, t, r in D[ 'ways' ].values() if t.get( 'service' ) == 'parking_aisle' and ( t.get( 'layer' ) or t.get( 'level' ) not in ( None, '0', '-1' ) ) and len( p ) > 1 ]
@@ -262,6 +278,8 @@ for S in SITES:
 	for k, ( y, P ) in enumerate( T ):
 		for ex, hs in rings( P ):
 			bl = dict( y = round( y, 2 ), p = ex, h = hs, deck = 1 if k in decks else 0 )
+			cov = [ c for c in S.get( 'covered', [] ) if terrace_at( T, *c[ 0 ] ) == k ]
+			if cov: bl[ 'cover' ] = cov[ 0 ][ 1 ]
 			if k in decks and k not in full:
 				Q = Polygon( ex, hs ).intersection( BAYS ).buffer( - 0.5, join_style = 2 ).buffer( 0.5, join_style = 2 )
 				bl[ 'bays' ] = [ dict( p = e, h = h ) for e, h in rings( Q ) if Polygon( e ).area > 150 ]
@@ -288,22 +306,22 @@ for S in SITES:
 		# at the top the ramp turns onto the deck it reaches: straight on if that is the deck, else to the side the deck is
 		E = np.array( pr[ - 1 ][ : 2 ] ); u = E - np.array( pr[ - 2 ][ : 2 ] ); u /= np.linalg.norm( u ); n = np.array( ( - u[ 1 ], u[ 0 ] ) )
 		dkP = unary_union( [ T[ k ][ 1 ] for k in decks if abs( T[ k ][ 0 ] - yd ) < 0.3 ] )
-		for d_ in ( u, n, - n ):
-			if dkP.contains( Point( *( E + d_ * 10 ) ) ):
+		for d_ in ( ( u, ) if B.get( 'straight' ) else ( u, n, - n ) ):
+			if B.get( 'straight' ) or dkP.contains( Point( *( E + d_ * 10 ) ) ):
 				if d_ is not u: pr.append( [ round( float( ( E + u * 2 )[ 0 ] ), 2 ), round( float( ( E + u * 2 )[ 1 ] ), 2 ), round( yd, 2 ) ] )
 				for t in ( 6, 12 ):
 					q = E + u * ( 2 if d_ is not u else 0 ) + d_ * t; pr.append( [ round( float( q[ 0 ] ), 2 ), round( float( q[ 1 ] ), 2 ), round( yd, 2 ) ] )
 				break
-		site[ 'ramps' ].append( dict( pts = pr, w = B[ 'w' ], kind = 'bridge' ) )
+		site[ 'ramps' ].append( dict( pts = pr, w = B[ 'w' ], kind = 'bridge', way = B[ 'way' ] ) )
 		# where the ramp still climbs inside the outline, the roof terrace gets a slot for it (else the deck would lie over it)
 		segs = [ LineString( [ p[ : 2 ], q[ : 2 ] ] ).buffer( B[ 'w' ] / 2 + 0.3, cap_style = 2 ) for p, q in zip( pr[ : - 1 ], pr[ 1 : ] ) if min( p[ 2 ], q[ 2 ] ) < yd - 0.15 ]
 		if segs:
-			cor = unary_union( segs )
+			cor = unary_union( segs ).buffer( 0.6, join_style = 1 ).buffer( - 0.3, join_style = 1 )
 			nb = []
 			for bl in site[ 'blocks' ]:
 				P = Polygon( bl[ 'p' ], bl[ 'h' ] )
 				if not P.intersects( cor ) or bl[ 'y' ] < yd - 1.5: nb.append( bl ); continue
-				for ex, hs in rings( P.difference( cor ) ):
+				for ex, hs in rings( P.difference( cor ).buffer( - 0.6, join_style = 2 ).buffer( 0.6, join_style = 2 ).intersection( P ) ):
 					q = dict( bl ); q[ 'p' ] = ex; q[ 'h' ] = hs
 					if 'bays' in bl: q[ 'bays' ] = [ dict( p = e, h = h ) for bb in bl[ 'bays' ] for e, h in rings( Polygon( bb[ 'p' ], bb[ 'h' ] ).difference( cor ).intersection( Polygon( ex, hs ) ) ) if Polygon( e ).area > 100 ]
 					nb.append( q )
@@ -311,6 +329,32 @@ for S in SITES:
 	for lo, hi, at in S.get( 'links', [] ):
 		lr = link_ramp( T, terrace_at( T, *lo ), terrace_at( T, *hi ), at )
 		if lr: site[ 'ramps' ].append( lr )
+	for bl in site[ 'blocks' ]:
+		if 'cover' not in bl: continue
+		# the ramp from the covered floor to the deck on top: straight, inside the block, along its longest edge, as far as
+		# can be from where the outer ramp comes in
+		P = Polygon( bl[ 'p' ], bl[ 'h' ] ); inner = P.buffer( - 2.5, join_style = 2 )
+		R = bl[ 'p' ]; e = max( range( len( R ) ), key = lambda i: np.hypot( R[ ( i + 1 ) % len( R ) ][ 0 ] - R[ i ][ 0 ], R[ ( i + 1 ) % len( R ) ][ 1 ] - R[ i ][ 1 ] ) )
+		u = np.array( R[ ( e + 1 ) % len( R ) ] ) - np.array( R[ e ] ); u /= np.linalg.norm( u ); n = np.array( ( - u[ 1 ], u[ 0 ] ) )
+		L = ( bl[ 'y' ] - bl[ 'cover' ] ) / 0.12; w = 6.5
+		ins = [ r[ 'pts' ][ - 1 ][ : 2 ] for r in site[ 'ramps' ] ]
+		best = None
+		bx0, bz0, bx1, bz1 = P.bounds
+		for cx in np.arange( bx0, bx1, 2 ):
+			for cz in np.arange( bz0, bz1, 2 ):
+				c = np.array( ( cx, cz ) )
+				for sg in ( 1, - 1 ):
+					a = c - u * sg * L / 2; b = c + u * sg * L / 2
+					box_ = Polygon( [ tuple( a - n * w / 2 - u * sg * 10 ), tuple( b - n * w / 2 + u * sg * 6 ), tuple( b + n * w / 2 + u * sg * 6 ), tuple( a + n * w / 2 - u * sg * 10 ) ] )
+					if not inner.contains( box_ ): continue
+					dmin = min( [ np.linalg.norm( c - np.array( q ) ) for q in ins ] + [ 1e9 ] )
+					# near an outside wall (cars park in the middle), far from the way in
+					score = dmin - 2 * P.exterior.distance( Point( *c ) )
+					if best is None or score > best[ 0 ]: best = ( score, a, b )
+		if best is None: print( 'no room for the inner ramp', S[ 'id' ] ); continue
+		_, a, b = best
+		site[ 'ramps' ].append( dict( pts = [ [ round( float( a[ 0 ] ), 2 ), round( float( a[ 1 ] ), 2 ), round( bl[ 'cover' ], 2 ) ], [ round( float( b[ 0 ] ), 2 ), round( float( b[ 1 ] ), 2 ), round( bl[ 'y' ], 2 ) ] ], w = w, kind = 'inner' ) )
+
 	if 'under' in S:
 		U = S[ 'under' ]; px, pz = U[ 'portal' ]
 		_, a, b = nearest_wall( F, ( px, pz ) )
