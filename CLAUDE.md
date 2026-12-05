@@ -90,6 +90,13 @@
   either side of where the front axle is going (that is also the automatic counter-steer).
 - The wheel is integrated implicitly against the tyre (4 substeps a step); tyre forces on the body are capped at what would stop the
   slip in two steps. Do not make either explicit: the tyre is far stiffer than a 120 Hz step can take.
+- Three kinds of car (`WF.cls`, picked by `spec.drive`; Martin, 5 Dec: front, rear and four-wheel drive each as Wreckfest has them),
+  from the transmission and tyre files of the game's own cars: rwd = tyre freckwest2, rear LSD 75 Nm / 0.35 / 0.25; fwd (17_asian,
+  20_european, 43_european) = tyre freckwest4 (less grip along the tyre, stiffer along it), front LSD 0.65 / 0.35, rear open,
+  springs 1.87 / 1.59 Hz; awd (47_american, 48_asian, buggy) = 22 % of the torque to the front, rear tyres with less grip than the
+  front ones (1.31 against 1.38), stiff rear differential, springs 1.96 / 1.79 Hz. `spec.split` and the Jolt setup's split are
+  not used here. Ours, not the game's: on the overrun a four-wheel-drive car shares engine braking evenly, and the rear brakes
+  are cut by ( rear grip / front grip ) ^ 3, or braking into a corner turned it round (Quattro: 42 deg, now 23).
 - `node scripts/wreck-test.mjs [carId]` (part of npm test): the Jolt checks on this model (AWD handbrake turn needs 14 deg, not 20:
   the front wheels keep driving).
 

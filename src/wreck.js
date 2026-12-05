@@ -14,22 +14,37 @@ import { IDLE, GRIP, DRAG } from './vehicle.js';
 //  - the steering turns less with speed (1 / 0.65 / 0.45 / 0.1 at 30 / 60 / 90 / 200 km/h) and never much further than
 //    the front tyres can use, measured from where the front axle is actually going
 export const WF = {
-	lat: [ 1.46, 1.38 ], // tarmac.vpdp, profile freckwest2: friction static, sliding
-	lonFwd: 1.40 / 1.46, // freckwest4 (front drive): a little less along the tyre
 	// sliding / static by the game's surface code (0 lawn, 1 asphalt, 2 paving, 3 gravel, 4 setts, 5 sand, 6 grass track, 7 hard ground)
-	slide: [ 1.0 / 1.15, 1.38 / 1.46, 1.38 / 1.46, 1.3 / 1.46, 1.38 / 1.46, 1.3 / 1.46, 1.0 / 1.15, 1.3 / 1.46 ],
 	loadPow: - 0.05, loadOff: 10300, // load sensitivity: ( ( Fz + offset ) / offset ) ^ power
 	slipA: 4, slipK: 0.5, // optimal slip angle, deg, + per kN of load
-	lonStiff: 2, // stiffness along / across (10 000 / 5 000)
 	relax: 0.2, // m of rolling until the side force has built up
 	rr: 0.013, // rolling resistance
 	steerKmh: [ 0, 30, 60, 90, 200 ], steerK: [ 1, 1, 0.65, 0.45, 0.1 ], // default_*.vpst
 	spin: 0.4, // without traction control: wheelspin is held around this slip once the car moves
 	abs: [ 0.15, 0.35 ], tc: [ 0.12, 0.2 ], // slip where ABS / TC step in: arcade, plain
-	// springs: N/m per kg on the axle, the average of the game's European and Asian road cars (1.77 / 1.62 Hz)
-	freqF: 1.77, freqR: 1.62, damp: 0.5, arb: 12000,
+	damp: 0.5, arb: 12000,
 	brakeF: 1.5, brakeR: 0.64, // brake torque per wheel, Nm per kg of car (front axle 3 x mass, rear 43 % of that)
-	lsd: { rwd: [ 75, 0.5, 0.25 ], fwd: [ 0, 0.65, 0.35 ], awd: [ 75, 0.35, 0.25 ] }, // preload Nm, lock on power, lock on the overrun
+	// The three kinds of car in Wreckfest, from the unpacked vehicle settings (transmission .vetr: rear torque share 1 = rear
+	// drive, 0 = front drive, 0.75 .. 0.8 = four-wheel drive) and the tyre profile each kind runs on (tarmac / gravel .vpdp):
+	//   rwd: nearly every car. Tyre freckwest2, limited-slip rear differential.
+	//   fwd: 17_asian, 20_european, 43_european. Tyre freckwest4: the same side grip, a little less along the tyre and
+	//        stiffer along it (15 000 against 10 000); a strong limited-slip at the front, the rear open; front springs
+	//        harder and rear softer than a rear-drive car's.
+	//   awd: 47_american, 48_asian, buggy. Three quarters of the torque to the rear; tyres freckwest4x4front / rear: the
+	//        rear pair has less grip than the front pair, so the tail moves first; a stiff rear differential; harder springs.
+	// mu / loose: [ static, sliding ] friction on hard and on loose surfaces, front and rear pair; lon: grip along / across;
+	// freq: ride frequency front, rear (Hz, from spring rate and axle load, the class average); lsd: preload Nm, lock on
+	// power, lock on the overrun; share: the front axle's part of the torque.
+	cls: {
+		rwd: { mu: [ [ 1.46, 1.38 ], [ 1.46, 1.38 ] ], loose: [ [ 1.46, 1.3 ], [ 1.46, 1.3 ] ], lon: 1, lonStiff: 2,
+			freq: [ 1.77, 1.62 ], lsdF: [ 0, 0, 0 ], lsdR: [ 75, 0.35, 0.25 ], share: 0 },
+		fwd: { mu: [ [ 1.46, 1.38 ], [ 1.46, 1.38 ] ], loose: [ [ 1.46, 1.3 ], [ 1.46, 1.3 ] ], lon: 1.4 / 1.46, lonStiff: 3,
+			freq: [ 1.87, 1.59 ], lsdF: [ 0, 0.65, 0.35 ], lsdR: [ 0, 0, 0 ], share: 1 },
+		awd: { mu: [ [ 1.38, 1.31 ], [ 1.31, 1.24 ] ], loose: [ [ 1.39, 1.23 ], [ 1.31, 1.17 ] ], lon: 1, lonStiff: 2,
+			freq: [ 1.96, 1.79 ], lsdF: [ 75, 0.35, 0.25 ], lsdR: [ 75, 0.675, 0.625 ], share: 0.22 },
+	},
+	hard: [ 0, 1, 1, 0, 1, 0, 0, 0 ], // surface codes with the hard-surface friction pair (asphalt, paving, setts)
+	mud: 1.0 / 1.15, // sliding / static on grass (mud.vpdp)
 	engineI: 0.15, wheelI: 1.0,
 };
 
@@ -57,13 +72,13 @@ function curveTorque( C, rpm ) {
 export function wreckSetup( spec, S ) {
 
 	const front = - spec.axle[ 1 ] / ( spec.axle[ 0 ] - spec.axle[ 1 ] );
+	const K = WF.cls[ spec.drive ] || WF.cls.rwd;
 	return {
 		front,
-		mu: WF.lat[ 0 ] * ( spec.grip || 1 ),
-		freqF: WF.freqF, freqR: WF.freqR, damp: WF.damp, arbF: WF.arb, arbR: WF.arb,
-		brakeF: WF.brakeF * spec.mass, brakeR: WF.brakeR * spec.mass * ( 1 - front ) / 0.46, /* the game's cars carry 46 % on the rear axle */ hand: Math.max( 2400, 2.2 * spec.mass ),
-		lsd: WF.lsd[ spec.drive ] || WF.lsd.rwd,
-		share: spec.drive === 'awd' ? S.split / 100 : spec.drive === 'fwd' ? 1 : 0,
+		cls: K, grip: spec.grip || 1,
+		freqF: K.freq[ 0 ], freqR: K.freq[ 1 ], damp: WF.damp, arbF: WF.arb, arbR: WF.arb,
+		brakeF: WF.brakeF * spec.mass, brakeR: WF.brakeR * spec.mass * Math.min( 1, ( 1 - front ) / 0.46 ) * Math.pow( K.mu[ 1 ][ 0 ] / K.mu[ 0 ][ 0 ], 3 ), /* the game's cars carry 46 % on the rear axle; less where the rear tyres have less grip than the front ones (four-wheel drive), or braking into a corner turns the car round */ hand: Math.max( 2400, 2.2 * spec.mass ),
+		lsdF: K.lsdF, lsdR: K.lsdR, share: K.share,
 		peak: Math.max( ...spec.curve.map( p => p[ 1 ] ) ),
 	};
 
@@ -264,10 +279,11 @@ export function wreckStep( sim, J, dt, inp ) {
 		c.vx = cx * c.lx + cy * c.ly + cz * c.lz; c.vy = cx * c.sx + cy * c.sy + cz * c.sz;
 		c.Fz = w.Fz = Math.max( 0, j.GetSuspensionLambda() / dt );
 		const load = Math.pow( ( c.Fz + WF.loadOff ) / WF.loadOff, WF.loadPow );
-		c.mus = P.mu * w.mu * load;
-		c.muk = c.mus * ( WF.slide[ w.surf ] ?? WF.slide[ 0 ] );
+		const pair = ( WF.hard[ w.surf ] ? P.cls.mu : P.cls.loose )[ i < 2 ? 0 : 1 ];
+		c.mus = P.cls.mu[ i < 2 ? 0 : 1 ][ 0 ] * P.grip * w.mu * load;
+		c.muk = c.mus * ( w.surf % 6 === 0 ? WF.mud : pair[ 1 ] / pair[ 0 ] );
 		c.sys = Math.tan( ( WF.slipA + WF.slipK * c.Fz / 1000 ) * 1.5 * Math.PI / 180 );
-		c.sxs = c.sys / WF.lonStiff;
+		c.sxs = c.sys / P.cls.lonStiff;
 		// the side slip builds up over a short rolling distance (relaxation)
 		const ta = c.vy / Math.max( Math.abs( c.vx ), 1.5 );
 		k.al[ i ] += ( ta - k.al[ i ] ) * Math.min( 1, ( Math.abs( c.vx ) + 2 ) * dt / WF.relax );
@@ -276,7 +292,7 @@ export function wreckStep( sim, J, dt, inp ) {
 
 	const h = dt / SUB, Ie = WF.engineI, Iw = WF.wheelI;
 	const absAt = WF.abs[ AS.abs ? 0 : 1 ];
-	const lonK = spec.drive === 'fwd' ? WF.lonFwd : 1;
+	const lonK = P.cls.lon;
 	const idleW = IDLE / RPM, limW = spec.limit / RPM;
 	const Td = [ 0, 0, 0, 0 ];
 	let absOn = 0;
@@ -306,11 +322,14 @@ export function wreckStep( sim, J, dt, inp ) {
 		const Tout = Tc * G * 0.88; // driveline losses
 		const awdHand = spec.drive === 'awd' && v.handT > 0; // the handbrake opens the centre coupling: front drive only, the rear wheels can lock
 		Td[ 0 ] = Td[ 1 ] = Td[ 2 ] = Td[ 3 ] = 0;
-		for ( const [ ax, sh ] of awdHand ? [ [ 0, 1 ] ] : [ [ 0, P.share ], [ 2, 1 - P.share ] ] ) {
+		// (four-wheel drive on the overrun: the centre coupling shares engine braking evenly, or lifting off mid-corner
+		// would brake the rear axle alone and turn the car round)
+		const shF = spec.drive === 'awd' && Tout * G < 0 ? 0.5 : P.share;
+		for ( const [ ax, sh ] of awdHand ? [ [ 0, 1 ] ] : [ [ 0, shF ], [ 2, 1 - shF ] ] ) {
 
 			if ( sh <= 0 ) continue;
 			const Ta = Tout * sh;
-			const cap = P.lsd[ 0 ] + ( Ta * Math.sign( G || 1 ) >= 0 ? P.lsd[ 1 ] : P.lsd[ 2 ] ) * Math.abs( Ta );
+			const L = ax ? P.lsdR : P.lsdF, cap = L[ 0 ] + ( Ta * Math.sign( G || 1 ) >= 0 ? L[ 1 ] : L[ 2 ] ) * Math.abs( Ta );
 			const lockT = clamp( ( k.om[ ax ] - k.om[ ax + 1 ] ) * 0.25 * Iw / h, - cap, cap );
 			Td[ ax ] = Ta / 2 - lockT; Td[ ax + 1 ] = Ta / 2 + lockT;
 
