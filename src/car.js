@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { MeshBVH } from 'three-mesh-bvh';
 
 // Low-poly cars built from real-car proportions (lengths, wheelbase, belt/roof lines, glasshouse):
 //   rally   - 90s 4WD turbo rally sedan (GC8-era proportions): blue, yellow stripe, gold wheels, scoop, tall wing
@@ -433,7 +434,11 @@ function geo( arr ) {
 
 }
 
-export function buildCar( id = 'rally', colorIndex = 0 ) {
+// Where a ray from outside meets a car's body, per car id (see `surfaceZ` in buildCar): every car of an id has the same body.
+const SURF = new Map();
+
+// opt.still: a car that only stands (parked in town, at the car meet, in the paddock): no brake or reversing lamp glows.
+export function buildCar( id = 'rally', colorIndex = 0, opt = {} ) {
 
 	const D = DEFS[ id ] || DEFS.rally;
 	// a colour index is the player's own car (game, garage); a colour string is one of the car-meet cars
@@ -798,12 +803,40 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 	body.updateMatrixWorld( true );
 	const inv = new THREE.Matrix4().copy( body.matrixWorld ).invert(), rc = new THREE.Raycaster();
 	const back = new THREE.Vector3( 0, 0, 1 ).transformDirection( body.matrixWorld );
-	const surfaceZ = ( x, y ) => {
+	// These rays were the whole cost of a car: about 150 of them, each tried against every triangle of the model (60 000 to
+	// 90 000), 0.2 to 0.8 s a car on a fast desktop. Every parked city car built while driving froze the picture that long.
+	// So the model's geometry gets a bounds tree the first time a ray is needed (the geometry is shared by all cars of
+	// the id; `indirect` leaves its buffers alone), and every answer is remembered per car id: the next car of the id
+	// casts no ray at all. A standing car (`opt.still`) has no glows and asks for a point or two at most (the Volvo's
+	// lettering): not worth a tree, which itself takes some tens of milliseconds to build.
+	const seen = SURF.get( id + ( model ? '' : '~' ) ) || new Map();
+	SURF.set( id + ( model ? '' : '~' ), seen );
+	let treed = false;
+	const hit = ( origin, dir ) => {
 
-		rc.set( new THREE.Vector3( x, y, D.zR - 2 ).applyMatrix4( body.matrixWorld ), back ); rc.far = 4;
+		if ( ! treed && ! opt.still ) {
+
+			treed = true;
+			body.traverse( o => {
+
+				const g = o.isMesh && ! o.userData.sh ? o.geometry : null;
+				if ( g && o.userData.shared && ! g.boundsTree && g.attributes.position.count > 300 ) try { g.boundsTree = new MeshBVH( g, { indirect: true } ); } catch { /* the plain ray test still works */ }
+
+			} );
+
+		}
+
+		rc.set( origin.applyMatrix4( body.matrixWorld ), dir ); rc.far = 4;
 		// meshes only: the Volvo carries a few line objects, and a ray 'hits' a line from a metre away
 		const h = rc.intersectObject( body, true ).find( q => q.object.isMesh && ! q.object.userData.sh );
-		return h ? h.point.applyMatrix4( inv ).z : null;
+		return h ? h.point.applyMatrix4( inv ) : null;
+
+	};
+	const surfaceZ = ( x, y ) => {
+
+		const key = Math.round( x * 1e4 ) + '_' + Math.round( y * 1e4 );
+		if ( ! seen.has( key ) ) { const h = hit( new THREE.Vector3( x, y, D.zR - 2 ), back ); seen.set( key, h ? h.z : null ); }
+		return seen.get( key );
 
 	};
 	// reversing lamps (white): the inner end of each tail lamp cluster, as on the real cars; the Volvo estate
@@ -834,7 +867,7 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 		b.userData.sh = 1; b.renderOrder = 8; body.add( b );
 
 	} };
-	glow( LAMPS, brakeMat ); glow( REV, revMat );
+	if ( ! opt.still ) { glow( LAMPS, brakeMat ); glow( REV, revMat ); }
 
 	// ---- Martin's 850 (from his photos): what the model file cannot carry ----
 	if ( id === 'touring' && model ) {
@@ -900,7 +933,7 @@ export function buildCar( id = 'rally', colorIndex = 0 ) {
 			for ( const sx of [ 1, - 1 ] ) {
 
 				// the wing's surface at the sticker: rays in from the side at its top and bottom, so it leans with the panel
-				const at = y => { rc.set( new THREE.Vector3( sx * 3, y, 0.555 ).applyMatrix4( body.matrixWorld ), side.set( - sx, 0, 0 ).transformDirection( body.matrixWorld ) ); rc.far = 4; const h = rc.intersectObject( body, true ).find( q => q.object.isMesh && ! q.object.userData.sh ); return h ? h.point.applyMatrix4( inv ).x : null; };
+				const at = y => { const h = hit( new THREE.Vector3( sx * 3, y, 0.555 ), side.set( - sx, 0, 0 ).transformDirection( body.matrixWorld ) ); return h ? h.x : null; };
 				const xb = at( 0.335 ), xt = at( 0.435 );
 				if ( xb === null || xt === null ) continue;
 				const m = decal( moose, 0.095, 0.118, ( xb + xt ) / 2 + sx * 0.004, 0.385, 0.555, sx * Math.PI / 2 );

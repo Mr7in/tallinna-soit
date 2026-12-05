@@ -72,7 +72,7 @@ export class CityCars {
 			carModel( best.id ).then( () => {
 
 				if ( best.state !== 1 || ! this.spots.has( best.key ) ) return;
-				const car = buildCar( best.id, best.color );
+				const car = buildCar( best.id, best.color, { still: true } );
 				if ( this.setEnv ) this.setEnv( car );
 				car.root.position.set( best.x, best.y + 0.56, best.z );
 				car.root.rotation.y = best.yaw;

@@ -744,7 +744,7 @@ export class Tabasalu {
 		let n = 0;
 		for ( const o of this.L.cars ) {
 
-			const car = buildCar( o.id, o.color );
+			const car = buildCar( o.id, o.color, { still: true } );
 			if ( this.setEnv ) this.setEnv( car );
 			const y = this.ground( o.x, o.z );
 			car.root.position.set( o.x, y + 0.56, o.z );

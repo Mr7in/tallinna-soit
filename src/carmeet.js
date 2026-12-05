@@ -96,7 +96,7 @@ export class CarMeet {
 
 			const [ id, cols ] = LINEUP[ i % LINEUP.length ];
 			const color = cols[ Math.floor( hash( x, i ) * cols.length ) ];
-			const car = buildCar( id, color );
+			const car = buildCar( id, color, { still: true } );
 			if ( this.setEnv ) this.setEnv( car );
 			// nose out of the stall towards the lane, now and then the other way, a little off straight
 			const yaw = yaw0 + ( hash( z, x ) < 0.25 ? Math.PI : 0 ) + ( hash( x + 1, z ) - 0.5 ) * 0.12;
