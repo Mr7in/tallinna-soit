@@ -7,6 +7,7 @@ import { paintFor, parkFor } from './paint.js';
 import { models, LENS, LENS_Z } from './props.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ORIGIN_E, ORIGIN_N } from './world.js';
+import { REPLACED_WAYS, onReplacedRamp } from './malls.js';
 
 const PIER = new THREE.BoxGeometry( 1, 1, 1 );
 const COLUMN = new THREE.CylinderGeometry( 0.5, 0.5, 1, 12 );
@@ -664,6 +665,8 @@ export class Roads {
 		this.names.load( c );
 		Promise.all( [ chunkJson( 'o', kx, ky ), paintFor( c.e0, c.n0 ), parkFor( c.e0, c.n0 ) ] ).then( ( [ d, paint, park ] ) => {
 
+			if ( d && d.r ) d.r = d.r.filter( p => ! REPLACED_WAYS.has( p[ 12 ] ) );
+			if ( d && d.pr ) { const q = []; for ( let k = 0; k < d.pr.length; k += 7 ) if ( ! onReplacedRamp( d.pr[ k ], d.pr[ k + 1 ] ) ) for ( let e = 0; e < 7; e ++ ) q.push( d.pr[ k + e ] ); d.pr = q; } // the shopping centres' ramps are built by src/malls.js
 			c.data = d; c.paint = paint; c.park = park; tryBuild();
 			if ( d.gc ) decodeClass( d.gc ).then( arr => {
 
