@@ -629,3 +629,16 @@
   1.7 m inside the edges, darker in braking zones and corners); `rubberStrip` draws two soft tyre bands with an alpha texture.
   Keep it faint (strength under 0.5): at full strength it read as a tar stripe. The kart track plans its own (`planLine`).
 - The kart track tells the streets where it is (`roads.bare = tabasalu.site`): the map's raised pavements were drawn across it.
+
+## Phones: the light render path (5 Dec 2026)
+- Martin on a phone: counter at 64 FPS, picture stuttering and the resolution sinking to mush. Telemetry: touch had 3 % of frames
+  over 33 ms (desktop 0.02..0.08 %). Causes: a 90/120 Hz screen running unevenly at ~64, and the resolution scaler reading loading
+  hitches as GPU load.
+- `lite` (main.js, = detail 2 "Kerge", the phone default): `present()` draws straight to the canvas, no half-float target with 4x
+  MSAA, no post pass. The materials' own tone curve does it: renderer ACESFilmic at exposure 0.6 equals the post pass's ACES
+  (three multiplies by exposure / 0.6; into a render target three applies none, so desktop is unchanged). The summer grade and
+  vignette are desktop only. Every custom ShaderMaterial must end with `#include <tonemapping_fragment>` and
+  `#include <colorspace_fragment>` or it draws too dark on phones. `warmUp` compiles for the target actually used.
+- Phones default to the 60 FPS cap (`fpsv` moved them once). The scaler judges the median frame of 1.5 s, floor 0.9 on touch.
+- Lite: instanced meshes cast no shadows, facades 512 px and one pack at a time, load slices max 2 ms.
+- fps event: a = 99th percentile frame ms, b = longest frame ms + 'L' when lite ran.
