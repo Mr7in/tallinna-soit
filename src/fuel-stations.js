@@ -44,3 +44,8 @@ export function nearestStation( x, z ) {
 	return { s: best, d: bd };
 
 }
+
+// The city's photo model shows every fuel station roof as a solid block, photo walls from the ground to the roof's edge. The
+// game builds the roofs itself (src/fuel.js), so the photo walls inside each roof's rectangle, a metre wider, are cut away
+// (src/facades.js; boxes in the passage format of src/passages.js: [ ox, oz, ux, uz, a0, a1, c0, c1, top ]).
+export const ROOF_CUTS = DATA.filter( d => d.c && d.u ).map( d => [ d.c[ 0 ], d.c[ 1 ], d.u[ 0 ], d.u[ 1 ], - d.l / 2 - 1, d.l / 2 + 1, - d.w / 2 - 1, d.w / 2 + 1, 1000 ] );

@@ -2,9 +2,19 @@
 # (amenity=fuel area, or within 25 m of a fuel node). Writes src/fuel-data.json: [ { o: outline [ [ x, z ], ... ], n: brand,
 #   c: middle of the roof's rectangle, u: its long axis (unit), l / w: length and width, lane: 0 when the cars drive under it
 #   along the long axis (islands in line), 1 when across it (islands side by side): read from the driveways mapped under and
-#   beside the roof, t: [ x, z, yaw ] of the price pylon at the roadside (when there is room for one) } ]
+#   beside the roof, t: [ x, z, yaw ] of the price pylon at the roadside (when there is room for one),
+#   auto: 1 for an unmanned station (no shop building beside the roof, or the map says so) } ]
 #   python3 scripts/ground/fuel.py $CITY_CACHE
-import sys, os, re, gzip, json, math
+# Which way the cars drive (`lane`), best evidence first (Dec 2026; the old rule called every roof under 11 m wide "too narrow
+# to drive across" and laid its islands in line, which is the wrong way round for the commonest roof there is: long, narrow,
+# the cars passing under its short span):
+#   1 through: a mapped driveway that crosses the roof itself;
+#   2 open: where a car can get in and out at all. Each of the roof's four sides is walked outwards for 12 m on three lines;
+#     a building or lawn (green on the 10 cm orthophoto, fetched per roof into CITY_CACHE/fuel-ortho) stops the line. The axis
+#     with both ends open wins when the other has an end shut (the shop, a lawn);
+#   3 beside: the mapped driveways within 5.5 m of the roof;
+#   4 shape: a roof at least 1.6 times as long as it is wide is driven across, any other along.
+import sys, os, re, gzip, json, math, subprocess
 from shapely.geometry import Polygon, Point, LineString
 from shapely.strtree import STRtree
 from pyproj import Transformer
@@ -27,7 +37,7 @@ for line in gzip.open( os.path.join( CACHE, 'Tallinn.osm.gz' ), 'rt', encoding =
 	elif s.startswith( '<nd' ) and kind == 2: cur.append( int( RREF.search( s ).group( 1 ) ) )
 	elif s.startswith( '<tag' ) and kind in ( 1, 2 ): tags[ RK.search( s ).group( 1 ) ] = RV.search( s ).group( 1 )
 	elif s == '</node>':
-		if tags.get( 'amenity' ) == 'fuel': fuelNodes.append( ( nid, tags.get( 'brand' ) or tags.get( 'name' ) or '' ) )
+		if tags.get( 'amenity' ) == 'fuel': fuelNodes.append( ( nid, tags.get( 'brand' ) or tags.get( 'name' ) or '', dict( tags ) ) )
 		kind = 0
 	elif s == '</way>':
 		if len( cur ) > 3 and cur[ 0 ] == cur[ - 1 ] and ( tags.get( 'amenity' ) == 'fuel' or tags.get( 'building' ) in ( 'roof', 'canopy' ) or tags.get( 'man_made' ) == 'canopy' ):
@@ -46,7 +56,7 @@ for refs, t in ways:
 	try: g = Polygon( [ xy( *nodes[ r ] ) for r in refs ] )
 	except KeyError: continue
 	if not g.is_valid: g = g.buffer( 0 )
-	if t.get( 'amenity' ) == 'fuel': fuel.append( ( g, t.get( 'brand' ) or t.get( 'name' ) or '' ) )
+	if t.get( 'amenity' ) == 'fuel': fuel.append( ( g, t.get( 'brand' ) or t.get( 'name' ) or '', t ) )
 	# a canopy is often the fuel station itself in the map (amenity=fuel on the roof's outline)
 	if t.get( 'building' ) in ( 'roof', 'canopy' ) or t.get( 'man_made' ) == 'canopy': roofs.append( g )
 blds = []
@@ -69,10 +79,10 @@ for refs, t in ways:
 	if re.search( 'cng|lng|gaas', ( t.get( 'name' ) or '' ) + ( t.get( 'brand' ) or '' ), re.I ): continue # gas filling points stand in the open
 	if any( g.intersection( b ).area > 0.6 * b.area and g.intersection( b ).area > 0.1 * g.area for b in ( blds[ i ] for i in BT.query( g ) ) ): continue # the outline takes in the shop: not a roof (a building drawn around the roof too is fine)
 	roofs.append( g ); print( 'roof from a fuel area:', t.get( 'name' ) or t.get( 'brand' ), round( g.area ), [ round( v ) for v in g.centroid.coords[ 0 ] ] )
-for nid, brand in fuelNodes:
-	fuel.append( ( Point( xy( *nodes[ nid ] ) ).buffer( 25 ), brand ) )
+for nid, brand, t in fuelNodes:
+	fuel.append( ( Point( xy( *nodes[ nid ] ) ).buffer( 25 ), brand, t ) )
 
-T = STRtree( [ f for f, _ in fuel ] )
+T = STRtree( [ f[ 0 ] for f in fuel ] )
 roadsL = []
 for refs, hw in hways:
 	try: roadsL.append( ( LineString( [ xy( *nodes[ r ] ) for r in refs ] ), hw ) )
@@ -86,6 +96,20 @@ for refs in pways:
 	except ( KeyError, ValueError ): pass
 PT = STRtree( parks ); RF = STRtree( roofs ); pylons = []
 HALF = lambda hw: 2.2 if hw == 'service' else 3.2 if hw in ( 'residential', 'living_street', 'unclassified' ) else 6.5
+# the 10 cm orthophoto around a roof (80 m square), as a mask of green cells; None when it cannot be had
+OPX = 800; OS = OPX / 80; WHY = {}; RANK = []
+def ortho( cx, cz ):
+	try:
+		import numpy as np
+		from PIL import Image
+		d = os.path.join( CACHE, 'fuel-ortho' ); os.makedirs( d, exist_ok = True )
+		E = round( cx + 542000, 2 ); N = round( 6589000 - cz, 2 ); f = os.path.join( d, '%d_%d.jpg' % ( E, N ) )
+		if not os.path.exists( f ) or os.path.getsize( f ) < 5000:
+			subprocess.run( [ 'curl', '-s', '-m', '60', '-o', f, 'https://kaart.maaamet.ee/wms/fotokaart?service=WMS&version=1.1.1&request=GetMap&layers=EESTIFOTO&styles=&srs=EPSG:3301&bbox=%s,%s,%s,%s&width=%d&height=%d&format=image/jpeg' % ( E - 40, N - 40, E + 40, N + 40, OPX, OPX ) ] )
+		im = np.asarray( Image.open( f ).convert( 'RGB' ) ).astype( int )
+		return ( im[ ..., 1 ] > im[ ..., 0 ] + 10 ) & ( im[ ..., 1 ] > im[ ..., 2 ] + 10 )
+	except Exception as e:
+		print( 'no orthophoto for', round( cx ), round( cz ), e ); return None
 out = []
 for r in roofs:
 	if not play.contains( r.centroid ) or r.area < 30 or r.area > 2500: continue
@@ -107,10 +131,47 @@ for r in roofs:
 			c = list( part.coords )
 			for a, b in zip( c[ :-1 ], c[ 1: ] ):
 				dx, dz = b[ 0 ] - a[ 0 ], b[ 1 ] - a[ 1 ]; al += abs( dx * u[ 0 ] + dz * u[ 1 ] ); ac += abs( dx * u[ 1 ] - dz * u[ 0 ] )
-	if Wd < 11: lane = 0 # too narrow to drive across: one row of islands along the roof, a lane on either side
-	elif al + ac > 6 and max( al, ac ) > 1.5 * min( al, ac ): lane = 0 if al > ac else 1
-	else: lane = 0 if Wd < 13.5 or L > 2.2 * Wd else 1 # nothing mapped: a narrow roof has its islands in line
+	tl = tc = 0.0 # driveways crossing the roof itself
+	for i in RT.query( r ):
+		g = roadsL[ i ][ 0 ].intersection( r )
+		for part in ( g.geoms if hasattr( g, 'geoms' ) else [ g ] ):
+			if part.geom_type != 'LineString': continue
+			c = list( part.coords )
+			for a, b in zip( c[ :-1 ], c[ 1: ] ):
+				dx, dz = b[ 0 ] - a[ 0 ], b[ 1 ] - a[ 1 ]; tl += abs( dx * u[ 0 ] + dz * u[ 1 ] ); tc += abs( dx * u[ 1 ] - dz * u[ 0 ] )
+	near = [ blds[ j ] for j in BT.query( r.buffer( 20 ) ) ]
+	green = ortho( cx, cz )
+	def shut( x, z ):
+		px = int( ( x - cx ) * OS + OPX / 2 ); py = int( ( z - cz ) * OS + OPX / 2 )
+		if green is None: return any( b.contains( Point( x, z ) ) for b in near )
+		if not ( 0 <= px < OPX and 0 <= py < OPX ) or green[ max( 0, py - 2 ):py + 3, max( 0, px - 2 ):px + 3 ].mean() > 0.5: return True
+		return any( b.contains( Point( x, z ) ) for b in near )
+	def openf( dx, dz, half, lx, lz, wd ):
+		n = 0
+		for lat in ( - 0.32, 0, 0.32 ):
+			for k in range( 2, 13 ):
+				if shut( cx + dx * ( half + k ) + lx * lat * wd, cz + dz * ( half + k ) + lz * lat * wd ): break
+				n += 1
+		return n / 33
+	v = ( - u[ 1 ], u[ 0 ] )
+	ou = min( openf( u[ 0 ], u[ 1 ], L / 2, v[ 0 ], v[ 1 ], Wd ), openf( - u[ 0 ], - u[ 1 ], L / 2, v[ 0 ], v[ 1 ], Wd ) )
+	ov = min( openf( v[ 0 ], v[ 1 ], Wd / 2, u[ 0 ], u[ 1 ], L ), openf( - v[ 0 ], - v[ 1 ], Wd / 2, u[ 0 ], u[ 1 ], L ) )
+	if tl + tc > 5 and max( tl, tc ) > 1.6 * min( tl, tc ): lane = 0 if tl > tc else 1; why = 'through'
+	elif abs( ou - ov ) >= 0.3: lane = 0 if ou > ov else 1; why = 'open'
+	elif al + ac > 6 and max( al, ac ) > 1.5 * min( al, ac ): lane = 0 if al > ac else 1; why = 'beside'
+	else: lane = 1 if L >= 1.6 * Wd else 0; why = 'shape'
+	WHY[ why ] = WHY.get( why, 0 ) + 1
+	RANK.append( [ 'shape', 'beside', 'open', 'through' ].index( why ) )
 	item = { 'o': o, 'n': hits[ 0 ][ 1 ], 'c': [ round( cx, 2 ), round( cz, 2 ) ], 'u': [ round( u[ 0 ], 4 ), round( u[ 1 ], 4 ) ], 'l': round( L, 2 ), 'w': round( Wd, 2 ), 'lane': lane }
+	# unmanned: the map says so (name, shop=no), or no building a shop would fit in stands within 9 m of the roof
+	tg = {}
+	for h in hits:
+		for k, val in h[ 2 ].items(): tg.setdefault( k, val )
+	told = tg.get( 'food' ) in ( 'yes', 'cafe' ) or tg.get( 'toilets' ) in ( 'yes', 'customers' ) or tg.get( 'shop' ) not in ( None, 'no' ) # the map tells of a shop
+	shop = told or any( b.distance( r ) < 16 and 35 <= b.area <= 6000 for b in near )
+	# Neste's Estonian stations are unmanned unless the map tells of a shop: the building beside one is someone else's
+	if re.search( 'neste', hits[ 0 ][ 1 ], re.I ) and not told: shop = False
+	if re.search( 'automaat', ( tg.get( 'name' ) or '' ) + ( tg.get( 'alt_name' ) or '' ), re.I ) or tg.get( 'shop' ) == 'no' or not shop: item[ 'auto' ] = 1
 	# the price pylon: on the station's ground, towards the nearest street, clear of every carriageway and of the roof
 	ground = hits[ 0 ][ 0 ] if hits[ 0 ][ 0 ].area > 2100 or hits[ 0 ][ 0 ].area < 1900 else None # a mapped fuel area, not the 25 m disc of a node
 	best = None
@@ -135,7 +196,13 @@ for r in roofs:
 	for hx, hz, hr, px, pz, yw in PYLON:
 		if math.hypot( cx - hx, cz - hz ) < hr: item[ 't' ] = [ px, pz, yw ]
 	out.append( item )
+# the roofs of one station (same chain, within 90 m) are driven the same way: the roof with the best evidence leads
+for i, it in enumerate( out ):
+	lead = max( ( j for j, o in enumerate( out ) if o[ 'n' ] == it[ 'n' ] and math.hypot( o[ 'c' ][ 0 ] - it[ 'c' ][ 0 ], o[ 'c' ][ 1 ] - it[ 'c' ][ 1 ] ) < 90 ), key = lambda j: ( RANK[ j ], - j ) )
+	if lead == i or RANK[ lead ] <= RANK[ i ]: continue
+	o = out[ lead ]; dv = ( o[ 'u' ] if not o[ 'lane' ] else ( - o[ 'u' ][ 1 ], o[ 'u' ][ 0 ] ) ) # the leader's driving direction
+	it[ 'lane' ] = 0 if abs( dv[ 0 ] * it[ 'u' ][ 0 ] + dv[ 1 ] * it[ 'u' ][ 1 ] ) > 0.707 else 1
 sys.path.insert( 0, os.path.dirname( __file__ ) )
 import fuel_fix; out = fuel_fix.apply( out ) # hand corrections from the photo review
 json.dump( out, open( os.path.join( os.path.dirname( __file__ ), '..', '..', 'src', 'fuel-data.json' ), 'w' ), separators = ( ',', ':' ) )
-print( 'fuel canopies', len( out ), 'stations', len( fuel ), 'in line', sum( 1 for i in out if i[ 'lane' ] == 0 ), 'pylons', sum( 1 for i in out if 't' in i ) )
+print( 'fuel canopies', len( out ), 'stations', len( fuel ), 'in line', sum( 1 for i in out if i[ 'lane' ] == 0 ), 'pylons', sum( 1 for i in out if 't' in i ), 'unmanned', sum( 1 for i in out if i.get( 'auto' ) ), 'lane by', WHY )

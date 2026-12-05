@@ -5,6 +5,8 @@ import { ORIGIN_E, ORIGIN_N } from './world.js';
 // 250 m chunk (scripts: the packs live in the R2 bucket under facades/v1). A pack holds a few 2048 px texture pages and
 // the walls that use each page, so a chunk is one request and a handful of draw calls. The plain LOD2 buildings stay
 // underneath for collisions and far away.
+import { ROOF_CUTS } from './fuel-stations.js';
+
 const PACK = './api/r2/facades/v1/';
 const Q = 0.02; // metres per unit of the packed positions
 const nextFrame = () => new Promise( r => requestAnimationFrame( r ) );
@@ -161,7 +163,7 @@ export class Facades {
 			// streets under buildings: the photo walls across the passage are cut out like the plain buildings
 			const wp = new Float32Array( n * 3 );
 			for ( let j = 0; j < n; j ++ ) { wp[ j * 3 ] = pos[ j * 3 ] * Q + X0; wp[ j * 3 + 1 ] = pos[ j * 3 + 1 ] * Q; wp[ j * 3 + 2 ] = pos[ j * 3 + 2 ] * Q + Z0; }
-			const cut = this.world.passageCut( { pos: wp, attrs: [ new Float32Array( uv ), Float32Array.from( reg ) ], index: null } );
+			const cut = this.world.passageCut( { pos: wp, attrs: [ new Float32Array( uv ), Float32Array.from( reg ) ], index: null }, ROOF_CUTS ); // and the photo model's fuel station roofs (drawn there as solid blocks)
 			if ( cut ) {
 
 				const ix = cut.index, m = ix.length, P = new Float32Array( m * 3 ), UV = new Float32Array( m * 2 ), REG = new Uint16Array( m * 4 );

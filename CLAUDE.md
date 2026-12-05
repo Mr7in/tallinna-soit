@@ -418,9 +418,7 @@
   travel between sections, menu sounds, phone polish, the pause menu on the same components.
 
 ## Fuel brands, city limit signs, ground tones (Dec 2026)
-- src/fuel.js `BRANDS`: canopy fascia colour, a band along its lower edge, the name on both long sides (canvas label), pump
-  stripe. Only Circle K (red), Neste (white, blue band) and Alexela (blue) have brand colours; the others keep the white roof with
-  their name in dark letters until their colours are checked against the real stations.
+- Fuel station looks: see "Every station to the Kristiine standard" below (src/fuel-kit.js `STYLES`; the old `BRANDS` table in fuel.js is gone).
 - `python3 scripts/street/build-signs.py $CITY_CACHE` (needs Tallinn.osm.gz and public/city) -> src/signs-data.json, drawn by
   src/signs.js: where OSM's trunk / primary / secondary ways cross the Tallinn boundary relation, inbound traffic gets the white
   TALLINN sign, outbound the same struck through, and on roads 1, 2, 4, 8, 15 a blue distance board 150 m on (road kilometres
@@ -554,3 +552,30 @@
   Lasnamäe flies Estonia and Tallinn; Tabasalu (in Harku vald) flies Harku, never Tallinn, then the Baltic and Nordic neighbours
   and Poland, then the teams (tabasalu.js `buildFlagRow`).
 - Pictures: `WAIT=40000 python3 scripts/bridges/view.py ...` gives scenery that builds near the car time to appear.
+
+## Every station to the Kristiine standard, which way cars drive, unmanned stations (5 Dec 2026, evening)
+- Why Martin still saw "the old photo station" after the Kristiine build: the city's photo model (the facade packs in R2) draws every
+  fuel station roof as a solid block, photo walls from the ground to the roof's edge, 0.45 m towards the eye, so it hid whatever the
+  game built. The local test server has no /api/r2, so the pictures never showed it. `ROOF_CUTS` (src/fuel-stations.js: every roof's
+  rectangle, a metre wider) is passed to `world.passageCut( mesh, more )` in facades.js and those walls are cut away.
+- Test with the real facades: `npx vite --config vite.proxy.config.mjs --port 5173` (a local, untracked config that proxies /api to
+  https://tallinn.racing: `export default { base: './', server: { proxy: { '/api': { target: 'https://tallinn.racing', changeOrigin: true } } } }`).
+  Do that for anything that stands on or against a building.
+- src/fuel-kit.js builds every station but Kristiine: `STYLES` per chain (fascia, line, band, lettering, columns round or square,
+  corner blocks, hoops, bins, pylon colours and fuels), read off photos of the chains' Estonian stations: Circle K red / white line /
+  orange band; Neste blue with a green band and green columns; Alexela light blue, blue columns, slim blue pylon; Olerex yellow with
+  a red line, black letters, yellow columns; Terminal teal; Krooning green with a yellow corner; Premium 7 green over a red band;
+  Jetoil red. The roof keeps the map's outline (fascia strips follow it, corners mitred), a ribbed sheet on top, trays and lamps
+  under it. `islandsOf( len, wid, lane )` lays the islands; what stands on one goes by its length (short: column + pump; middle:
+  column between two pumps; long: two columns, two pumps, pay terminal, bins). Pumps lie along their island, faces to the lanes.
+- `lane` (fuel.py) was wrong on about half the roofs: the old rule laid islands in line under every roof narrower than 11 m, but
+  the commonest roof is long and narrow with the cars passing under its short span. Now, best evidence first: a mapped driveway
+  crossing the roof; which axis is open at both ends (buildings and lawn, the lawn read off a 10 cm orthophoto fetched per roof into
+  CITY_CACHE/fuel-ortho); driveways beside the roof; the roof's shape. Roofs of one station follow the one with the best evidence.
+  Check sheets (outline, islands, driving line over the photo) are worth drawing again after any change to these rules.
+- `auto` (fuel.py): unmanned when the map says so (name with "automaat", shop=no) or nothing tells of a shop (no food / toilets /
+  shop tag and no building of 35..6000 m2 within 16 m); Neste counts as unmanned unless the map tells of a shop. An unmanned station
+  gets no shop front (whatever building stands beside it), a pay terminal on every island and "24 H AUTOMAAT" on its pylon.
+- fuel_fix.py `OUTLINE` entries carry their own `lane` (the planner judged the map's wrong outline).
+- `window.__fuel` is the Fuel instance (test tools). A station builds a moment after the car arrives: the first picture of a fresh
+  page can miss it.

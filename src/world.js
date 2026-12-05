@@ -769,9 +769,9 @@ export class World {
 	}
 
 	// streets under buildings: the boxes near this mesh are cut out of it (src/passages.js)
-	passageCut( mesh ) {
+	passageCut( mesh, more ) {
 
-		const all = this.manifest && this.manifest.passages;
+		const all = ( ( this.manifest && this.manifest.passages ) || [] ).concat( more || [] );
 		if ( ! all || ! all.length ) return null;
 		const p = mesh.pos;
 		let x0 = 1e9, x1 = - 1e9, z0 = 1e9, z1 = - 1e9;
