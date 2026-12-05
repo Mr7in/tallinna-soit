@@ -579,3 +579,27 @@
 - fuel_fix.py `OUTLINE` entries carry their own `lane` (the planner judged the map's wrong outline).
 - `window.__fuel` is the Fuel instance (test tools). A station builds a moment after the car arrives: the first picture of a fresh
   page can miss it.
+
+## Shopping centres and big stores (5 Dec 2026)
+- src/malls.js builds Kristiine, Rocca al Mare, Mustika, Ülemiste and Nautica by hand from measured data, plus about 75 other big
+  stores (hypermarkets, DIY, furniture, smaller centres) outside the city centre. Data: `python3 scripts/malls/build-malls.py <osm.pkl>
+  <dsm folder>` -> src/malls-data.json (osm.pkl from scripts/parking/osm.py; DSM = the 1 m `ndsm_abs_1m_geotiff` sheets around each site,
+  absolute heights = game y). Hand settings per centre are in `SITES` (deck hint points, the mapped ramp's way id, portal of the
+  underground car park, anchor shops, where the name goes); the other stores are found by OSM tags (`KINDS`, 2 500 m2 and more, not in
+  `CENTRE`, not flats). A store with no lidar under it is skipped (the map's block stays).
+- Masses: scripts/malls/massing.py cuts the OSM outline into roof terraces from the lidar (peaks of the height histogram, small things
+  on a roof folded in). The map's own blocks and photo walls are cut away by convex prisms (`CUTS`, form [ 'P', top, x, z, ... ] in
+  src/passages.js; passageCaps skips them).
+- Walls: plinth or glazed shop front (where the outside within 8 m is a car park or a street, `f` per edge), cladding, fascia band, a
+  parapet; entrances (glass bay + canopy) on long fronts. Names are plain lettering on boards in the chain's colours (`BRAND`), never logos.
+- Driving: ground() asks `groundAt`: every deck, garage slab, underground floor and ramp under the point plus the ground itself are
+  candidates; the highest at most 0.45 m above yRef wins (a car on one garage level is never lifted to the next), else the lowest.
+  The ground does not count over a ramp going down or, for a car below it, over an underground floor. surface() says asphalt there,
+  closest()/raycast() know walls, parapets and columns, roads.ceiling() the slab over the car (camera).
+- Car parks: roof decks with a ramp measured along the mapped ramp (Kristiine 18.6 + a roof ramp to the 21.8 deck, Rocca al Mare 18.8;
+  the ramp's foot is the lidar grade carried back to the ground, no stretch over 14 %, the top turns onto the deck, the terrace gets a
+  slot where the ramp still climbs inside the outline); Ülemiste's multi-storey car park as a scissor-ramp garage on its outline (top
+  deck 54.4 m measured, 4 levels); underground car parks (Mustika, Ülemiste) through a portal in the wall and a ramp down inside the
+  building, the ground over the ramp hidden with the world's ground mask (joined with the streets' own mask in `applyMask`).
+- `node scripts/malls/drive-check.mjs` (in npm test) drives every ramp up and down and the garage to its top deck on the ground hook:
+  no step over 0.25 m. Run it after every rebuild of malls-data.json.

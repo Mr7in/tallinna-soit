@@ -69,6 +69,15 @@ export function makePassageBoxes( segs ) {
 // world-space AABB of each box, for a quick reject
 export function boxBounds( b ) {
 
+	if ( b[ 0 ] === 'P' ) {
+
+		// a convex prism: [ 'P', top, x, z, x, z, ... ] (the hand-built shopping centres, src/malls.js)
+		let x0 = 1e9, x1 = - 1e9, z0 = 1e9, z1 = - 1e9;
+		for ( let k = 2; k < b.length; k += 2 ) { x0 = Math.min( x0, b[ k ] ); x1 = Math.max( x1, b[ k ] ); z0 = Math.min( z0, b[ k + 1 ] ); z1 = Math.max( z1, b[ k + 1 ] ); }
+		return [ x0, x1, z0, z1 ];
+
+	}
+
 	const [ ox, oz, ux, uz, a0, a1, c0, c1 ] = b;
 	const xs = [], zs = [];
 	for ( const a of [ a0, a1 ] ) for ( const c of [ c0, c1 ] ) { xs.push( ox + ux * a - uz * c ); zs.push( oz + uz * a + ux * c ); }
@@ -99,6 +108,39 @@ function split( poly, f ) {
 
 }
 
+function boxPlanes( b ) {
+
+	const [ ox, oz, ux, uz, a0, a1, c0, c1, top ] = b;
+	const A = p => ( p[ 0 ] - ox ) * ux + ( p[ 2 ] - oz ) * uz, C = p => - ( p[ 0 ] - ox ) * uz + ( p[ 2 ] - oz ) * ux;
+	return [ p => A( p ) - a1, p => a0 - A( p ), p => C( p ) - c1, p => c0 - C( p ), p => p[ 1 ] - top ];
+
+}
+
+// a convex prism: one plane per edge (f > 0 outside), whichever way round the corners run, and its top
+const PRISMS = new WeakMap();
+function prismPlanes( b ) {
+
+	let P = PRISMS.get( b );
+	if ( P ) return P;
+	const n = ( b.length - 2 ) / 2, X = k => b[ 2 + ( k % n ) * 2 ], Z = k => b[ 3 + ( k % n ) * 2 ];
+	let area = 0;
+	for ( let k = 0; k < n; k ++ ) area += X( k ) * Z( k + 1 ) - X( k + 1 ) * Z( k );
+	const s = area > 0 ? 1 : - 1;
+	P = [];
+	for ( let k = 0; k < n; k ++ ) {
+
+		const ax = X( k ), az = Z( k ), dx = X( k + 1 ) - ax, dz = Z( k + 1 ) - az;
+		P.push( p => - s * ( dx * ( p[ 2 ] - az ) - dz * ( p[ 0 ] - ax ) ) );
+
+	}
+
+	const top = b[ 1 ];
+	P.push( p => p[ 1 ] - top );
+	PRISMS.set( b, P );
+	return P;
+
+}
+
 // mesh: { pos: Float32Array (world xyz), attrs: [ Float32Array of size k per vertex ], index: array | null }
 // Returns null when nothing is touched, else { pos, attrs, index (Uint32Array), cut: [ { box, poly } ] }
 // where poly are the removed pieces (to close the hole).
@@ -118,15 +160,13 @@ export function cutMesh( mesh, boxes ) {
 		const x0 = Math.min( pos[ i0 * 3 ], pos[ i1 * 3 ], pos[ i2 * 3 ] ), x1 = Math.max( pos[ i0 * 3 ], pos[ i1 * 3 ], pos[ i2 * 3 ] );
 		const z0 = Math.min( pos[ i0 * 3 + 2 ], pos[ i1 * 3 + 2 ], pos[ i2 * 3 + 2 ] ), z1 = Math.max( pos[ i0 * 3 + 2 ], pos[ i1 * 3 + 2 ], pos[ i2 * 3 + 2 ] );
 		const y0 = Math.min( pos[ i0 * 3 + 1 ], pos[ i1 * 3 + 1 ], pos[ i2 * 3 + 1 ] );
-		const hit = B.filter( ( { b, bb } ) => x1 > bb[ 0 ] && x0 < bb[ 1 ] && z1 > bb[ 2 ] && z0 < bb[ 3 ] && y0 < b[ 8 ] );
+		const hit = B.filter( ( { b, bb } ) => x1 > bb[ 0 ] && x0 < bb[ 1 ] && z1 > bb[ 2 ] && z0 < bb[ 3 ] && y0 < ( b[ 0 ] === 'P' ? b[ 1 ] : b[ 8 ] ) );
 		if ( ! hit.length ) { keep.push( i0, i1, i2 ); continue; }
 		let pieces = [ [ vert( i0 ), vert( i1 ), vert( i2 ) ] ];
 		let changed = false;
 		for ( const { b } of hit ) {
 
-			const [ ox, oz, ux, uz, a0, a1, c0, c1, top ] = b;
-			const A = p => ( p[ 0 ] - ox ) * ux + ( p[ 2 ] - oz ) * uz, C = p => - ( p[ 0 ] - ox ) * uz + ( p[ 2 ] - oz ) * ux;
-			const planes = [ p => A( p ) - a1, p => a0 - A( p ), p => C( p ) - c1, p => c0 - C( p ), p => p[ 1 ] - top ];
+			const planes = b[ 0 ] === 'P' ? prismPlanes( b ) : boxPlanes( b );
 			const next = [];
 			for ( const P of pieces ) {
 
@@ -182,6 +222,8 @@ export function passageCaps( cut, key ) {
 
 	const groups = new Map();
 	for ( const { box, poly } of cut ) {
+
+		if ( box[ 0 ] === 'P' ) continue; // a shopping centre brings its own walls
 
 		const k = box.join( ',' ) + '|' + key( poly[ 0 ] );
 		let g = groups.get( k );

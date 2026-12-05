@@ -23,6 +23,7 @@ import { account } from './account.js';
 import { Airport, gymkhanaTracks, ZONES } from './airport.js';
 import { Structures } from './structures.js';
 import { Fuel } from './fuel.js';
+import { Malls } from './malls.js';
 import { Signs } from './signs.js';
 import { CarMeet, MEET_ZONE, isMeetLot } from './carmeet.js';
 import { CityCars } from './citycars.js';
@@ -340,6 +341,7 @@ const skids = new Skids( scene );
 const airport = new Airport( world, scene );
 const structures = new Structures( world, scene );
 const fuel = new Fuel( world, scene ); // fuel station canopies you can drive under
+const malls = new Malls( world, scene ); // the big shopping centres, their roof decks, garages and underground car parks
 const signs = new Signs( world, scene ); // town signs and distance boards at the city limit
 const carMeet = new CarMeet( world, scene, c => setEnv( c, envTex, 0.9 ) );
 roads.parked.skip = isMeetLot;
@@ -2647,6 +2649,7 @@ function trySpawn( dt ) {
 	airport.update( 0, spawning.at.x, spawning.at.z );
 	structures.update( spawning.at.x, spawning.at.z );
 	fuel.update( spawning.at.x, spawning.at.z );
+	malls.update( spawning.at.x, spawning.at.z );
 	signs.update( spawning.at.x, spawning.at.z );
 	carMeet.update( spawning.at.x, spawning.at.z );
 	cityCars.update( spawning.at.x, spawning.at.z );
@@ -4067,6 +4070,7 @@ function loop( now ) {
 	airport.update( dt, vehicle.pos.x, vehicle.pos.z );
 	structures.update( vehicle.pos.x, vehicle.pos.z );
 	fuel.update( vehicle.pos.x, vehicle.pos.z );
+	malls.update( vehicle.pos.x, vehicle.pos.z );
 	signs.update( vehicle.pos.x, vehicle.pos.z );
 	carMeet.update( vehicle.pos.x, vehicle.pos.z );
 	cityCars.update( vehicle.pos.x, vehicle.pos.z );
@@ -4144,4 +4148,4 @@ if ( import.meta.env.DEV ) window.__tr = { game, vehicle, airport, structures, c
 boot();
 
 // test hooks
-window.__game = { openResults, get hub() { return hub; }, showView, xp, structures, streets, layout, placeWidgets, game, startGame, get inMenu() { return inMenu; }, audio, renderer, scene, camera, sun, openMap, closeMap, teleport, big, mini, orbit, get mapOpen() { return mapOpen; }, vehicle, world, roads, facades, ctl, keys, skids, CAR_SPECS, S, selectCar, setPaused, cycle, get car() { return car; }, get spawning() { return spawning; }, get paused() { return paused; } };
+window.__game = { openResults, malls, fuel, get hub() { return hub; }, showView, xp, structures, streets, layout, placeWidgets, game, startGame, get inMenu() { return inMenu; }, audio, renderer, scene, camera, sun, openMap, closeMap, teleport, big, mini, orbit, get mapOpen() { return mapOpen; }, vehicle, world, roads, facades, ctl, keys, skids, CAR_SPECS, S, selectCar, setPaused, cycle, get car() { return car; }, get spawning() { return spawning; }, get paused() { return paused; } };
