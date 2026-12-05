@@ -131,7 +131,9 @@ export class Governor {
 		if ( this.lowN >= ( f < 36 ? 1 : 2 ) ) {
 
 			this.lowN = 0; this.steady = 0;
-			if ( tier > 0 ) { this.o.set( tier - 1, 'down' ); this.settle(); return; }
+			// a tier that just proved too heavy is not tried again from below: it is this device's ceiling for the week
+			// (without this a laptop stepped Madal -> Mini, held 60 for 30 s, tried Madal again and fell to 40)
+			if ( tier > 0 ) { this.ceil = tier - 1; this.o.store.set( 'gfxceil', { c: this.ceil, t: Date.now() } ); this.o.set( tier - 1, 'down' ); this.settle(); return; }
 			// the lowest tier at its lowest resolution and still far from 60: an even 30
 			if ( atFloor && f < 42 && ! this.cap && ++ this.capN >= 3 ) { this.cap = 30; if ( this.o.onCap ) this.o.onCap( 30 ); }
 			return;
