@@ -119,6 +119,9 @@ body.view-home #home, body.view-modes #v-modes, body.view-boards #v-boards, body
 #ac-forgot { display:block; margin:.6rem 0 0; padding:.3rem 0; background:none; border:0; color:inherit; opacity:.7; font:500 .85rem 'Barlow',sans-serif; text-decoration:underline; cursor:pointer; }
 #acct .ac-or { margin:.7rem 0 .2rem; font:600 .85rem 'Barlow Condensed',sans-serif; letter-spacing:.18em; text-transform:uppercase; opacity:.6; }
 #acct .ac-lead { margin:0 0 .6rem; font:500 .95rem 'Barlow',sans-serif; opacity:.85; }
+#acct .ac-legal { display:flex; gap:1.2rem; margin-top:1rem; font:500 .9rem 'Barlow',sans-serif; }
+#acct .ac-legal a { color:var(--ui-muted); text-decoration:underline; text-underline-offset:.2em; pointer-events:auto; }
+#acct .ac-legal a:hover, #acct .ac-legal a:focus-visible { color:var(--ui-ink); }
 #acct #ac-gwrap { border:1px solid var(--line); background:none; }
 #ac-forgot:hover, #ac-forgot:focus-visible { opacity:1; }
 
