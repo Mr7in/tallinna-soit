@@ -45,13 +45,24 @@ const NAME = /^[A-Za-z0-9_\-.õäöüÕÄÖÜ]{3,20}$/;
 const nameOk = u => { if ( ! NAME.test( u ) ) throw new Error( getLang() === 'en' ? 'Username: 3 to 20 letters or digits' : 'Kasutajanimi: 3 kuni 20 tähte või numbrit' ); return u; };
 // Google: the client id from the server ('' = off), and a first sign-in waiting for its user name { id_token, nonce, suggest }
 let config = null, pending = null;
-const GN = 'tsoit2.gnonce';
+const GN = 'tsoit2.gnonce', GL = 'tsoit2.glink';
 
 const keep = j => { session = { token: j.token, username: j.username, email: j.email }; save(); };
 
 export const account = {
 	enabled: true,
 	get user() { return session ? session.username || session.email : null; },
+	// is the signed-in account joined to a Google account (known after `me()`)
+	get linked() { return !! ( session && session.google ); },
+	// the signed-in account's state from the server: { google, password }
+	async me() {
+
+		if ( ! session ) return null;
+		try { const j = await call( 'me', { auth: true } ); if ( session ) { session.google = !! j.google; session.pass = j.password !== false; save(); } return j; } catch { return null; }
+
+	},
+	// drops the Google link of the signed-in account
+	async unlink() { await call( 'google/unlink', { method: 'POST', auth: true, body: {} } ); if ( session ) { session.google = false; save(); } },
 	// returns 'confirm' when a confirmation email went out
 	async signUp( username, email, password ) {
 
@@ -69,11 +80,13 @@ export const account = {
 
 	},
 	// off to Google; it sends the player back to the game with #id_token=... (see fromLink)
-	async googleStart() {
+	// link = true: the signed-in account is joined to the Google account picked there
+	async googleStart( link = false ) {
 
 		if ( ! await this.google() ) return false;
+		if ( link && ! session ) return false;
 		const nonce = [ ...crypto.getRandomValues( new Uint8Array( 24 ) ) ].map( b => b.toString( 16 ).padStart( 2, '0' ) ).join( '' );
-		try { sessionStorage.setItem( GN, nonce ); } catch { return false; }
+		try { sessionStorage.setItem( GN, nonce ); if ( link ) sessionStorage.setItem( GL, '1' ); else sessionStorage.removeItem( GL ); } catch { return false; }
 		location.assign( 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams( { client_id: config.google, redirect_uri: location.origin + '/', response_type: 'id_token', scope: 'openid email', nonce, state: 'tr', prompt: 'select_account' } ) );
 		return true;
 
@@ -152,7 +165,7 @@ export const account = {
 
 	},
 	// The game was opened by a link: #confirm=token from the confirmation email, or #id_token=... back from Google.
-	// Answers true when the player is signed in now, 'name' when a new Google account must pick its user name first
+	// Answers true when the player is signed in now, 'linked' when a signed-in account was joined to Google, 'name' when a new Google account must pick its user name first
 	// (see `pending`), an error message when Google's answer was no good, otherwise false.
 	async fromLink() {
 
@@ -162,8 +175,14 @@ export const account = {
 		history.replaceState( null, '', location.pathname );
 		if ( token ) { try { keep( await call( 'confirm', { method: 'POST', body: { token } } ) ); return true; } catch { return false; } }
 		if ( ! idt ) return false;   // the player turned Google down
-		let nonce = '';
-		try { nonce = sessionStorage.getItem( GN ) || ''; sessionStorage.removeItem( GN ); } catch { nonce = ''; }
+		let nonce = '', link = false;
+		try { nonce = sessionStorage.getItem( GN ) || ''; link = sessionStorage.getItem( GL ) === '1'; sessionStorage.removeItem( GN ); sessionStorage.removeItem( GL ); } catch { nonce = ''; }
+		if ( link ) {
+
+			if ( ! session ) return getLang() === 'en' ? 'Sign in first, then link Google' : 'Logi enne sisse, siis seo Google';
+			try { await call( 'google/link', { method: 'POST', auth: true, body: { id_token: idt, nonce } } ); session.google = true; save(); return 'linked'; } catch ( e ) { return e.message; }
+
+		}
 		try {
 
 			const j = await call( 'google', { method: 'POST', body: { id_token: idt, nonce } } );

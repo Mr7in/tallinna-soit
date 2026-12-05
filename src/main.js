@@ -1613,6 +1613,9 @@ function refreshAccount( msg ) {
 	$( 'ac-out' ).style.display = account.user ? 'none' : '';
 	$( 'ac-on' ).style.display = account.user ? '' : 'none';
 	$( 'ac-name' ).textContent = account.user || '';
+	$( 'ac-grow' ).hidden = $( 'ac-glink' ).hidden = ! ( account.user && acGoogle );
+	$( 'ac-gstat' ).textContent = account.linked ? t( 'Seotud' ) : t( 'Sidumata' );
+	$( 'ac-glink' ).textContent = account.linked ? t( 'Eemalda Google\'i seos' ) : t( 'Seo Google\'i kontoga' );
 	$( 'u-acct' ).textContent = account.user || t( 'Logi sisse' ); $( 'u-acct' ).classList.toggle( 'on', !! account.user );
 	paintPlayer();
 	if ( hub && inMenu && menuView === 'home' ) hub.home();
@@ -1636,21 +1639,36 @@ function setAcMode( m, focus ) {
 
 const acBusy = on => { for ( const id of [ 'ac-in', 'ac-up', 'ac-gok', 'ac-google' ] ) $( id ).disabled = on; };
 for ( const id of [ 'ac-user', 'ac-mail', 'ac-pass' ] ) $( id ).onkeydown = e => { if ( e.code === 'Enter' || e.code === 'NumpadEnter' ) { e.stopPropagation(); e.preventDefault(); $( acMode === 'name' ? 'ac-gok' : acMode === 'up' ? 'ac-up' : 'ac-in' ).click(); return; } fieldKey( e ); };
-$( 'ac-in' ).onclick = async () => { if ( ! account.enabled ) return refreshAccount(); if ( acMode !== 'in' ) { setAcMode( 'in', 'ac-mail' ); return refreshAccount(); } acBusy( true ); try { await account.signIn( $( 'ac-mail' ).value.trim(), $( 'ac-pass' ).value ); $( 'ac-pass' ).value = ''; refreshAccount(); syncRecords(); } catch ( e ) { refreshAccount( e.message ); } acBusy( false ); };
+$( 'ac-in' ).onclick = async () => { if ( ! account.enabled ) return refreshAccount(); if ( acMode !== 'in' ) { setAcMode( 'in', 'ac-mail' ); return refreshAccount(); } acBusy( true ); try { await account.signIn( $( 'ac-mail' ).value.trim(), $( 'ac-pass' ).value ); $( 'ac-pass' ).value = ''; refreshAccount(); syncRecords(); account.me().then( () => refreshAccount() ); } catch ( e ) { refreshAccount( e.message ); } acBusy( false ); };
 $( 'ac-up' ).onclick = async () => { if ( ! account.enabled ) return refreshAccount(); if ( acMode !== 'up' ) { setAcMode( 'up', 'ac-user' ); return refreshAccount( t( 'Vali kasutajanimi, kirjuta e-post ja salasõna ning vajuta Loo konto.' ) ); } acBusy( true ); try { const r = await account.signUp( $( 'ac-user' ).value, $( 'ac-mail' ).value.trim(), $( 'ac-pass' ).value ); $( 'ac-pass' ).value = ''; setAcMode( 'in' ); refreshAccount( r === 'confirm' ? t( 'Saatsime sulle kinnituskirja. Ava kiri ja kinnita oma e-post.' ) : undefined ); } catch ( e ) { refreshAccount( e.message ); } acBusy( false ); };
 $( 'ac-google' ).onclick = async () => { acBusy( true ); refreshAccount( t( 'Viime sind Google\'isse…' ) ); if ( ! await account.googleStart() ) { acBusy( false ); refreshAccount( t( 'Google\'iga sisselogimine ei õnnestunud. Proovi uuesti.' ) ); } };
 $( 'ac-gok' ).onclick = async () => { acBusy( true ); try { await account.googleName( $( 'ac-user' ).value ); $( 'ac-user' ).value = ''; setAcMode( 'in' ); refreshAccount(); syncRecords(); } catch ( e ) { refreshAccount( e.message ); } acBusy( false ); };
 $( 'ac-gno' ).onclick = () => { account.googleCancel(); $( 'ac-user' ).value = ''; setAcMode( 'in' ); refreshAccount(); };
 $( 'ac-off' ).onclick = () => { account.signOut(); refreshAccount(); };
+$( 'ac-glink' ).onclick = async () => {
+
+	const b = $( 'ac-glink' ); b.disabled = true;
+	try {
+
+		if ( account.linked ) { await account.unlink(); refreshAccount( t( 'Google\'i seos on eemaldatud.' ) ); }
+		else { refreshAccount( t( 'Viime sind Google\'isse…' ) ); if ( await account.googleStart( true ) ) return; refreshAccount( t( 'Google\'iga sidumine ei õnnestunud. Proovi uuesti.' ) ); }
+
+	} catch ( e ) { refreshAccount( e.message ); }
+	b.disabled = false;
+
+};
+// the Google link of an account signed in earlier is asked from the server once
+if ( account.user ) account.me().then( () => refreshAccount() );
 $( 'ac-forgot' ).onclick = async () => { const mail = $( 'ac-mail' ).value.trim(); if ( ! mail ) return refreshAccount( t( 'Kirjuta oma e-post ja vajuta uuesti.' ) ); try { await account.forgot( mail ); refreshAccount( t( 'Kui selle e-postiga konto on olemas, saatsime sinna salasõna vahetamise lingi.' ) ); } catch ( e ) { refreshAccount( e.message ); } };
 setAcMode( 'in' );
-account.google().then( on => { acGoogle = on; setAcMode( acMode ); } );
+account.google().then( on => { acGoogle = on; setAcMode( acMode ); refreshAccount(); } );
 // back from the confirmation email or from Google: signed in, or a new Google account picks its user name on the account page
 account.fromLink().then( r => {
 
+	if ( r === 'linked' ) { showView( 'settings', { tab: 'acct' } ); refreshAccount( t( 'Google\'i konto on seotud. Nüüd saad sisse logida ka Google\'iga.' ) ); return; }
 	if ( r === 'name' ) { $( 'ac-user' ).value = account.pending.suggest; setAcMode( 'name' ); showView( 'settings', { tab: 'acct' } ); setAcMode( 'name', 'ac-user' ); refreshAccount( '' ); return; }
 	refreshAccount( typeof r === 'string' ? r : undefined );
-	if ( r === true ) syncRecords();
+	if ( r === true ) { syncRecords(); account.me().then( () => refreshAccount() ); }
 	else if ( typeof r === 'string' ) showView( 'settings', { tab: 'acct' } );
 
 } );

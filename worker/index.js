@@ -7,7 +7,9 @@
 //   GET  /api/config                                        -> { google: client id or '' }
 //   POST /api/google   { id_token, nonce, username? }       -> { token, username, email } or { need: 'username', suggest }   (first time: pick a name)
 //   POST /api/logout                                        (Bearer)
-//   GET  /api/me                                            (Bearer) -> { username, email }
+//   GET  /api/me                                            (Bearer) -> { username, email, google, password }
+//   POST /api/google/link   { id_token, nonce }              (Bearer) -> { ok, google: true }   joins a Google account to this one
+//   POST /api/google/unlink                                 (Bearer) -> { ok, google: false }  (not for an account without a password)
 //   POST /api/forgot   { email, lang }                      -> { ok: true }   (always, whether the email exists or not)
 //   GET  /api/reset?token=...                               -> a small page with a new password form
 //   POST /api/reset    { token, password }                  -> { ok: true }
@@ -68,6 +70,8 @@ const MSG = {
 	score: [ 'Vigane tulemus', 'Invalid result' ],
 	not_found: [ 'Ei leitud', 'Not found' ],
 	google: [ 'Google\'iga sisselogimine ei õnnestunud. Proovi uuesti.', 'Signing in with Google did not work. Try again.' ],
+	google_taken: [ 'See Google\'i konto on juba seotud teise Tallinn Racingu kontoga.', 'This Google account is already linked to another Tallinn Racing account.' ],
+	need_pass: [ 'Sellel kontol pole salasõna. Tee enne salasõna (Logi välja > Unustasid salasõna?), siis saad Google\'i seose eemaldada.', 'This account has no password. Set one first (Sign out > Forgot your password?), then you can unlink Google.' ],
 	server: [ 'Midagi läks valesti', 'Something went wrong' ],
 };
 
@@ -144,7 +148,7 @@ async function issue( env, userId, kind, ttl ) {
 async function lookup( env, token, kind ) {
 
 	if ( typeof token !== 'string' || token.length < 20 || token.length > 100 ) return null;
-	return env.DB.prepare( 'select u.id, u.email, u.username, u.confirmed, t.hash from tokens t join users u on u.id = t.user_id where t.hash = ? and t.kind = ? and t.expires_at > ?' ).bind( await sha256( token ), kind, Date.now() ).first();
+	return env.DB.prepare( 'select u.id, u.email, u.username, u.confirmed, u.google, u.pass = \'google\' as nopass, t.hash from tokens t join users u on u.id = t.user_id where t.hash = ? and t.kind = ? and t.expires_at > ?' ).bind( await sha256( token ), kind, Date.now() ).first();
 
 }
 
@@ -414,6 +418,30 @@ const routes = {
 
 	},
 
+	// a signed-in account (email + password) joins a Google account, whatever its email: later Google sign-ins land here
+	async 'POST /api/google/link'( request, env, ctx, ip ) {
+
+		const user = await signedIn( env, request );
+		const j = await body( request );
+		await rateLimit( env, 'glink:' + ip, 20, 600000 );
+		const g = await googleClaims( env, j.id_token, j.nonce );
+		const other = await env.DB.prepare( 'select id from users where google = ?' ).bind( g.sub ).first();
+		if ( other && other.id !== user.id ) throw new ApiError( 'google_taken', 409 );
+		await env.DB.prepare( 'update users set google = ? where id = ?' ).bind( g.sub, user.id ).run();
+		return json( { ok: true, google: true } );
+
+	},
+
+	// drops the Google link; an account made with Google has no password and would be locked out, so it must set one first
+	async 'POST /api/google/unlink'( request, env ) {
+
+		const user = await signedIn( env, request );
+		if ( user.nopass ) throw new ApiError( 'need_pass', 409 );
+		await env.DB.prepare( 'update users set google = null where id = ?' ).bind( user.id ).run();
+		return json( { ok: true, google: false } );
+
+	},
+
 	async 'POST /api/logout'( request, env ) {
 
 		const user = await signedIn( env, request );
@@ -425,7 +453,7 @@ const routes = {
 	async 'GET /api/me'( request, env ) {
 
 		const user = await signedIn( env, request );
-		return json( { username: user.username, email: user.email } );
+		return json( { username: user.username, email: user.email, google: !! user.google, password: ! user.nopass } );
 
 	},
 
