@@ -570,7 +570,8 @@ export class Roads {
 			// the darker bands where the tyres run (traced paint only): a thin dark film, soft enough to read as worn asphalt
 			wear: new THREE.MeshBasicMaterial( { color: 0x000000, transparent: true, opacity: 0.09, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 0.8, polygonOffsetUnits: - 6 } ),
 		};
-		this.mats.parking.color.setHex( 0xe6e6e6 );
+		// (car parks and yards are the same asphalt as the street: a 10 % darker tint came out a third darker after the tone
+		// curve, so every yard, driveway and car park lay on the street as a dark grey patch)
 		// asphalt footways (Tallinn base map): the same asphalt, lighter than the carriageway, as pavements are without the traffic
 		this.mats.walk = surfaceMat( T.asphalt, - 0.25, - 3 );
 		this.mats.walk.emissive.setHex( 0x262626 );
@@ -1721,10 +1722,8 @@ export class Roads {
 				const hw = L[ 0 ] / 200, on = L[ 1 ] / 100, per = L[ 2 ] / 100, ph = L[ 3 ] / 100, pts = [];
 				for ( let k = 5; k + 1 < L.length; k += 2 ) pts.push( [ L[ k ] / 100, L[ k + 1 ] / 100 ] );
 				const put = P => { if ( L[ 4 ] & 1 ) { B.mark.strip( P, - 0.11 - hw, - 0.11 + hw, 0.078, 1.5, yAt ); B.mark.strip( P, 0.11 - hw, 0.11 + hw, 0.078, 1.5, yAt ); } else B.mark.strip( P, - hw, hw, 0.078, 1.5, yAt ); };
-				// wheel tracks: a faint dark band where the tyres run, 0.6 .. 1.3 m off the line, on the whole line (also between
-				// dashes); a line along the kerb only on its inner side (flags 2 / 4: none left / right)
-				if ( ! ( L[ 4 ] & 2 ) ) B.wear.strip( pts, 0.6, 1.3, 0.072, 3, yAt );
-				if ( ! ( L[ 4 ] & 4 ) ) B.wear.strip( pts, - 1.3, - 0.6, 0.072, 3, yAt );
+				// (no dark wheel-track bands beside the lines any more: they ended square with every line and read as dark
+				// grey rectangles lying on the asphalt, Martin, 5 Dec 2026. The rubber on the street is what the player lays.)
 				if ( ! per ) { put( pts ); continue; }
 				let s = 0, cur = null;
 				for ( let k = 0; k + 1 < pts.length; k ++ ) {

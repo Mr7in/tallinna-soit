@@ -230,7 +230,7 @@
   1 double, 2 / 4 kerb on the left / right), `q` (quads) and `a` (arrows [ x, z, yaw x 1000, m ] in the middle of their lane) and, when the index exists, draws no computed lane lines, `ml`, zebras, stop lines or arrows at all.
 - Arrows: the map's turn-lane arrows (`ar`) moved to the middle between the planned lines (or line and kerb) and turned along the
   axis; dropped when no lane fits, on a line, on a zebra or within 4 m of another (about 1 500 kept).
-- Wheel tracks: the game draws a faint dark band 0.6 .. 1.3 m either side of every line (`wear`), only inwards on a kerb line.
+- Wheel tracks beside the lines (`wear`) are gone since 5 Dec 2026 night, see "Asphalt patches and tyre marks".
 - Not planned yet: paint on streets OSM calls unmarked.
 - Parked cars traced in the Dec pilot (Mustamäe tee box) live in scripts/paint/cars/p_*.json and are copied into the packs (`c`).
 - Since map 2026-12-05a every car piece carries its way id (index 12); in the maps before it was null.
@@ -686,3 +686,20 @@
   (Google Cloud, type Web application) needs the redirect URIs `https://tallinn.racing/` and `https://www.tallinn.racing/`
   (with the slash) and the same two origins without it.
 - Migration 0006 adds `users.google`. The form's three faces are `data-m` on the rows of #ac-out (in / up / name).
+
+## Asphalt patches and tyre marks (5 Dec 2026, night)
+- Martin: dark grey patches and rectangles on the asphalt made the game look broken. Found by tinting each street material in the
+  running game and reading pixels from above: (1) car parks and yards (`mats.parking`) had a 10 % darker tint, which the tone curve
+  turned into a third darker, so every yard, driveway and car park was a dark patch on the street; (2) the `wear` bands beside
+  the lane lines ended square with every line and dash run: dark rectangles all over the big roads; (3) the ground shader's
+  asphalt class was a touch lighter than the streets' asphalt. Now: one asphalt tone for carriageways, car parks, yards and
+  the drawn ground (world.js class 6 is measured against roads.js: change one, measure the other), no wear bands. Asphalt
+  footways (`walk`) stay lighter on purpose. Do not bring back tinted asphalt or painted-on wear: every tone step shows as a patch.
+- Looking for such things: in the page, set a street material's colour (`__game.roads.mats.<name>.color`) to something loud, put
+  the camera above (`scripts/bridges/view.py "top:x,z,size"`), compare. `gl.readPixels` on the canvas gives numbers.
+- Tyre marks (src/skids.js, laid in main.js with the wheels): a tyre lays rubber on asphalt, paving and setts when its whole
+  print slides (`w.rho` from wreck.js over 1.05: locked under braking, spinning, sideways), the rear tyres also whenever the
+  car drifts. Strength 0.5 .. 1 from the first metre, less for a tyre with little load; pieces of 0.35 m, square to the print's
+  path, soft edges, first piece fades in, last fades out. They stay for the whole session: `skids.lift()` (respawn, teleport,
+  restart) only ends the running trails, nothing clears. Ring of 28 blocks x 2 048 pieces (about 20 km of line), each block its
+  own mesh with bounds so far marks are culled; blocks are made when first used.

@@ -75,7 +75,7 @@ const GROUND_GLSL = `
 		if ( cl < 3.5 ) { float row = 0.85 + 0.15 * sin( p.x * 2.1 + p.y * 0.4 ); return vec3( 0.2, 0.15, 0.085 ) * row * ( 0.85 + dn * 0.3 ); } // field
 		if ( cl < 4.5 ) return vec3( 0.42, 0.36, 0.24 ) * ( 0.9 + dn * 0.2 ); // sand
 		if ( cl < 5.5 ) return vec3( 0.26, 0.245, 0.215 ) * ( 0.7 + dn * 0.6 ); // gravel
-		if ( cl < 6.5 ) return vec3( 0.088, 0.09, 0.095 ) * ( 0.93 + dn * 0.14 ) * ( 0.96 + big * 0.08 ); // asphalt: even, with slow tone shifts (no blotches)
+		if ( cl < 6.5 ) return vec3( 0.0855, 0.0876, 0.0918 ) * ( 0.93 + dn * 0.14 ) * ( 0.96 + big * 0.08 ); // asphalt: even, with slow tone shifts (no blotches); measured against the streets' asphalt (roads.js), so a yard drawn here does not show as a patch beside one drawn there
 		if ( cl < 7.5 ) { // pavement slabs, 0.5 m
 			vec2 f = abs( fract( p * 2.0 ) - 0.5 ); float j = smoothstep( 0.47, 0.5, max( f.x, f.y ) );
 			return vec3( 0.29, 0.285, 0.275 ) * ( 0.93 + dn * 0.14 ) * ( 1.0 - j * 0.16 ); }

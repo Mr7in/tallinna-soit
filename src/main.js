@@ -1201,11 +1201,11 @@ function openResults( o ) {
 
 function closeResults() { document.body.classList.remove( 'rs-open' ); hub.close(); paused = false; last = performance.now(); }
 function resultsEnd() { closeResults(); game.stop(); toast( t( 'Vaba sõit' ) ); }
-$( 'rs-again' ).onclick = () => { const again = hub.again; closeResults(); skids.clear(); pendingPlace = null; again && again(); };
+$( 'rs-again' ).onclick = () => { const again = hub.again; closeResults(); skids.lift(); pendingPlace = null; again && again(); };
 $( 'rs-races' ).onclick = () => { closeResults(); game.stop(); openMenu(); showView( 'modes' ); };
 $( 'rs-garage' ).onclick = () => { closeResults(); game.stop(); openMenu(); showView( 'garage' ); };
 $( 'rs-free' ).onclick = resultsEnd;
-$( 'p-restart' ).onclick = () => { pendingPlace = null; setPaused( false ); skids.clear(); game.restart(); };
+$( 'p-restart' ).onclick = () => { pendingPlace = null; setPaused( false ); skids.lift(); game.restart(); };
 $( 'pbtn' ).onclick = () => { setPaused( ! paused ); $( 'pbtn' ).blur(); }; // touch screens only: with a keyboard ESC pauses
 
 // ---------- main menu: the car parked in the city. Drive, Races, Leaderboards, Garage, Settings ----------
@@ -2682,7 +2682,7 @@ const audio = {
 function spawnAt( v ) {
 
 	spawning = { at: v.clone(), t: 0, p: 0 };
-	skids.clear();
+	skids.lift();
 	if ( booted ) travelShow(); else showStatus( t( 'Laen linna' ), t( 'Maa-ameti 3D-majad ja ortofoto' ) );
 
 }
@@ -2882,7 +2882,7 @@ function updateWater( dt ) {
 		if ( sink.t > 2.6 ) {
 
 			sink.on = false;
-			if ( safe.ok ) { vehicle.place( safe.x, safe.z, safe.yaw ); skids.clear(); }
+			if ( safe.ok ) { vehicle.place( safe.x, safe.z, safe.yaw ); skids.lift(); }
 			else resetCar();
 
 		}
@@ -2930,7 +2930,7 @@ function rewind() {
 	vehicle.angVel.set( 0, 0, 0 );
 	vehicle.vel.set( 0, 0, 1 ).applyQuaternion( h.q ).multiplyScalar( Math.max( 0, Math.min( h.sp, 14 ) ) );
 	vehicle.drift = 0; vehicle.acc = 0;
-	skids.clear();
+	skids.lift();
 	game.jumpCancel();
 	toast( t( '3 sekundit tagasi' ) );
 
@@ -4210,10 +4210,22 @@ function loop( now ) {
 		const rb = w.contact && w.cp ? roads.railBump( w.cp.x, w.cp.z ) : 0;
 		if ( rb > 0.012 && ! w.onRail && Math.abs( vehicle.speed ) > 1.5 ) { audio.clack( Math.min( 1, Math.abs( vehicle.speed ) / 15 ) ); if ( i === 0 ) rumble( 0.25, 0.4, 60 ); }
 		w.onRail = rb > 0.012;
-		// rear tyres draw the line in a drift, any tyre when it spins or locks
-		const mark = Math.max( w.slide, w.front ? 0 : Math.min( 1, Math.abs( vehicle.slide ) * 2.2 ) * vehicle.drift );
-		if ( ! spawning && w.contact && hard && mark > 0.32 && w.cp ) skids.add( i, w.cp, _side, Math.min( 1, ( mark - 0.25 ) * 2 ), w.cp.y + 0.02 );
-		else skids.add( i, null, null, 0 );
+		// Tyre marks: any tyre whose whole print slides lays rubber, whether it is locked under braking, spinning on the
+		// power or going sideways in a drift (w.rho: 1 = all of the print slides). Strong from the first metre (Martin: they
+		// must show clearly); a tyre carrying little weight (the inside ones in a corner) draws fainter. The rear tyres
+		// also draw whenever the car is in a drift. A standing car draws only with a spinning or locked wheel.
+		let mark = 0;
+		if ( ! spawning && w.contact && hard && w.cp ) {
+
+			const moving = Math.abs( vehicle.speed ) > 1.5 || Math.abs( w.kappa ) > 0.3;
+			const slip = moving ? Math.min( 1, Math.max( 0, ( ( w.rho || 0 ) - 1.05 ) / 0.7 ) ) : 0;
+			const drift = w.front ? 0 : Math.min( 1, Math.abs( vehicle.slide ) * 2.6 ) * vehicle.drift;
+			const m = Math.max( slip, drift );
+			if ( m > 0.12 ) mark = ( 0.5 + 0.5 * m ) * Math.min( 1, 0.45 + ( w.Fz || 0 ) / 4500 );
+
+		}
+
+		skids.add( i, mark > 0 ? w.cp : null, _side, mark, mark > 0 ? w.cp.y + 0.02 : 0 );
 
 	} );
 	const gy = world.ready ? world.ground( vehicle.pos.x, vehicle.pos.z, vehicle.pos.y ) : 0;
