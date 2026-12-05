@@ -20,7 +20,16 @@ SITES = {
 	# Laagna tee: everything on the wide median (left of the eastbound carriageway), the road bridge is 105..125 m after the line
 	'linnaring2007': dict( name = 'LINNARING 2007', side = - 1, tents = ( 18, 96, 5.2 ), lorries = [ ( 136, 4.6 ), ( 152, 4.6 ), ( 168, 4.6 ) ], stands = [ ( - 78, - 40, 5.5 ) ], pad = None, flagrow = ( - 34, 14, 2.6 ) ),
 	# Smuuli tee: the meadow between the two carriageways, right of travel, before the line (a power pylon stands 78 m after it)
-	'linnaring2006': dict( name = 'LINNARING 2006', side = 1, tents = ( - 112, - 18, 10 ), lorries = [ ( - 100, 23 ), ( - 82, 23 ), ( - 64, 23 ), ( - 46, 23 ) ], stands = [ ( 10, 50, 7 ) ], pad = ( - 120, - 10, 3.5, 30 ), flagrow = ( - 40, 10, 3.2 ) ),
+	'linnaring2006': dict( name = 'LINNARING 2006', side = 1, tents = ( - 112, - 18, 10 ), lorries = [ ( - 100, 23 ), ( - 82, 23 ), ( - 64, 23 ), ( - 46, 23 ) ], stands = [ ( 10, 50, 7 ) ], pad = ( - 120, - 10, 3.5, 30 ), flagrow = ( - 40, 10, 3.2 ) ,
+		# Narva mnt / Smuuli tee (Martin, 6 Dec 2026, drew the racing line on a screenshot): the corner is dressed by hand. The
+		# automatic pass found the outside edge across the far carriageway of Narva mnt and stood the exit tyres in the mouth of
+		# Smuuli tee, where every car ran into them. Now three kerbs on the racing line, no tyres or fences in the corner:
+		# the end of the median island on Narva mnt, the tip of the grass triangle (one run round the tip, from the lights),
+		# and Smuuli tee's east edge as one straight line from the mouth. Lap points are metres along the lap (1 m resample).
+		hand = [ dict( clear = ( 4478, - 1100, 44 ),
+			island = ( 1138, 1168 ), # kerb along the island's edge, left of travel, up to its tip
+			apex = ( ( 1156, 1168 ), ( 1186, 1200 ), 2.5, 1196 ), # Narva side, Smuuli side, tip radius, lap metre where it starts on Smuuli
+			line = ( - 1, 1206, 1240, ( 4492.0, - 1105.0 ), 1230 ) ) ] ), # side, fit range, first point near, last lap metre
 }
 TEAMS = 10; CARS = [ 'rally', 'evo', 'celica', 'gryaris', 'fiesta', 'delta', 'pikes' ]
 
@@ -67,6 +76,71 @@ def free( x, z, y, pad = 0.5 ): # a thing may stand here: off every carriageway 
 	ws = wallSide( x, z )
 	if ws is not None: return - 9 < ws < - 0.7 # on the shoulder at the foot of the rock, clear of the face
 	return not onArea( x, z )
+
+def areaType( x, z ):
+	for a in areas.get( ( int( ( x + OE - gE ) // CH ), int( ( ON - z - gN ) // CH ) ), [] ):
+		if pip( x, z, a[ 1 ] ): return a[ 0 ]
+	return None
+def fitLine( P ): # least squares line through points: centre and unit direction
+	cx = sum( p[ 0 ] for p in P ) / len( P ); cz = sum( p[ 1 ] for p in P ) / len( P )
+	sxx = sum( ( p[ 0 ] - cx ) ** 2 for p in P ); szz = sum( ( p[ 1 ] - cz ) ** 2 for p in P ); sxz = sum( ( p[ 0 ] - cx ) * ( p[ 1 ] - cz ) for p in P )
+	a = 0.5 * math.atan2( 2 * sxz, sxx - szz ); return cx, cz, math.cos( a ), math.sin( a )
+def project( L, x, z ): cx, cz, ux, uz = L; t = ( x - cx ) * ux + ( z - cz ) * uz; return ( cx + ux * t, cz + uz * t ), t
+def kerbRun( pts, Q, away ):
+	# a polyline -> one kerb run: whole metre blocks (an even number), y from the lap, the normal away from the lap
+	D = [ 0 ]
+	for q in range( 1, len( pts ) ): D.append( D[ - 1 ] + math.hypot( pts[ q ][ 0 ] - pts[ q - 1 ][ 0 ], pts[ q ][ 1 ] - pts[ q - 1 ][ 1 ] ) )
+	m = int( D[ - 1 ] ); m -= m % 2; res = []; k = 0
+	for q in range( m + 1 ):
+		d = ( D[ - 1 ] - m ) / 2 + q
+		while k + 2 < len( D ) and D[ k + 1 ] < d: k += 1
+		t = ( d - D[ k ] ) / ( D[ k + 1 ] - D[ k ] or 1 ); res.append( ( pts[ k ][ 0 ] + ( pts[ k + 1 ][ 0 ] - pts[ k ][ 0 ] ) * t, pts[ k ][ 1 ] + ( pts[ k + 1 ][ 1 ] - pts[ k ][ 1 ] ) * t ) )
+	flat = []
+	for q, ( x, z ) in enumerate( res ):
+		A = res[ max( 0, q - 1 ) ]; B = res[ min( m, q + 1 ) ]; tx = B[ 0 ] - A[ 0 ]; tz = B[ 1 ] - A[ 1 ]; l = math.hypot( tx, tz ) or 1
+		nx, nz = - tz / l, tx / l; j = min( range( len( Q ) ), key = lambda i: ( Q[ i ][ 0 ] - x ) ** 2 + ( Q[ i ][ 1 ] - z ) ** 2 )
+		if away and nx * ( x - Q[ j ][ 0 ] ) + nz * ( z - Q[ j ][ 1 ] ) < 0: nx, nz = - nx, - nz
+		flat += [ round( x, 2 ), round( z, 2 ), round( Q[ j ][ 2 ], 2 ), round( nx, 3 ), round( nz, 3 ) ]
+	return dict( p = flat )
+def handCorner( H, R, Q, ED, nrm ):
+	cx, cz, rad = H[ 'clear' ]; near = lambda l, s: any( math.hypot( l[ q ] - cx, l[ q + 1 ] - cz ) < rad for q in range( 0, len( l ), s ) )
+	R[ 'kerbs' ] = [ k for k in R[ 'kerbs' ] if not near( k[ 'p' ], 5 ) ]
+	for key in ( 'tyres', 'fences' ): R[ key ] = [ l for l in R[ key ] if not near( l, 2 ) ]
+	edgeAt = lambda i, sd: ( Q[ i ][ 0 ] + nrm( i, sd )[ 0 ] * ED[ sd ][ i ], Q[ i ][ 1 ] + nrm( i, sd )[ 1 ] * ED[ sd ][ i ] )
+	if 'island' in H: # the median island's edge, left of travel: where the paved island begins, cast out from the lap
+		hits = []
+		for i in range( *H[ 'island' ] ):
+			nx, nz = nrm( i, - 1 ); d = 0.0
+			while d < 12 and areaType( Q[ i ][ 0 ] + nx * d, Q[ i ][ 1 ] + nz * d ) not in ( 1, 2 ): d += 0.1
+			if d < 12: hits.append( ( Q[ i ][ 0 ] + nx * d, Q[ i ][ 1 ] + nz * d ) )
+		assert len( hits ) > 10, 'island edge not found'
+		L = fitLine( hits ); ts = sorted( project( L, *h )[ 1 ] for h in hits )
+		R[ 'kerbs' ].append( kerbRun( [ ( L[ 0 ] + L[ 2 ] * t, L[ 1 ] + L[ 3 ] * t ) for t in ( ts[ 0 ], ts[ - 1 ] - 0.6 ) ], Q, True ) )
+		print( '  island kerb', round( ts[ - 1 ] - 0.6 - ts[ 0 ], 1 ), 'm' )
+	if 'apex' in H: # two straight edges of the grass triangle, joined round its tip
+		( a0, a1 ), ( b0, b1 ), r, start = H[ 'apex' ]
+		LA = fitLine( [ edgeAt( i, 1 ) for i in range( a0, a1 ) if ED[ 1 ][ i ] is not None ] )
+		LB = fitLine( [ edgeAt( i, 1 ) for i in range( b0, b1 ) if ED[ 1 ][ i ] is not None ] )
+		# the tip: where the two lines cross
+		ax, az, aux, auz = LA; bx, bz, bux, buz = LB; den = aux * buz - auz * bux
+		s = ( ( bx - ax ) * buz - ( bz - az ) * bux ) / den; tx, tz = ax + aux * s, az + auz * s
+		pa = project( LA, *edgeAt( a0, 1 ) )[ 0 ]; pb = project( LB, *edgeAt( start, 1 ) )[ 0 ]
+		ua = ( ( pa[ 0 ] - tx ), ( pa[ 1 ] - tz ) ); la = math.hypot( *ua ); ua = ( ua[ 0 ] / la, ua[ 1 ] / la )
+		ub = ( ( pb[ 0 ] - tx ), ( pb[ 1 ] - tz ) ); lb = math.hypot( *ub ); ub = ( ub[ 0 ] / lb, ub[ 1 ] / lb )
+		half = math.acos( max( - 1, min( 1, ua[ 0 ] * ub[ 0 ] + ua[ 1 ] * ub[ 1 ] ) ) ) / 2; e = r / math.tan( half ) # tangent points r / tan from the tip
+		qa = ( tx + ua[ 0 ] * e, tz + ua[ 1 ] * e ); qb = ( tx + ub[ 0 ] * e, tz + ub[ 1 ] * e )
+		bis = ( ua[ 0 ] + ub[ 0 ], ua[ 1 ] + ub[ 1 ] ); lbis = math.hypot( *bis ); cc = ( tx + bis[ 0 ] / lbis * r / math.sin( half ), tz + bis[ 1 ] / lbis * r / math.sin( half ) )
+		a1_ = math.atan2( qb[ 1 ] - cc[ 1 ], qb[ 0 ] - cc[ 0 ] ); a2_ = math.atan2( qa[ 1 ] - cc[ 1 ], qa[ 0 ] - cc[ 0 ] )
+		dA = ( a2_ - a1_ + math.pi ) % ( 2 * math.pi ) - math.pi
+		arc = [ ( cc[ 0 ] + r * math.cos( a1_ + dA * q / 8 ), cc[ 1 ] + r * math.sin( a1_ + dA * q / 8 ) ) for q in range( 9 ) ]
+		R[ 'kerbs' ].append( kerbRun( [ pb ] + arc + [ pa ], Q, True ) )
+		print( '  apex kerb', round( lb - e + la - e + r * abs( dA ), 1 ), 'm, tip', round( tx, 1 ), round( tz, 1 ) )
+	if 'line' in H: # one straight kerb along an edge
+		sd, i0, i1, first, last = H[ 'line' ]
+		L = fitLine( [ edgeAt( i, sd ) for i in range( i0, i1 ) if ED[ sd ][ i ] is not None ] )
+		p0 = project( L, *first )[ 0 ]; p1 = project( L, *edgeAt( last, sd ) )[ 0 ]
+		R[ 'kerbs' ].append( kerbRun( [ p0, p1 ], Q, True ) )
+		print( '  straight kerb', round( math.hypot( p1[ 0 ] - p0[ 0 ], p1[ 1 ] - p0[ 1 ] ), 1 ), 'm' )
 
 out = {}
 for tid, S in SITES.items():
@@ -284,7 +358,8 @@ for tid, S in SITES.items():
 		right = [ v for k, ( x, z, nx, nz ) in enumerate( right ) for v in ( r2( x + nx * deep[ k ] ), r2( z + nz * deep[ k ] ) ) ]
 		print( '  pad depth', min( deep ), max( deep ) )
 		R[ 'pads' ].append( [ left, right ] )
-	xs = [ q[ 0 ] for q in Q ]; zs = [ q[ 1 ] for q in Q ]; R[ 'box' ] = [ r2( min( xs ) ), r2( min( zs ) ), r2( max( xs ) ), r2( max( zs ) ) ]
+	for H in S.get( 'hand', [] ): handCorner( H, R, Q, ED, nrm )
+	xs = [ q[ 0 ] for q in Q ]; zs = [ q[ 1 ] for q in Q ]; R[ 'box' ] =[ r2( min( xs ) ), r2( min( zs ) ), r2( max( xs ) ), r2( max( zs ) ) ]
 	out[ tid ] = R
 	print( tid, '%d m, %d corners (%s deg)' % ( LEN, len( corners ), ', '.join( '%d' % c[ 3 ] for c in corners ) ), ' '.join( '%s %d' % ( k, len( v ) ) for k, v in R.items() if isinstance( v, list ) and k not in ( 'gantry', 'line', 'box', 'rubber' ) ) )
 json.dump( out, open( os.path.join( ROOT, 'src', 'raceway-data.json' ), 'w' ), separators = ( ',', ':' ) )
