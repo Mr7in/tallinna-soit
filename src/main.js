@@ -4213,14 +4213,19 @@ function loop( now ) {
 		// Tyre marks: any tyre whose whole print slides lays rubber, whether it is locked under braking, spinning on the
 		// power or going sideways in a drift (w.rho: 1 = all of the print slides). Strong from the first metre (Martin: they
 		// must show clearly); a tyre carrying little weight (the inside ones in a corner) draws fainter. The rear tyres
-		// also draw whenever the car is in a drift. A standing car draws only with a spinning or locked wheel.
+		// also draw whenever the car is in a drift, the driven ones on a hard launch. A standing car draws only with a
+		// spinning or locked wheel.
 		let mark = 0;
 		if ( ! spawning && w.contact && hard && w.cp ) {
 
 			const moving = Math.abs( vehicle.speed ) > 1.5 || Math.abs( w.kappa ) > 0.3;
 			const slip = moving ? Math.min( 1, Math.max( 0, ( ( w.rho || 0 ) - 1.05 ) / 0.7 ) ) : 0;
 			const drift = w.front ? 0 : Math.min( 1, Math.abs( vehicle.slide ) * 2.6 ) * vehicle.drift;
-			const m = Math.max( slip, drift );
+			// a hard launch: the handling model keeps a driven tyre near its peak on a straight (no smoking wheelspin), but a
+			// tyre pulling that hard still prints: full throttle from low speed draws the two lines of a start, fading by 50 km/h
+			const sp = Math.abs( vehicle.speed );
+			const launch = ctl.throttle > 0.9 && vehicle.gear > 0 && w.kappa > 0.015 && sp < 14 ? 0.14 + 0.5 * ( 1 - sp / 14 ) : 0;
+			const m = Math.max( slip, drift, launch );
 			if ( m > 0.12 ) mark = ( 0.5 + 0.5 * m ) * Math.min( 1, 0.45 + ( w.Fz || 0 ) / 4500 );
 
 		}

@@ -699,7 +699,8 @@
   the camera above (`scripts/bridges/view.py "top:x,z,size"`), compare. `gl.readPixels` on the canvas gives numbers.
 - Tyre marks (src/skids.js, laid in main.js with the wheels): a tyre lays rubber on asphalt, paving and setts when its whole
   print slides (`w.rho` from wreck.js over 1.05: locked under braking, spinning, sideways), the rear tyres also whenever the
-  car drifts. Strength 0.5 .. 1 from the first metre, less for a tyre with little load; pieces of 0.35 m, square to the print's
+  car drifts, the driven tyres on a full-throttle start up to 50 km/h (the model holds wheelspin near the peak on a straight, so
+  `rho` alone gave a 1 m start line). Strength 0.5 .. 1 from the first metre, less for a tyre with little load; pieces of 0.35 m, square to the print's
   path, soft edges, first piece fades in, last fades out. They stay for the whole session: `skids.lift()` (respawn, teleport,
   restart) only ends the running trails, nothing clears. Ring of 28 blocks x 2 048 pieces (about 20 km of line), each block its
   own mesh with bounds so far marks are culled; blocks are made when first used.
