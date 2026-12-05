@@ -35,6 +35,7 @@ import { tickKnock } from './knock.js';
 import { applyPoi } from './poi.js';
 import { telemetry, track } from './telemetry.js';
 import { TIERS, TIER_NAMES, gpuName, guessTier, Governor } from './quality.js';
+import { tickReveal } from './reveal.js';
 
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
@@ -4176,6 +4177,9 @@ function loop( now ) {
 	fastMs = Math.min( fastMs * 1.002, Math.max( 2, dt * 1000 ) );
 	const share = Math.max( 1, Math.min( lite ? 2 : 3, fastMs * ( lite ? 0.2 : 0.33 ) ) ); // a phone's CPU does the same job 3-4 x slower: smaller slices
 	// (window.__game.loadBudget: the test tools' screenshots run on a software renderer at a frame a second and set this high)
+	// new meshes reach the graphics card by a byte budget a frame (reveal.js): about 12 MB a second on the light tiers,
+	// 40 on the full look; everything at once behind the loading screen and in the menu
+	tickReveal( window.__game.loadBudget || spawning || inMenu ? Infinity : Math.max( 150e3, ( S.detail <= 2 ? 12e6 : 40e6 ) * dt ) );
 	world.jobBudget = window.__game.loadBudget || ( spawning || inMenu ? 14 : share );
 	roads.budget = window.__game.loadBudget || ( spawning || inMenu ? 10 : share );
 	world.animate( dt );

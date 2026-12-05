@@ -441,6 +441,8 @@ export class Game {
 		logoTime( this.t );
 		for ( const m of this.near.tokens.values() ) { const h = m.userData.holo; h.rotation.y += dt * 1.5; h.position.y = 2.2 + Math.sin( this.t * 1.6 + m.userData.ph ) * 0.12; }
 		if ( this.vm ) { this.vm.blue.beam.uniforms.uTime.value = this.vm.green.beam.uniforms.uTime.value = this.t; }
+		// a viewpoint's pillar is drawn only within 2.5 km: all 15 of them cost 45 draw calls a frame wherever the car was
+		{ const p = this.vehicle.pos; for ( const v of this.views ) v.g.visible = Math.hypot( v.g.position.x - p.x, v.g.position.z - p.z ) < 2500; }
 		this.mats.gate.opacity = 0.7 + 0.25 * Math.sin( this.t * 6 );
 		this.panelT = ( this.panelT || 0 ) - dt;
 		if ( this.panelT <= 0 ) { this.panel(); this.panelT = 0.1; }

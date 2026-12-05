@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { stagger } from './reveal.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GenerateMeshBVHWorker } from 'three-mesh-bvh/worker';
 import { Foliage, patchHide, hiddenDepth } from './foliage.js';
@@ -751,7 +752,7 @@ export class World {
 
 			g.computeVertexNormals();
 			c.ground = new THREE.Mesh( g, c.material );
-			this.group.add( c.ground );
+			stagger( c.ground ); this.group.add( c.ground );
 
 		} ) ) ];
 
@@ -761,7 +762,7 @@ export class World {
 
 				if ( ! c.alive ) { mesh.geometry.disposeBoundsTree(); mesh.geometry.dispose(); return; }
 				c.bld = mesh;
-				this.group.add( mesh );
+				stagger( mesh ); this.group.add( mesh );
 
 			} ) ).catch( () => {} ) );
 
@@ -982,7 +983,7 @@ export class World {
 		for ( const im of [ crownD, crownC, trunks ] ) { im.computeBoundingSphere(); im.customDepthMaterial = hiddenDepth; g.add( im ); }
 		T.meshes = { crownD, crownC, trunks };
 		c.trees = g;
-		this.group.add( g );
+		stagger( g ); this.group.add( g );
 		this.treeLod( c );
 
 	}

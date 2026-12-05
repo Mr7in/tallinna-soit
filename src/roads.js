@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { stagger } from './reveal.js';
 import { ParkedCars } from './parked.js';
 import { StreetNames } from './streetnames.js';
 import { chunkJson } from './packs.js';
@@ -1881,6 +1882,7 @@ export class Roads {
 		c.group = g;
 		this.names.build( c );
 		yield; if ( ! c.alive ) return;
+		stagger( g ); // its buffers go to the graphics card a few meshes a frame (reveal.js)
 		this.group.add( g );
 		this.propLod( c );
 		const wc = W.chunks.get( key );

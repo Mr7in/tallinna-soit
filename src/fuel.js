@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import DATA from './fuel-data.json';
+import { bake, stagger } from './reveal.js';
 import { KRISTIINE, buildKristiine } from './fuel-kristiine.js';
 import { buildStation, paint, lettering, letterAspect } from './fuel-kit.js';
 
@@ -205,6 +206,8 @@ export class Fuel {
 	// into the scene, with the solid parts as one collision tree
 	finish( it, grp, solid ) {
 
+		bake( grp ); // one mesh per material: a station is about 60 separate parts otherwise
+		stagger( grp );
 		this.group.add( grp );
 		it.mesh = grp;
 		const all = mergeGeometries( solid.map( g => { const q = g.index ? g.toNonIndexed() : g.clone(); q.deleteAttribute( 'uv' ); q.deleteAttribute( 'normal' ); return q; } ) );

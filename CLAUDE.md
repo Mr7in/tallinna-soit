@@ -704,3 +704,16 @@
   path, soft edges, first piece fades in, last fades out. They stay for the whole session: `skids.lift()` (respawn, teleport,
   restart) only ends the running trails, nothing clears. Ring of 28 blocks x 2 048 pieces (about 20 km of line), each block its
   own mesh with bounds so far marks are culled; blocks are made when first used.
+- Loading on a weak chip (5 Dec, night; the laptop held 60 on Mini but dipped while driving): once the triangles were gone the
+  frame was bound by the CPU side of the draw calls (505 a frame at Kristiine, render JS 10 ms) and by uploads: a chunk entering
+  the scene uploaded all its buffers on one frame (43 geometries + 5 textures = a 36 ms stall there). src/reveal.js:
+  `stagger( obj )` keeps new meshes out of every camera (layer mask 0) and `tickReveal( bytes )` lets them in by a byte budget
+  a frame (main.js loop: 12 MB/s on tiers 0..2, 40 on 3..4, everything at once behind the loading screen). World ground,
+  buildings, trees, street chunks, facades and fuel stations go through it; anything new that streams in while driving should too.
+  `bake( group )` merges a group's static meshes per material (fuel stations: 268 meshes -> 124 around Kristiine). Do not bake
+  a group whose parts move or are looked up later; mark a part `userData.live` to keep it out.
+- Viewpoint pillars are drawn within 2.5 km only (modes.js): all 15 were 45 draw calls everywhere.
+- Measuring on Martin's laptop from a cloud session: the Claude app's browser pane runs the live site on the same Intel chip.
+  While it is hidden its frame rate means nothing (30 with a scene, 1 idle); wrap `renderer.render` and time it with a
+  `gl.readPixels` after the frame, and wrap requestAnimationFrame for the loop's JS time. Always bind (`R.render.bind( R )`),
+  and navigate the pane away afterwards: left open it shares the GPU with Martin's own test and spoils his numbers.

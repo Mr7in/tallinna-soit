@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { stagger } from './reveal.js';
 import { ORIGIN_E, ORIGIN_N } from './world.js';
 
 // Photo facades: Maa- ja Ruumiamet's textured LOD2 buildings (oblique imagery), packed at build time into one file per
@@ -203,7 +204,7 @@ export class Facades {
 			mesh.position.set( X0, 0, Z0 );
 			mesh.scale.setScalar( scale );
 			c.meshes.push( mesh );
-			this.group.add( mesh );
+			stagger( mesh ); this.group.add( mesh );
 
 		}
 
