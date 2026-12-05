@@ -910,6 +910,35 @@ function navRoot() {
 
 }
 
+// The focus box: one loud frame around the thing the arrows, the stick or the D-pad are on. It is drawn over everything and
+// slides from item to item, so the eye can follow it. Shown while the keyboard or the pad steers (`navKeys( true )`); the
+// mouse and touch put it away.
+const focusBox = $( 'focusbox' );
+let navOn = false;
+function navKeys( on ) { if ( on !== navOn ) { navOn = on; document.body.classList.toggle( 'navkeys', on ); } }
+addEventListener( 'pointermove', e => { if ( navOn && ( Math.abs( e.movementX ) + Math.abs( e.movementY ) > 3 || e.pointerType === 'touch' ) ) navKeys( false ); } );
+addEventListener( 'pointerdown', () => navKeys( false ) );
+( function trackFocus() {
+
+	requestAnimationFrame( trackFocus );
+	const root = navOn && ( inMenu || paused ) ? navRoot() : null, el = root && root.querySelector( '.nav.focus' );
+	if ( ! el ) { focusBox.classList.remove( 'on' ); return; }
+	const r = el.getBoundingClientRect(), g = Math.max( 3, innerHeight * 0.005 );
+	focusBox.style.transform = `translate(${( r.left - g ).toFixed( 1 )}px,${( r.top - g ).toFixed( 1 )}px)`;
+	focusBox.style.width = ( r.width + g * 2 ).toFixed( 1 ) + 'px'; focusBox.style.height = ( r.height + g * 2 ).toFixed( 1 ) + 'px';
+	if ( ! focusBox.classList.contains( 'on' ) ) { focusBox.style.transition = 'none'; focusBox.classList.add( 'on' ); void focusBox.offsetWidth; focusBox.style.transition = ''; }
+
+} )();
+
+// a text field in the menu: typing stays in the field, up / down move on to the next thing, Escape lets go of the field
+function fieldKey( e ) {
+
+	if ( e.code === 'ArrowUp' || e.code === 'ArrowDown' ) { e.target.blur(); return; }
+	if ( e.code === 'Escape' ) e.target.blur();
+	e.stopPropagation();
+
+}
+
 function navItems() { const root = navRoot(); return root ? [ ...root.querySelectorAll( '.nav' ) ].filter( isShown ) : []; }
 
 function moveFocus( d ) {
@@ -917,7 +946,8 @@ function moveFocus( d ) {
 	const items = navItems();
 	if ( ! items.length ) return;
 	focusIdx = ( focusIdx + d + items.length ) % items.length;
-	items.forEach( ( el, i ) => el.classList.toggle( 'focus', i === focusIdx ) );
+	for ( const el of document.querySelectorAll( '.nav.focus' ) ) el.classList.remove( 'focus' ); // also marks left on things since hidden
+	items[ focusIdx ].classList.add( 'focus' );
 	const el = items[ focusIdx ];
 	el.scrollIntoView( { block: 'nearest', inline: 'nearest' } );
 	if ( d && el._peek && ! isNarrow() ) el._peek();
@@ -971,6 +1001,7 @@ function navSide( d ) {
 	if ( ! el ) return;
 	if ( el.closest( '.mplayer, .hub-tiles, .cr-cars, .cr-grid, .rs-acts, #ev-list, .hub-main' ) ) return moveDir( d, 0 );
 	if ( el.dataset.opt ) return cycle( el.dataset.opt, d );
+	if ( el.closest( '#tabs, #util' ) ) return moveDir( d, 0 ); // the top bar: the frame only moves, A / Enter opens the section
 	if ( el.getAttribute( 'role' ) === 'tab' ) {
 
 		const tabs = [ ...el.parentElement.querySelectorAll( '[role=tab]' ) ].filter( isShown ), n = tabs[ tabs.indexOf( el ) + d ];
@@ -1227,7 +1258,7 @@ $( 'g-plate' ).onchange = e => {
 	makeCar( S.car ); makeShowCar();
 
 };
-$( 'g-plate' ).onkeydown = e => e.stopPropagation();
+$( 'g-plate' ).onkeydown = fieldKey;
 
 // ---------- races: the kinds on top, the events in a list, the chosen one with its map, stats and board on the right ----------
 const introMap = new TileMap( $( 'introc' ), { labels: true, rotate: false } );
@@ -1561,7 +1592,7 @@ function refreshAccount( msg ) {
 
 }
 
-for ( const id of [ 'ac-user', 'ac-mail', 'ac-pass' ] ) $( id ).onkeydown = e => e.stopPropagation();
+for ( const id of [ 'ac-user', 'ac-mail', 'ac-pass' ] ) $( id ).onkeydown = fieldKey;
 $( 'ac-in' ).onclick = async () => { if ( ! account.enabled ) return refreshAccount(); try { await account.signIn( $( 'ac-mail' ).value.trim(), $( 'ac-pass' ).value ); $( 'ac-pass' ).value = ''; refreshAccount(); syncRecords(); } catch ( e ) { refreshAccount( e.message ); } };
 $( 'ac-up' ).onclick = async () => { if ( ! account.enabled ) return refreshAccount(); try { const r = await account.signUp( $( 'ac-user' ).value, $( 'ac-mail' ).value.trim(), $( 'ac-pass' ).value ); $( 'ac-pass' ).value = ''; refreshAccount( r === 'confirm' ? t( 'Saatsime sulle kinnituskirja. Ava kiri ja kinnita oma e-post.' ) : undefined ); } catch ( e ) { refreshAccount( e.message ); } };
 $( 'ac-off' ).onclick = () => { account.signOut(); refreshAccount(); };
@@ -1900,6 +1931,7 @@ addEventListener( 'keydown', e => {
 	if ( inMenu || paused ) {
 
 		const m = { ArrowUp: - 1, ArrowDown: 1, KeyW: - 1, KeyS: 1 }[ e.code ];
+		if ( m || { ArrowLeft: 1, ArrowRight: 1, KeyA: 1, KeyD: 1 }[ e.code ] ) navKeys( true );
 		if ( m ) { moveDir( 0, m ); e.preventDefault(); return; }
 		const s = { ArrowLeft: - 1, ArrowRight: 1, KeyA: - 1, KeyD: 1 }[ e.code ];
 		if ( s ) { navSide( s ); e.preventDefault(); return; }
@@ -1933,7 +1965,7 @@ addEventListener( 'keyup', e => keys.delete( e.code ) );
 addEventListener( 'blur', () => { keys.clear(); if ( started && ! inMenu && ! paused && ! mapOpen && ! photo ) setPaused( true ); } );
 
 const padPrev = {};
-let padNavT = 0, padSeen = false;
+let padNavT = 0, padHeld = 0, padSeen = false;
 function pollPad( dt ) {
 
 	const gp = navigator.getGamepads ? [ ...navigator.getGamepads() ].find( g => g && g.connected ) : null;
@@ -1960,15 +1992,15 @@ function pollPad( dt ) {
 	if ( inMenu || paused ) {
 		const ly = gp.axes[ 1 ] || 0, lx = gp.axes[ 0 ] || 0;
 		let v = ev[ 12 ] ? - 1 : ev[ 13 ] ? 1 : 0, h = ev[ 14 ] ? - 1 : ev[ 15 ] ? 1 : 0;
-		if ( ! v && ! h && padNavT <= 0 ) {
-
-			if ( Math.abs( ly ) > 0.6 ) v = Math.sign( ly );
-			else if ( Math.abs( lx ) > 0.6 ) h = Math.sign( lx );
-			if ( v || h ) padNavT = 0.22;
-
-		}
-
-		if ( Math.abs( ly ) < 0.3 && Math.abs( lx ) < 0.3 ) padNavT = 0;
+		// the stick and a held D-pad: one step at once, then again after 0.38 s and every 0.13 s while held
+		const now = performance.now(), sv = Math.abs( ly ) > 0.6 && Math.abs( ly ) >= Math.abs( lx ) ? Math.sign( ly ) : gp.buttons[ 12 ]?.pressed ? - 1 : gp.buttons[ 13 ]?.pressed ? 1 : 0;
+		const sh = sv ? 0 : Math.abs( lx ) > 0.6 ? Math.sign( lx ) : gp.buttons[ 14 ]?.pressed ? - 1 : gp.buttons[ 15 ]?.pressed ? 1 : 0;
+		const held = sv * 2 + sh;
+		if ( ! held ) padNavT = 0, padHeld = 0;
+		else if ( held !== padHeld ) { padHeld = held; padNavT = now + 380; if ( ! v && ! h ) { v = sv; h = sh; } }
+		else if ( now >= padNavT ) { padNavT = now + 130; v = sv; h = sh; }
+		else if ( v || h ) { v = 0; h = 0; } // the D-pad edge of a step already taken
+		if ( v || h || ev[ 0 ] ) navKeys( true );
 		if ( v ) moveDir( 0, v );
 		if ( h ) navSide( h );
 		if ( ev[ 0 ] ) { audio.unlock(); navOk(); }

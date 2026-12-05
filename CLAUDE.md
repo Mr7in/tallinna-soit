@@ -409,6 +409,11 @@
 - Directions: `moveDir( dx, dy )` moves the focus to the nearest item in that direction on screen (edge gap first, then how far
   out of line); up / down use it everywhere, left / right after the special cases in `navSide` (option rows cycle, tabs switch,
   garage cards pick). A new grid or row of `.nav` items needs no navigation code.
+- The focus box (#focusbox, main.js `trackFocus`, ui.css): a white / dark / yellow frame drawn over everything around the item
+  with `.focus`, sliding from item to item. On while the keyboard or pad steers (`navKeys( true )`, body.navkeys), put away by the
+  mouse or touch. Everything a player can use must carry `.nav` (form rows too: Enter on a row focuses its field, `fieldKey`
+  lets up / down leave a text field). In the top bar left / right only move the frame; A / Enter opens the section. The stick
+  and a held D-pad repeat (0.38 s, then every 0.13 s). Do not style focus per component any more: the box is the focus.
 - Still to do (plan in the project doc `claude/menuu-overhaul-skoop.md`): the setup tab for Jolt tuning in the garage, camera
   travel between sections, menu sounds, phone polish, the pause menu on the same components.
 

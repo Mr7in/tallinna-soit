@@ -393,10 +393,10 @@
     <div class="panel">
       <div class="scroll">
         <div class="sec gpaint"><h3>Värv</h3><div id="gopts-c"></div>
-          <label class="opt row"><span>Oma värv</span><input type="color" id="g-color" value="#16389a"></label>
+          <label class="opt row nav"><span>Oma värv</span><input type="color" id="g-color" value="#16389a"></label>
         </div>
         <div class="sec"><h3>Seadistus</h3><div id="gopts"></div>
-          <label class="opt row gplate"><span>Numbrimärk</span><input type="text" id="g-plate" maxlength="7" placeholder="123 ABC" autocomplete="off"></label>
+          <label class="opt row gplate nav"><span>Numbrimärk</span><input type="text" id="g-plate" maxlength="7" placeholder="123 ABC" autocomplete="off"></label>
         </div>
       </div>
     </div>
@@ -451,11 +451,11 @@
         <div class="stp" id="st-acct">
           <div class="sec" id="acct"><h3>Konto</h3>
             <div id="ac-out">
-              <label class="opt row"><span>Kasutajanimi</span><input type="text" id="ac-user" maxlength="20" autocomplete="username"></label>
-              <label class="opt row"><span>E-post</span><input type="email" id="ac-mail" autocomplete="email"></label>
-              <label class="opt row"><span>Salasõna</span><input type="password" id="ac-pass" autocomplete="current-password"></label>
+              <label class="opt row nav"><span>Kasutajanimi</span><input type="text" id="ac-user" maxlength="20" autocomplete="username"></label>
+              <label class="opt row nav"><span>E-post</span><input type="email" id="ac-mail" autocomplete="email"></label>
+              <label class="opt row nav"><span>Salasõna</span><input type="password" id="ac-pass" autocomplete="current-password"></label>
               <div class="acts two"><button class="act nav" id="ac-in">Logi sisse</button><button class="act nav" id="ac-up">Loo konto</button></div>
-              <button id="ac-forgot" type="button">Unustasid salasõna?</button>
+              <button id="ac-forgot" class="nav" type="button">Unustasid salasõna?</button>
             </div>
             <div id="ac-on" style="display:none"><div class="opt row"><span>Sisse logitud</span><b id="ac-name"></b></div><div class="acts"><button class="act nav" id="ac-off">Logi välja</button></div></div>
             <div class="msg" id="ac-msg"></div>
@@ -527,6 +527,8 @@
     <button class="ui-btn nav" id="rs-free">Vaba sõit</button>
   </div>
 </div>
+
+<div id="focusbox" aria-hidden="true"></div>
 
 <div id="travel"><img src="/loading-cars.jpg" alt="" width="1200" height="234" decoding="async"><h1 id="travelto"></h1><div class="bar"><i id="travelbar"></i></div><b id="travelpct">0 %</b><small id="travelmsg"></small></div>
 <div id="status" style="display:none">Laen linna<small>Maa-ameti 3D-majad ja ortofoto</small></div>

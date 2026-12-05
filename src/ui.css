@@ -401,3 +401,13 @@ body.short #ev-list .ev .thumb { height:3.4rem; } body.short #ev-list .ev .thumb
 .disc b { font-size:1.43rem; letter-spacing:.02em; }
 .disc, #ev-tabs .disc.tab { padding:.8rem .9rem; }
 @media (min-width:1700px) { .disc b { font-size:1.71rem; letter-spacing:.04em; } }
+
+/* ---------- the focus box (keyboard and pad): a white, dark and yellow frame that reads on any ground, the yellow buttons too ---------- */
+#focusbox { position:fixed; left:0; top:0; z-index:95; box-sizing:border-box; pointer-events:none; opacity:0; border:3px solid #fff; border-radius:.6rem;
+	box-shadow:0 0 0 2px var(--ui-on-focus), 0 0 0 6px var(--ui-focus), 0 0 0 8px var(--ui-on-focus), inset 0 0 0 2px var(--ui-on-focus);
+	transition:transform 110ms var(--ui-ease), width 110ms var(--ui-ease), height 110ms var(--ui-ease), opacity 80ms linear; }
+#focusbox.on { opacity:1; }
+body.navkeys .nav.focus, body.navkeys .mplayer button.focus { outline:none; }
+body.navkeys .opt.focus { box-shadow:none; background:var(--ui-surface-2); }
+#ac-forgot.nav { cursor:pointer; }
+@media (prefers-reduced-motion:reduce) { #focusbox { transition:opacity 80ms linear; } }
