@@ -325,10 +325,9 @@
     <div class="sp"></div>
     <div id="util">
       <button class="ubtn nav" id="u-sound" aria-label="Heli"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="mute" d="M16 9l5 6M21 9l-5 6"/></svg></button>
-      <div class="langs"><button data-lang="et">ET</button><button data-lang="en">EN</button></div>
-      <button class="ui-player nav" id="u-xp" data-view="career" title="Karjäär"><span class="ui-lv" id="ux-lv">1</span><span class="who"><span class="l1"><b id="ux-name"></b><small id="ux-title">Õpilasjuht</small></span><span class="ui-bar"><i id="ux-fill"></i></span></span></button>
+      <button class="ui-player nav" id="u-xp" data-view="career" title="Karjäär"><span class="ui-av" id="ux-av"></span><span class="who"><span class="l1"><b id="ux-name"></b><small id="ux-title"></small></span><span class="ui-bar"><i id="ux-fill"></i></span></span><span id="ux-lv" hidden></span></button>
       <button class="ubtn txt nav" id="u-acct">Logi sisse</button>
-      <button class="ubtn nav" id="u-set" data-view="settings" aria-label="Seaded"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></button>
+      <button class="ubtn txt nav" id="u-set" data-view="settings">Seaded</button>
     </div>
   </header>
 
@@ -433,7 +432,7 @@
       <div class="tabs" id="st-tabs" role="tablist" data-ptabs="st">
         <button class="tab nav" role="tab" data-t="drive">Sõit</button>
         <button class="tab nav" role="tab" data-t="sound">Heli</button>
-        <button class="tab nav" role="tab" data-t="gfx">Graafika</button>
+        <button class="tab nav" role="tab" data-t="gfx">Üldine</button>
         <button class="tab nav" role="tab" data-t="acct">Konto</button>
         <button class="tab nav" role="tab" data-t="ctrl">Juhtimine</button>
       </div>
@@ -447,7 +446,7 @@
           <div class="sec"><h3>Muusika</h3><div class="mplayer" data-mp></div></div>
         </div>
         <div class="stp" id="st-gfx">
-          <div class="sec"><h3>Graafika</h3><div id="mgfx"></div></div>
+          <div class="sec"><h3>Keel ja graafika</h3><div id="mgfx"></div></div>
         </div>
         <div class="stp" id="st-acct">
           <div class="sec" id="acct"><h3>Konto</h3>
@@ -500,11 +499,11 @@
         <div class="tabs" id="ps-tabs" role="tablist" data-ptabs="ps">
           <button class="tab nav" role="tab" data-t="drive">Sõit</button>
           <button class="tab nav" role="tab" data-t="car">Auto</button>
-          <button class="tab nav" role="tab" data-t="gfx">Graafika</button>
+          <button class="tab nav" role="tab" data-t="gfx">Üldine</button>
         </div>
         <div class="stp" id="ps-drive"><div class="sec"><h3>Juhiabid</h3><div id="paids"></div></div><div class="sec"><h3>Sõit</h3><div id="pdrive"></div></div></div>
         <div class="stp" id="ps-car"><div class="sec"><h3>Auto</h3><div id="popts"></div></div></div>
-        <div class="stp" id="ps-gfx"><div class="sec"><h3>Graafika</h3><div id="pgfx"></div></div></div>
+        <div class="stp" id="ps-gfx"><div class="sec"><h3>Keel ja graafika</h3><div id="pgfx"></div></div></div>
       </div>
       <div class="pview" id="pv-sound" style="display:none">
         <div class="sec"><h3>Helitugevus</h3><div id="psound"></div></div>
@@ -545,7 +544,7 @@
   <div id="xpfeed"></div>
   <div id="lvlup"><small>Uus tase</small><b id="lu-n">2</b><p id="lu-sub"></p></div>
   <div id="card"></div>
-  <div id="tlnbar"><div class="hd"><b>TLN-märgid</b><em id="tb-n">0 / 100</em></div><div class="trk"><i id="tb-fill"></i><span data-c="celica" style="left:25%"><img src="/cars/celica.webp" alt=""></span><span data-c="r34" style="left:50%"><img src="/cars/r34.webp" alt=""></span><span data-c="gryaris" style="left:75%"><img src="/cars/gryaris.webp" alt=""></span><span data-c="f40" style="left:100%"><img src="/cars/f40.webp" alt=""></span></div><small id="tb-next"></small></div>
+  <div id="tlnbar"><div class="hd"><b>Tallinna märgid</b><em id="tb-n">0 / 100</em></div><div class="trk"><i id="tb-fill"></i><span data-c="celica" style="left:25%"><img src="/cars/celica.webp" alt=""></span><span data-c="r34" style="left:50%"><img src="/cars/r34.webp" alt=""></span><span data-c="gryaris" style="left:75%"><img src="/cars/gryaris.webp" alt=""></span><span data-c="f40" style="left:100%"><img src="/cars/f40.webp" alt=""></span></div><small id="tb-next"></small></div>
   <div id="mapframe"><canvas id="mini"></canvas><svg class="car" id="minicar" viewBox="-10 -12.5 20 23"><path d="M0-11L8 8L0 3L-8 8Z" fill="#ffb400" stroke="#111" stroke-width="2" stroke-linejoin="round"/></svg><span class="key">M</span><i id="mapgrip"></i></div>
   <div id="mp" data-mp="hud"></div>
   <div id="fps">-- FPS</div>

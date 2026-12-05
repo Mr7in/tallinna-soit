@@ -388,6 +388,13 @@
   button; a locked car is compared with the one you drive. `makeShowCar` keeps the last 7 built cars (`showCache`), never shows the
   procedural stand-in (the thumbnail #gthumb stands in while a model loads) and precompiles shaders; `warmGarage` loads the
   neighbours' models, then the rest of the group one at a time while the garage is open.
+- After Martin's first play (5 Dec): every car icon is rendered by scripts/icons/render.py at ONE angle (nose to the right); run it
+  for all cars after the models change. Locked cars are black and white (colour = yours), no red level square any more: the
+  player is an avatar (hub.js `avatarSVG( n )`, 50 abstract squiggles; `avatarOf`: hash of the user name, a stored random one for
+  a guest) + name + "Tase N · tiitel". The header has no language switch (Seaded > Üldine > Keel) and no gear icon (Martin read
+  it as a sun): a text button "Seaded". Back returns to where a tile, card or the chip took you from (`viewStack`, `{ push: true }`);
+  a section tab clears it. Selecting a car in the garage does not rebuild the street car (`carStale`, `syncCar()` on the way
+  out): that rebuild was the 1-2 s wait. The badges are called "Tallinna märgid" in the menu (not "TLN-märgid").
 - Still to do (plan in the project doc `claude/menuu-overhaul-skoop.md`): the races screen as picture tiles, the setup tab for Jolt
   tuning in the garage, camera travel between sections, menu sounds, phone polish.
 

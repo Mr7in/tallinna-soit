@@ -15,6 +15,29 @@ const today = () => { const d = new Date(); return d.getFullYear() + '-' + ( d.g
 const bar = ( frac, cls = '' ) => { const b = el( 'span', 'ui-bar ' + cls ), i = el( 'i' ); i.style.width = Math.max( 0, Math.min( 100, frac * 100 ) ).toFixed( 1 ) + '%'; b.append( i ); return b; };
 const TIMED = id => ! /^(jump\.|drift$|zone\.|speed$)/.test( id );
 
+// ---------- avatars: fifty abstract squiggles, drawn from a number ----------
+// A signed-in player gets the one their name hashes to (the same on every device), a guest a random one kept on the device.
+const AV_N = 50, AV_BG = [ '#2a303a', '#1f3147', '#47292a', '#3d3622', '#23382c' ], AV_INK = [ '#f4c27a', '#e0442e', '#5aa9e6', '#7fd18b', '#eef0f2' ];
+export function avatarSVG( n ) {
+
+	let a = ( ( n % AV_N ) + 1 ) * 2654435761 >>> 0;
+	const r = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul( a ^ a >>> 15, 1 | a ); t = t + Math.imul( t ^ t >>> 7, 61 | t ) ^ t; return ( ( t ^ t >>> 14 ) >>> 0 ) / 4294967296; };
+	const P = () => ( 4 + r() * 40 ).toFixed( 1 ), bg = AV_BG[ Math.floor( r() * AV_BG.length ) ], k0 = Math.floor( r() * AV_INK.length );
+	let out = `<svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" fill="${bg}"/>`;
+	for ( let i = 0, n2 = 2 + Math.floor( r() * 2 ); i < n2; i ++ ) out += `<path d="M${P()} ${P()}C${P()} ${P()} ${P()} ${P()} ${P()} ${P()}S${P()} ${P()} ${P()} ${P()}" fill="none" stroke="${AV_INK[ ( k0 + i * 2 ) % AV_INK.length ]}" stroke-width="${( 4 + r() * 4 ).toFixed( 1 )}" stroke-linecap="round"/>`;
+	if ( r() > 0.4 ) out += `<circle cx="${P()}" cy="${P()}" r="${( 2.5 + r() * 3 ).toFixed( 1 )}" fill="${AV_INK[ ( k0 + 1 ) % AV_INK.length ]}"/>`;
+	return out + '</svg>';
+
+}
+export function avatarOf( user, store ) {
+
+	if ( user ) { let h = 0; for ( const ch of user.toLowerCase() ) h = ( h * 31 + ch.codePointAt( 0 ) ) >>> 0; return h % AV_N; }
+	let n = store.get( 'avatar', - 1 );
+	if ( ! ( n >= 0 ) ) { n = Math.floor( Math.random() * AV_N ); store.set( 'avatar', n ); }
+	return n;
+
+}
+
 export function initHub( c ) {
 
 	const { $, game, xp, account } = c;
@@ -71,12 +94,12 @@ export function initHub( c ) {
 		const nF = c.tokensFound(), nAll = c.tokensAll(), nb = nextBadgeCar();
 		if ( nb ) {
 
-			const need = needFor( nb.id, nAll ), b = tile( `${t( 'TLN-märgid' )} · ${nF} / ${nAll}`, () => c.peekCar( nb.id ) );
+			const need = needFor( nb.id, nAll ), b = tile( `${t( 'Tallinna märgid' )} · ${nF} / ${nAll}`, () => c.peekCar( nb.id ) );
 			const img = el( 'img' ); img.src = carImg( nb.id ); img.alt = '';
 			b.append( img, el( 'h4', '', `${c.specOf( nb.id ).name} · ${need} ${t( 'märki' )}` ), bar( nF / need, 'collect' ), el( 'small', '', t( 'Veel %n märki. Minikaart näitab neid 300 m pealt.' ).replace( '%n', need - nF ) ) );
 			box.append( b );
 
-		} else { const b = tile( t( 'TLN-märgid' ), () => c.showView( 'career' ) ); b.append( el( 'h4', 'lg', `${nF} / ${nAll}` ), bar( nAll ? nF / nAll : 0, 'collect' ), el( 'div', 'sp' ), el( 'small', '', t( 'Kõik märgiautod on avatud' ) ) ); box.append( b ); }
+		} else { const b = tile( t( 'Tallinna märgid' ), () => c.showView( 'career' ) ); b.append( el( 'h4', 'lg', `${nF} / ${nAll}` ), bar( nAll ? nF / nAll : 0, 'collect' ), el( 'div', 'sp' ), el( 'small', '', t( 'Kõik märgiautod on avatud' ) ) ); box.append( b ); }
 
 		// 3. your rival: the player right above you on the board where you stand highest
 		const rv = tile( t( 'Sinu rivaal' ), () => c.showView( 'boards' ) );
@@ -155,12 +178,13 @@ export function initHub( c ) {
 
 		const box = $( 'career' ), P = game.progress(), L = xp.level;
 		box.innerHTML = '';
-		// level, title, the bar to the next level, the next title
-		const head = el( 'div', 'cr-head' ), col = el( 'div', 'col' ), xpl = el( 'div', 'xpl' );
-		const nextT = TITLES.find( ( [ l ] ) => l > L );
-		xpl.append( bar( levelFrac( xp.total ), 'lg' ), el( 'span', '', [ num( xp.total ) + ' XP', L < MAX_LEVEL ? t( 'veel %n XP tasemeni %l' ).replace( '%n', num( xpFor( L + 1 ) - xp.total ) ).replace( '%l', L + 1 ) : '', nextT ? `${t( 'järgmine tiitel tasemel' )} ${nextT[ 0 ]}: ${t( nextT[ 1 ] )}` : '' ].filter( Boolean ).join( ' · ' ) ) );
-		col.append( el( 'span', 'ui-label', `${account.user || t( 'Külaline' )} · ${t( 'tase' )} ${L} / ${MAX_LEVEL}` ), el( 'h1', '', t( titleOf( L ) ) ), xpl );
-		head.append( el( 'span', 'ui-lv xl', L ), col );
+		// who you are: avatar, name, level and title, one bar to the next level
+		const head = el( 'div', 'cr-head' ), col = el( 'div', 'col' ), av = el( 'span', 'ui-av xl' ), sub = el( 'div', 'sub' ), ends = el( 'div', 'ends' );
+		av.innerHTML = avatarSVG( avatarOf( account.user, c.store ) );
+		sub.append( el( 'b', '', `${t( 'Tase' )} ${L}` ), el( 'span', '', t( titleOf( L ) ) ) );
+		ends.append( el( 'span', '', num( xp.total ) + ' XP' ), el( 'span', '', L < MAX_LEVEL ? t( '%n XP tasemeni %l' ).replace( '%n', num( xpFor( L + 1 ) - xp.total ) ).replace( '%l', L + 1 ) : t( 'Kõrgeim tase' ) ) );
+		col.append( el( 'h1', '', account.user || t( 'Külaline' ) ), sub, bar( levelFrac( xp.total ), 'lg' ), ends );
+		head.append( av, col );
 		box.append( head );
 
 		// the cars that open with XP
@@ -182,7 +206,7 @@ export function initHub( c ) {
 		const driven = d.tracks.filter( T => game.best( T.id ) || game.best( T.id + '.r' ) ).length + d.sprints.filter( ( q, i ) => game.best( q.id || 'sprint.' + i ) ).length, all = d.tracks.length + d.sprints.length;
 		const dist = c.districts().filter( x => x.all ).sort( ( a, b ) => b.all - a.all ).slice( 0, 3 ).map( x => `${x.name} ${x.all - x.left}/${x.all}` ).join( ' · ' );
 		const coll = ( name, n, of, sub, fn ) => { const b = el( 'button', 'ui-tile nav' ); b.append( el( 'span', 'ui-label', name ), el( 'b', 'n', `${n} / ${of}` ), bar( of ? n / of : 0, 'collect' ), el( 'small', '', sub ) ); b.onclick = fn; grid.append( b ); };
-		coll( t( 'TLN-märgid' ), P.tokens, P.tokensAll, dist, () => c.openEvent( 'find', 3 ) );
+		coll( t( 'Tallinna märgid' ), P.tokens, P.tokensAll, dist, () => c.openEvent( 'find', 3 ) );
 		coll( t( 'Vaatekohad' ), P.views, P.viewsAll, t( 'Sinised valgussambad üle linna' ), () => c.openEvent( 'find', 1 ) );
 		coll( t( 'Tanklad' ), P.fuel, P.fuelAll, t( 'Tangi: +25 % XP viieks minutiks' ), () => c.openEvent( 'find', 2 ) );
 		coll( t( 'Kiiruskaamerad' ), P.cams, P.camsAll, t( 'Suurim kiirus' ) + ' ' + Math.max( 0, ...Object.values( game.camBest || {} ) ) + ' km/h', () => c.openEvent( 'find', 0 ) );

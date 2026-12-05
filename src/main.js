@@ -9,7 +9,7 @@ import { UNLOCKS, XP_UNLOCKS, levelFor, needFor, isOpen, nextUnlock, DISTRICTS }
 import { Ledger, levelFrac, xpFor, titleOf, titleAt, MAX_LEVEL } from './xp.js';
 import './menu.css';
 import './ui.css';
-import { initHub } from './hub.js';
+import { initHub, avatarSVG, avatarOf } from './hub.js';
 import { toLest } from './lest.js';
 import { Roads } from './roads.js';
 import { Facades } from './facades.js';
@@ -111,6 +111,15 @@ let gameRef = null; // set once the Game exists
 const tokensAll = () => ( gameRef && gameRef.data && gameRef.data.tokens.length ) || 100;
 const tokensFound = () => gameRef ? gameRef.found.tokens.size : store.get( 'tokens2', [] ).length;
 // XP (src/xp.js): every drive earns it; levels open the XP cars (badges.js XP_UNLOCKS) and titles
+// the player in the top bar: avatar, name, level and title, the bar to the next level
+function paintPlayer() {
+
+	$( 'ux-name' ).textContent = account.user || t( 'Külaline' );
+	$( 'ux-title' ).textContent = `${t( 'Tase' )} ${xp.level} · ${t( titleOf( xp.level ) )}`;
+	$( 'ux-av' ).innerHTML = avatarSVG( avatarOf( account.user, store ) );
+
+}
+
 let hub = null; // src/hub.js: the home tiles, the career screen and the results screen (set once the Game exists)
 const xp = new Ledger( store, { gain: ( n, label, kind ) => { xpGain( n, label ); hub && hub.runGain( n, label, kind ); }, level: L => xpLevelUp( L ), changed: () => xpChanged() } );
 const carOpen = id => isOpen( id, tokensFound(), tokensAll(), xp.level );
@@ -353,6 +362,9 @@ function makeCar( id ) {
 
 }
 
+let carStale = false;
+function syncCar() { if ( carStale || ( car && car.id !== S.car ) ) { carStale = false; makeCar( S.car ); } }
+
 function selectCar( id ) {
 
 	if ( ! carOpen( id ) ) return; // a locked car is only for looking at (garage)
@@ -365,7 +377,8 @@ function selectCar( id ) {
 	vehicle.setAssist( S.aid );
 	vehicle.tune = S.tune[ id ] || {};
 	audio.setCar( id );
-	makeCar( id );
+	// browsing the garage only changes what stands on the turntable; the car in the street is built once, on the way out
+	if ( inMenu && menuView === 'garage' ) carStale = true; else makeCar( id );
 	if ( started && ! spawning ) vehicle.place( vehicle.pos.x, vehicle.pos.z, vehicle.yaw );
 	refreshUI();
 
@@ -402,9 +415,22 @@ const rim = new THREE.DirectionalLight( 0xb9d0ff, 1.3 ); rim.position.set( - 5, 
 const turntable = new THREE.Group();
 show.add( turntable );
 let showCar = null;
-// The garage keeps the cars it has built (the last SHOW_KEEP), so going back to one is instant, and never shows the procedural
-// stand-in: while a model is still loading the car's thumbnail stands in the free space (#gthumb) and the turntable is empty.
-const showCache = new Map(), SHOW_KEEP = 7;
+// The garage keeps every car it has built (phones: the last SHOW_KEEP), and builds the cars of the open group ahead of the
+// player (warmGarage: model, materials, textures on the video card, shaders), so a switch only swaps what stands on the
+// turntable. It never shows the procedural stand-in: while a model is still loading the car's thumbnail stands in the free
+// space (#gthumb) and the turntable is empty.
+const showCache = new Map(), SHOW_KEEP = matchMedia( '(pointer:coarse)' ).matches ? 6 : 40;
+function buildShow( id ) {
+
+	const c = buildCar( id, S.colors[ id ] || 0 );
+	c.id = id; c.real = true;
+	setEnv( c, studioEnv, 0.55 );
+	c.root.position.y = 0.56;
+	c.setRim( RIMS[ S.rims[ id ] || 0 ] );
+	return c;
+
+}
+
 function makeShowCar() {
 
 	const vid = viewId();
@@ -421,33 +447,46 @@ function makeShowCar() {
 	th.classList.remove( 'on' );
 	let c = showCache.get( vid );
 	showCache.delete( vid );
-	if ( ! c ) {
+	if ( ! c ) c = buildShow( vid );
+	else {
 
-		c = buildCar( vid, S.colors[ vid ] || 0 );
-		c.id = vid; c.real = true;
-		setEnv( c, studioEnv, 0.55 );
-		c.root.position.y = 0.56;
+		// repainted or re-rimmed while it was put away
+		if ( ! carFixed( vid ) ) { const v = S.colors[ vid ] || 0; if ( typeof v === 'string' ) c.setHex( v ); else c.setColor( v ); }
+		c.setRim( RIMS[ S.rims[ vid ] || 0 ] );
 
-	} else if ( ! carFixed( vid ) ) { const v = S.colors[ vid ] || 0; if ( typeof v === 'string' ) c.setHex( v ); else c.setColor( v ); } // repainted while it was put away
-	c.setRim( RIMS[ S.rims[ vid ] || 0 ] );
+	}
+
 	showCache.set( vid, c ); // newest last
 	for ( const [ id, old ] of showCache ) { if ( showCache.size <= SHOW_KEEP ) break; showCache.delete( id ); old.dispose(); }
 	showCar = c;
 	turntable.add( c.root );
-	if ( renderer.compileAsync ) renderer.compileAsync( c.root, showCam, show ).catch( () => {} ); // shaders ready before the first frame needs them
 
 }
 
-// models the player is likely to look at next: the neighbours in the strip now, the rest of the group one by one while idle
-let warmT = 0;
-function warmGarage() {
+// Ahead of the player: the cars of the group on screen, nearest to the one shown first. One car per idle moment: load the
+// model (the XP cars come over the network), build it, send its textures to the video card and compile its shaders.
+let warmRun = 0;
+const idle = () => new Promise( r => ( window.requestIdleCallback ? requestIdleCallback( r, { timeout: 400 } ) : setTimeout( r, 60 ) ) );
+async function warmGarage() {
 
-	clearTimeout( warmT );
+	const run = ++ warmRun;
 	if ( ! inMenu || menuView !== 'garage' ) return;
-	const ids = groupCars( ggroup ), i = Math.max( 0, ids.indexOf( viewId() ) );
-	const order = [ 1, - 1, 2, - 2 ].map( d => ids[ ( i + d + ids.length ) % ids.length ] ).concat( ids ).filter( ( id, k, a ) => id && ! hasCarModel( id ) && a.indexOf( id ) === k );
-	if ( ! order.length ) return;
-	carModel( order[ 0 ] ).then( () => { warmT = setTimeout( warmGarage, 250 ); } );
+	const ids = groupCars( ggroup ), i = ids.indexOf( viewId() ), order = []; // i = -1: the car shown is from another group, start at the first card
+	for ( let d = 1; d <= ids.length; d ++ ) for ( const id of [ ids[ ( i + d ) % ids.length ], ids[ ( i - d + ids.length * 2 ) % ids.length ] ] ) if ( id !== viewId() && ! order.includes( id ) ) order.push( id );
+	for ( const id of order.slice( 0, SHOW_KEEP - 1 ) ) carModel( id ); // every download starts now, side by side
+	for ( const id of order.slice( 0, SHOW_KEEP - 1 ) ) {
+
+		if ( showCache.has( id ) ) continue;
+		if ( ! await carModel( id ) ) continue;
+		await idle();
+		if ( run !== warmRun || ! inMenu || menuView !== 'garage' ) return;
+		if ( showCache.has( id ) ) continue;
+		const c = buildShow( id ), keep = [ ...showCache ];
+		showCache.clear(); showCache.set( id, c ); for ( const [ k, v ] of keep ) showCache.set( k, v ); // oldest: the first to go when the cache is full
+		c.root.traverse( o => { const m = o.material; if ( m ) for ( const k of [ 'map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap' ] ) if ( m[ k ] && m[ k ].image ) renderer.initTexture( m[ k ] ); } );
+		try { if ( renderer.compileAsync ) await renderer.compileAsync( c.root, showCam, show ); } catch { /* compiled on first use instead */ }
+
+	}
 
 }
 
@@ -550,6 +589,7 @@ const OPTS = {
 	place: { label: 'Koht', values: PLACES.map( ( _, i ) => i ), names: PLACES.map( p => p.name ), get: () => S.place, set: v => { S.place = v; store.set( 'place', v ); if ( ! started ) return; if ( inMenu ) { game.stop(); goPlace( v ); } else pendingPlace = v; } },
 	cam: { label: 'Kaamera', values: CAMS.map( ( _, i ) => i ), names: CAMS.map( c => c.name ), get: () => S.cam, set: v => { S.cam = v; } },
 	tacho: { label: 'Tahhomeeter', values: [ 0, 1 ], names: [ 'Analoog', 'Digiriba' ], get: () => S.tacho, set: v => { S.tacho = v; store.set( 'tacho', v ); applyTacho(); } },
+	lang: { label: 'Keel', values: [ 'et', 'en' ], names: [ 'Eesti', 'English' ], get: () => getLang(), set: v => { setLang( v ); applyLang(); } },
 	fps: { label: 'Kaadrilimiit', values: [ 0, 120, 60 ], names: [ 'Piiramata', '120', '60' ], get: () => S.fps, set: v => { S.fps = v; store.set( 'fps', v ); } },
 	detail: { label: 'Graafika', values: [ 2, 3 ], names: [ 'Kerge', 'Täis' ], get: () => S.detail, set: v => { S.detail = v; store.set( 'detail', v ); applyDetail(); } },
 	sfx: { label: 'Mänguheli', values: [ 0, 0.25, 0.5, 0.75, 1 ], names: [ 'Väljas', '25%', '50%', '75%', '100%' ], get: () => S.sfx, set: v => { S.sfx = v; store.set( 'sfx', v ); audio.unlock(); audio.sfxLevel(); } },
@@ -610,12 +650,12 @@ function setPaint( v ) {
 
 	S.colors[ S.car ] = v; store.set( 'colors', S.colors );
 	track( 'paint', S.car, typeof v === 'string' ? 'own' : v );
-	for ( const c of [ car, showCar ] ) if ( c ) { if ( typeof v === 'string' ) c.setHex( v ); else c.setColor( v ); }
+	for ( const c of [ car, showCar ] ) if ( c && c.id === S.car ) { if ( typeof v === 'string' ) c.setHex( v ); else c.setColor( v ); }
 
 }
 
 const RIMS = [ null, 0x141416, 0xc9a13b, 0xf0f0ee, 0xb81d24, 0x2456c8 ];
-function applyRims() { for ( const c of [ car, showCar ] ) if ( c ) c.setRim( RIMS[ S.rims[ c.id || S.car ] || 0 ] ); }
+function applyRims() { for ( const c of [ car, showCar ] ) if ( c && ( c !== car || c.id === S.car ) ) c.setRim( RIMS[ S.rims[ c.id || S.car ] || 0 ] ); }
 
 const DROP = [ 0, 0.045, 0.08 ];
 let showDrop = 0, showDropNow = 0;
@@ -695,12 +735,12 @@ const AIDS = [ 'phys', 'aid', 'abs', 'tc', 'esc', 'steer', 'brake', 'box' ];
 buildOpts( $( 'maids' ), AIDS );
 buildOpts( $( 'mopts' ), [ 'cam', 'tacho' ] );
 buildOpts( $( 'msound' ), [ 'music', 'sfx' ] );
-buildOpts( $( 'mgfx' ), [ 'detail', 'fps' ] );
+buildOpts( $( 'mgfx' ), [ 'lang', 'detail', 'fps' ] );
 buildOpts( $( 'paids' ), AIDS );
 if ( S.phys !== 'classic' ) setPhys( S.phys, true );
 buildOpts( $( 'pdrive' ), [ 'cam', 'tacho' ] );
 buildOpts( $( 'popts' ), [ 'car', 'color', 'rim', 'height', 'exhaust' ] );
-buildOpts( $( 'pgfx' ), [ 'detail', 'fps' ] );
+buildOpts( $( 'pgfx' ), [ 'lang', 'detail', 'fps' ] );
 buildOpts( $( 'psound' ), [ 'music', 'sfx' ] );
 buildOpts( $( 'hopts' ), [ 'place' ] );
 buildOpts( $( 'gopts-c' ), [ 'color' ] );
@@ -1087,8 +1127,14 @@ const SECTIONS = [ 'home', 'modes', 'garage', 'career', 'boards' ]; // LB / RB a
 const SCREEN = { home: 'home', modes: 'v-modes', boards: 'v-boards', garage: 'v-garage', career: 'v-career', settings: 'v-settings' };
 const setStTab = initTabs( $( 'st-tabs' ), { drive: $( 'st-drive' ), sound: $( 'st-sound' ), gfx: $( 'st-gfx' ), acct: $( 'st-acct' ), ctrl: $( 'st-ctrl' ) }, id => { stTab = id; document.body.classList.toggle( 'st-drive', id === 'drive' ); } );
 setStTab( 'drive' );
+// Back (B, ESC, the arrow) returns to the screen a tile, a card or the player chip brought you from (viewStack);
+// picking a section in the top bar starts afresh.
+const viewStack = [];
 function showView( v, o = {} ) {
 
+	if ( v !== 'garage' ) syncCar();
+	if ( o.push && menuView !== v ) { viewStack.push( menuView ); if ( viewStack.length > 8 ) viewStack.shift(); }
+	else if ( ! o.back ) viewStack.length = 0;
 	menuView = v;
 	const b = document.body;
 	b.classList.toggle( 'sub', v !== 'home' );
@@ -1118,7 +1164,7 @@ function openMenu() {
 
 }
 
-for ( const b of document.querySelectorAll( '[data-view]' ) ) b.onclick = () => showView( b.dataset.view );
+for ( const b of document.querySelectorAll( '[data-view]' ) ) b.onclick = () => showView( b.dataset.view, b.closest( '#tabs' ) ? {} : { push: true } );
 // LB / RB, Q / E: the next section of the main menu
 function cycleSection( d ) {
 
@@ -1128,9 +1174,9 @@ function cycleSection( d ) {
 }
 
 // from a tile or a career card: the garage with that car on the turntable (an open car becomes the one you drive)
-function peekCar( id ) { showView( 'garage' ); garagePick( id ); focusOn( document.querySelector( '.gcard[aria-pressed=true]' ) ); }
+function peekCar( id ) { showView( 'garage', { push: true } ); garagePick( id ); focusOn( document.querySelector( '.gcard[aria-pressed=true]' ) ); }
 // from a tile: the races screen with that event chosen
-function openEvent( cat, i ) { evCat = cat; store.set( 'evcat', cat ); evKey = cat + ':' + i; showView( 'modes' ); }
+function openEvent( cat, i ) { evCat = cat; store.set( 'evcat', cat ); evKey = cat + ':' + i; showView( 'modes', { push: true } ); }
 
 $( 'u-sound' ).onclick = () => showView( 'settings', { tab: 'sound' } );
 $( 'u-acct' ).onclick = () => showView( 'settings', { tab: 'acct' } );
@@ -1139,7 +1185,7 @@ function menuBack() {
 
 	if ( menuView === 'boards' && lbSub && lbSub.player && lbPrev ) { lbPrev(); return; }
 	if ( document.body.classList.contains( 'detail-open' ) ) { closeDetail(); return; }
-	showView( 'home' );
+	if ( viewStack.length ) showView( viewStack.pop(), { back: true } ); else if ( menuView !== 'home' ) showView( 'home' );
 
 }
 
@@ -1166,7 +1212,8 @@ const ICON = {
 	jump: SVG( '<path d="M5 38H22L40 22"/><path d="M26 15Q36 6 44 16" stroke-dasharray="3 3.5"/><path d="M41 12l3 4-5 1"/>' ),
 	cam: SVG( '<rect x="6" y="15" width="26" height="18" rx="2.5"/><circle cx="19" cy="24" r="4.5"/><path d="M32 21l10-5v16l-10-5"/>' ),
 	view: SVG( '<path d="M24 43C12 29 11 14 24 7c13 7 12 22 0 36z"/><circle cx="24" cy="21" r="5"/>' ),
-	token: SVG( '<circle cx="24" cy="24" r="16"/><path d="M16 18h16M24 18v14"/>' ),
+	token: SVG( '<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M37.4 31.0L35.6 31.2L35.0 31.4L34.5 31.4L34.4 31.5L33.9 31.5L33.9 31.6L32.9 31.6L32.8 31.7L32.3 31.7L32.2 31.8L31.2 31.9L31.1 32.0L30.6 32.0L30.1 32.1L29.0 32.2L28.4 32.4L27.3 32.5L26.8 32.6L25.7 32.7L25.1 32.9L24.0 33.0L23.5 33.1L22.4 33.2L22.3 33.3L21.3 33.4L20.7 33.5L19.1 33.7L19.0 33.8L18.0 33.9L17.9 34.0L16.9 34.0L16.9 34.1L16.4 34.1L16.3 34.2L15.3 34.3L14.7 34.5L13.1 34.6L12.5 34.8L12.0 34.8L11.8 34.9L12.9 36.5L14.0 37.6L15.5 38.7L16.7 39.5L18.1 40.4L21.2 41.9L21.4 41.9L22.0 42.3L22.1 42.3L23.8 43.0L24.2 43.0L26.4 42.0L26.6 42.0L29.9 40.4L32.8 38.5L33.9 37.6L35.2 36.4L36.2 35.0L36.8 33.8L37.1 32.9L37.3 31.9L37.3 31.6L37.4 31.5ZM37.5 26.6L36.5 25.9L34.9 25.1L33.3 24.6L32.9 24.6L32.5 24.5L31.9 24.5L31.8 24.4L31.1 24.4L31.0 24.3L26.6 24.3L26.5 24.4L25.1 24.4L25.0 24.5L23.9 24.5L23.8 24.6L22.0 24.6L21.9 24.7L21.2 24.7L21.2 24.8L18.0 25.1L17.4 25.3L15.3 25.5L15.2 25.6L14.8 25.6L14.7 25.7L14.3 25.7L14.2 25.8L12.7 26.0L12.7 26.0L12.2 26.0L12.2 26.1L11.7 26.1L11.7 26.2L10.5 26.4L10.5 30.6L10.6 30.7L10.6 31.0L10.8 31.0L10.8 31.0L11.7 30.9L12.2 30.7L12.7 30.7L12.7 30.6L13.2 30.6L13.2 30.5L13.6 30.5L13.7 30.5L14.1 30.5L14.2 30.4L14.6 30.4L14.7 30.3L15.1 30.3L15.2 30.2L15.6 30.2L15.7 30.1L16.1 30.1L16.7 30.0L17.2 30.0L17.8 29.8L18.3 29.8L18.3 29.7L18.8 29.7L19.3 29.6L22.1 29.2L22.1 29.1L23.6 29.0L24.2 28.8L24.7 28.8L25.3 28.6L25.8 28.6L25.9 28.6L26.4 28.6L27.0 28.4L27.6 28.4L27.7 28.3L28.2 28.3L28.3 28.2L28.9 28.2L29.0 28.2L29.6 28.2L29.7 28.1L31.6 28.0L31.7 27.9L33.1 27.9L33.2 27.8L34.9 27.8L35.0 27.9L36.2 27.9L36.3 28.0L37.5 28.1ZM10.5 17.3L10.5 21.7L11.4 21.6L12.0 21.5L12.5 21.5L12.6 21.4L13.1 21.4L13.2 21.3L13.6 21.3L13.7 21.2L16.3 21.0L16.4 20.9L18.8 20.7L18.9 20.6L20.1 20.6L20.2 20.6L24.0 20.5L24.0 20.6L26.7 20.6L26.8 20.7L27.3 20.7L27.4 20.8L28.8 21.0L30.9 21.6L31.1 21.7L31.7 21.9L34.8 23.5L36.4 24.1L37.5 24.3L37.5 20.9L35.4 20.8L35.3 20.7L34.6 20.7L34.5 20.6L33.9 20.6L33.9 20.5L33.4 20.5L33.3 20.4L32.8 20.4L32.7 20.3L31.5 20.2L29.0 19.4L28.7 19.3L27.8 19.0L27.6 18.9L24.8 17.9L22.8 17.4L22.4 17.4L22.3 17.3L21.9 17.3L21.8 17.2L20.9 17.1L20.8 17.0L19.2 17.0L19.1 16.9L14.9 16.9L14.8 17.0L13.6 17.0L13.6 17.0L12.7 17.0L12.7 17.1L11.8 17.1L11.7 17.2L11.0 17.2L10.9 17.3ZM10.5 10.5L10.5 13.4L13.6 13.4L13.7 13.5L14.7 13.5L14.8 13.6L15.4 13.6L15.5 13.6L17.0 13.8L17.1 13.9L18.3 14.0L20.2 14.5L20.6 14.7L20.8 14.7L21.2 14.9L21.4 14.9L21.7 15.0L22.0 15.0L24.6 15.9L24.9 15.9L26.2 16.2L27.1 16.3L27.2 16.4L27.7 16.4L27.8 16.4L29.8 16.6L29.9 16.7L30.6 16.7L30.7 16.8L34.2 16.9L34.3 17.0L35.3 17.0L35.3 17.1L36.3 17.1L36.4 17.2L37.5 17.2L37.5 13.7L36.2 13.6L36.1 13.5L35.4 13.5L35.3 13.4L33.2 13.2L33.1 13.2L32.2 13.2L32.1 13.1L31.1 13.1L31.1 13.0L30.1 13.0L30.0 12.9L27.2 12.8L27.1 12.8L24.5 12.7L24.5 12.6L23.3 12.6L23.2 12.5L21.6 12.4L21.5 12.3L20.9 12.3L20.8 12.3L20.4 12.3L19.8 12.1L19.3 12.1L19.3 12.0L18.9 12.0L18.8 11.9L18.5 11.9L18.4 11.8L18.1 11.8L18.0 11.8L17.7 11.8L17.6 11.7L17.3 11.7L17.2 11.6L16.9 11.6L16.8 11.5L16.5 11.5L16.4 11.4L16.0 11.4L16.0 11.4L15.6 11.4L15.5 11.3L15.2 11.3L13.9 10.9L13.0 10.9L12.5 10.7L11.5 10.6L10.9 10.4ZM10.5 6.6L10.5 7.9L11.0 7.9L11.1 8.0L12.0 8.0L12.1 8.1L13.0 8.1L13.1 8.2L16.9 8.4L16.9 8.5L17.8 8.5L17.9 8.6L18.7 8.6L18.8 8.7L20.7 8.8L20.8 8.8L22.6 8.9L22.6 9.0L23.5 9.0L23.5 9.1L24.5 9.1L24.5 9.2L26.4 9.3L26.5 9.3L27.3 9.3L27.4 9.4L28.3 9.4L28.4 9.5L29.2 9.5L29.2 9.6L30.1 9.6L30.2 9.7L31.2 9.7L31.3 9.8L32.1 9.8L32.2 9.8L33.0 9.8L33.1 9.9L35.0 10.0L35.1 10.1L36.9 10.2L37.0 10.3L37.5 10.2L37.5 6.6L37.4 6.5L36.4 6.3L36.0 6.2L35.7 6.2L35.6 6.1L35.3 6.1L35.2 6.0L34.8 6.0L34.8 5.9L32.9 5.7L32.8 5.6L32.2 5.6L32.1 5.5L30.9 5.4L30.8 5.3L30.1 5.3L30.1 5.2L28.1 5.2L28.0 5.1L26.7 5.1L26.6 5.0L21.4 5.0L21.3 5.1L18.8 5.2L18.8 5.2L18.0 5.2L17.9 5.3L17.2 5.3L17.1 5.4L15.2 5.6L15.1 5.7L14.7 5.7L14.6 5.7L14.2 5.7L14.1 5.8L13.7 5.8L13.6 5.9L13.2 5.9L13.2 6.0L12.0 6.2L11.3 6.4L10.6 6.5Z"/>' ), // the Tallinn shield, from src/logo-data.json
+	fuel: SVG( '<rect x="9" y="8" width="20" height="32" rx="2.5"/><path d="M13 14h12v8H13zM6 40h26M29 26h4a3 3 0 0 1 3 3v6a3 3 0 0 0 6 0V18l-5-5"/>' ),
 };
 function pathThumb( pts ) {
 
@@ -1357,7 +1404,7 @@ function evCatalog() {
 			marks: STATIONS.map( q => mk( q.x, q.z, game.found.fuel.has( q.k ) ? '#8a8f98' : '#ffb400', q === near ? t( 'START' ) : '', q === near ? 9 : 5, q === near ) ), go: () => { game.stop(); startGame(); game.goTo( near.x, near.z ); } } );
 
 	} );
-	row( t( 'TLN-märgid' ), `${P.tokens}/${P.tokensAll}`, '', () => openIntro( { kind: t( 'Avastused' ), title: t( 'TLN-märgid' ), text: t( 'Üle kogu mängualal hõljub 100 Tallinna logo kujulist sinivalget hologrammi, peamiselt suurtel teedel. Märk ilmub minikaardile, kui oled sellest umbes 300 meetri kaugusel, ja suurel kaardil näed linnaosade kaupa, mitu on veel leidmata. Sõida märgist läbi, et see kokku korjata. 25 märki avab Toyota Celica GT-Four WRC, 50 Nissan Skyline GT-R R34, 75 Toyota GR Yaris Rally1 ja kõik 100 Ferrari F40 LB-Works.' ),
+	row( t( 'Tallinna märgid' ), `${P.tokens}/${P.tokensAll}`, '', () => openIntro( { kind: t( 'Avastused' ), title: t( 'Tallinna märgid' ), text: t( 'Üle kogu mängualal hõljub 100 Tallinna logo kujulist sinivalget hologrammi, peamiselt suurtel teedel. Märk ilmub minikaardile, kui oled sellest umbes 300 meetri kaugusel, ja suurel kaardil näed linnaosade kaupa, mitu on veel leidmata. Sõida märgist läbi, et see kokku korjata. 25 märki avab Toyota Celica GT-Four WRC, 50 Nissan Skyline GT-R R34, 75 Toyota GR Yaris Rally1 ja kõik 100 Ferrari F40 LB-Works.' ),
 		stats: [ [ `${P.tokens}/${P.tokensAll}`, t( 'leitud' ) ] ], marks: [ mk( vehicle.pos.x, vehicle.pos.z, '#ffb400', t( 'START' ), 8 ) ], go: () => { game.stop(); startGame(); } } ) );
 
 	return cats;
@@ -1372,19 +1419,25 @@ function evItems( cat ) {
 	const add = ( it, i, thumb, board, extra = {} ) => out.push( { ...it, key: cat + ':' + i, thumb, board, ...extra } );
 	if ( cat === 'circuit' ) {
 
-		let lastGym = null;
-		C.forEach( ( it, i ) => {
+		// one block of circuits (every circuit, old or new, lands here), then the gymkhana courses
+		for ( const gym of [ false, true ] ) {
 
-			const T = d.tracks[ i ], gym = !! T.gym;
-			if ( gym !== lastGym ) { out.push( { head: t( gym ? 'Gymkhana' : 'Ringrajad' ) } ); lastGym = gym; }
-			add( it, i, pathThumb( T.pts ), T.id );
+			let head = false;
+			C.forEach( ( it, i ) => {
 
-		} );
+				const T = d.tracks[ i ];
+				if ( !! T.gym !== gym ) return;
+				if ( ! head ) { out.push( { head: t( gym ? 'Gymkhana' : 'Ringrajad' ) } ); head = true; }
+				add( it, i, pathThumb( T.pts ), T.id );
+
+			} );
+
+		}
 
 	} else if ( cat === 'sprint' ) C.forEach( ( it, i ) => add( it, i, sprintThumb( d.sprints[ i ] ), d.sprints[ i ].id || 'sprint.' + i ) );
 	else if ( cat === 'drift' ) { out.push( { head: `${t( 'Driftitsoonid' )} ${P.zones}/${P.zonesAll}` } ); C.forEach( ( it, i ) => add( it, i, ICON.zone, 'zone.' + d.zones[ i ][ 0 ] ) ); }
 	else if ( cat === 'jump' ) C.forEach( ( it, i ) => add( it, i, ICON.jump, 'jump.dist' ) );
-	else C.forEach( ( it, i ) => add( it, i, [ ICON.cam, ICON.view, ICON.token ][ i ], i === 0 ? 'speed' : '' ) );
+	else C.forEach( ( it, i ) => add( it, i, [ ICON.cam, ICON.view, ICON.fuel, ICON.token ][ i ] || ICON.view, i === 0 ? 'speed' : '' ) );
 	return out;
 
 }
@@ -1473,9 +1526,9 @@ function refreshAccount( msg ) {
 	$( 'ac-on' ).style.display = account.user ? '' : 'none';
 	$( 'ac-name' ).textContent = account.user || '';
 	$( 'u-acct' ).textContent = account.user || t( 'Logi sisse' ); $( 'u-acct' ).classList.toggle( 'on', !! account.user );
-	$( 'ux-name' ).textContent = account.user || t( 'Külaline' );
+	paintPlayer();
 	if ( hub && inMenu && menuView === 'home' ) hub.home();
-	let fnd = ''; try { if ( account.user && game.data ) fnd = `${t( 'Tase' )} ${xp.level} · ${t( titleOf( xp.level ) )} · ${xp.total.toLocaleString( 'et-EE' )} XP · ${t( 'Vaatekohad' )} ${game.found.views.size}/${game.views.length} · ${t( 'TLN-märgid' )} ${game.found.tokens.size}/${game.data.tokens.length} · ${t( 'Tanklad' )} ${game.progress().fuel}/${STATIONS.length}`; } catch { /* game not ready */ }
+	let fnd = ''; try { if ( account.user && game.data ) fnd = `${t( 'Tase' )} ${xp.level} · ${t( titleOf( xp.level ) )} · ${xp.total.toLocaleString( 'et-EE' )} XP · ${t( 'Vaatekohad' )} ${game.found.views.size}/${game.views.length} · ${t( 'Tallinna märgid' )} ${game.found.tokens.size}/${game.data.tokens.length} · ${t( 'Tanklad' )} ${game.progress().fuel}/${STATIONS.length}`; } catch { /* game not ready */ }
 	$( 'ac-msg' ).textContent = msg !== undefined ? msg : account.enabled ? ( account.user ? fnd : t( 'Logi sisse, et sinu ajad läheksid edetabelisse.' ) ) : t( 'Kontod ei ole veel sisse lülitatud.' );
 
 }
@@ -1769,7 +1822,6 @@ let lbPrevSub = null;
 // ---------- language ----------
 function applyLang() {
 
-	for ( const b of document.querySelectorAll( '.langs button' ) ) b.setAttribute( 'aria-pressed', b.dataset.lang === getLang() );
 		localize();
 	refreshUI();
 	refreshAccount();
@@ -1783,7 +1835,6 @@ function applyLang() {
 
 }
 
-for ( const b of document.querySelectorAll( '.langs button' ) ) b.onclick = () => { setLang( b.dataset.lang ); applyLang(); };
 
 // ---------- input ----------
 const keys = new Set();
@@ -3105,7 +3156,7 @@ const game = new Game( { scene, world, roads, vehicle, store, audio, mini, big, 
 	onScore: ( board, v, car ) => { if ( ! /^(speed|drift)$/.test( board ) ) track( 'record', board, car, v ); account.score( board, v, car, presetOf( S.aid ) ); },
 	el: { mode: $( 'mode' ), pop: $( 'pop' ), count: $( 'count' ), card: $( 'card' ), flash: $( 'flash' ) } } );
 gameRef = game;
-hub = initHub( { $, game, xp, account, store, specOf, tokensFound, tokensAll, pathThumb, fmtTime, boardInfo, showView, peekCar, openEvent,
+hub = initHub( { $, game, xp, account, store, specOf, tokensFound, tokensAll, pathThumb, fmtTime, boardInfo, peekCar, openEvent, showView: ( v, o ) => showView( v, { ...o, push: true } ),
 	leaders: () => leadersNow(), districts: () => districtBadges(), carId: () => S.car } );
 
 // ---------- XP: the bar under the level chip, the +XP lines, the level-up banner, the sync with the account ----------
@@ -3145,8 +3196,7 @@ function xpChanged() {
 
 	}
 
-	$( 'ux-title' ).textContent = t( titleOf( xp.level ) );
-	$( 'ux-name' ).textContent = account.user || t( 'Külaline' );
+	paintPlayer();
 
 }
 
@@ -3820,6 +3870,7 @@ async function boot() {
 function startGame() {
 
 	if ( ! started ) return;
+	syncCar();
 	audio.unlock();
 	audio.nextTrack( true ); // a new song every time the drive starts
 	track( 'drive', S.car, presetOf( S.aid ), S.place );

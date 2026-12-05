@@ -301,3 +301,38 @@ body.short #gthumb { right:2rem; max-width:none; height:36%; }
 @keyframes ul-drain { to { transform:scaleX(0); } }
 body.nrw #unlock { gap:.6rem; } body.nrw #unlock img { width:4.4rem; } body.nrw #unlock b { font-size:1.3rem; } body.nrw #ul-try { padding:.7rem .7rem; }
 @media (prefers-reduced-motion:reduce) { #unlock { transition:none; } #unlock.on #ul-bar { animation:none; } }
+
+/* ---------- 5 Dec, after Martin's first play: header, avatars, career head, locked cars, scroll bars ---------- */
+* { scrollbar-width:thin; scrollbar-color:var(--ui-surface-3) transparent; }
+::-webkit-scrollbar { width:.5rem; height:.5rem; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background:var(--ui-surface-3); border-radius:.25rem; }
+::-webkit-scrollbar-thumb:hover { background:var(--ui-line-strong); }
+.ui-av { flex:none; display:block; width:3.14rem; height:3.14rem; border-radius:var(--ui-r-sm); overflow:hidden; background:var(--ui-surface-3); }
+.ui-av svg { display:block; width:100%; height:100%; }
+.ui-av.xl { width:6.57rem; height:6.57rem; border-radius:var(--ui-r-md); }
+.ui-player .l1 small { color:var(--ui-muted); }
+.ui-player .who { width:15rem; }
+#u-set { width:auto; padding:0 1rem; color:var(--ui-ink-2); }
+/* locked cars are black and white: colour means "yours" */
+.ui-car.locked img, .gcard.locked img { opacity:1; filter:grayscale(1) brightness(.8); }
+.cr-head .col { gap:.5rem; }
+.cr-head .sub { display:flex; gap:.7rem; align-items:baseline; font:400 1.14rem/1.2 var(--ui-body); color:var(--ui-ink-2); }
+.cr-head .sub b { font-weight:600; color:var(--ui-focus); }
+.cr-head .ui-bar { width:auto; max-width:44rem; }
+.cr-head .ends { display:flex; justify-content:space-between; max-width:44rem; font:400 .93rem/1.2 var(--ui-body); color:var(--ui-muted); }
+/* phones: brand and the player on the first row, the sections on the second, nothing on top of anything */
+body.nrw #topbar, body.nrw:not(.sub) #topbar, body.nrw.sub #topbar { height:auto; min-height:var(--tb); flex-wrap:wrap; align-items:center; align-content:flex-start; padding:.4rem .9rem .3rem; gap:.3rem .5rem; }
+body.nrw #brand { order:1; flex:1 1 auto; min-width:0; overflow:hidden; }
+body.nrw.sub #brand { display:block; }
+body.nrw .tb-back, body.nrw.sub .tb-back { order:0; flex:none; }
+body.nrw #topbar > .sp { display:none; }
+body.nrw #util { order:2; flex:none; margin-left:auto; gap:.4rem; }
+body.nrw .ui-av { width:2.5rem; height:2.5rem; }
+body.nrw #u-set { height:2.5rem; padding:0 .7rem; font-size:.85rem; }
+body.nrw #tabs, body.nrw.sub #tabs { order:9; flex:0 0 100%; }
+body.short .ui-av { width:2.3rem; height:2.3rem; }
+body.nrw .ui-av.xl { width:4.4rem; height:4.4rem; }
+.ui-player .l1 small, #ux-title { font:400 .93rem/1.1 var(--ui-body); letter-spacing:0; text-transform:none; color:var(--ui-muted); }
+.cr-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+body.nrw .cr-grid { grid-template-columns:1fr 1fr; }
