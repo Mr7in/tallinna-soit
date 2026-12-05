@@ -117,6 +117,9 @@ body.view-home #home, body.view-modes #v-modes, body.view-boards #v-boards, body
 .opt.row input[type=color] { width:9rem; height:2.1rem; padding:0; border:1px solid var(--line); background:none; }
 #acct .msg { font:500 .85rem 'Barlow',sans-serif; color:var(--acc2); min-height:1.2rem; margin:.5rem 0; }
 #ac-forgot { display:block; margin:.6rem 0 0; padding:.3rem 0; background:none; border:0; color:inherit; opacity:.7; font:500 .85rem 'Barlow',sans-serif; text-decoration:underline; cursor:pointer; }
+#acct .ac-or { margin:.7rem 0 .2rem; font:600 .85rem 'Barlow Condensed',sans-serif; letter-spacing:.18em; text-transform:uppercase; opacity:.6; }
+#acct .ac-lead { margin:0 0 .6rem; font:500 .95rem 'Barlow',sans-serif; opacity:.85; }
+#acct #ac-gwrap { border:1px solid var(--line); background:none; }
 #ac-forgot:hover, #ac-forgot:focus-visible { opacity:1; }
 
 /* buttons */

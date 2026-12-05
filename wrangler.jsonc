@@ -11,7 +11,8 @@
 	// anonymous game events (src/telemetry.js -> POST /api/ev), queried with the Analytics Engine SQL API
 	"analytics_engine_datasets": [ { "binding": "EV", "dataset": "tallinn_racing_events" } ],
 	"r2_buckets": [ { "binding": "R2", "bucket_name": "tallinn-racing-eu" } ],
-	"vars": { "MAIL_FROM": "Tallinn Racing <racing@noclip.ee>", "R2_UPLOAD_SHA": "2f620f764d6760ab1c26df8f43e62282d2457857ee130489f073ac4a30348e3d" },
+	// GOOGLE_CLIENT_ID: the OAuth client id of "Sign in with Google" (public, no secret is used); empty = the button is not shown
+	"vars": { "GOOGLE_CLIENT_ID": "", "MAIL_FROM": "Tallinn Racing <racing@noclip.ee>", "R2_UPLOAD_SHA": "2f620f764d6760ab1c26df8f43e62282d2457857ee130489f073ac4a30348e3d" },
 	"triggers": { "crons": [ "17 3 * * *" ] },
 	"observability": { "enabled": true }
 	// secret: RESEND_API_KEY

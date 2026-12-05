@@ -4,6 +4,8 @@
 //   POST /api/signup   { username, email, password, lang }  -> { status: 'confirm' }   (confirmation email goes out)
 //   POST /api/confirm  { token }                            -> { token, username, email }
 //   POST /api/login    { email, password }                  -> { token, username, email }
+//   GET  /api/config                                        -> { google: client id or '' }
+//   POST /api/google   { id_token, nonce, username? }       -> { token, username, email } or { need: 'username', suggest }   (first time: pick a name)
 //   POST /api/logout                                        (Bearer)
 //   GET  /api/me                                            (Bearer) -> { username, email }
 //   POST /api/forgot   { email, lang }                      -> { ok: true }   (always, whether the email exists or not)
@@ -65,6 +67,7 @@ const MSG = {
 	time: [ 'Vigane aeg', 'Invalid time' ],
 	score: [ 'Vigane tulemus', 'Invalid result' ],
 	not_found: [ 'Ei leitud', 'Not found' ],
+	google: [ 'Google\'iga sisselogimine ei õnnestunud. Proovi uuesti.', 'Signing in with Google did not work. Try again.' ],
 	server: [ 'Midagi läks valesti', 'Something went wrong' ],
 };
 
@@ -216,6 +219,66 @@ const xpCols = ( on, alias ) => on ? [ ', coalesce(x.total, 0) as xp', ` left jo
 
 const session = async ( env, user ) => ( { token: await issue( env, user.id, 'session', SESSION_TTL ), username: user.username, email: user.email } );
 
+// ---------- Google ----------
+// The game sends the player to Google and gets an ID token back in the address (#id_token=...), then posts it here.
+// Only the client id is needed (wrangler var GOOGLE_CLIENT_ID), no secret: the token is checked against Google's public keys.
+const b64url = s => Uint8Array.from( atob( s.replace( /-/g, '+' ).replace( /_/g, '/' ) ), c => c.charCodeAt( 0 ) );
+let gKeys = null, gKeysAt = 0;
+async function googleKeys( fresh ) {
+
+	if ( ! gKeys || fresh || Date.now() - gKeysAt > 3600000 ) {
+
+		const r = await fetch( 'https://www.googleapis.com/oauth2/v3/certs' );
+		if ( ! r.ok ) throw new ApiError( 'google', 502 );
+		gKeys = ( await r.json() ).keys || []; gKeysAt = Date.now();
+
+	}
+
+	return gKeys;
+
+}
+
+// the claims of a Google ID token made for this game and this sign-in ( nonce ), or an error
+async function googleClaims( env, idToken, nonce ) {
+
+	const bad = () => new ApiError( 'google', 401 );
+	if ( ! env.GOOGLE_CLIENT_ID || typeof idToken !== 'string' || idToken.length > 4000 || typeof nonce !== 'string' || nonce.length < 16 || nonce.length > 100 ) throw bad();
+	const part = idToken.split( '.' );
+	if ( part.length !== 3 ) throw bad();
+	let head, c;
+	try { const td = new TextDecoder(); head = JSON.parse( td.decode( b64url( part[ 0 ] ) ) ); c = JSON.parse( td.decode( b64url( part[ 1 ] ) ) ); } catch { throw bad(); }
+	if ( head.alg !== 'RS256' ) throw bad();
+	let jwk = ( await googleKeys() ).find( k => k.kid === head.kid );
+	if ( ! jwk && Date.now() - gKeysAt > 60000 ) jwk = ( await googleKeys( true ) ).find( k => k.kid === head.kid );   // Google changed its keys
+	if ( ! jwk ) throw bad();
+	const key = await crypto.subtle.importKey( 'jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, [ 'verify' ] );
+	let ok = false;
+	try { ok = await crypto.subtle.verify( 'RSASSA-PKCS1-v1_5', key, b64url( part[ 2 ] ), te.encode( part[ 0 ] + '.' + part[ 1 ] ) ); } catch { ok = false; }
+	const now = Date.now() / 1000;
+	if ( ! ok || ( c.iss !== 'https://accounts.google.com' && c.iss !== 'accounts.google.com' ) || c.aud !== env.GOOGLE_CLIENT_ID || ! ( c.exp > now - 30 ) || c.nonce !== nonce ) throw bad();
+	if ( typeof c.sub !== 'string' || ! c.sub || typeof c.email !== 'string' || ( c.email_verified !== true && c.email_verified !== 'true' ) ) throw bad();
+	const email = c.email.trim().toLowerCase();
+	if ( ! EMAIL.test( email ) || email.length > 330 ) throw bad();
+	return { sub: c.sub, email };
+
+}
+
+// a free user name made from the email address, or '' when nothing simple is free
+async function suggestName( env, email ) {
+
+	let base = email.split( '@' )[ 0 ].replace( /[^A-Za-z0-9_.-]/g, '' ).slice( 0, 16 );
+	if ( base.length < 3 ) base = 'driver';
+	for ( const tail of [ '', '1', '2', '7', '47', '99' ] ) {
+
+		const name = base + tail;
+		if ( ! await env.DB.prepare( 'select 1 from users where username_lower = ?' ).bind( name.toLowerCase() ).first() ) return name;
+
+	}
+
+	return '';
+
+}
+
 // ---------- routes ----------
 // Anonymous game events (src/telemetry.js) into Workers Analytics Engine, dataset tallinn_racing_events.
 // One data point per event: index = random player id; blobs = event, a, b, country, city, device, input, lang, session;
@@ -310,6 +373,44 @@ const routes = {
 		if ( ! user || ! await verifyPassword( password, user.pass ) ) throw new ApiError( 'credentials', 401 );
 		if ( ! user.confirmed ) throw new ApiError( 'unconfirmed', 403 );
 		return json( await session( env, user ) );
+
+	},
+
+	// what the game needs to know before it draws the sign-in form
+	async 'GET /api/config'( request, env ) {
+
+		return new Response( JSON.stringify( { google: env.GOOGLE_CLIENT_ID || '' } ), { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=300' } } );
+
+	},
+
+	// Signing in with Google. A Google account seen before signs in; one with the email of an existing account is joined to it;
+	// a new one first picks a user name (the game asks and posts the same token again with `username`).
+	async 'POST /api/google'( request, env, ctx, ip ) {
+
+		const j = await body( request );
+		await rateLimit( env, 'google:' + ip, 30, 600000 );
+		const g = await googleClaims( env, j.id_token, j.nonce );
+		let user = await env.DB.prepare( 'select id, email, username from users where google = ?' ).bind( g.sub ).first();
+		if ( user ) return json( await session( env, user ) );
+
+		const mine = await env.DB.prepare( 'select id, email, username, confirmed from users where email = ?' ).bind( g.email ).first();
+		if ( mine && mine.confirmed ) {
+
+			await env.DB.prepare( 'update users set google = ? where id = ?' ).bind( g.sub, mine.id ).run();
+			return json( await session( env, mine ) );
+
+		}
+
+		// an account with this email that was never confirmed may be somebody else's try: Google's word on the address wins
+		if ( j.username === undefined || j.username === null ) return json( { need: 'username', suggest: await suggestName( env, g.email ) } );
+		const username = str( j.username, 40 ).trim(), lower = username.toLowerCase();
+		if ( ! USERNAME.test( username ) ) throw new ApiError( 'username' );
+		const other = await env.DB.prepare( 'select id from users where username_lower = ?' ).bind( lower ).first();
+		if ( other && ( ! mine || other.id !== mine.id ) ) throw new ApiError( 'username_taken', 409 );
+		if ( mine ) await env.DB.prepare( 'delete from users where id = ? and confirmed = 0' ).bind( mine.id ).run();
+		const id = crypto.randomUUID();
+		try { await env.DB.prepare( "insert into users (id, email, username, username_lower, pass, confirmed, google, created_at) values (?, ?, ?, ?, 'google', 1, ?, ?)" ).bind( id, g.email, username, lower, g.sub, Date.now() ).run(); } catch { throw new ApiError( 'username_taken', 409 ); }
+		return json( await session( env, { id, username, email: g.email } ) );
 
 	},
 

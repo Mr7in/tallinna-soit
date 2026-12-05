@@ -671,3 +671,18 @@
   takes full effect on that after a reload.
 - Events: `tier` (a = tier or `cap30`, b = down / up / back / hand), daily snapshot `gfx` and `gpu`.
 - A new heavy thing in the world must get a tier knob in `TIERS` and `applyDetail`, not a check of `isTouch` or `lite`.
+
+## Accounts: Google sign-in and the sign-in form (5 Dec 2026, night)
+- Martin (supersedes "no Google sign-in" of Nov): players can sign in with Google and then pick their own user name; the sign-in
+  form shows no user name field (email + password only), the field appears for "Loo konto" and for a new Google account.
+- Flow, no client secret anywhere: src/account.js `googleStart` sends the player to Google (response_type=id_token, a random
+  nonce kept in sessionStorage); Google returns to `<origin>/#id_token=...`; `fromLink` posts it to POST /api/google, the worker
+  checks the token against Google's public keys (signature, issuer, audience = GOOGLE_CLIENT_ID, expiry, nonce, verified email).
+  Known Google id: signed in. Same email as a confirmed account: joined to it. New: the answer is `{ need: 'username', suggest }`,
+  the account page shows the name form (`setAcMode( 'name' )`) and the same token is posted again with `username`.
+  An unconfirmed password account with that email is replaced. A Google account has pass = 'google' (no password login until
+  the owner sets one through "Unustasid salasõna?").
+- Switch: wrangler var `GOOGLE_CLIENT_ID` (public). Empty = GET /api/config says so and the button is not drawn. The OAuth client
+  (Google Cloud, type Web application) needs the redirect URIs `https://tallinn.racing/` and `https://www.tallinn.racing/`
+  (with the slash) and the same two origins without it.
+- Migration 0006 adds `users.google`. The form's three faces are `data-m` on the rows of #ac-out (in / up / name).

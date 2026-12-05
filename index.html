@@ -450,12 +450,16 @@
         </div>
         <div class="stp" id="st-acct">
           <div class="sec" id="acct"><h3>Konto</h3>
-            <div id="ac-out">
-              <label class="opt row nav"><span>Kasutajanimi</span><input type="text" id="ac-user" maxlength="20" autocomplete="username"></label>
-              <label class="opt row nav"><span>E-post</span><input type="email" id="ac-mail" autocomplete="email"></label>
-              <label class="opt row nav"><span>Salasõna</span><input type="password" id="ac-pass" autocomplete="current-password"></label>
-              <div class="acts two"><button class="act nav" id="ac-in">Logi sisse</button><button class="act nav" id="ac-up">Loo konto</button></div>
-              <button id="ac-forgot" class="nav" type="button">Unustasid salasõna?</button>
+            <div id="ac-out" data-mode="in">
+              <div class="acts" data-m="in up" id="ac-gwrap" hidden><button class="act nav" id="ac-google" type="button">Jätka Google'iga</button></div>
+              <div class="ac-or" data-m="in up" id="ac-or" hidden>või e-postiga</div>
+              <div class="ac-lead" data-m="name">Vali endale kasutajanimi. Selle nime all on sinu ajad edetabelis.</div>
+              <label class="opt row nav" data-m="up name"><span>Kasutajanimi</span><input type="text" id="ac-user" maxlength="20" autocomplete="username"></label>
+              <label class="opt row nav" data-m="in up"><span>E-post</span><input type="email" id="ac-mail" autocomplete="email"></label>
+              <label class="opt row nav" data-m="in up"><span>Salasõna</span><input type="password" id="ac-pass" autocomplete="current-password"></label>
+              <div class="acts two" data-m="in up"><button class="act nav" id="ac-in">Logi sisse</button><button class="act nav" id="ac-up">Loo konto</button></div>
+              <div class="acts two" data-m="name"><button class="act nav" id="ac-gok">Valmis</button><button class="act nav" id="ac-gno">Katkesta</button></div>
+              <button id="ac-forgot" class="nav" type="button" data-m="in">Unustasid salasõna?</button>
             </div>
             <div id="ac-on" style="display:none"><div class="opt row"><span>Sisse logitud</span><b id="ac-name"></b></div><div class="acts"><button class="act nav" id="ac-off">Logi välja</button></div></div>
             <div class="msg" id="ac-msg"></div>

@@ -1620,12 +1620,39 @@ function refreshAccount( msg ) {
 
 }
 
-for ( const id of [ 'ac-user', 'ac-mail', 'ac-pass' ] ) $( id ).onkeydown = fieldKey;
-$( 'ac-in' ).onclick = async () => { if ( ! account.enabled ) return refreshAccount(); try { await account.signIn( $( 'ac-mail' ).value.trim(), $( 'ac-pass' ).value ); $( 'ac-pass' ).value = ''; refreshAccount(); syncRecords(); } catch ( e ) { refreshAccount( e.message ); } };
-$( 'ac-up' ).onclick = async () => { if ( ! account.enabled ) return refreshAccount(); try { const r = await account.signUp( $( 'ac-user' ).value, $( 'ac-mail' ).value.trim(), $( 'ac-pass' ).value ); $( 'ac-pass' ).value = ''; refreshAccount( r === 'confirm' ? t( 'Saatsime sulle kinnituskirja. Ava kiri ja kinnita oma e-post.' ) : undefined ); } catch ( e ) { refreshAccount( e.message ); } };
+// the signed-out form has three faces: 'in' (email + password), 'up' (the same with a user name, for a new account)
+// and 'name' (a first sign-in with Google picks its user name)
+let acMode = 'in', acGoogle = false;
+function setAcMode( m, focus ) {
+
+	acMode = m; $( 'ac-out' ).dataset.mode = m;
+	for ( const el of $( 'ac-out' ).querySelectorAll( '[data-m]' ) ) el.style.display = el.dataset.m.split( ' ' ).includes( m ) && ( acGoogle || ( el.id !== 'ac-gwrap' && el.id !== 'ac-or' ) ) ? '' : 'none';
+	$( 'ac-gwrap' ).hidden = $( 'ac-or' ).hidden = false;
+	$( 'ac-pass' ).autocomplete = m === 'up' ? 'new-password' : 'current-password';
+	if ( focus && menuView === 'settings' ) focusOn( $( focus ).closest( '.nav' ) );
+
+}
+
+const acBusy = on => { for ( const id of [ 'ac-in', 'ac-up', 'ac-gok', 'ac-google' ] ) $( id ).disabled = on; };
+for ( const id of [ 'ac-user', 'ac-mail', 'ac-pass' ] ) $( id ).onkeydown = e => { if ( e.code === 'Enter' || e.code === 'NumpadEnter' ) { e.stopPropagation(); e.preventDefault(); $( acMode === 'name' ? 'ac-gok' : acMode === 'up' ? 'ac-up' : 'ac-in' ).click(); return; } fieldKey( e ); };
+$( 'ac-in' ).onclick = async () => { if ( ! account.enabled ) return refreshAccount(); if ( acMode !== 'in' ) { setAcMode( 'in', 'ac-mail' ); return refreshAccount(); } acBusy( true ); try { await account.signIn( $( 'ac-mail' ).value.trim(), $( 'ac-pass' ).value ); $( 'ac-pass' ).value = ''; refreshAccount(); syncRecords(); } catch ( e ) { refreshAccount( e.message ); } acBusy( false ); };
+$( 'ac-up' ).onclick = async () => { if ( ! account.enabled ) return refreshAccount(); if ( acMode !== 'up' ) { setAcMode( 'up', 'ac-user' ); return refreshAccount( t( 'Vali kasutajanimi, kirjuta e-post ja salasõna ning vajuta Loo konto.' ) ); } acBusy( true ); try { const r = await account.signUp( $( 'ac-user' ).value, $( 'ac-mail' ).value.trim(), $( 'ac-pass' ).value ); $( 'ac-pass' ).value = ''; setAcMode( 'in' ); refreshAccount( r === 'confirm' ? t( 'Saatsime sulle kinnituskirja. Ava kiri ja kinnita oma e-post.' ) : undefined ); } catch ( e ) { refreshAccount( e.message ); } acBusy( false ); };
+$( 'ac-google' ).onclick = async () => { acBusy( true ); refreshAccount( t( 'Viime sind Google\'isse…' ) ); if ( ! await account.googleStart() ) { acBusy( false ); refreshAccount( t( 'Google\'iga sisselogimine ei õnnestunud. Proovi uuesti.' ) ); } };
+$( 'ac-gok' ).onclick = async () => { acBusy( true ); try { await account.googleName( $( 'ac-user' ).value ); $( 'ac-user' ).value = ''; setAcMode( 'in' ); refreshAccount(); syncRecords(); } catch ( e ) { refreshAccount( e.message ); } acBusy( false ); };
+$( 'ac-gno' ).onclick = () => { account.googleCancel(); $( 'ac-user' ).value = ''; setAcMode( 'in' ); refreshAccount(); };
 $( 'ac-off' ).onclick = () => { account.signOut(); refreshAccount(); };
 $( 'ac-forgot' ).onclick = async () => { const mail = $( 'ac-mail' ).value.trim(); if ( ! mail ) return refreshAccount( t( 'Kirjuta oma e-post ja vajuta uuesti.' ) ); try { await account.forgot( mail ); refreshAccount( t( 'Kui selle e-postiga konto on olemas, saatsime sinna salasõna vahetamise lingi.' ) ); } catch ( e ) { refreshAccount( e.message ); } };
-account.fromLink().then( ok => { refreshAccount(); if ( ok ) syncRecords(); } );
+setAcMode( 'in' );
+account.google().then( on => { acGoogle = on; setAcMode( acMode ); } );
+// back from the confirmation email or from Google: signed in, or a new Google account picks its user name on the account page
+account.fromLink().then( r => {
+
+	if ( r === 'name' ) { $( 'ac-user' ).value = account.pending.suggest; setAcMode( 'name' ); showView( 'settings', { tab: 'acct' } ); setAcMode( 'name', 'ac-user' ); refreshAccount( '' ); return; }
+	refreshAccount( typeof r === 'string' ? r : undefined );
+	if ( r === true ) syncRecords();
+	else if ( typeof r === 'string' ) showView( 'settings', { tab: 'acct' } );
+
+} );
 
 // records set on this device go up to the boards (the server keeps only what beats the player's best there)
 function syncRecords() {

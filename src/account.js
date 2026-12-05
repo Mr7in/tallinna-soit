@@ -1,4 +1,4 @@
-// Accounts and leaderboards (username + email + password). The API is the game's own Cloudflare Worker under /api/
+// Accounts and leaderboards (email + password with a user name, or Google with a user name picked at the first sign-in). The API is the game's own Cloudflare Worker under /api/
 // (worker/index.js, data in D1); the confirmation email goes out through Resend. Without a session the game keeps
 // its records in the browser only.
 
@@ -41,6 +41,12 @@ async function call( path, { method = 'GET', body, auth = false } = {} ) {
 
 }
 
+const NAME = /^[A-Za-z0-9_\-.õäöüÕÄÖÜ]{3,20}$/;
+const nameOk = u => { if ( ! NAME.test( u ) ) throw new Error( getLang() === 'en' ? 'Username: 3 to 20 letters or digits' : 'Kasutajanimi: 3 kuni 20 tähte või numbrit' ); return u; };
+// Google: the client id from the server ('' = off), and a first sign-in waiting for its user name { id_token, nonce, suggest }
+let config = null, pending = null;
+const GN = 'tsoit2.gnonce';
+
 const keep = j => { session = { token: j.token, username: j.username, email: j.email }; save(); };
 
 export const account = {
@@ -49,13 +55,41 @@ export const account = {
 	// returns 'confirm' when a confirmation email went out
 	async signUp( username, email, password ) {
 
-		username = username.trim();
-		if ( ! /^[A-Za-z0-9_\-.õäöüÕÄÖÜ]{3,20}$/.test( username ) ) throw new Error( getLang() === 'en' ? 'Username: 3 to 20 letters or digits' : 'Kasutajanimi: 3 kuni 20 tähte või numbrit' );
+		username = nameOk( username.trim() );
 		await call( 'signup', { method: 'POST', body: { username, email, password } } );
 		return 'confirm';
 
 	},
 	async signIn( email, password ) { keep( await call( 'login', { method: 'POST', body: { email, password } } ) ); },
+	// is signing in with Google switched on (the server has a client id)
+	async google() {
+
+		if ( ! config ) try { config = await ( await fetch( '/api/config' ) ).json(); } catch { config = null; }
+		return !! ( config && config.google );
+
+	},
+	// off to Google; it sends the player back to the game with #id_token=... (see fromLink)
+	async googleStart() {
+
+		if ( ! await this.google() ) return false;
+		const nonce = [ ...crypto.getRandomValues( new Uint8Array( 24 ) ) ].map( b => b.toString( 16 ).padStart( 2, '0' ) ).join( '' );
+		try { sessionStorage.setItem( GN, nonce ); } catch { return false; }
+		location.assign( 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams( { client_id: config.google, redirect_uri: location.origin + '/', response_type: 'id_token', scope: 'openid email', nonce, state: 'tr', prompt: 'select_account' } ) );
+		return true;
+
+	},
+	// a first sign-in with Google waits for a user name: { suggest }, or null
+	get pending() { return pending ? { suggest: pending.suggest } : null; },
+	// the name picked for a new Google account; signs the player in
+	async googleName( username ) {
+
+		if ( ! pending ) throw new Error( getLang() === 'en' ? 'Sign in with Google again' : 'Logi Google\'iga uuesti sisse' );
+		username = nameOk( username.trim() );
+		keep( await call( 'google', { method: 'POST', body: { id_token: pending.id_token, nonce: pending.nonce, username } } ) );
+		pending = null;
+
+	},
+	googleCancel() { pending = null; },
 	signOut() { if ( session ) call( 'logout', { method: 'POST', auth: true } ).catch( () => {} ); session = null; save(); },
 	// sends a link for choosing a new password
 	async forgot( email ) { await call( 'forgot', { method: 'POST', body: { email } } ); },
@@ -117,13 +151,26 @@ export const account = {
 		try { return await call( 'board?track=' + encodeURIComponent( track ) ); } catch { return null; }
 
 	},
-	// the link in the confirmation email opens the game with #confirm=token; trading it in signs the player in
+	// The game was opened by a link: #confirm=token from the confirmation email, or #id_token=... back from Google.
+	// Answers true when the player is signed in now, 'name' when a new Google account must pick its user name first
+	// (see `pending`), an error message when Google's answer was no good, otherwise false.
 	async fromLink() {
 
-		const token = new URLSearchParams( location.hash.slice( 1 ) ).get( 'confirm' );
-		if ( ! token ) return false;
+		const q = new URLSearchParams( location.hash.slice( 1 ) );
+		const token = q.get( 'confirm' ), idt = q.get( 'id_token' );
+		if ( ! token && ! idt && ! ( q.get( 'state' ) === 'tr' && q.get( 'error' ) ) ) return false;
 		history.replaceState( null, '', location.pathname );
-		try { keep( await call( 'confirm', { method: 'POST', body: { token } } ) ); return true; } catch { return false; }
+		if ( token ) { try { keep( await call( 'confirm', { method: 'POST', body: { token } } ) ); return true; } catch { return false; } }
+		if ( ! idt ) return false;   // the player turned Google down
+		let nonce = '';
+		try { nonce = sessionStorage.getItem( GN ) || ''; sessionStorage.removeItem( GN ); } catch { nonce = ''; }
+		try {
+
+			const j = await call( 'google', { method: 'POST', body: { id_token: idt, nonce } } );
+			if ( j.need === 'username' ) { pending = { id_token: idt, nonce, suggest: j.suggest || '' }; return 'name'; }
+			keep( j ); return true;
+
+		} catch ( e ) { return e.message; }
 
 	},
 };
