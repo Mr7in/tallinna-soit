@@ -395,8 +395,15 @@
   it as a sun): a text button "Seaded". Back returns to where a tile, card or the chip took you from (`viewStack`, `{ push: true }`);
   a section tab clears it. Selecting a car in the garage does not rebuild the street car (`carStale`, `syncCar()` on the way
   out): that rebuild was the 1-2 s wait. The badges are called "Tallinna märgid" in the menu (not "TLN-märgid").
-- Still to do (plan in the project doc `claude/menuu-overhaul-skoop.md`): the races screen as picture tiles, the setup tab for Jolt
-  tuning in the garage, camera travel between sections, menu sounds, phone polish.
+- Sõida (stage 3): the disciplines are tiles across the top (#ev-tabs, `buildEvTabs`: free roam first, it starts at once; then
+  EV_CATS, each with its progress line), events are cards in a grid with their map line (#ev-list), the detail panel is on the
+  right. Gymkhana is its own discipline (`gym`): its cards are tracks with `gym`, keyed 'circuit:<track index>' like circuits,
+  so a new circuit or course lands in the right place by itself (`openEvent` switches to `gym` for such a track).
+- Directions: `moveDir( dx, dy )` moves the focus to the nearest item in that direction on screen (edge gap first, then how far
+  out of line); up / down use it everywhere, left / right after the special cases in `navSide` (option rows cycle, tabs switch,
+  garage cards pick). A new grid or row of `.nav` items needs no navigation code.
+- Still to do (plan in the project doc `claude/menuu-overhaul-skoop.md`): the setup tab for Jolt tuning in the garage, camera
+  travel between sections, menu sounds, phone polish, the pause menu on the same components.
 
 ## Fuel brands, city limit signs, ground tones (Dec 2026)
 - src/fuel.js `BRANDS`: canopy fascia colour, a band along its lower edge, the name on both long sides (canvas label), pump

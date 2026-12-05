@@ -924,6 +924,34 @@ function moveFocus( d ) {
 
 }
 
+// Up, down, left, right go to the nearest thing in that direction on the screen (not the next one in document order): the
+// item whose near edge is closest, and of those the one most in line with where the focus is now.
+function moveDir( dx, dy ) {
+
+	const items = navItems(), cur = items[ focusIdx ];
+	if ( ! cur || ! cur.classList.contains( 'focus' ) ) return moveFocus( 0 );
+	const a = cur.getBoundingClientRect();
+	let best = null, bc = Infinity;
+	for ( const el of items ) {
+
+		if ( el === cur ) continue;
+		const b = el.getBoundingClientRect();
+		if ( ! b.width || ! b.height ) continue;
+		const gap = dx > 0 ? b.left - a.right : dx < 0 ? a.left - b.right : dy > 0 ? b.top - a.bottom : a.top - b.bottom;
+		if ( gap < - Math.min( dx ? a.width : a.height, dx ? b.width : b.height ) * 0.5 ) continue; // not in that direction
+		const off = dx ? Math.max( 0, Math.max( a.top, b.top ) - Math.min( a.bottom, b.bottom ) ) : Math.max( 0, Math.max( a.left, b.left ) - Math.min( a.right, b.right ) );
+		const mid = dx ? Math.abs( ( a.top + a.bottom ) - ( b.top + b.bottom ) ) / 2 : Math.abs( ( a.left + a.right ) - ( b.left + b.right ) ) / 2;
+		const cost = Math.max( 0, gap ) + off * 4 + ( off ? 80 : 0 ) + mid * 0.15;
+		if ( cost < bc ) { bc = cost; best = el; }
+
+	}
+
+	if ( ! best ) return;
+	focusOn( best );
+	if ( best._peek && ! isNarrow() ) best._peek();
+
+}
+
 function focusOn( el ) { const items = navItems(); focusIdx = Math.max( 0, items.indexOf( el ) ); moveFocus( 0 ); }
 
 // where the focus starts when a screen opens: the thing the screen is about, not the tabs above it
@@ -941,16 +969,17 @@ function navSide( d ) {
 
 	const el = navItems()[ focusIdx ];
 	if ( ! el ) return;
-	if ( el.closest( '.mplayer, .hub-tiles, .cr-cars, .cr-grid, .rs-acts' ) ) return moveFocus( d );
+	if ( el.closest( '.mplayer, .hub-tiles, .cr-cars, .cr-grid, .rs-acts, #ev-list, .hub-main' ) ) return moveDir( d, 0 );
 	if ( el.dataset.opt ) return cycle( el.dataset.opt, d );
 	if ( el.getAttribute( 'role' ) === 'tab' ) {
 
 		const tabs = [ ...el.parentElement.querySelectorAll( '[role=tab]' ) ].filter( isShown ), n = tabs[ tabs.indexOf( el ) + d ];
-		if ( n ) { n.click(); focusOn( n ); }
+		if ( n ) { n.click(); focusOn( n ); } else moveDir( d, 0 );
 		return;
 
 	}
 
+	if ( el.classList.contains( 'disc' ) ) return moveDir( d, 0 ); // the free-roam tile beside the discipline tabs
 	if ( el.dataset.car ) { const ids = groupCars( ggroup ), i = Math.max( 0, ids.indexOf( el.dataset.car ) ); garagePick( ids[ ( i + d + ids.length ) % ids.length ] ); focusOn( document.querySelector( '.gcard[aria-pressed=true]' ) ); return; }
 	// races and leaderboards: right goes from the list to the detail, left comes back
 	const md = el.closest( '.md-list, .md-detail' );
@@ -1176,7 +1205,7 @@ function cycleSection( d ) {
 // from a tile or a career card: the garage with that car on the turntable (an open car becomes the one you drive)
 function peekCar( id ) { showView( 'garage', { push: true } ); garagePick( id ); focusOn( document.querySelector( '.gcard[aria-pressed=true]' ) ); }
 // from a tile: the races screen with that event chosen
-function openEvent( cat, i ) { evCat = cat; store.set( 'evcat', cat ); evKey = cat + ':' + i; showView( 'modes', { push: true } ); }
+function openEvent( cat, i ) { if ( cat === 'circuit' && game.data && game.data.tracks[ i ] && game.data.tracks[ i ].gym ) { evCat = 'gym'; store.set( 'evcat', 'gym' ); evKey = 'circuit:' + i; return showView( 'modes', { push: true } ); } evCat = cat; store.set( 'evcat', cat ); evKey = cat + ':' + i; showView( 'modes', { push: true } ); }
 
 $( 'u-sound' ).onclick = () => showView( 'settings', { tab: 'sound' } );
 $( 'u-acct' ).onclick = () => showView( 'settings', { tab: 'acct' } );
@@ -1234,7 +1263,7 @@ function sprintThumb( s ) {
 
 }
 
-const EV_CATS = [ [ 'circuit', 'Ringrajad' ], [ 'sprint', 'Sprint' ], [ 'drift', 'Drift' ], [ 'jump', 'Hüpped' ], [ 'find', 'Avastused' ] ];
+const EV_CATS = [ [ 'circuit', 'Ringrajad' ], [ 'sprint', 'Sprint' ], [ 'drift', 'Drift' ], [ 'gym', 'Gymkhana' ], [ 'jump', 'Hüpped' ], [ 'find', 'Avastused' ] ];
 let evCat = store.get( 'evcat', 'circuit' ), evKey = null, detGen = 0, detT = 0;
 const leadersCache = { t: 0, v: null };
 async function leadersNow() {
@@ -1417,42 +1446,41 @@ function evItems( cat ) {
 	const d = game.data, C = evCatalog()[ cat ], out = [];
 	const P = game.progress();
 	const add = ( it, i, thumb, board, extra = {} ) => out.push( { ...it, key: cat + ':' + i, thumb, board, ...extra } );
-	if ( cat === 'circuit' ) {
+	if ( cat === 'circuit' || cat === 'gym' ) {
 
-		// one block of circuits (every circuit, old or new, lands here), then the gymkhana courses
-		for ( const gym of [ false, true ] ) {
-
-			let head = false;
-			C.forEach( ( it, i ) => {
-
-				const T = d.tracks[ i ];
-				if ( !! T.gym !== gym ) return;
-				if ( ! head ) { out.push( { head: t( gym ? 'Gymkhana' : 'Ringrajad' ) } ); head = true; }
-				add( it, i, pathThumb( T.pts ), T.id );
-
-			} );
-
-		}
+		// circuits and gymkhana courses are both tracks (keys 'circuit:<track index>'); each discipline lists its own
+		evCatalog().circuit.forEach( ( it, i ) => { const T = d.tracks[ i ]; if ( !! T.gym === ( cat === 'gym' ) ) out.push( { ...it, key: 'circuit:' + i, thumb: pathThumb( T.pts ), board: T.id } ); } );
 
 	} else if ( cat === 'sprint' ) C.forEach( ( it, i ) => add( it, i, sprintThumb( d.sprints[ i ] ), d.sprints[ i ].id || 'sprint.' + i ) );
-	else if ( cat === 'drift' ) { out.push( { head: `${t( 'Driftitsoonid' )} ${P.zones}/${P.zonesAll}` } ); C.forEach( ( it, i ) => add( it, i, ICON.zone, 'zone.' + d.zones[ i ][ 0 ] ) ); }
+	else if ( cat === 'drift' ) { C.forEach( ( it, i ) => add( it, i, ICON.zone, 'zone.' + d.zones[ i ][ 0 ] ) ); }
 	else if ( cat === 'jump' ) C.forEach( ( it, i ) => add( it, i, ICON.jump, 'jump.dist' ) );
 	else C.forEach( ( it, i ) => add( it, i, [ ICON.cam, ICON.view, ICON.fuel, ICON.token ][ i ] || ICON.view, i === 0 ? 'speed' : '' ) );
 	return out;
 
 }
 
+// The disciplines: picture tiles across the top of Sõida (free roam first, it starts at once), each with how far you are in it.
+const DISC_ICON = { free: SVG( '<circle cx="24" cy="24" r="17"/><circle cx="24" cy="24" r="4.5"/><path d="M24 28.5V41M19.8 22.5 8.5 19M28.2 22.5 39.5 19"/>' ), gym: SVG( '<path d="M19 9h10l8 27H11zM15.5 21h17M13 30h22M6 40h36"/>' ) };
 function buildEvTabs() {
 
-	const tabs = $( 'ev-tabs' );
+	const tabs = $( 'ev-tabs' ), d = game.data, P = game.progress();
 	tabs.innerHTML = '';
+	const drivenT = gym => d.tracks.filter( T => !! T.gym === gym && ( game.best( T.id ) || game.best( T.id + '.r' ) ) ).length, allT = gym => d.tracks.filter( T => !! T.gym === gym ).length;
+	const J = game.jumpBest || {};
+	const sub = {
+		circuit: `${drivenT( false )} / ${allT( false )} ${t( 'sõidetud' )}`, gym: `${drivenT( true )} / ${allT( true )} ${t( 'sõidetud' )}`,
+		sprint: `${d.sprints.filter( ( q, i ) => game.best( q.id || 'sprint.' + i ) ).length} / ${d.sprints.length} ${t( 'sõidetud' )}`,
+		drift: `${P.zones} / ${P.zonesAll} ${t( 'tsooni' )}`, jump: J.dist ? `${t( 'Parim' )} ${J.dist.v.toFixed( 1 ).replace( '.', ',' )} m` : t( 'Rekordit pole' ),
+		find: `${P.tokens + P.views + P.cams + P.fuel} / ${P.tokensAll + P.viewsAll + P.camsAll + P.fuelAll} ${t( 'leitud' )}`,
+	};
+	const tile = ( icon, name, line ) => { const b = document.createElement( 'button' ); b.className = 'disc nav'; b.innerHTML = `<span class="ic">${icon}</span><b></b><small></small>`; b.children[ 1 ].textContent = name; b.children[ 2 ].textContent = line; tabs.append( b ); return b; };
+	tile( DISC_ICON.free, t( 'Vaba sõit' ), t( 'Kogu linn on sinu' ) ).onclick = () => $( 'go' ).click();
 	for ( const [ id, name ] of EV_CATS ) {
 
-		const b = document.createElement( 'button' );
-		b.className = 'tab nav'; b.setAttribute( 'role', 'tab' ); b.dataset.t = id; b.textContent = t( name );
+		const b = tile( { circuit: GICON.circuit, sprint: GICON.sprint, drift: ICON.zone, gym: DISC_ICON.gym, jump: ICON.jump, find: ICON.view }[ id ], t( name ), sub[ id ] );
+		b.classList.add( 'tab' ); b.setAttribute( 'role', 'tab' ); b.dataset.t = id;
 		b.setAttribute( 'aria-selected', id === evCat );
-		b.onclick = () => { evCat = id; store.set( 'evcat', id ); for ( const x of tabs.children ) x.setAttribute( 'aria-selected', x === b ); renderEvList( false ); };
-		tabs.append( b );
+		b.onclick = () => { evCat = id; store.set( 'evcat', id ); for ( const x of tabs.children ) if ( x.dataset.t ) x.setAttribute( 'aria-selected', x === b ); renderEvList( false ); };
 
 	}
 
@@ -1872,7 +1900,7 @@ addEventListener( 'keydown', e => {
 	if ( inMenu || paused ) {
 
 		const m = { ArrowUp: - 1, ArrowDown: 1, KeyW: - 1, KeyS: 1 }[ e.code ];
-		if ( m ) { moveFocus( m ); e.preventDefault(); return; }
+		if ( m ) { moveDir( 0, m ); e.preventDefault(); return; }
 		const s = { ArrowLeft: - 1, ArrowRight: 1, KeyA: - 1, KeyD: 1 }[ e.code ];
 		if ( s ) { navSide( s ); e.preventDefault(); return; }
 		if ( e.code === 'Enter' || e.code === 'Space' ) { navOk(); e.preventDefault(); return; }
@@ -1941,7 +1969,7 @@ function pollPad( dt ) {
 		}
 
 		if ( Math.abs( ly ) < 0.3 && Math.abs( lx ) < 0.3 ) padNavT = 0;
-		if ( v ) moveFocus( v );
+		if ( v ) moveDir( 0, v );
 		if ( h ) navSide( h );
 		if ( ev[ 0 ] ) { audio.unlock(); navOk(); }
 		// main menu: LB / RB walk the sections, LT / RT the tabs inside one. Pause menu: LB / RB are its tabs
