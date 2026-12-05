@@ -508,3 +508,19 @@
   point), the pump number on every pillar, and the shop's front (`shopFront`): rays from under the roof find the wall of the
   building that really stands along one side (6 m or more of straight wall within 8 m), then glazing with the lit shop behind it,
   a plinth and the chain's fascia with its name. It runs when the car is within 160 m, up to 12 tries while the buildings load.
+
+## The Circle K at Kristiine and the station review (5 Dec 2026)
+- The station at the game's start is built by hand: src/fuel-kristiine.js (`buildKristiine`, called from Fuel.build for the roof within
+  30 m of `KRISTIINE`). Measured from the 10 cm orthophoto, the lidar height model (kaart.maaamet.ee WMS layer `nDSM`: roof 6..7 m,
+  shop 4 m) and Street View from the way in off Endla: red fascia with a white line and an orange band, orange corner blocks, a low
+  ribbed hip roof, round columns, two pump rows across the roof (cars drive through west to east), the shop front under the roof,
+  the car wash portal ("AUTOPESU") in the east wing, the price pylon on the lawn corner. Lettering is plain type, not the logo.
+- The shop is not the map's building any more: `CUT` (a box in the passage format) is added to `manifest.passages` in world.js, so
+  the map's block and its photo walls are cut away (photo walls are drawn 0.45 m towards the eye: they would show through any
+  cladding laid over them) and the model's own walls are the collision. After a new map check the frame constants
+  (`WALL_A`, `WEST_C`, `EAST_C`, `BACK_A`) against the building's walls.
+- Sheet colours carry a little emissive: plain red under the noon sun and the tone curve came out maroon.
+- Review of all 102 roofs over the photo: scripts/ground/fuel_fix.py holds the hand corrections and fuel.py applies them
+  (`OPEN`: pumps under the sky, no roof drawn, `open` in fuel-data.json; `OUTLINE`: a roof redrawn where the map's outline took
+  in the shop; `kc` keeps the station's key where it was). Run it alone to patch the published list.
+- Pictures of a station: scripts/bridges/view.py PREFIX "x,z,dist,az,el,dy" (az 0 = camera south of the point).

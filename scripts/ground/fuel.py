@@ -135,5 +135,7 @@ for r in roofs:
 	for hx, hz, hr, px, pz, yw in PYLON:
 		if math.hypot( cx - hx, cz - hz ) < hr: item[ 't' ] = [ px, pz, yw ]
 	out.append( item )
+sys.path.insert( 0, os.path.dirname( __file__ ) )
+import fuel_fix; out = fuel_fix.apply( out ) # hand corrections from the photo review
 json.dump( out, open( os.path.join( os.path.dirname( __file__ ), '..', '..', 'src', 'fuel-data.json' ), 'w' ), separators = ( ',', ':' ) )
 print( 'fuel canopies', len( out ), 'stations', len( fuel ), 'in line', sum( 1 for i in out if i[ 'lane' ] == 0 ), 'pylons', sum( 1 for i in out if 't' in i ) )

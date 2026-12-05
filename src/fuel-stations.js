@@ -11,7 +11,7 @@ const chainNo = n => { const i = CHAINS.findIndex( c => c[ 0 ].test( n || '' ) )
 export const STATIONS = [];
 for ( const d of DATA ) {
 
-	const x = d.c ? d.c[ 0 ] : d.o.reduce( ( a, p ) => a + p[ 0 ], 0 ) / d.o.length, z = d.c ? d.c[ 1 ] : d.o.reduce( ( a, p ) => a + p[ 1 ], 0 ) / d.o.length, chain = chainOf( d.n );
+	const m = d.kc || d.c, x = m ? m[ 0 ] : d.o.reduce( ( a, p ) => a + p[ 0 ], 0 ) / d.o.length, z = m ? m[ 1 ] : d.o.reduce( ( a, p ) => a + p[ 1 ], 0 ) / d.o.length, chain = chainOf( d.n ); // kc: a roof redrawn by hand keeps its old middle for the key
 	let s = STATIONS.find( s => s.chain === chain && Math.hypot( s.x - x, s.z - z ) < 90 );
 	if ( ! s ) STATIONS.push( s = { k: ( Math.floor( ( x + 20000 ) / 64 ) * 1024 + Math.floor( ( z + 20000 ) / 64 ) ) * 16 + chainNo( d.n ), chain, x, z, roofs: [] } );
 	s.roofs.push( d.o );

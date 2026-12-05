@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { GenerateMeshBVHWorker } from 'three-mesh-bvh/worker';
 import { Foliage, patchHide, hiddenDepth } from './foliage.js';
 import { cutMesh, boxBounds, passageCaps } from './passages.js';
+import { CUT as KRISTIINE_CUT } from './fuel-kristiine.js';
 import { chunkBin } from './packs.js';
 const RAISE = 0.045; // raised pavements (src/roads.js RAISE)
 
@@ -374,6 +375,7 @@ export class World {
 		this.hasBuildings = new Set( this.manifest.chunks.map( c => c[ 0 ] + '_' + c[ 1 ] ) );
 		this.hasTrees = new Set( this.manifest.treeChunks.map( c => c[ 0 ] + '_' + c[ 1 ] ) );
 		try { Object.assign( this.manifest, await ( await fetch( './city/extra.json' ) ).json() ); } catch { /* optional */ }
+		this.manifest.passages = ( this.manifest.passages || [] ).concat( [ KRISTIINE_CUT ] ); // the shop of the hand-built fuel station
 		this.ready = true;
 		this.foliage.setDetail( this.radius <= 2 );
 		this.foliage.load().catch( e => console.warn( 'tree models', e ) );

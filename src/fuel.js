@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import DATA from './fuel-data.json';
+import { KRISTIINE, buildKristiine } from './fuel-kristiine.js';
 
 // Fuel stations (scripts/ground/fuel.py: the roofs OpenStreetMap draws on a fuel station's ground, with the roof's own
 // rectangle, the way the cars drive under it and a place for the price pylon). Each is a flat roof 4.8 m over the forecourt
@@ -261,6 +262,15 @@ export class Fuel {
 	build( it, pump ) {
 
 		const W = this.world, O = it.d.o;
+		// the station at the game's start is built by hand (src/fuel-kristiine.js)
+		if ( it.d.c && Math.hypot( it.d.c[ 0 ] - KRISTIINE[ 0 ], it.d.c[ 1 ] - KRISTIINE[ 1 ] ) < 30 ) {
+
+			const k = buildKristiine( W, it.d, pump, slab() );
+			it.rect = k.rect; it.shop = 99; // its shop front is part of the model
+			return this.finish( it, k.grp, k.solid );
+
+		}
+
 		// the forecourt's level: the lowest ground under the roof, so the roof is high enough everywhere
 		let y0 = Infinity;
 		for ( const [ x, z ] of O ) y0 = Math.min( y0, W.height( x, z ) );
@@ -289,13 +299,15 @@ export class Fuel {
 
 		const geo = a => { const g = new THREE.BufferGeometry(); g.setAttribute( 'position', new THREE.Float32BufferAttribute( a, 3 ) ); g.computeVertexNormals(); return g; };
 		const grp = new THREE.Group();
-		grp.add( new THREE.Mesh( geo( top ), this.mats.roof ), new THREE.Mesh( geo( bot ), this.mats.under ) );
+		// `open`: the pumps stand under the sky (scripts/ground/fuel_fix.py, read off the orthophoto): no roof, no lamps
+		const roofed = ! it.d.open;
+		if ( roofed ) grp.add( new THREE.Mesh( geo( top ), this.mats.roof ), new THREE.Mesh( geo( bot ), this.mats.under ) );
 		const edge = new THREE.Mesh( geo( side ), this.mats.roof );
 		const br = brandOf( it.d.n );
 		edge.material = this.mats.roof.clone(); edge.material.side = THREE.DoubleSide;
 		if ( br ) edge.material.color.setHex( br[ 1 ] );
-		grp.add( edge );
-		if ( br ) {
+		if ( roofed ) grp.add( edge );
+		if ( br && roofed ) {
 
 			// the band along the lower edge of the fascia, a finger's width proud of it
 			const band = [], cxm = it.cx, czm = it.cz;
@@ -327,7 +339,7 @@ export class Fuel {
 
 		const cx = - az, cz = ax;
 		const at = ( a, c ) => [ mx + ax * a + cx * c, mz + az * a + cz * c ];
-		if ( br ) {
+		if ( br && roofed ) {
 
 			// the name on the long sides of the fascia, and on the ends when they are wide enough
 			const sides = [ [ 0, wid / 2, cx, cz, Math.min( 7, len * 0.55 ) ], [ 0, - wid / 2, - cx, - cz, Math.min( 7, len * 0.55 ) ] ];
@@ -412,14 +424,16 @@ export class Fuel {
 
 			}
 
-			box( 0.42, yb - yg, 0.42, x, z, yg, pillarMat, ix, iz );
+			// the pillar that carries the roof; in the open a post just tall enough for the number, with the chain's colour on top
+			if ( roofed ) box( 0.42, yb - yg, 0.42, x, z, yg, pillarMat, ix, iz );
+			else { box( 0.2, 3.1, 0.2, x, z, yg, this.mats.pillar, ix, iz ); box( 0.5, 0.5, 0.5, x, z, yg + 3.1, br ? ( this.mats[ 'f' + br[ 1 ] ] ||= new THREE.MeshStandardMaterial( { color: br[ 1 ], roughness: 0.5 } ) ) : this.mats.pillar, ix, iz, false ); }
 			box( 0.6, 0.5, 0.6, x, z, yg + 0.16, this.mats.dark, ix, iz, false ); // the pillar's foot
 			// the pump number on the pillar, towards both lanes
 			it.no = ( it.no || 0 ) + 1;
 			for ( const sd of [ - 1, 1 ] ) {
 
 				const nx = - iz * sd, nz = ix * sd, pl = new THREE.Mesh( new THREE.PlaneGeometry( 0.42, 0.42 ), pumpNo( it.no ) );
-				pl.position.set( x + nx * 0.225, yg + 2.75, z + nz * 0.225 ); pl.rotation.y = Math.atan2( nx, nz ); grp.add( pl );
+				pl.position.set( x + nx * ( roofed ? 0.225 : 0.115 ), yg + 2.75, z + nz * ( roofed ? 0.225 : 0.115 ) ); pl.rotation.y = Math.atan2( nx, nz ); grp.add( pl );
 
 			}
 			for ( const s of l >= 4.4 ? [ - 1.45, 1.45 ] : [ 1.1 ] ) {
@@ -439,6 +453,7 @@ export class Fuel {
 			}
 
 			lamps.push( [ x + ix * ( l / 2 + 1.4 ), z + iz * ( l / 2 + 1.4 ) ], [ x - ix * ( l / 2 + 1.4 ), z - iz * ( l / 2 + 1.4 ) ] );
+			if ( ! roofed ) lamps.length = 0;
 
 		}
 
@@ -475,9 +490,16 @@ export class Fuel {
 		}
 
 		if ( ! solid.length ) { const g = new THREE.BoxGeometry( 0.1, 0.1, 0.1 ); g.translate( mx, y0 - 5, mz ); solid.push( g ); }
+		this.finish( it, grp, solid );
+
+	}
+
+	// into the scene, with the solid parts as one collision tree
+	finish( it, grp, solid ) {
+
 		this.group.add( grp );
 		it.mesh = grp;
-		const all = mergeGeometries( solid.map( g => { const q = g.clone(); q.deleteAttribute( 'uv' ); q.deleteAttribute( 'normal' ); return q; } ) );
+		const all = mergeGeometries( solid.map( g => { const q = g.index ? g.toNonIndexed() : g.clone(); q.deleteAttribute( 'uv' ); q.deleteAttribute( 'normal' ); return q; } ) );
 		it.bvh = new MeshBVH( all );
 		all.computeBoundingBox();
 		it.box = all.boundingBox;
