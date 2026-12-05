@@ -23,6 +23,8 @@ const holo = new THREE.ShaderMaterial( {
 			float sweep = smoothstep( 0.0, 1.0, 1.0 - abs( fract( uTime * 0.28 ) * 3.6 - 1.8 - vY ) * 2.2 );
 			vec3 col = mix( vec3( 0.0, 0.447, 0.808 ), vec3( 0.80, 0.93, 1.0 ), clamp( f * 0.85 + sweep * 0.6, 0.0, 1.0 ) );
 			gl_FragColor = vec4( col * ( 1.0 + sweep * 0.5 ), clamp( 0.74 * scan + f * 0.26 + sweep * 0.2, 0.0, 0.97 ) );
+ #include <tonemapping_fragment>
+ #include <colorspace_fragment>
 		}`,
 } );
 

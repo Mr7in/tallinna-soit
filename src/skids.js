@@ -28,6 +28,8 @@ export class Skids {
 				#include <fog_pars_fragment>
 				void main() { gl_FragColor = vec4( 0.05, 0.05, 0.055, vA );
 				#include <fog_fragment>
+ #include <tonemapping_fragment>
+ #include <colorspace_fragment>
 				}`,
 		} );
 		this.mesh = new THREE.Mesh( g, m );

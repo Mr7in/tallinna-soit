@@ -68,6 +68,7 @@ export class Facades {
 		this.enabled = true;
 		this.failures = 0;
 		this.sharp = true;
+		this.lite = false;
 
 	}
 
@@ -111,7 +112,7 @@ export class Facades {
 
 	pump() {
 
-		while ( this.active < 3 && this.queue.length ) {
+		while ( this.active < ( this.lite ? 1 : 3 ) && this.queue.length ) { // phones: one pack at a time, so one texture upload a frame
 
 			const [ , key ] = this.queue.shift();
 			if ( this.chunks.has( key ) ) continue;
@@ -196,7 +197,7 @@ export class Facades {
 			const tex = new THREE.Texture( img );
 			tex.colorSpace = THREE.SRGBColorSpace;
 			tex.flipY = false;
-			tex.anisotropy = 8;
+			tex.anisotropy = this.lite ? 4 : 8;
 			tex.needsUpdate = true;
 			const mesh = new THREE.Mesh( g, facadeMaterial( tex, this.sharp ) );
 			mesh.position.set( X0, 0, Z0 );

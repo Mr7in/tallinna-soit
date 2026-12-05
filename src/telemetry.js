@@ -50,13 +50,23 @@ export const telemetry = {
 	setLang( l ) { lang = l === 'en' ? 'en' : 'et'; },
 	flush: () => send( false ),
 
-	// driving time, frame rate: one sample a minute while driving (average FPS and the share of frames over 33 ms)
-	drive: { secs: 0, frames: 0, slow: 0, win: 0 },
+	// driving time, frame rate: one sample a minute while driving. n = average FPS, v = % of frames over 33 ms,
+	// a = the 99th percentile frame in ms, b = the longest frame in ms + 'L' when the light (phone) graphics ran.
+	drive: { secs: 0, frames: 0, slow: 0, win: 0, dts: [] },
+	lite: false,
 	frame( dt ) {
 
 		const d = this.drive;
 		d.secs += dt; d.win += dt; d.frames ++; if ( dt > 0.034 ) d.slow ++;
-		if ( d.win >= 60 ) { track( 'fps', '', '', Math.round( d.frames / d.win ), Math.round( 1000 * d.slow / d.frames ) / 10 ); d.win = 0; d.frames = 0; d.slow = 0; }
+		if ( d.dts.length < 20000 ) d.dts.push( dt );
+		if ( d.win >= 60 ) {
+
+			d.dts.sort( ( x, y ) => x - y );
+			const p99 = d.dts[ Math.min( d.dts.length - 1, Math.floor( d.dts.length * 0.99 ) ) ] || 0, max = d.dts[ d.dts.length - 1 ] || 0;
+			track( 'fps', String( Math.round( p99 * 1000 ) ), Math.round( max * 1000 ) + ( this.lite ? 'L' : '' ), Math.round( d.frames / d.win ), Math.round( 1000 * d.slow / d.frames ) / 10 );
+			d.win = 0; d.frames = 0; d.slow = 0; d.dts.length = 0;
+
+		}
 
 	},
 

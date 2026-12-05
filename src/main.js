@@ -100,13 +100,16 @@ const S = {
 	rims: store.get( 'rims', {} ),
 	exhaust: store.get( 'exhaust', 0 ),
 	tacho: store.get( 'tacho', 0 ),
-	fps: store.get( 'fps', 0 ),
+	// phones are often 90 / 120 Hz screens that cannot hold that rate: 64 FPS there means frames of 8, 16 and 25 ms in
+	// turn, which reads as stutter. A steady 60 by default (fpsv: moved every phone onto it once).
+	fps: isTouch && store.get( 'fpsv', 0 ) < 1 ? 60 : store.get( 'fps', 0 ),
 	phys: store.get( 'phys', 'classic' ), // 'classic', 'jolt' (full simulation) or 'wreck' (Wreckfest's tyres and steering on the Jolt body)
 	tune: store.get( 'tune', {} ), // the player's car setups for the Jolt model, per car id (carsetup.js)
 };
 if ( ! [ 'classic', 'jolt', 'wreck' ].includes( S.phys ) ) S.phys = 'classic';
 // the old on/off sound switch became two levels (game sound, music): "off" there means both at zero
 if ( store.get( 'muted', false ) ) { S.sfx = 0; S.music = 0; store.set( 'sfx', 0 ); store.set( 'music', 0 ); store.set( 'muted', false ); }
+if ( isTouch && store.get( 'fpsv', 0 ) < 1 ) { store.set( 'fps', 60 ); store.set( 'fpsv', 1 ); }
 if ( ! CAR_SPECS.find( c => c.id === S.car ) ) S.car = 'rally';
 // ---- Tallinn badges unlock cars (src/badges.js). The count lives in the game (found tokens, synced with the account) ----
 let gameRef = null; // set once the Game exists
@@ -154,8 +157,10 @@ fitUI();
 const renderer = new THREE.WebGLRenderer( { canvas: $( 'c' ), antialias: true, powerPreference: 'high-performance' } );
 renderer.setSize( innerWidth, innerHeight );
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.NeutralToneMapping;
-renderer.toneMappingExposure = 1.0;
+// Only the light (phone) path draws straight to the screen; there the materials' own tone curve is the same ACES fit the
+// post pass uses (three's ACESFilmic multiplies by exposure / 0.6). Into the float target three applies no tone curve.
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.6;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.autoClear = false;
@@ -258,7 +263,28 @@ const postMat = new THREE.ShaderMaterial( {
 } );
 { const q = new THREE.Mesh( new THREE.PlaneGeometry( 2, 2 ), postMat ); q.frustumCulled = false; postScene.add( q ); }
 const _db = new THREE.Vector2();
+// Light graphics (phones): no half-float target with 4x MSAA and no full-screen post pass, the costliest thing a phone
+// GPU can be asked for (memory bandwidth). The scene goes straight to the canvas (its own MSAA resolves on the tile).
+let lite = false;
+function setLite( on ) {
+
+	if ( lite === on ) return;
+	lite = on;
+	telemetry.lite = on;
+	if ( on ) lookRT.setSize( 1, 1 );
+
+}
+
 function present( scn, cam ) {
+
+	if ( lite ) {
+
+		renderer.setRenderTarget( null );
+		renderer.clear();
+		renderer.render( scn, cam );
+		return;
+
+	}
 
 	renderer.getDrawingBufferSize( _db );
 	if ( lookRT.width !== _db.x || lookRT.height !== _db.y ) lookRT.setSize( _db.x, _db.y );
@@ -317,6 +343,8 @@ const wall = new THREE.Mesh( wallGeometry( THREE, 140 ), new THREE.ShaderMateria
 			float a2 = ( line * 0.75 + 0.07 ) * near;
 			if ( a2 < 0.005 ) discard;
 			gl_FragColor = vec4( 0.45, 0.85, 1.0, a2 );
+ #include <tonemapping_fragment>
+ #include <colorspace_fragment>
 		}`,
 } ) );
 wall.position.y = 20;
@@ -348,7 +376,7 @@ roads.parked.skip = isMeetLot;
 // Shaders of something about to appear while driving are compiled ahead, off the frame (a new kind of material used to stop
 // the picture for 50 to 80 ms a program on Windows, 0.4 s for a car with five new kinds). Compiled for the target the city is
 // drawn into (`present`): a program is specific to it.
-const warmUp = root => { renderer.setRenderTarget( lookRT ); let p; try { p = renderer.compileAsync( root, camera, scene ); } catch { p = Promise.resolve(); } renderer.setRenderTarget( null ); return p; };
+const warmUp = root => { renderer.setRenderTarget( lite ? null : lookRT ); let p; try { p = renderer.compileAsync( root, camera, scene ); } catch { p = Promise.resolve(); } renderer.setRenderTarget( null ); return p; };
 const cityCars = new CityCars( roads.parked, scene, c => setEnv( c, envTex, 0.9 ), c => warmUp( c.root ) ); // the game's own cars among the parked ones
 const tabasalu = new Tabasalu( world, scene, c => setEnv( c, envTex, 0.9 ) );
 const raceway = new Raceway( world, scene, c => setEnv( c, envTex, 0.9 ), c => warmUp( c.root ) ); // the street circuits dressed as race tracks
@@ -3744,10 +3772,14 @@ function updateStreet( dt ) {
 }
 
 // ---------- frame rate: counter, and render resolution that follows the device ----------
-const PIXEL_CAP = isTouch ? 2.2e6 : 3.7e6; // rendered pixels (the scene is drawn with 4x MSAA into a float target)
+const PIXEL_CAP = isTouch ? 2.2e6 : 3.7e6; // rendered pixels (desktop: the scene is drawn with 4x MSAA into a float target)
 const maxPR = () => Math.min( window.devicePixelRatio, isTouch ? 1.5 : 1.75, Math.sqrt( PIXEL_CAP / ( innerWidth * innerHeight ) ) );
+// The floor: a phone never goes below 0.9 (0.55 turned the picture to mush and did not cure the stutter, which was never
+// the GPU), a computer not below 80 % of its best.
+const minPR = () => Math.min( MAX_PR, isTouch ? 0.9 : MAX_PR * 0.8 );
 let MAX_PR = maxPR();
-let pr = Math.min( MAX_PR, isTouch ? 1.25 : 1.75 ), slowN = 0, fpsN = 0, fpsT = 0, fpsAvg = 60, adaptT = 0, adaptN = 0;
+let pr = Math.min( MAX_PR, isTouch ? 1.25 : 1.75 ), slowN = 0, fpsN = 0, fpsT = 0, fpsAvg = 60, adaptT = 0;
+const adaptDt = [];
 renderer.setPixelRatio( pr );
 function frameStats( dt, playing ) {
 
@@ -3762,16 +3794,19 @@ function frameStats( dt, playing ) {
 
 	}
 
-	if ( ! playing ) { adaptT = 0; adaptN = 0; return; }
-	adaptT += dt; adaptN ++;
+	if ( ! playing ) { adaptT = 0; adaptDt.length = 0; return; }
+	adaptT += dt; adaptDt.push( dt );
 	if ( adaptT < 1.5 ) return;
-	const f = adaptN / adaptT;
-	adaptT = 0; adaptN = 0;
+	// Judge the GPU by the typical frame (the median), not the average: a loading hitch of 200 ms pulled the average under
+	// 52 and the resolution came down, although drawing was never the slow part.
+	adaptDt.sort( ( x, y ) => x - y );
+	const f = 1 / adaptDt[ adaptDt.length >> 1 ];
+	adaptT = 0; adaptDt.length = 0;
 	let np = pr;
 	MAX_PR = maxPR();
-	// aim for 60: drop quickly when under 52, creep back up only after a steady stretch at full rate
-	if ( f < 52 ) { np = Math.max( isTouch ? 0.55 : MAX_PR * 0.8, pr - ( f < 35 ? 0.25 : 0.1 ) ); slowN = 3; }
-	else if ( f > 58.5 && -- slowN < 0 ) np = Math.min( MAX_PR, pr + 0.08 );
+	// aim for 60: step down when the typical frame is under 54, come back up after two steady windows
+	if ( f < 54 ) { np = Math.max( minPR(), pr - ( f < 40 ? 0.15 : 0.08 ) ); slowN = 2; }
+	else if ( f > 58.5 && -- slowN < 0 ) np = Math.min( MAX_PR, pr + 0.1 );
 	np = Math.min( np, MAX_PR );
 	if ( Math.abs( np - pr ) > 0.01 ) { pr = np; renderer.setPixelRatio( pr ); renderer.setSize( innerWidth, innerHeight ); }
 
@@ -3797,7 +3832,9 @@ function tagOne( o ) {
 		const m = Array.isArray( o.material ) ? o.material[ 0 ] : o.material;
 		if ( ! m || m.isShaderMaterial || m.isMeshBasicMaterial || m.transparent ) return;
 		o.receiveShadow = true;
-		if ( m.isMeshStandardMaterial || o.isInstancedMesh ) o.castShadow = true;
+		// light graphics: the thousands of instanced props, trees and parked cars cast no shadow (each caster is drawn a
+		// second time into the shadow map); buildings, the streets' solid parts and the cars still do
+		if ( o.isInstancedMesh ? ! lite : m.isMeshStandardMaterial ) o.castShadow = true;
 
 	}
 
@@ -3880,6 +3917,7 @@ canvasEl.addEventListener( 'wheel', e => { if ( photo ) { e.preventDefault(); ph
 function applyDetail() {
 
 	const d = S.detail;
+	setLite( d === 2 );
 	world.radius = d;
 	roads.radius = d === 2 ? 1 : 2;
 	roads.parked.phone = d === 2;
@@ -3887,7 +3925,8 @@ function applyDetail() {
 	roads.parked.clear = vehicle.pos;
 	facades.radius = d === 2 ? 170 : 400; // photos stay on the walls further out, so the change to drawn walls happens in the distance
 	facades.sharp = d !== 2; // the sharpening costs four extra texture reads: computers only
-	facades.maxTex = d === 2 ? 1024 : 4096; // photo facades at full resolution on computers
+	facades.maxTex = d === 2 ? 512 : 4096; // photo facades at full resolution on computers; phones a quarter of the pixels (upload + mipmaps)
+	facades.lite = d === 2;
 	scene.fog.far = d === 2 ? 850 : 1250;
 	scene.fog.near = d === 2 ? 300 : 450;
 	const sz = d === 2 ? 1024 : 2048, ext = d === 2 ? 55 : 85;
@@ -4060,7 +4099,7 @@ function loop( now ) {
 	// Loading work gets about a third of a frame: 1.4 ms at 240 frames a second, 3 ms at 60. While nothing is being driven
 	// (menu, spawning) it gets much more.
 	fastMs = Math.min( fastMs * 1.002, Math.max( 2, dt * 1000 ) );
-	const share = Math.max( 1, Math.min( 3, fastMs * 0.33 ) );
+	const share = Math.max( 1, Math.min( lite ? 2 : 3, fastMs * ( lite ? 0.2 : 0.33 ) ) ); // a phone's CPU does the same job 3-4 x slower: smaller slices
 	// (window.__game.loadBudget: the test tools' screenshots run on a software renderer at a frame a second and set this high)
 	world.jobBudget = window.__game.loadBudget || ( spawning || inMenu ? 14 : share );
 	roads.budget = window.__game.loadBudget || ( spawning || inMenu ? 10 : share );
