@@ -1136,10 +1136,10 @@ export class Malls {
 		// which side is out: the side with no block of the centre at the board's height
 		let nx = uz, nz = - ux;
 		const mx = ( ax + bx ) / 2, mz = ( az + bz ) / 2;
-		const inside = d.blocks.some( b => b.y > s.y && inPoly( b.p, mx + nx * 1.5, mz + nz * 1.5 ) );
+		const inside = d.blocks.some( b => b.y > s.y - s.h / 2 && inPoly( b.p, mx + nx * 1.5, mz + nz * 1.5 ) );
 		if ( inside ) { nx = - nx; nz = - nz; }
 		const name = s.k === 'name';
-		const [ bg, fg ] = name ? [ d.style.band, '#ffffff' ] : ( BRAND[ s.t ] || [ '#22262b', '#ffffff' ] );
+		const [ bg, fg ] = name ? [ d.style.sign || d.style.band, '#ffffff' ] : ( BRAND[ s.t ] || [ '#22262b', '#ffffff' ] );
 		const off = 0.62, cx = mx + nx * off, cz = mz + nz * off;
 		// back box (solid in the light, dark edges) and the lit face
 		B.box( 'boardBack', mx + nx * ( off - 0.18 ), s.y, mz + nz * ( off - 0.18 ), L + 0.3, s.h + 0.3, 0.3, yawFor( ux, uz ), false );

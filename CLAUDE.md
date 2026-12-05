@@ -655,3 +655,14 @@
 - Still without a station (roof not sure from the photo, or mapped as a point only): Olerex Kivila, Punane, Betooni, Tondi and
   three more Olerex points, Alexela x 2 points, Jetoil Pilvetee, Neste (7257, 2175), Paljassaare, Terminal Oil Maardu.
   To add one: its outline into ROOFS, `python3 scripts/ground/fuel.py $CITY_CACHE`, a picture with the proxy server.
+
+## Tondi: Selver and K-Rauta built out (5 Dec 2026, night)
+- Martin: "the Tondi area must look good" (Tammsaare tee / Tondi junction: Neste, Olerex, Tondi Selver, K-Rauta, Tammsaare ärikeskus).
+  The two big stores were plain photo blocks because OSM gives neither building a name, so the store rule of build-malls.py
+  never saw them. They are hand entries in `SITES` now (`tondi-selver` way 26888591, `tondi-krauta` relation 1214786 with
+  `holes`: the timber yard is the hole of its outline). Neste, Olerex and the ärikeskus (photo glass towers) were fine as they stood.
+- build-malls.py: `ONLY=id,id` builds just those sites and puts them into the published malls-data.json (needs only their lidar
+  sheets: here 584540 and 585540; `pip install rasterio scipy`). `style.sign` sets the name board's colour apart from the band
+  (Selver red, K-Rauta blue). A board's terrace is the one 1.2 m inside its wall; malls.js judges a board's facing by its bottom
+  edge (a board on a low entrance block showed its black back).
+- A big store that looks like a blurred photo block: check that OSM names it; if not, add it to SITES with ONLY.

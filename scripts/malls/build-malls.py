@@ -174,6 +174,12 @@ SITES = [
 		style = dict( wall = '#dcdcd6', band = '#3c5670', accent = '#1e6aa8', glass = '#4d6b85' ),
 		anchors = [ ( 'Rimi', ( 1250, -480 ) ), ( 'Sports Direct', ( 1320, -560 ) ), ( 'Sinsay', ( 1230, -560 ) ) ],
 		names = [ ( 1200, -470 ), ( 1330, -600 ), ( 1290, -460 ) ] ),
+	# Tondi (Martin, 5 Dec: "the Tondi area must look good"): the map gives neither building a name, so the rule below misses them.
+	# K-Rauta's timber yard is the hole of its outline (`holes`).
+	dict( id = 'tondi-selver', name = 'Tondi Selver', ids = [ 26888591 ], sign = 'SELVER', auto = True, names = [ ( - 1430, 3765 ), ( - 1405, 3713 ) ],
+		style = dict( wall = '#d9dad8', band = '#5d6268', accent = '#e2001a', glass = '#56748c', sign = '#e2001a' ) ),
+	dict( id = 'tondi-krauta', name = 'K-Rauta Tondi', rels = [ 1214786 ], sign = 'K-RAUTA', auto = True, holes = True,
+		style = dict( wall = '#e4e5e3', band = '#12357a', accent = '#f39200', glass = '#56748c', sign = '#12357a' ) ),
 ]
 
 # the other big shops of the play area: hypermarkets, DIY and furniture stores, the smaller centres. Built the same way
@@ -216,11 +222,14 @@ def nearest_wall( F, at, minlen = 8 ):
 			if best is None or d < best[ 0 ]: best = ( d, a, b )
 	return best
 
+# ONLY=id,id builds just those sites and puts them into the published list (the lidar sheets of the others are not needed)
+ONLY = [ v for v in os.environ.get( 'ONLY', '' ).split( ',' ) if v ]
 out = []
 for S in SITES:
 	F = outline( D, S.get( 'ids', [] ), S.get( 'rels', [] ) )
 	if F.geom_type == 'MultiPolygon': F = max( F.geoms, key = lambda g: g.area )
-	F = Polygon( F.exterior ).buffer( 0 ) if S[ 'id' ] != 'ulemiste' else F
+	if ONLY and S[ 'id' ] not in ONLY: continue
+	F = Polygon( F.exterior ).buffer( 0 ) if S[ 'id' ] != 'ulemiste' and not S.get( 'holes' ) else F
 	site = dict( id = S[ 'id' ], name = S[ 'name' ], style = S[ 'style' ], blocks = [], ramps = [], garages = [], under = [], signs = [], portals = [], cut = [] )
 	G = None
 	if 'garage' in S:
@@ -390,7 +399,9 @@ for S in SITES:
 		if not best: return
 		_, a, b = best; a, b = np.array( a ), np.array( b ); L = np.linalg.norm( b - a ); u = ( b - a ) / L
 		t = float( np.clip( np.dot( np.array( at ) - a, u ), 0, L ) )
-		k = terrace_at( T, *( a + u * t ) )
+		nrm = np.array( ( - u[ 1 ], u[ 0 ] ) ) # the terrace just inside this wall (on the wall itself a higher neighbour could answer)
+		if not F.contains( Point( *( a + u * t + nrm * 1.2 ) ) ): nrm = - nrm
+		k = terrace_at( T, *( a + u * t + nrm * 1.2 ) )
 		top = T[ k ][ 0 ]
 		ground = gh( *( a + u * t ) )
 		hgt = float( np.clip( ( top - ground ) * 0.24, 2.4, 4.2 ) ) if kind == 'name' else float( np.clip( ( top - ground ) * 0.14, 1.5, 2.2 ) )
@@ -451,5 +462,9 @@ for S in SITES:
 	site[ 'r' ] = round( math.hypot( max( xs ) - min( xs ), max( zs ) - min( zs ) ) / 2 + 5, 1 )
 	print( S[ 'id' ], len( site[ 'blocks' ] ), 'blocks', len( site[ 'ramps' ] ), 'ramps', len( site[ 'cut' ] ), 'cut pieces', len( site[ 'signs' ] ), 'signs', 'decks', [ round( T[ k ][ 0 ], 1 ) for k in decks ] )
 	out.append( site )
+if ONLY:
+	old = json.load( open( f'{ROOT}/src/malls-data.json' ) )[ 'sites' ]
+	ids = { s[ 'id' ] for s in out }
+	out = [ s for s in old if s[ 'id' ] not in ids ] + out
 json.dump( dict( sites = out ), open( f'{ROOT}/src/malls-data.json', 'w' ), separators = ( ',', ':' ) )
 print( os.path.getsize( f'{ROOT}/src/malls-data.json' ), 'bytes' )
