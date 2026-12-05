@@ -524,3 +524,33 @@
   (`OPEN`: pumps under the sky, no roof drawn, `open` in fuel-data.json; `OUTLINE`: a roof redrawn where the map's outline took
   in the shop; `kc` keeps the station's key where it was). Run it alone to patch the published list.
 - Pictures of a station: scripts/bridges/view.py PREFIX "x,z,dist,az,el,dy" (az 0 = camera south of the point).
+
+## Laagna tee's rock cutting, circuits dressed as race tracks, flags (5 Dec 2026)
+- Laagna tee runs in a channel cut into limestone; the map build knows no such walls, so the shoulder was asphalt climbing a bank
+  ("the outer lanes are tilted and run into the wall"). `python3 scripts/cuttings/laagna.py <folder for lidar sheets> [debug.png x0 z0 x1 z1]`
+  follows both carriageways through the published map, reads the foot and top of the rock off the 1 m lidar surface model
+  cross-section by cross-section (a wall, not a bank: the rise happens within 4 m), keeps walls off every other street (slip
+  roads), brings a run's ends down over 24 m, and writes src/cuttings-data.json (per chunk, 12 numbers a segment: the map's `rw`
+  8 + shoulder width and rock top at both ends). Run it again after every new map, then dress.py.
+- roads.js lays those segments after the chunk's own `rw` (`CUT`, `CUT0`, `SH`): same ground shaping, mask and solid wall as the
+  map's retaining walls, drawn as limestone (`TEX.pae`, builder `pae`, own texture coordinates along and up: `Builder.vu`) with
+  the concrete shoulder (`verge`) from the rock to under the lanes. Things learnt the hard way: (1) a street up beside the cutting
+  has a map wall whose outside band reaches down onto the floor: the cutting's floor cells win (`seedRW` cleared); (2) the base
+  map's surfaces and raised pavements run from the floor over the edge: a triangle with corners on both sides of a cutting wall
+  is left out (`cutSide`); (3) heights read from the rasters blend between cells, so within 2.2 m of the foot the floor height
+  comes from the wall segment (`cutY`); (4) stairs down to a bus stop are in the street raster half way up: within the shoulder
+  they count as floor. Still rough: the Smuuli tee interchange (x 5100..5500) and bus stop pockets.
+- Circuits are finished better than the city round them (Martin): `python3 scripts/tracks/dress.py` plans from a lap line in
+  tracks-data.json where the asphalt ends on both sides and lays kerbs (inside of every corner, turn-in and exit), tyre walls
+  and catch fences outside, boards, braking boards, marshal posts at the gates, the start gantry, line and grid, flags, and per
+  site (`SITES`, read off the orthophoto) the paddock, transporters and a grandstand -> src/raceway-data.json, built by
+  src/raceway.js in pieces of 220 m. Nothing ever stands on a carriageway (`free()`; the script fails when a gantry leg would):
+  everything stays up in free roam and the streets stay open. A new circuit: add it to SITES (side, metres along the lap from
+  the start, metres beyond the edge) and look at the plan over the photo before shipping. A paddock is optional, the kerbs are not.
+- Paddock cars are light parked copies (`npm run cars:lod -- celica gryaris fiesta delta pikes`, in LOD_CARS; they load only there).
+- src/flags.js: one waving-cloth mesh per site from an atlas. Codes: ee, tln, harku (white over blue, the parish arms on the
+  white), lv, lt, fi, se, dk, no, pl, t0..t9. The ten racing teams (`TEAMS`: names, colours, marks) are invented for the game:
+  Martin asked for car makers' racing flags, those logos are not drawn here; boards, tents and transporters use the same teams.
+  Lasnamäe flies Estonia and Tallinn; Tabasalu (in Harku vald) flies Harku, never Tallinn, then the Baltic and Nordic neighbours
+  and Poland, then the teams (tabasalu.js `buildFlagRow`).
+- Pictures: `WAIT=40000 python3 scripts/bridges/view.py ...` gives scenery that builds near the car time to appear.

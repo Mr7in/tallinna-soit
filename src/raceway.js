@@ -1,0 +1,376 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { buildStill, carLod } from './car.js';
+import { buildFlags, tickFlags, TEAMS, teamMark } from './flags.js';
+import DATA from './raceway-data.json';
+
+// A street circuit dressed as a race track (Martin, 5 Dec 2026): the two Linnaring layouts in Lasnamäe, built out in full.
+// What stands where is planned by scripts/tracks/dress.py from the lap line and the map (src/raceway-data.json): kerbs, tyre
+// walls, catch fences, boards, braking boards, marshal posts, the start gantry with its line and grid, flags, a grandstand and
+// the paddock (team tents with a rally car in each, transporters). Everything stands BESIDE the carriageway and stays up in
+// free roam: Laagna tee and Smuuli tee are open streets. Built in pieces of 220 m as the car comes near, hidden far away.
+// Solid things join world.treesNear (as the kart track's do).
+
+const CELL = 220, BUILD_R = 430, SHOW_R = 760;
+const hash = ( a, b ) => { const h = Math.sin( a * 12.9898 + b * 78.233 ) * 43758.5453; return h - Math.floor( h ); };
+const ONE = new THREE.Vector3( 1, 1, 1 ), UP = new THREE.Vector3( 0, 1, 0 );
+
+function canvasTex( w, h, draw, repeat = false ) {
+
+	const c = document.createElement( 'canvas' ); c.width = w; c.height = h; draw( c.getContext( '2d' ), w, h );
+	const t = new THREE.CanvasTexture( c ); if ( repeat ) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+	t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+
+}
+
+function paint( g, color ) {
+
+	const c = new THREE.Color( color ), n = g.attributes.position.count, a = new Float32Array( n * 3 );
+	for ( let i = 0; i < n; i ++ ) { a[ i * 3 ] = c.r; a[ i * 3 + 1 ] = c.g; a[ i * 3 + 2 ] = c.b; }
+	g.setAttribute( 'color', new THREE.BufferAttribute( a, 3 ) ); g.deleteAttribute( 'uv' ); return g;
+
+}
+
+function box( w, h, d, x, y, z, color, ry = 0 ) { const g = new THREE.BoxGeometry( w, h, d ).toNonIndexed(); if ( ry ) g.rotateY( ry ); g.translate( x, y, z ); return paint( g, color ); }
+
+function tyreStack( n ) {
+
+	const pts = [];
+	for ( let k = 0; k < n; k ++ ) { const y = k * 0.2; pts.push( new THREE.Vector2( 0.25, y ), new THREE.Vector2( 0.31, y + 0.035 ), new THREE.Vector2( 0.325, y + 0.1 ), new THREE.Vector2( 0.31, y + 0.165 ), new THREE.Vector2( 0.25, y + 0.2 ) ); }
+	pts.push( new THREE.Vector2( 0.13, n * 0.2 ), new THREE.Vector2( 0, n * 0.2 ) );
+	return new THREE.LatheGeometry( pts, 9 );
+
+}
+
+const SPONSORS = [ 'TALLINN RACING', 'LINNARING', 'PAEKIVI RACING', 'ACE RIKER', 'LASNAMÄE GP', 'KANALI MOTORSPORT', 'TLN 4:47', 'PÕHJATÄHT RALLY' ];
+const SPONSOR_BG = [ '#c8102e', '#111317', '#f26a1b', '#1b3d8f', '#f2c200', '#c8102e', '#111317', '#0b2a6f' ];
+
+export class Raceway {
+
+	constructor( world, scene, setEnv, warm ) {
+
+		this.world = world; this.scene = scene; this.setEnv = setEnv; this.warm = warm;
+		this.cells = new Map(); this.clusters = []; this.mats = null; this.busy = false;
+		for ( const id in DATA ) this.plan( id, DATA[ id ] );
+		this.hook();
+
+	}
+
+	// every item goes to the 220 m piece it stands in
+	plan( id, R ) {
+
+		const by = new Map();
+		const C = ( x, z ) => { const k = Math.floor( x / CELL ) + '_' + Math.floor( z / CELL ); let c = by.get( k ); if ( ! c ) { by.set( k, c = { id, R, x: ( Math.floor( x / CELL ) + 0.5 ) * CELL, z: ( Math.floor( z / CELL ) + 0.5 ) * CELL, state: 0, group: null, at: [ x, z ], it: {} } ); this.clusters.push( c ); } return c; };
+		const put = ( key, x, z, v ) => { const c = C( x, z ); ( c.it[ key ] || ( c.it[ key ] = [] ) ).push( v ); };
+		for ( const k of R.kerbs ) put( 'kerbs', k.p[ 0 ], k.p[ 1 ], k );
+		for ( const key of [ 'tyres', 'fences' ] ) for ( const l of R[ key ] ) put( key, l[ 0 ], l[ 1 ], l );
+		for ( const key of [ 'boards', 'brake', 'posts', 'flags', 'grid', 'tents', 'cars', 'lorries', 'stands' ] ) for ( const v of R[ key ] ) put( key, v[ 0 ], v[ 1 ], v );
+		for ( const p of R.pads ) put( 'pads', p[ 0 ][ 0 ], p[ 0 ][ 1 ], p );
+		put( 'gantry', R.gantry[ 0 ], R.gantry[ 1 ], R.gantry ); put( 'line', R.line[ 0 ], R.line[ 1 ], R.line );
+
+	}
+
+	hook() {
+
+		const W = this.world, me = this, treesNear = W.treesNear.bind( W );
+		W.treesNear = ( x, z, r, out = [] ) => {
+
+			treesNear( x, z, r, out );
+			const a = Math.floor( ( x - r ) / 16 ), b = Math.floor( ( x + r ) / 16 ), c = Math.floor( ( z - r ) / 16 ), d = Math.floor( ( z + r ) / 16 );
+			for ( let i = a; i <= b; i ++ ) for ( let j = c; j <= d; j ++ ) { const cell = me.cells.get( i + ',' + j ); if ( cell ) for ( const p of cell ) if ( Math.abs( p.x - x ) < r && Math.abs( p.z - z ) < r ) out.push( p ); }
+			return out;
+
+		};
+
+	}
+
+	post( x, z, y, h, r ) { const k = Math.floor( x / 16 ) + ',' + Math.floor( z / 16 ); let c = this.cells.get( k ); if ( ! c ) this.cells.set( k, c = [] ); c.push( { type: - 1, solid: true, x, z, y, h, r, fallen: false, fell() {} } ); }
+
+	ground( x, z ) { const W = this.world; return W.ground( x, z, W.height( x, z ) + 3 ); }
+
+	update( dt, x, z ) {
+
+		tickFlags( dt );
+		let next = null, nd = BUILD_R;
+		for ( const c of this.clusters ) {
+
+			const d = Math.hypot( c.x - x, c.z - z );
+			if ( c.group ) c.group.visible = d < SHOW_R;
+			if ( c.state === 0 && d < nd && this.world.roads && this.world.roads.rasterAt( c.at[ 0 ], c.at[ 1 ] ) ) { nd = d; next = c; }
+
+		}
+
+		if ( next && ! this.busy ) { this.busy = true; next.state = 1; this.build( next ).catch( e => console.warn( 'raceway', e ) ).then( () => { this.busy = false; } ); }
+
+	}
+
+	materials() {
+
+		if ( this.mats ) return this.mats;
+		const R = SPONSORS.length;
+		return this.mats = {
+			vc: new THREE.MeshStandardMaterial( { vertexColors: true, roughness: 0.85, metalness: 0.05 } ),
+			flat: new THREE.MeshLambertMaterial( { vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 6 } ),
+			tyre: new THREE.MeshStandardMaterial( { color: 0xffffff, roughness: 0.95, metalness: 0 } ),
+			boards: new THREE.MeshLambertMaterial( { map: canvasTex( 1024, 128 * R, ( x, w ) => SPONSORS.forEach( ( s, i ) => {
+
+				x.fillStyle = SPONSOR_BG[ i ]; x.fillRect( 0, i * 128, w, 128 );
+				const dark = SPONSOR_BG[ i ] === '#f2c200'; x.fillStyle = dark ? '#16181c' : '#f6f6f2'; x.fillRect( 0, i * 128 + 8, w, 6 ); x.fillRect( 0, i * 128 + 114, w, 6 );
+				x.font = 'bold 74px Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText( s, w / 2, i * 128 + 66, w - 60 );
+
+			} ) ) } ),
+			brake: new THREE.MeshLambertMaterial( { map: canvasTex( 256, 384, ( x, w ) => [ 150, 100, 50 ].forEach( ( s, i ) => {
+
+				x.fillStyle = '#f6f6f2'; x.fillRect( 0, i * 128, w, 128 ); x.strokeStyle = '#16181c'; x.lineWidth = 8; x.strokeRect( 6, i * 128 + 6, w - 12, 116 );
+				x.fillStyle = '#16181c'; x.font = 'bold 92px Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText( s, w / 2, i * 128 + 68 );
+
+			} ) ), side: THREE.DoubleSide } ),
+			// catch fence: wire mesh, see-through
+			fence: new THREE.MeshLambertMaterial( { map: canvasTex( 64, 64, ( x, s ) => { x.clearRect( 0, 0, s, s ); x.strokeStyle = 'rgba(190,195,200,0.95)'; x.lineWidth = 2.2; for ( let i = - s; i < s * 2; i += 16 ) { x.beginPath(); x.moveTo( i, 0 ); x.lineTo( i + s, s ); x.stroke(); x.beginPath(); x.moveTo( i + s, 0 ); x.lineTo( i, s ); x.stroke(); } }, true ), transparent: true, alphaTest: 0.35, side: THREE.DoubleSide } ),
+			teams: new THREE.MeshLambertMaterial( { map: canvasTex( 1024, 64 * TEAMS.length, ( x, w ) => TEAMS.forEach( ( t, i ) => {
+
+				x.fillStyle = t.a; x.fillRect( 0, i * 64, w, 64 ); teamMark( x, t, 44, i * 64 + 32, 50 ); teamMark( x, t, w - 44, i * 64 + 32, 50 );
+				x.fillStyle = t.b; x.font = 'bold 42px Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText( t.name, w / 2, i * 64 + 34, w - 190 );
+
+			} ) ), side: THREE.DoubleSide } ),
+			pad: new THREE.MeshLambertMaterial( { map: canvasTex( 256, 256, ( x, s ) => { x.fillStyle = '#8f8a7d'; x.fillRect( 0, 0, s, s ); for ( let i = 0; i < 9000; i ++ ) { const v = ( Math.random() - 0.5 ) * 70; x.fillStyle = v > 0 ? `rgba(255,255,255,${ v / 255 })` : `rgba(0,0,0,${ - v / 255 })`; const r = Math.random() * 2.4 + 0.6; x.fillRect( Math.random() * s, Math.random() * s, r, r ); } }, true ), polygonOffset: true, polygonOffsetFactor: - 1, polygonOffsetUnits: - 4 } ),
+		};
+
+	}
+
+	mesh( c, geo, mat, cast = true, order = 0 ) { const m = new THREE.Mesh( geo, mat ); m.castShadow = cast; m.receiveShadow = true; m.userData.sh = 1; if ( order ) m.renderOrder = order; c.group.add( m ); return m; }
+
+	async build( c ) {
+
+		const M = this.materials(), I = c.it, solid = [], flat = [];
+		c.group = new THREE.Group(); c.group.visible = false;
+		const idle = () => new Promise( r => setTimeout( r, 0 ) );
+		const local = ( parts, x, y, z, yaw ) => mergeGeometries( parts ).rotateY( yaw ).translate( x, y, z );
+		const quad = ( P, col ) => { const g = new THREE.BufferGeometry(); g.setAttribute( 'position', new THREE.Float32BufferAttribute( P.flat(), 3 ) ); g.setIndex( [ 0, 1, 2, 0, 2, 3 ] ); const n = g.toNonIndexed(); n.computeVertexNormals(); return paint( n, col ); };
+
+		// ---- kerbs: red and white metre blocks, 4.5 cm proud, chamfered both ways ----
+		for ( const k of I.kerbs || [] ) {
+
+			const p = k.p, [ o0, o1 ] = k.o, H = 0.045;
+			for ( let i = 0; i + 5 < p.length; i += 5 ) {
+
+				const col = ( i / 5 ) % 2 ? 0xf3f3ef : 0xd8281e, A = [ p[ i ], p[ i + 1 ], p[ i + 2 ], p[ i + 3 ], p[ i + 4 ] ], B = [ p[ i + 5 ], p[ i + 6 ], p[ i + 7 ], p[ i + 8 ], p[ i + 9 ] ];
+				const at = ( q, o, h ) => [ q[ 0 ] + q[ 3 ] * o, q[ 2 ] + h, q[ 1 ] + q[ 4 ] * o ];
+				flat.push( quad( [ at( A, o0 + 0.12, H ), at( A, o1 - 0.12, H ), at( B, o1 - 0.12, H ), at( B, o0 + 0.12, H ) ], col ) );
+				flat.push( quad( [ at( A, o0, 0.004 ), at( A, o0 + 0.12, H ), at( B, o0 + 0.12, H ), at( B, o0, 0.004 ) ], col ) );
+				flat.push( quad( [ at( A, o1 - 0.12, H ), at( A, o1, - 0.03 ), at( B, o1, - 0.03 ), at( B, o1 - 0.12, H ) ], col ) );
+
+			}
+
+		}
+
+		// ---- the start: chequered line, grid boxes ----
+		for ( const l of I.line || [] ) {
+
+			const [ x, z, y, hd, hw ] = l, fx = Math.cos( hd ), fz = Math.sin( hd ), sx = - fz, sz = fx, S = 0.4;
+			for ( let r = 0; r < 2; r ++ ) for ( let q = 0; q < Math.floor( hw * 2 / S ); q ++ ) {
+
+				const a = - hw + q * S, b = a + S, u0 = ( r - 1 ) * S, u1 = r * S, P = ( o, u ) => [ x + sx * o + fx * u, y + 0.018, z + sz * o + fz * u ];
+				flat.push( quad( [ P( a, u0 ), P( b, u0 ), P( b, u1 ), P( a, u1 ) ], ( q + r ) % 2 ? 0xf3f3ef : 0x16181c ) );
+
+			}
+
+		}
+
+		for ( const s of I.grid || [] ) {
+
+			const [ x, z, y, hd ] = s, fx = Math.cos( hd ), fz = Math.sin( hd ), sx = - fz, sz = fx, P = ( o, u ) => [ x + sx * o + fx * u, y + 0.016, z + sz * o + fz * u ];
+			flat.push( quad( [ P( - 1.2, - 0.14 ), P( 1.2, - 0.14 ), P( 1.2, 0 ), P( - 1.2, 0 ) ], 0xf3f3ef ) );
+			for ( const e of [ - 1.2, 1.06 ] ) flat.push( quad( [ P( e, - 1.4 ), P( e + 0.14, - 1.4 ), P( e + 0.14, - 0.14 ), P( e, - 0.14 ) ], 0xf3f3ef ) );
+
+		}
+
+		if ( flat.length ) this.mesh( c, mergeGeometries( flat ), M.flat, false, 3 ).frustumCulled = false;
+		await idle();
+
+		// ---- tyre walls: three tyres high, black with white and red runs ----
+		const spots = [];
+		for ( const l of I.tyres || [] ) { let n = 0; for ( let i = 0; i + 3 < l.length; i += 2 ) { const ax = l[ i ], az = l[ i + 1 ], bx = l[ i + 2 ], bz = l[ i + 3 ], d = Math.hypot( bx - ax, bz - az ), m = Math.max( 1, Math.round( d / 0.68 ) ); for ( let q = 0; q < m; q ++, n ++ ) spots.push( [ ax + ( bx - ax ) * q / m, az + ( bz - az ) * q / m, [ 0x1b1b1c, 0xe9e9e4, 0x1b1b1c, 0xc3231c ][ Math.floor( n / 4 ) % 4 ] ] ); } }
+		if ( spots.length ) {
+
+			const mesh = new THREE.InstancedMesh( tyreStack( 3 ), M.tyre, spots.length ), m = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color();
+			mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true; mesh.userData.sh = 1;
+			spots.forEach( ( s, i ) => { const y = this.ground( s[ 0 ], s[ 1 ] ); m.compose( new THREE.Vector3( s[ 0 ], y, s[ 1 ] ), q.setFromAxisAngle( UP, hash( s[ 0 ], s[ 1 ] ) * 6.28 ), ONE ); mesh.setMatrixAt( i, m ); mesh.setColorAt( i, col.setHex( s[ 2 ] ) ); this.post( s[ 0 ], s[ 1 ], y, 0.6, 0.34 ); } );
+			c.group.add( mesh );
+
+		}
+
+		// ---- catch fences: posts 2.5 m apart, wire mesh between ----
+		const wire = [];
+		for ( const l of I.fences || [] ) for ( let i = 0; i + 3 < l.length; i += 2 ) {
+
+			const ax = l[ i ], az = l[ i + 1 ], bx = l[ i + 2 ], bz = l[ i + 3 ], ya = this.ground( ax, az ), yb = this.ground( bx, bz ), d = Math.hypot( bx - ax, bz - az );
+			solid.push( box( 0.07, 2.6, 0.07, ax, ya + 1.3, az, 0x8d9197 ) ); if ( i + 4 >= l.length ) solid.push( box( 0.07, 2.6, 0.07, bx, yb + 1.3, bz, 0x8d9197 ) );
+			const g = new THREE.BufferGeometry(); g.setAttribute( 'position', new THREE.Float32BufferAttribute( [ ax, ya + 0.1, az, bx, yb + 0.1, bz, bx, yb + 2.55, bz, ax, ya + 2.55, az ], 3 ) ); g.setAttribute( 'uv', new THREE.Float32BufferAttribute( [ 0, 0, d / 0.5, 0, d / 0.5, 5, 0, 5 ], 2 ) ); g.setIndex( [ 0, 1, 2, 0, 2, 3 ] ); g.computeVertexNormals(); wire.push( g );
+			this.post( ax, az, ya, 2.6, 0.12 ); this.post( ( ax + bx ) / 2, ( az + bz ) / 2, ya, 2.6, 0.12 );
+
+		}
+
+		if ( wire.length ) this.mesh( c, mergeGeometries( wire ), M.fence, false );
+		await idle();
+
+		// ---- advertising boards ----
+		const faces = [];
+		for ( const b of I.boards || [] ) {
+
+			const [ x, z, yaw, i ] = b, y = this.ground( x, z ), s = Math.sin( yaw ), co = Math.cos( yaw ), R = SPONSORS.length, r = Math.floor( hash( i, 3 ) * R );
+			const f = new THREE.PlaneGeometry( 4.2, 1.0 ), uv = f.attributes.uv;
+			for ( let k = 0; k < 4; k ++ ) uv.setY( k, k < 2 ? 1 - r / R : 1 - ( r + 1 ) / R );
+			f.rotateY( yaw ); f.translate( x, y + 0.75, z ); faces.push( f );
+			solid.push( local( [ box( 0.08, 1.25, 0.08, - 1.7, 0.62, - 0.07, 0x303236 ), box( 0.08, 1.25, 0.08, 1.7, 0.62, - 0.07, 0x303236 ), box( 4.2, 1.0, 0.03, 0, 0.75, - 0.03, 0x25272b ) ], x, y, z, yaw ) );
+			for ( let k = - 2; k <= 2; k ++ ) this.post( x + co * k * 0.9, z - s * k * 0.9, y, 1.3, 0.12 );
+
+		}
+
+		if ( faces.length ) this.mesh( c, mergeGeometries( faces ), M.boards, false );
+
+		// ---- braking boards: 150, 100, 50 ----
+		const br = [];
+		for ( const b of I.brake || [] ) {
+
+			const [ x, z, hd, m ] = b, y = this.ground( x, z ), yaw = Math.PI / 2 - hd + Math.PI, r = [ 150, 100, 50 ].indexOf( m ); // facing the cars that come
+			const f = new THREE.PlaneGeometry( 0.9, 0.5 ), uv = f.attributes.uv;
+			for ( let k = 0; k < 4; k ++ ) uv.setY( k, k < 2 ? 1 - r / 3 : 1 - ( r + 1 ) / 3 );
+			f.rotateY( yaw ); f.translate( x, y + 1.25, z ); br.push( f );
+			solid.push( box( 0.06, 1.5, 0.06, x, y + 0.75, z, 0x8d9197 ) ); this.post( x, z, y, 1.5, 0.1 );
+
+		}
+
+		if ( br.length ) this.mesh( c, mergeGeometries( br ), M.brake, false );
+
+		// ---- marshal posts: an orange and white hut on a plinth, a yellow flag on a stick ----
+		for ( const p of I.posts || [] ) {
+
+			const [ x, z, yaw ] = p, y = this.ground( x, z );
+			solid.push( local( [ box( 2.0, 0.25, 2.0, 0, 0.12, 0, 0x8f8f8a ), box( 1.7, 1.0, 1.7, 0, 0.75, 0, 0xf26a1b ), box( 0.08, 1.1, 0.08, - 0.8, 1.8, - 0.8, 0xe9e9e4 ), box( 0.08, 1.1, 0.08, 0.8, 1.8, - 0.8, 0xe9e9e4 ), box( 0.08, 1.1, 0.08, - 0.8, 1.8, 0.8, 0xe9e9e4 ), box( 0.08, 1.1, 0.08, 0.8, 1.8, 0.8, 0xe9e9e4 ), box( 2.0, 0.1, 2.0, 0, 2.4, 0, 0xe9e9e4 ),
+				box( 0.04, 1.6, 0.04, 0.7, 2.2, 0.95, 0x8d9197 ), box( 0.6, 0.4, 0.02, 0.4, 2.8, 0.95, 0xf2c200 ) ], x, y, z, yaw ) );
+			for ( const a of [ - 0.6, 0.6 ] ) for ( const b of [ - 0.6, 0.6 ] ) this.post( x + a, z + b, y, 2.4, 0.5 );
+
+		}
+
+		// ---- the start gantry ----
+		for ( const g of I.gantry || [] ) {
+
+			const [ x, z, y, hd, hw ] = g, yaw = Math.PI / 2 - hd, parts = []; // local +z along the lap
+			for ( const sx of [ - 1, 1 ] ) parts.push( box( 0.5, 6.6, 0.5, sx * hw, 3.3, 0, 0x2b2d31 ), box( 1.0, 0.4, 1.0, sx * hw, 0.2, 0, 0x8f8f8a ) );
+			parts.push( box( hw * 2 + 0.5, 0.2, 0.5, 0, 6.5, 0, 0x2b2d31 ), box( hw * 2 + 0.5, 0.2, 0.5, 0, 5.3, 0, 0x2b2d31 ) );
+			for ( let q = - Math.floor( hw ); q <= hw; q += 1.2 ) parts.push( box( 0.1, 1.2, 0.1, q, 5.9, 0, 0x2b2d31 ) );
+			parts.push( box( 2.8, 0.6, 0.3, 0, 4.9, - 0.2, 0x101012 ) );
+			for ( let i = 0; i < 5; i ++ ) parts.push( box( 0.32, 0.32, 0.12, - 1.1 + i * 0.55, 4.9, - 0.38, 0x7a1612 ) );
+			solid.push( local( parts, x, y, z, yaw ) );
+			const tex = canvasTex( 2048, 160, ( q, w, h ) => { q.fillStyle = '#111317'; q.fillRect( 0, 0, w, h ); for ( let i = 0; i < 8; i ++ ) for ( let j = 0; j < 4; j ++ ) { q.fillStyle = ( i + j ) % 2 ? '#f3f3ef' : '#111317'; q.fillRect( i * 40, j * 40, 40, 40 ); q.fillRect( w - 320 + i * 40, j * 40, 40, 40 ); } q.fillStyle = '#f2c200'; q.font = 'bold 104px Arial'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText( c.R.name + '  ·  TALLINN RACING', w / 2, h / 2 + 6, w - 720 ); } );
+			for ( const back of [ 0, 1 ] ) { const p = new THREE.PlaneGeometry( hw * 2 - 0.6, 1.0 ); p.rotateY( back ? 0 : Math.PI ); p.translate( 0, 5.9, back ? 0.27 : - 0.27 ); p.rotateY( yaw ); p.translate( x, y, z ); this.mesh( c, p, new THREE.MeshLambertMaterial( { map: tex } ), false ); }
+			const cs = Math.cos( yaw ), sn = Math.sin( yaw );
+			for ( const sx of [ - 1, 1 ] ) this.post( x + cs * sx * hw, z - sn * sx * hw, y, 6.6, 0.4 );
+
+		}
+
+		await idle();
+		// ---- the paddock: gravel pad, tents, transporters, a grandstand ----
+		for ( const p of I.pads || [] ) {
+
+			const [ A, B ] = p, pos = [], uv = [], idx = [], N = 6;
+			for ( let i = 0; i < A.length; i += 2 ) for ( let q = 0; q <= N; q ++ ) { const x = A[ i ] + ( B[ i ] - A[ i ] ) * q / N, z = A[ i + 1 ] + ( B[ i + 1 ] - A[ i + 1 ] ) * q / N; pos.push( x, this.ground( x, z ) + 0.03, z ); uv.push( x / 5, z / 5 ); }
+			for ( let i = 0; i + 1 < A.length / 2; i ++ ) for ( let q = 0; q < N; q ++ ) { const a = i * ( N + 1 ) + q, b = a + N + 1; idx.push( a, b, a + 1, a + 1, b, b + 1 ); }
+			const g = new THREE.BufferGeometry(); g.setAttribute( 'position', new THREE.Float32BufferAttribute( pos, 3 ) ); g.setAttribute( 'uv', new THREE.Float32BufferAttribute( uv, 2 ) ); g.setIndex( idx ); g.computeVertexNormals();
+			const m = this.mesh( c, g, M.pad, false, 2 ); m.material.side = THREE.DoubleSide;
+
+		}
+
+		const names = [];
+		for ( const t of I.tents || [] ) {
+
+			const [ x, z, yaw, ti ] = t, T = TEAMS[ ti ], y = this.ground( x, z ), w = 4.4, d = 6.2, parts = [];
+			const roof = new THREE.ConeGeometry( 1, 0.7, 4, 1 ).toNonIndexed(); roof.rotateY( Math.PI / 4 ); roof.scale( w / 1.4142, 1, d / 1.4142 ); roof.translate( 0, 2.6 + 0.35, 0 ); parts.push( paint( roof, T.a ) );
+			for ( const sx of [ - 1, 1 ] ) for ( const sz of [ - 1, 1 ] ) parts.push( box( 0.07, 2.6, 0.07, sx * w / 2, 1.3, sz * d / 2, 0xb9bcc0 ) );
+			parts.push( box( w, 0.34, 0.04, 0, 2.43, - d / 2, T.a ), box( 0.04, 0.34, d, - w / 2, 2.43, 0, T.a ), box( 0.04, 0.34, d, w / 2, 2.43, 0, T.a ) );
+			parts.push( box( w, 2.26, 0.03, 0, 1.13, - d / 2 + 0.02, 0xeeeeea ), box( 0.03, 2.26, d * 0.6, - w / 2 + 0.02, 1.13, - d * 0.2, 0xe4e4df ), box( 0.03, 2.26, d * 0.6, w / 2 - 0.02, 1.13, - d * 0.2, 0xe4e4df ) );
+			parts.push( box( w - 0.1, 0.03, d - 0.1, 0, 0.03, 0, 0x34363a ) );
+			parts.push( box( 0.95, 1.1, 0.5, - w / 2 + 0.7, 0.58, - d / 2 + 0.45, 0xc3231c ), box( 0.7, 0.95, 0.5, w / 2 - 0.6, 0.5, - d / 2 + 0.45, 0x25272b ) );
+			for ( let k = 0; k < 3; k ++ ) parts.push( box( 0.62, 0.22, 0.62, w / 2 - 0.55, 0.14 + k * 0.23, d / 2 - 0.9, 0x18181a ) ); // spare tyres
+			solid.push( local( parts, x, y, z, yaw ) );
+			const f = new THREE.PlaneGeometry( w - 0.1, 0.32 ), uv = f.attributes.uv, R = TEAMS.length;
+			for ( let k = 0; k < 4; k ++ ) uv.setY( k, k < 2 ? 1 - ti / R : 1 - ( ti + 1 ) / R );
+			f.translate( 0, 2.43, d / 2 + 0.03 ); f.rotateY( yaw ); f.translate( x, y, z ); names.push( f );
+			const s = Math.sin( yaw ), co = Math.cos( yaw ), L2 = ( lx, lz ) => [ x + co * lx + s * lz, z - s * lx + co * lz ];
+			for ( const sx of [ - 1, 1 ] ) for ( const sz of [ - 1, 1 ] ) { const [ px, pz ] = L2( sx * w / 2, sz * d / 2 ); this.post( px, pz, y, 2.6, 0.12 ); }
+			for ( let k = - 1.5; k <= 1.5; k += 1 ) { const [ px, pz ] = L2( k, - d / 2 ); this.post( px, pz, y, 2.2, 0.5 ); }
+
+		}
+
+		for ( const l of I.lorries || [] ) {
+
+			const [ x, z, yaw, ti ] = l, T = TEAMS[ ti ], y = this.ground( x, z ), len = 11, g = [], bl = len - 2.7, bc = - len / 2 + bl / 2, cc = len / 2 - 1.3;
+			g.push( box( 2.5, 2.7, bl, 0, 2.05, bc, T.a ), box( 2.52, 0.14, bl, 0, 0.62, bc, 0x2b2d31 ), box( 2.54, 0.12, bl, 0, 3.44, bc, 0xd9d9d3 ), box( 2.52, 0.3, bl * 0.92, 0, 1.3, bc, T.b ) );
+			g.push( box( 2.4, 2.2, 2.5, 0, 1.75, cc, 0xf1f1ee ), box( 2.2, 0.8, 0.06, 0, 2.45, len / 2 - 0.02, 0x14202c ), box( 2.4, 0.5, 0.4, 0, 0.9, len / 2 - 0.1, 0x2b2d31 ) );
+			for ( const sz of [ - len / 2 + 1.3, - len / 2 + 2.6, len / 2 - 1.2 ] ) for ( const sx of [ - 1, 1 ] ) g.push( box( 0.3, 1.0, 1.0, sx * 1.15, 0.5, sz, 0x151517 ) );
+			solid.push( local( g, x, y, z, yaw ) );
+			const R = TEAMS.length;
+			for ( const sx of [ - 1, 1 ] ) { const f = new THREE.PlaneGeometry( bl * 0.8, 0.6 ), uv = f.attributes.uv; for ( let k = 0; k < 4; k ++ ) uv.setY( k, k < 2 ? 1 - ti / R : 1 - ( ti + 1 ) / R ); f.rotateY( sx * Math.PI / 2 ); f.translate( sx * 1.27, 2.5, bc ); f.rotateY( yaw ); f.translate( x, y, z ); names.push( f ); }
+			const s = Math.sin( yaw ), co = Math.cos( yaw );
+			for ( let t = - len / 2 + 0.6; t < len / 2; t += 1.4 ) this.post( x + s * t, z + co * t, y, 3.4, 1.15 );
+
+		}
+
+		if ( names.length ) this.mesh( c, mergeGeometries( names ), M.teams, false );
+		for ( const sd of I.stands || [] ) {
+
+			// a scaffold grandstand: six rows stepping up away from the track, seats in the city's blue and white, a back wall
+			const [ x, z, yaw, len ] = sd, y = this.ground( x, z ), parts = [], ROWS = 6;
+			for ( let r = 0; r < ROWS; r ++ ) {
+
+				const zz = 1.6 - r * 0.85, yy = 0.5 + r * 0.42;
+				parts.push( box( len, 0.08, 0.8, 0, yy, zz, 0x9a9da1 ), box( len - 0.2, 0.34, 0.36, 0, yy + 0.22, zz - 0.15, r % 2 ? 0xf3f3ef : 0x0061a8 ) );
+				for ( let q = - len / 2; q <= len / 2 + 0.01; q += len / Math.round( len / 3.2 ) ) parts.push( box( 0.07, yy, 0.07, q, yy / 2, zz, 0x74777c ) );
+
+			}
+
+			parts.push( box( len, 1.3, 0.05, 0, 0.5 + ROWS * 0.42 + 0.3, 1.6 - ROWS * 0.85 + 0.3, 0x25272b ), box( len, 0.9, 0.05, 0, 0.55, 2.1, 0x0061a8 ) );
+			solid.push( local( parts, x, y, z, yaw ) );
+			const s = Math.sin( yaw ), co = Math.cos( yaw );
+			for ( let q = - len / 2; q <= len / 2; q += 1.3 ) for ( const lz of [ 2.0, 0.4, - 1.4, - 3.2 ] ) this.post( x + co * q + s * lz, z - s * q + co * lz, y, 3, 0.9 );
+
+		}
+
+		if ( solid.length ) this.mesh( c, mergeGeometries( solid ), M.vc );
+		await idle();
+
+		// ---- flags: the national and the city flag along the start, the teams' in the paddock ----
+		const FL = ( I.flags || [] ).map( f => ( { x: f[ 0 ], z: f[ 1 ], y: this.ground( f[ 0 ], f[ 1 ] ), code: f[ 2 ] === 'N' ? 'ee' : f[ 2 ] === 'T' ? 'tln' : f[ 2 ] === 'M' ? 't' + f[ 3 ] : f[ 3 ] % 2 ? 'tln' : 'ee', h: f[ 2 ] === 'M' ? 5.5 : 7 } ) );
+		const fg = buildFlags( FL );
+		if ( fg ) { c.group.add( fg ); for ( const f of FL ) this.post( f.x, f.z, f.y, f.h, 0.1 ); }
+
+		this.scene.add( c.group ); c.state = 2;
+		this.cars( c ); // on their own: the next piece of the circuit does not wait for car models
+
+	}
+
+	// ---- the rally cars under the tents: light parked copies, one at a time ----
+	async cars( c ) {
+
+		const idle = () => new Promise( r => setTimeout( r, 0 ) );
+		for ( const o of c.it.cars || [] ) {
+
+			const [ x, z, yaw, id ] = o;
+			const ok = await carLod( id );
+			if ( ! ok ) continue;
+			const car = buildStill( id, 0 ); if ( this.setEnv ) this.setEnv( car );
+			const y = this.ground( x, z );
+			car.root.position.set( x, y + 0.56 + 0.04, z ); car.root.rotation.y = yaw;
+			car.shadow.visible = false;
+			if ( this.warm ) try { await this.warm( car ); } catch {}
+			c.group.add( car.root );
+			const fx = Math.sin( yaw ), fz = Math.cos( yaw );
+			for ( const s of [ - 1.5, - 0.5, 0.5, 1.5 ] ) this.post( x + fx * s, z + fz * s, y, 1.4, 0.55 );
+			await idle();
+
+		}
+
+	}
+
+}

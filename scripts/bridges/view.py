@@ -4,6 +4,7 @@ from playwright.async_api import async_playwright
 PREFIX = sys.argv[1]; SPECS = sys.argv[2:]
 W, H = int(os.environ.get('VW', 1280)), int(os.environ.get('VH', 720))
 JS = """async ([spec, W, H]) => {
+ const WAITMS = __WAIT__;
  const g = window.__game, R = g.roads, top = spec.startsWith('top:');
  const a = spec.replace('top:', '').split(',').map(Number), x = a[0], z = a[1];
  const S = top ? a[2] : Math.max(300, a[2] * 2);
@@ -12,7 +13,7 @@ JS = """async ([spec, W, H]) => {
  const E = x + 542000, N = 6589000 - z;
  const ready = () => { const c = [...R.chunks.values()].filter(c => Math.abs(c.e0 + 125 - E) < S / 2 + 125 && Math.abs(c.n0 + 125 - N) < S / 2 + 125); return c.length && c.every(c => c.group); };
  for (let k = 0; k < 900 && !ready(); k++) await new Promise(r => setTimeout(r, 200));
- await new Promise(r => setTimeout(r, 6000));
+ await new Promise(r => setTimeout(r, WAITMS));
  for (let k = 0; k < 100; k++) { g.structures.update(x, z); if (g.structures.items.every(it => it.state !== 1)) break; await new Promise(r => setTimeout(r, 200)); }
  g.freeze = true;
  if (g.car) g.car.visible = !!window.__showCar;
@@ -41,7 +42,7 @@ async def main():
             if not await pg.evaluate("() => window.__game.inMenu || !!window.__game.spawning"): break
         if os.environ.get('PRE'): await pg.evaluate('p => { window.__pre = p }', os.environ['PRE'])
         for i, s in enumerate(SPECS):
-            url = await pg.evaluate(JS, [s, W, H])
+            url = await pg.evaluate(JS.replace('__WAIT__', os.environ.get('WAIT', '6000')), [s, W, H])
             open(f'{PREFIX}-{i}.jpg', 'wb').write(base64.b64decode(url.split(',')[1]))
             print('saved', f'{PREFIX}-{i}.jpg', s, flush=True)
         await b.close()

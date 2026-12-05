@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ParkedCars } from './parked.js';
 import { StreetNames } from './streetnames.js';
 import { chunkJson } from './packs.js';
+import CUT from './cuttings-data.json'; // rock cuttings read off the lidar (scripts/cuttings/laagna.py): Laagna tee's limestone walls
 import { paintFor, parkFor } from './paint.js';
 import { models, LENS, LENS_Z } from './props.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -119,6 +120,30 @@ export function textures() {
 		for ( let i = 0; i < 14; i ++ ) { x.fillStyle = `rgba(120,98,60,${ 0.08 + Math.random() * 0.14 })`; x.beginPath(); x.ellipse( Math.random() * s, Math.random() * s, 10 + Math.random() * 34, 8 + Math.random() * 20, Math.random() * 3, 0, 7 ); x.fill(); }
 
 	} );
+	// Lasnamäe limestone as it stands in the walls of the Laagna tee channel: flat beds a hand to half a metre thick, grey to
+	// warm buff, darker bedding joints, a few vertical joints that stop at a bed, rust and damp streaks. Tile: 8 m along, 8 m up.
+	TEX.pae = canvasTex( 512, 8, ( x, s ) => {
+
+		noise( x, s, '#a39d8d', 30, 5000, 2 );
+		let y = 0;
+		while ( y < s ) {
+
+			const h = 6 + Math.random() * 26, g = 138 + Math.random() * 46, w = 0.94 + Math.random() * 0.05;
+			x.fillStyle = `rgba(${ g },${ g * w },${ g * ( w - 0.09 ) },0.78)`; x.fillRect( 0, y, s, h );
+			// the bed's own grain and broken face
+			for ( let i = 0; i < h * 5; i ++ ) { x.fillStyle = `rgba(${ Math.random() < 0.5 ? '0,0,0' : '255,250,235' },${ Math.random() * 0.1 })`; x.fillRect( Math.random() * s, y + Math.random() * h, 4 + Math.random() * 30, 1 + Math.random() * 3 ); }
+			// vertical joints, each within its bed
+			for ( let i = 0, n = 2 + Math.random() * 5; i < n; i ++ ) { const jx = Math.random() * s; x.fillStyle = 'rgba(40,36,28,0.5)'; x.fillRect( jx, y, 1.5, h ); x.fillStyle = 'rgba(255,250,235,0.16)'; x.fillRect( jx + 1.5, y, 1.5, h ); }
+			// the bedding joint under it: a dark line with a lit edge below
+			x.fillStyle = 'rgba(38,34,27,0.62)'; x.fillRect( 0, y + h - 1.6, s, 1.6 );
+			x.fillStyle = 'rgba(255,250,235,0.14)'; x.fillRect( 0, y + h, s, 1.2 );
+			y += h;
+
+		}
+
+		for ( let i = 0; i < 7; i ++ ) { const sx = Math.random() * s, sy = Math.random() * s, g = x.createLinearGradient( 0, sy, 0, sy + 140 ); g.addColorStop( 0, `rgba(${ Math.random() < 0.5 ? '120,84,48' : '48,52,44' },0.2)` ); g.addColorStop( 1, 'rgba(0,0,0,0)' ); x.fillStyle = g; x.fillRect( sx, sy, 8 + Math.random() * 26, 140 ); }
+
+	} );
 	TEX.white = new THREE.Color( 0xf0f0ea );
 	return TEX;
 
@@ -157,6 +182,9 @@ export class Builder {
 		return this.p.length / 3 - 1;
 
 	}
+
+	// a vertex with its own texture coordinates (metres along and up a wall)
+	vu( x, y, z, u, v ) { this.p.push( x, y, z ); this.uv.push( u / this.rep, v / this.rep ); return this.p.length / 3 - 1; }
 
 	quad( a, b, c, d ) { this.i.push( a, b, c, a, c, d ); }
 
@@ -244,7 +272,9 @@ export class Builder {
 
 	}
 
-	polygon( flat, lift ) {
+	// side( x, z ): -1 / 1 for the two sides of a wall the surface must not climb (0: no wall near): a triangle with corners on
+	// both sides is left out
+	polygon( flat, lift, side = null, yAt = null ) {
 
 		const pts = [];
 		for ( let k = 0; k < flat.length; k += 2 ) pts.push( new THREE.Vector2( flat[ k ], flat[ k + 1 ] ) );
@@ -256,7 +286,7 @@ export class Builder {
 
 			const k = ( Math.round( a[ 0 ] * 100 ) + 2097152 ) * 4194304 + Math.round( a[ 1 ] * 100 ) + 2097152; // centimetre grid, as a number
 			let i = key.get( k );
-			if ( i === undefined ) { i = this.v( a[ 0 ], a[ 1 ], lift ); key.set( k, i ); }
+			if ( i === undefined ) { i = this.v( a[ 0 ], a[ 1 ], lift, yAt ); key.set( k, i ); }
 			return i;
 
 		};
@@ -266,7 +296,12 @@ export class Builder {
 		const split = ( a, b, c, depth ) => {
 
 			const ab = d2( a, b ), bc = d2( b, c ), ca = d2( c, a ), m = Math.max( ab, bc, ca );
-			if ( m < 36 || depth > 9 || idx.length > 60000 ) { idx.push( vid( a ), vid( c ), vid( b ) ); return; }
+			if ( m < 36 || depth > 9 || idx.length > 60000 ) {
+
+				if ( side ) { const sa = side( a[ 0 ], a[ 1 ] ), sb = side( b[ 0 ], b[ 1 ] ), sc = side( c[ 0 ], c[ 1 ] ); if ( Math.min( sa, sb, sc ) < 0 && Math.max( sa, sb, sc ) > 0 ) return; }
+				idx.push( vid( a ), vid( c ), vid( b ) ); return;
+
+			}
 			if ( m === ab ) { const q = mid( a, b ); split( a, q, c, depth + 1 ); split( q, b, c, depth + 1 ); }
 			else if ( m === bc ) { const q = mid( b, c ); split( a, b, q, depth + 1 ); split( a, q, c, depth + 1 ); }
 			else { const q = mid( c, a ); split( a, b, q, depth + 1 ); split( q, b, c, depth + 1 ); }
@@ -544,6 +579,9 @@ export class Roads {
 		world.barrier = ( p, n ) => this.barrier( p, n );
 		this.mats.tunnel =  new THREE.MeshLambertMaterial( { color: 0x8d8f8c, emissive: 0x23221f, side: THREE.DoubleSide } );
 		this.mats.rwall = new THREE.MeshLambertMaterial( { color: 0xb4b2ab, emissive: 0x34332f, side: THREE.DoubleSide } ); // retaining walls: light concrete
+		this.mats.pae = new THREE.MeshLambertMaterial( { map: T.pae, emissive: 0x1c1b18, side: THREE.DoubleSide } ); // limestone faces of a rock cutting
+		// the concrete shoulder between the outer lane and the rock
+		this.mats.verge = surfaceMat( T.asphalt, - 0.1, - 1 ); this.mats.verge.emissive.setHex( 0x3a3936 );
 		this.time = { value: 0 };
 
 	}
@@ -657,7 +695,7 @@ export class Roads {
 		const B = {
 			asphalt: new Builder( W, 4 ), parking: new Builder( W, 4 ), walk: new Builder( W, 4 ), paving: new Builder( W, 2.4 ), cobble: new Builder( W, 2 ),
 			gravel: new Builder( W, 3 ), sand: new Builder( W, 3.4 ), turf: new Builder( W, 3 ), kerb: new Builder( W, 1 ), mark: new Builder( W, 1 ), iron: new Builder( W, 1 ),
-			rail: new Builder( W, 1 ), sleeper: new Builder( W, 1 ), tunnel: new Builder( W, 3 ), rwall: new Builder( W, 3 ), wear: new Builder( W, 2 ),
+			rail: new Builder( W, 1 ), sleeper: new Builder( W, 1 ), tunnel: new Builder( W, 3 ), rwall: new Builder( W, 3 ), wear: new Builder( W, 2 ), pae: new Builder( W, 8 ), verge: new Builder( W, 4 ),
 		};
 		// junction lookup (this chunk); markings and kerbs stop short of junctions
 		const J = d.j || [], JS = 5;
@@ -933,7 +971,21 @@ export class Roads {
 		// wall the ground stays the terrain (a strip of cells seeded with no offset), so the bank does not spread onto the street
 		// beside it. The ground mesh (5 m) cannot show a wall, so for the picture the walled street's own cells do not shape the
 		// ground at all (c.vadj): it lies flat at the foot of the wall, and in a cutting it is cut away (mask) to show the floor.
-		const RW = d.rw && d.rw.length ? d.rw : null;
+		// Rock cuttings (CUT, per chunk: 12 numbers a segment, the map's 8 + the shoulder's width and the rock's top at both ends) are laid after
+		// the map's own walls: rw from index CUT0 on are those; SH holds their shoulders.
+		let RW = d.rw && d.rw.length ? d.rw : null, CUT0 = RW ? RW.length : 0, SH = null;
+		{
+
+			const X = CUT[ key ];
+			if ( X && X.length ) {
+
+				RW = RW ? RW.slice() : []; SH = [];
+				for ( let k = 0; k < X.length; k += 12 ) { for ( let q = 0; q < 8; q ++ ) RW.push( X[ k + q ] ); SH.push( X[ k + 8 ], X[ k + 9 ], X[ k + 10 ], X[ k + 11 ] ); }
+
+			}
+
+		}
+
 		let seedRW = null, seedY = null, corr = null, corrY = null, seedP = null, seedPY = null, seedPO = null;
 		if ( RW && LV[ 0 ] ) {
 
@@ -966,8 +1018,13 @@ export class Roads {
 				// bank) the ground is at the street's own level, for driving and for what lies on the ground
 				else band( ax, az, bx, bz, - 22, 0.3, ( q, x, z, o, t ) => {
 
-					if ( seedRW[ q ] ) return;
-					const own = V[ q ] !== V[ q ], yw = ay + ( by - ay ) * t, y = own ? ( o > - 16 ? yw : NaN ) : V[ q ];
+					// (a street up beside the cutting may have a map wall of its own, whose outside reaches down here: the cutting's floor wins)
+					if ( seedRW[ q ] ) { if ( k < CUT0 ) return; seedRW[ q ] = 0; }
+					// (a rock cutting: its shoulder and the edge of the lanes are floor; the median beyond the carriageway stays ground)
+					// A footpath or stairs coming down the rock to the shoulder (a bus stop) is in the street raster at its own
+					// height, half way up: within the shoulder it counts as floor too, or the ground stood there as a heap.
+					const sh = k >= CUT0 ? SH[ ( k - CUT0 ) / 2 ] + ( SH[ ( k - CUT0 ) / 2 + 1 ] - SH[ ( k - CUT0 ) / 2 ] ) * t : 0, yw = ay + ( by - ay ) * t;
+					const own = V[ q ] !== V[ q ] || ( k >= CUT0 && o > - ( sh + 0.8 ) && V[ q ] > yw + 0.6 ), y = own ? ( o > ( k >= CUT0 ? - ( sh + 6 ) : - 16 ) ? yw : NaN ) : V[ q ]; // 6 m on under the lanes: where the street is drawn narrower than mapped, no ground may show
 					if ( y !== y ) return;
 					// corr: 1 walled street (on a bank or beside a lower one), 2 in a cutting
 					if ( o > - 1.2 || Math.abs( y - fy ) > 0.8 ) { corr[ q ] = Math.max( corr[ q ], y < fy - 0.5 ? 2 : 1 ); corrY[ q ] = Math.min( corrY[ q ], fy ); }
@@ -1086,6 +1143,21 @@ export class Roads {
 				rwb.push( ax, az, bx, bz, Math.min( a0, b0 ), Math.max( a1, b1 ) );
 				const mx = ( ax + bx ) / 2, mz = ( az + bz ) / 2;
 				if ( mx < cx0 || mx >= cx0 + 250 || mz > cz1 || mz <= cz1 - 250 ) continue;
+				if ( k >= CUT0 ) {
+
+					// rock: the face from under the floor to the turf above, a ragged lip, and the shoulder from the rock to the lanes
+					const P = B.pae, dx = ( bx - ax ) / l, dz = ( bz - az ) / l, ua = ax * dx + az * dz, ub = ua + l;
+					const s0 = SH[ ( k - CUT0 ) / 2 ], s1 = SH[ ( k - CUT0 ) / 2 + 1 ], ta = Math.max( fy, SH[ ( k - CUT0 ) / 2 + 2 ] ) + 0.4, tb = Math.max( fy, SH[ ( k - CUT0 ) / 2 + 3 ] ) + 0.4; // the top follows the rock; the ground above is level along the segment
+					P.quad( P.vu( ax, ay - 0.6, az, ua, ay - 0.6 ), P.vu( bx, by - 0.6, bz, ub, by - 0.6 ), P.vu( bx, tb, bz, ub, tb ), P.vu( ax, ta, az, ua, ta ) );
+					P.quad( P.vu( ax, ta, az, ua, ta ), P.vu( bx, tb, bz, ub, tb ), P.vu( bx + lx * 1.3, fy - 0.2, bz + lz * 1.3, ub, tb + 1.3 ), P.vu( ax + lx * 1.3, fy - 0.2, az + lz * 1.3, ua, ta + 1.3 ) );
+					const F = B.verge;
+					F.quad( F.v( ax - lx * ( s0 + 5.5 ), az - lz * ( s0 + 5.5 ), 0.005, ay ), F.v( bx - lx * ( s1 + 5.5 ), bz - lz * ( s1 + 5.5 ), 0.005, by ), F.v( bx + lx * 0.05, bz + lz * 0.05, 0.005, by ), F.v( ax + lx * 0.05, az + lz * 0.05, 0.005, ay ) ); // runs on under the lanes, which are drawn over it
+					// rubble at the foot: a low slanted skirt
+					P.quad( P.vu( ax - lx * 0.45, ay + 0.02, az - lz * 0.45, ua, ay - 1 ), P.vu( bx - lx * 0.45, by + 0.02, bz - lz * 0.45, ub, by - 1 ), P.vu( bx, by + 0.4, bz, ub, by + 0.4 ), P.vu( ax, ay + 0.4, az, ua, ay + 0.4 ) );
+					continue;
+
+				}
+
 				const T = B.rwall, e = 0.05; // a hair longer, so segments meet on a bend
 				const ux = ( bx - ax ) / l * e, uz = ( bz - az ) / l * e;
 				for ( const [ o, top ] of [ [ 0.2, true ], [ - 0.2, false ] ] ) {
@@ -1140,16 +1212,56 @@ export class Roads {
 		yield; if ( ! c.alive ) return;
 		// ---- pass 2: what you see ----
 		// areas (parking, squares, traffic islands)
+		// A surface on the floor of a rock cutting: the base map knows no wall, its footways and carriageway surfaces run from
+		// the floor over the rock's edge to the ground above, and drawn in one piece they climbed the face as spikes. So a
+		// triangle with corners on both sides of a cutting wall is left out (the shoulder strip covers the floor at the foot).
+		const cutSide = ( x, z ) => {
+
+			let best = 0, bo = 12;
+			for ( let k = CUT0; k < RW.length; k += 8 ) {
+
+				const ax = RW[ k ], az = RW[ k + 1 ], bx = RW[ k + 3 ], bz = RW[ k + 4 ], l = Math.hypot( bx - ax, bz - az ) || 1, ux = ( bx - ax ) / l, uz = ( bz - az ) / l;
+				const t = ( ( x - ax ) * ux + ( z - az ) * uz ) / l;
+				if ( t < - 0.05 || t > 1.05 ) continue;
+				const o = ( x - ax ) * uz - ( z - az ) * ux;
+				if ( Math.abs( o ) < bo ) { bo = Math.abs( o ); best = o > 0.1 ? 1 : - 1; }
+
+			}
+
+			return best;
+
+		};
+
+		// Within 2.2 m of the foot of the rock the floor's height is taken from the wall itself: the height rasters are read
+		// with a blend between cells, which lifted a corner near the wall part of the way up the face.
+		const cutY = ( x, z ) => {
+
+			let y = NaN, bo = 2.2;
+			for ( let k = CUT0; k < RW.length; k += 8 ) {
+
+				const ax = RW[ k ], az = RW[ k + 1 ], bx = RW[ k + 3 ], bz = RW[ k + 4 ], l = Math.hypot( bx - ax, bz - az ) || 1, ux = ( bx - ax ) / l, uz = ( bz - az ) / l;
+				const t = ( ( x - ax ) * ux + ( z - az ) * uz ) / l;
+				if ( t < - 0.05 || t > 1.05 ) continue;
+				const o = ( x - ax ) * uz - ( z - az ) * ux;
+				if ( o <= 0.1 && - o < bo ) { bo = - o; y = RW[ k + 2 ] + ( RW[ k + 5 ] - RW[ k + 2 ] ) * Math.max( 0, Math.min( 1, t ) ); }
+
+			}
+
+			return y === y ? y : W.heightSmooth( x, z );
+
+		};
+
 		for ( const [ type, flat ] of d.a || [] ) {
 
 			if ( tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 
-			if ( type === 4 ) { B.asphalt.polygon( flat, 0.069 ); fillPoly( flat, 1 ); continue; } // between the two carriageways of one road
-			if ( type === 5 ) { B.walk.polygon( flat, 0.055 ); fillPoly( flat, 1 ); continue; } // asphalt footway (Tallinn base map)
-			if ( type === 6 ) { B.paving.polygon( flat, 0.06 ); fillPoly( flat, 2 ); continue; } // paved footway (Tallinn base map)
-			if ( type === 0 || type === 3 ) { B.parking.polygon( flat, type === 3 ? 0.074 : 0.05 ); fillPoly( flat, 1 ); }
-			else if ( type === 1 ) { B.paving.polygon( flat, 0.06 ); fillPoly( flat, 2 ); }
-			else { B.paving.polygon( flat, 0.06 ); fillPoly( flat, 2 ); } // traffic islands: drawn flat and driveable (they were 16 cm proud with no ground under them, so the car sank into them)
+			const fy = SH ? cutSide : null, cy = SH ? cutY : null;
+			if ( type === 4 ) { B.asphalt.polygon( flat, 0.069, fy, cy ); fillPoly( flat, 1 ); continue; } // between the two carriageways of one road
+			if ( type === 5 ) { B.walk.polygon( flat, 0.055, fy, cy ); fillPoly( flat, 1 ); continue; } // asphalt footway (Tallinn base map)
+			if ( type === 6 ) { B.paving.polygon( flat, 0.06, fy, cy ); fillPoly( flat, 2 ); continue; } // paved footway (Tallinn base map)
+			if ( type === 0 || type === 3 ) { B.parking.polygon( flat, type === 3 ? 0.074 : 0.05, fy, cy ); fillPoly( flat, 1 ); }
+			else if ( type === 1 ) { B.paving.polygon( flat, 0.06, fy, cy ); fillPoly( flat, 2 ); }
+			else { B.paving.polygon( flat, 0.06, fy, cy ); fillPoly( flat, 2 ); } // traffic islands: drawn flat and driveable (they were 16 cm proud with no ground under them, so the car sank into them)
 
 		}
 
@@ -1225,11 +1337,12 @@ export class Roads {
 
 			if ( ! SW ) continue;
 			const { v: V, i: I, e: EG } = SW, base = P.p.length / 3;
-			for ( let k = 0; k < V.length; k += 2 ) P.v( V[ k ], V[ k + 1 ], RAISE + 0.07 );
+			for ( let k = 0; k < V.length; k += 2 ) P.v( V[ k ], V[ k + 1 ], RAISE + 0.07, SH ? cutY : null );
 			for ( let k = 0; k < I.length; k += 3 ) {
 
 				const a = I[ k ], b = I[ k + 1 ], q = I[ k + 2 ];
 				if ( lanesSeg.length && inLane( ( V[ a * 2 ] + V[ b * 2 ] + V[ q * 2 ] ) / 3, ( V[ a * 2 + 1 ] + V[ b * 2 + 1 ] + V[ q * 2 + 1 ] ) / 3 ) ) continue;
+				if ( SH ) { const s0 = cutSide( V[ a * 2 ], V[ a * 2 + 1 ] ), s1 = cutSide( V[ b * 2 ], V[ b * 2 + 1 ] ), s2 = cutSide( V[ q * 2 ], V[ q * 2 + 1 ] ); if ( Math.min( s0, s1, s2 ) < 0 && Math.max( s0, s1, s2 ) > 0 ) continue; } // not up the face of a rock cutting
 				const cr = ( V[ b * 2 ] - V[ a * 2 ] ) * ( V[ q * 2 + 1 ] - V[ a * 2 + 1 ] ) - ( V[ b * 2 + 1 ] - V[ a * 2 + 1 ] ) * ( V[ q * 2 ] - V[ a * 2 ] );
 				if ( cr < 0 ) P.i.push( base + a, base + b, base + q ); else P.i.push( base + a, base + q, base + b );
 				// raster: paving, raised (cells a street already holds stay street)
@@ -1635,7 +1748,7 @@ export class Roads {
 		}
 
 		yield; if ( ! c.alive ) return;
-		const order = { parking: 1, walk: 1, iron: 5, gravel: 1, sand: 1, turf: 1, paving: 2, cobble: 2, asphalt: 3, wear: 4, kerb: 4, mark: 5, rail: 5, sleeper: 2, tunnel: 4, rwall: 4 };
+		const order = { parking: 1, walk: 1, iron: 5, gravel: 1, sand: 1, turf: 1, paving: 2, cobble: 2, asphalt: 3, wear: 4, kerb: 4, mark: 5, rail: 5, sleeper: 2, tunnel: 4, rwall: 4, pae: 4, verge: 2 };
 		for ( const k in B ) {
 			if ( tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 

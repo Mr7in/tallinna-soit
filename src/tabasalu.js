@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { buildCar, carModelsReady } from './car.js';
 import { coneGeometry } from './airport.js';
 import { layout, at, headingAt, STEP, HALF, PAVED, ISLANDS } from './tabasalu-layout.js';
+import { buildFlags, tickFlags } from './flags.js';
 
 // Tabasalu kardirada (Harku tee 67): the karting circuit as a mode and as a place to drive around.
 //   - the circuit "Tabasalu kardirada" joins the circuits (about 1 km, 7 corners, forward and reverse)
@@ -257,6 +258,7 @@ export class Tabasalu {
 		this.buildGantry(); this.buildBoards(); this.buildPoles(); await idle();
 		this.buildTents(); await idle();
 		this.buildLorries(); this.buildCabin(); this.buildIslands(); await idle();
+		this.buildFlagRow();
 		try { await carModelsReady; await this.buildCars(); } catch ( e ) { console.warn( 'tabasalu cars', e ); }
 		// the circuit's heights now come from the loaded terrain
 		if ( this.T ) { const P = this.T.pts; for ( let i = 0; i < P.length; i += 3 ) P[ i + 2 ] = + W.height( P[ i ], P[ i + 1 ] ).toFixed( 2 ); }
@@ -556,6 +558,27 @@ export class Tabasalu {
 	}
 
 	mesh( geo, mat ) { const m = new THREE.Mesh( geo, mat ); m.castShadow = true; m.receiveShadow = true; m.userData.sh = 1; return m; }
+
+	// ---------- flags along the start straight (Martin, 5 Dec 2026): Harku vald's own first (the track is in Harku, not in Tallinn),
+	// then Estonia and the neighbours round the Baltic, then the game's racing teams ----------
+	buildFlagRow() {
+
+		const L = this.L, T = L.T, s = L.start, CODES = [ 'harku', 'ee', 'lv', 'lt', 'fi', 'se', 'dk', 'no', 'pl', 't0', 't1', 't2', 't3', 't4', 't5', 't6', 't7', 't8', 't9' ];
+		// the start's place on the lap, and the side the paddock is on
+		let i0 = 0, bd = 1e9;
+		for ( let i = 0; i < T.n; i ++ ) { const d = ( T.P[ i ][ 0 ] - s.x ) ** 2 + ( T.P[ i ][ 1 ] - s.z ) ** 2; if ( d < bd ) { bd = d; i0 = i; } }
+		const side = this.inPaved( ...at( T, i0, 22 ) ) ? 1 : - 1, list = [];
+		CODES.forEach( ( code, k ) => {
+
+			const i = i0 + ( k - ( CODES.length - 1 ) / 2 ) * 2.2;
+			const [ x, z ] = at( T, i, side * ( HALF + 3.4 ) ), y = this.ground( x, z );
+			list.push( { x, z, y, code, h: 7 } ); this.post( x, z, y, 7, 0.1 );
+
+		} );
+		const g = buildFlags( list );
+		if ( g ) this.group.add( g );
+
+	}
 
 	// ---------- advertising boards and floodlights ----------
 	buildBoards() {

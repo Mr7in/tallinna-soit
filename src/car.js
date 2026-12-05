@@ -1013,7 +1013,8 @@ export function buildCar( id = 'rally', colorIndex = 0, opt = {} ) {
 // The street cars standing in car parks around town are light copies (public/models/lod/<id>.glb, scripts/models/build-lod.mjs):
 // the whole car in one piece, a tenth to a third of the triangles, 3 to 15 draw calls instead of 45 to 90. No wheels that
 // turn, no lamp glows, no flames, nothing to compute when one appears: clone, paint, place.
-export const LOD_CARS = new Set( [ 'touring', 'golf2', 'm5e39', 'm3e36', 'rs2', 'coupe', 'sierra', 'zx', 'porsche', 'rally', 'evo', 'supra' ] );
+export const LOD_CARS = new Set( [ 'touring', 'golf2', 'm5e39', 'm3e36', 'rs2', 'coupe', 'sierra', 'zx', 'porsche', 'rally', 'evo', 'supra',
+	'celica', 'gryaris', 'fiesta', 'delta', 'pikes' ] ); // the last five only stand in the circuits' paddocks (src/raceway.js)
 const LODS = {}, lodLoading = {};
 export function carLod( id ) {
 
