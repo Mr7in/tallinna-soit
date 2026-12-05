@@ -549,6 +549,7 @@ export class Roads {
 		this.falling = [];
 		this.t = 0;
 		this.radius = 2;
+		this.fence = 1; this.propRing = 9; // street furniture detail (propLod)
 		this.asked = new Set(); // chunks waiting in the job queue to be started
 		this.keep = new Set();
 		this.onPropFall = null;
@@ -619,7 +620,9 @@ export class Roads {
 
 		// New chunks are started and old ones let go through the world's job queue, nearest first:
 		// a whole row of them at a district border is spread over several frames.
+		const moved = cx !== this.cx || cy !== this.cy;
 		this.keep = keep; this.cx = cx; this.cy = cy;
+		if ( moved ) this.propLod();
 		fresh.sort( ( a, b ) => a[ 0 ] - b[ 0 ] );
 		for ( const [ , key ] of fresh ) {
 
@@ -1880,10 +1883,36 @@ export class Roads {
 		this.names.build( c );
 		yield; if ( ! c.alive ) return;
 		this.group.add( g );
+		this.propLod( c );
 		const wc = W.chunks.get( key );
 		if ( wc ) W.cullTrees( wc );
 		yield; if ( ! c.alive ) return;
 		W.resinkGround( ox - 5, oz - N - 5, ox + N + 5, oz + 5 );
+
+	}
+
+	// Street furniture by distance (quality.js): a picket fence panel is 120 triangles a metre and there are thousands of
+	// metres of them in a chunk (0.8 M triangles around the car, the biggest single item of a frame on a weak GPU).
+	// Pickets are drawn within one chunk of the car (`fence` 1) or nowhere (0); further out, and on the low tiers, the panel
+	// is a post and one board (24 triangles, same colours, same matrices). Chunks beyond `propRing` draw no furniture.
+	propLod( one ) {
+
+		if ( this.cx === undefined ) return;
+		const M = models();
+		for ( const c of one ? [ one ] : this.chunks.values() ) {
+
+			if ( ! c.group ) continue;
+			const ring = Math.max( Math.abs( c.kx - this.cx ), Math.abs( c.ky - this.cy ) );
+			for ( const o of c.group.children ) {
+
+				const type = o.userData.prop;
+				if ( type === undefined ) continue;
+				o.visible = ring <= this.propRing;
+				if ( type === 9 ) { const geo = M[ this.fence && ring <= 1 ? 9 : 'fenceLow' ][ 0 ]; if ( o.geometry !== geo ) o.geometry = geo; }
+
+			}
+
+		}
 
 	}
 
@@ -1915,6 +1944,7 @@ export class Roads {
 			const list = byType[ type ];
 			const im = new THREE.InstancedMesh( M[ type ][ 0 ], M.mat, list.length );
 			im.userData.sh = 1; // street furniture: no shadow casting (cheap shadow pass)
+			im.userData.prop = + type;
 			list.forEach( ( p, i ) => {
 
 				p.mesh = im; p.slot = i; p.chunk = c;
@@ -1943,7 +1973,7 @@ export class Roads {
 				c.lenses = LENS.map( ( [ y ] ) => {
 
 					const lm = new THREE.InstancedMesh( M.lens, M.lensMat, sig.length );
-					lm.userData.y = y;
+					lm.userData.y = y; lm.userData.prop = 2;
 					sig.forEach( ( p, i ) => lm.setMatrixAt( i, this.lensMatrix( p, y, m4 ) ) );
 					lm.computeBoundingSphere();
 					g.add( lm );
@@ -2004,7 +2034,7 @@ export class Roads {
 		} );
 		const hm = new THREE.InstancedMesh( M.head, M.mat, heads.length );
 		heads.forEach( ( h, i ) => hm.setMatrixAt( i, this.matrix( h, m4 ) ) );
-		for ( const im of [ mast, arm, hm ] ) { im.userData.sh = 1; im.computeBoundingSphere(); g.add( im ); }
+		for ( const im of [ mast, arm, hm ] ) { im.userData.sh = 1; im.userData.prop = 2; im.computeBoundingSphere(); g.add( im ); }
 		c.armMeshes = { mast, arm, hm, heads };
 		return heads;
 

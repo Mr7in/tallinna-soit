@@ -58,7 +58,8 @@ export class Foliage {
 
 	}
 
-	setDetail( tablet ) { this.R = tablet ? 80 : 130; this.max = tablet ? 260 : 650; }
+	// how far and how many (the graphics tier sets it, also while driving; `max` is only the size of the instance buffers)
+	setDetail( R, cap ) { this.R = R; this.cap = Math.min( this.max, cap ); this.last = null; }
 
 	async load( url = './models/trees.glb' ) {
 
@@ -139,7 +140,8 @@ export class Foliage {
 		}
 
 		let thr = R2;
-		if ( cand.length > this.max ) { cand.sort( ( a, b ) => a.d2 - b.d2 ); thr = cand[ this.max ].d2; cand.length = this.max; }
+		const cap = this.cap ?? this.max;
+		if ( cand.length > cap ) { cand.sort( ( a, b ) => a.d2 - b.d2 ); thr = cap ? cand[ cap ].d2 : 0; cand.length = cap; }
 		this.sel = cand;
 		hide.value.set( x, z, thr, 1 );
 		this.write();

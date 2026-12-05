@@ -33,6 +33,7 @@ import { Raceway } from './raceway.js';
 import { tickKnock } from './knock.js';
 import { applyPoi } from './poi.js';
 import { telemetry, track } from './telemetry.js';
+import { TIERS, TIER_NAMES, gpuName, guessTier, Governor } from './quality.js';
 
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
@@ -91,7 +92,9 @@ const S = {
 	// setting moved everyone onto that default once.
 	aid: store.get( 'aidv', 0 ) >= 2 ? store.get( 'aid', { ...ASSIST_PRESETS.pro } ) : { ...ASSIST_PRESETS.pro },
 	place: 0, // the game always opens at Kristiine
-	detail: store.get( 'detail', isTouch ? 2 : 3 ),
+	// graphics: 'auto' (the governor picks and moves the tier, quality.js) or a tier 0..4 fixed by hand
+	gfx: store.get( 'gfx', 'auto' ),
+	detail: 2, // the tier in use (set below)
 	cam: 0,
 	muted: false,
 	sfx: store.get( 'sfx', 1 ),
@@ -108,6 +111,10 @@ const S = {
 	tune: store.get( 'tune', {} ), // the player's car setups for the Jolt model, per car id (carsetup.js)
 };
 if ( ! [ 'classic', 'jolt', 'wreck' ].includes( S.phys ) ) S.phys = 'classic';
+// Where this device starts: the tier it settled on last time, else a guess from the graphics chip's name.
+const GPU = gpuName();
+if ( S.gfx !== 'auto' && ! TIERS[ S.gfx ] ) S.gfx = 'auto';
+{ const kept = store.get( 'gfxtier', null ); S.detail = S.gfx !== 'auto' ? S.gfx : TIERS[ kept ] ? kept : guessTier( GPU, isTouch ); }
 // the old on/off sound switch became two levels (game sound, music): "off" there means both at zero
 if ( store.get( 'muted', false ) ) { S.sfx = 0; S.music = 0; store.set( 'sfx', 0 ); store.set( 'music', 0 ); store.set( 'muted', false ); }
 if ( isTouch && store.get( 'fpsv', 0 ) < 1 ) { store.set( 'fps', 60 ); store.set( 'fpsv', 1 ); }
@@ -155,7 +162,7 @@ fitUI();
 
 
 // ---------- renderer / scene ----------
-const renderer = new THREE.WebGLRenderer( { canvas: $( 'c' ), antialias: true, powerPreference: 'high-performance' } );
+const renderer = new THREE.WebGLRenderer( { canvas: $( 'c' ), antialias: TIERS[ S.detail ].aa, powerPreference: 'high-performance' } );
 renderer.setSize( innerWidth, innerHeight );
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 // Only the light (phone) path draws straight to the screen; there the materials' own tone curve is the same ACES fit the
@@ -237,7 +244,7 @@ const _cineO = new THREE.Vector3(), _cineD = new THREE.Vector3(); // the viewpoi
 camera.layers.enable( 2 );
 
 // ---------- the look: full resolution, 4x MSAA, filmic tone curve, a light summer grade ----------
-const lookRT = new THREE.WebGLRenderTarget( 1, 1, { type: THREE.HalfFloatType, samples: 4 } );
+const lookRT = new THREE.WebGLRenderTarget( 1, 1, { type: THREE.HalfFloatType, samples: TIERS[ S.detail ].msaa || 4 } );
 const postScene = new THREE.Scene(), postCam = new THREE.OrthographicCamera( - 1, 1, 1, - 1, 0, 1 );
 const postMat = new THREE.ShaderMaterial( {
 	depthTest: false, depthWrite: false,
@@ -629,7 +636,8 @@ const OPTS = {
 	tacho: { label: 'Tahhomeeter', values: [ 0, 1 ], names: [ 'Analoog', 'Digiriba' ], get: () => S.tacho, set: v => { S.tacho = v; store.set( 'tacho', v ); applyTacho(); } },
 	lang: { label: 'Keel', values: [ 'et', 'en' ], names: [ 'Eesti', 'English' ], get: () => getLang(), set: v => { setLang( v ); applyLang(); } },
 	fps: { label: 'Kaadrilimiit', values: [ 0, 120, 60 ], names: [ 'Piiramata', '120', '60' ], get: () => S.fps, set: v => { S.fps = v; store.set( 'fps', v ); } },
-	detail: { label: 'Graafika', values: [ 2, 3 ], names: [ 'Kerge', 'Täis' ], get: () => S.detail, set: v => { S.detail = v; store.set( 'detail', v ); applyDetail(); } },
+	// Auto: the governor (quality.js) moves the tier to hold 60 FPS; the row shows the tier in use ("Auto · Madal")
+	detail: { label: 'Graafika', values: [ 'auto', 0, 1, 2, 3, 4 ], get names() { return [ t( 'Auto' ) + ' · ' + t( TIER_NAMES[ S.detail ] ), ...TIER_NAMES ]; }, get: () => S.gfx, set: v => { S.gfx = v; store.set( 'gfx', v ); governor.cap = 0; governor.trial = null; if ( v !== 'auto' ) setTier( v, 'hand' ); else { const k = store.get( 'gfxtier', null ); setTier( TIERS[ k ] ? k : guessTier( GPU, isTouch ), 'hand' ); governor.settle( 2 ); } } },
 	sfx: { label: 'Mänguheli', values: [ 0, 0.25, 0.5, 0.75, 1 ], names: [ 'Väljas', '25%', '50%', '75%', '100%' ], get: () => S.sfx, set: v => { S.sfx = v; store.set( 'sfx', v ); audio.unlock(); audio.sfxLevel(); } },
 	music: { label: 'Muusika', values: [ 0, 0.25, 0.5, 0.75, 1 ], names: [ 'Väljas', '25%', '50%', '75%', '100%' ], get: () => S.music, set: v => { S.music = v; store.set( 'music', v ); audio.unlock(); audio.musicLevel(); } },
 };
@@ -707,7 +715,7 @@ function applyTune() {
 }
 
 // How each option is drawn: cyc = value with arrows, seg = every value as a button, sw = colour chips, slider = a volume slider.
-const UI = { phys: 'seg', aid: 'seg', abs: 'seg', tc: 'seg', esc: 'seg', steer: 'seg', brake: 'seg', box: 'seg', car: 'cyc', color: 'sw', rim: 'sw', height: 'seg', exhaust: 'seg', place: 'cyc', cam: 'seg', tacho: 'seg', fps: 'seg', detail: 'seg', sfx: 'slider', music: 'slider' };
+const UI = { phys: 'seg', aid: 'seg', abs: 'seg', tc: 'seg', esc: 'seg', steer: 'seg', brake: 'seg', box: 'seg', car: 'cyc', color: 'sw', rim: 'sw', height: 'seg', exhaust: 'seg', place: 'cyc', cam: 'seg', tacho: 'seg', fps: 'seg', detail: 'cyc', sfx: 'slider', music: 'slider' };
 const muteMem = {};
 const pctText = v => v <= 0 ? t( 'Väljas' ) : Math.round( v * 100 ) + '%';
 
@@ -2805,7 +2813,7 @@ function trackStart() {
 	const day = new Date().toISOString().slice( 0, 10 );
 	if ( store.get( 'evday', '' ) === day ) return;
 	store.set( 'evday', day );
-	const snap = { car: S.car, phys: S.phys, aid: presetOf( S.aid ), box: S.aid.box, cam: S.cam, tacho: S.tacho, fps: S.fps, detail: S.detail, sfx: S.sfx, music: S.music, shuffle: audio.shuffle, exhaust: S.exhaust, height: S.height, signedin: !! account.user };
+	const snap = { car: S.car, phys: S.phys, aid: presetOf( S.aid ), box: S.aid.box, cam: S.cam, tacho: S.tacho, fps: S.fps, detail: S.detail, gfx: S.gfx, gpu: GPU.replace( /^ANGLE \(|, D3D.*$|Direct3D.*$/g, '' ).slice( 0, 60 ), sfx: S.sfx, music: S.music, shuffle: audio.shuffle, exhaust: S.exhaust, height: S.height, signedin: !! account.user };
 	for ( const k in snap ) track( 'daily', k, snap[ k ] );
 
 }
@@ -3774,13 +3782,15 @@ function updateStreet( dt ) {
 }
 
 // ---------- frame rate: counter, and render resolution that follows the device ----------
-const PIXEL_CAP = isTouch ? 2.2e6 : 3.7e6; // rendered pixels (desktop: the scene is drawn with 4x MSAA into a float target)
-const maxPR = () => Math.min( window.devicePixelRatio, isTouch ? 1.5 : 1.75, Math.sqrt( PIXEL_CAP / ( innerWidth * innerHeight ) ) );
-// The floor: a phone never goes below 0.9 (0.55 turned the picture to mush and did not cure the stutter, which was never
-// the GPU), a computer not below 80 % of its best.
-const minPR = () => Math.min( MAX_PR, isTouch ? 0.9 : MAX_PR * 0.8 );
+// The range comes from the graphics tier (quality.js): a pixel budget and a ceiling, and a floor below which the tier
+// itself is the thing to change (the governor steps a tier down once the resolution sits on the floor and 60 is not held).
+const maxPR = () => { const q = TIERS[ S.detail ]; return Math.min( window.devicePixelRatio, q.prMax, Math.sqrt( q.px / ( innerWidth * innerHeight ) ) ); };
+// The floor: a phone on its own path never goes below 0.9 (0.55 turned the picture to mush and did not cure the stutter,
+// which was never the GPU), the full look not below 80 % of its best; the two low tiers go to 0.5 / 0.6 of a CSS pixel.
+const minPR = () => { const q = TIERS[ S.detail ]; return Math.min( MAX_PR, q.id >= 3 ? MAX_PR * 0.8 : q.id === 2 && isTouch ? 0.9 : q.prMin ); };
 let MAX_PR = maxPR();
 let pr = Math.min( MAX_PR, isTouch ? 1.25 : 1.75 ), slowN = 0, fpsN = 0, fpsT = 0, fpsAvg = 60, adaptT = 0;
+function setPR( v ) { v = Math.max( 0.3, v ); if ( Math.abs( v - pr ) < 0.01 ) return; pr = v; renderer.setPixelRatio( pr ); renderer.setSize( innerWidth, innerHeight ); }
 const adaptDt = [];
 renderer.setPixelRatio( pr );
 function frameStats( dt, playing ) {
@@ -3796,6 +3806,7 @@ function frameStats( dt, playing ) {
 
 	}
 
+	governor.frame( dt, playing );
 	if ( ! playing ) { adaptT = 0; adaptDt.length = 0; return; }
 	adaptT += dt; adaptDt.push( dt );
 	if ( adaptT < 1.5 ) return;
@@ -3810,7 +3821,7 @@ function frameStats( dt, playing ) {
 	if ( f < 54 ) { np = Math.max( minPR(), pr - ( f < 40 ? 0.15 : 0.08 ) ); slowN = 2; }
 	else if ( f > 58.5 && -- slowN < 0 ) np = Math.min( MAX_PR, pr + 0.1 );
 	np = Math.min( np, MAX_PR );
-	if ( Math.abs( np - pr ) > 0.01 ) { pr = np; renderer.setPixelRatio( pr ); renderer.setSize( innerWidth, innerHeight ); }
+	setPR( np );
 
 }
 
@@ -3836,7 +3847,7 @@ function tagOne( o ) {
 		o.receiveShadow = true;
 		// light graphics: the thousands of instanced props, trees and parked cars cast no shadow (each caster is drawn a
 		// second time into the shadow map); buildings, the streets' solid parts and the cars still do
-		if ( o.isInstancedMesh ? ! lite : m.isMeshStandardMaterial ) o.castShadow = true;
+		if ( o.isInstancedMesh ) { o.userData.tgc = 1; o.castShadow = ! lite; } else if ( m.isMeshStandardMaterial ) o.castShadow = true;
 
 	}
 
@@ -3918,26 +3929,71 @@ canvasEl.addEventListener( 'wheel', e => { if ( photo ) { e.preventDefault(); ph
 // ---------- start ----------
 function applyDetail() {
 
-	const d = S.detail;
-	setLite( d === 2 );
-	world.radius = d;
-	roads.radius = d === 2 ? 1 : 2;
-	roads.parked.phone = d === 2;
-	cityCars.max = d === 2 ? 2 : 5;
+	const q = TIERS[ S.detail ], light = q.id <= 2;
+	if ( ! q.lite && lookRT.samples !== q.msaa ) { lookRT.samples = q.msaa; lookRT.dispose(); }
+	setLite( q.lite );
+	world.radius = q.world;
+	world.crown = q.crown; world.treeLod();
+	world.foliage.setDetail( q.foliage[ 0 ], q.foliage[ 1 ] );
+	roads.radius = q.roads;
+	roads.fence = q.fence; roads.propRing = q.propRing; roads.propLod();
+	roads.parked.phone = q.parked;
+	cityCars.max = q.cityCars;
 	roads.parked.clear = vehicle.pos;
-	facades.radius = d === 2 ? 170 : 400; // photos stay on the walls further out, so the change to drawn walls happens in the distance
-	facades.sharp = d !== 2; // the sharpening costs four extra texture reads: computers only
-	facades.maxTex = d === 2 ? 512 : 4096; // photo facades at full resolution on computers; phones a quarter of the pixels (upload + mipmaps)
-	facades.lite = d === 2;
-	scene.fog.far = d === 2 ? 850 : 1250;
-	scene.fog.near = d === 2 ? 300 : 450;
-	const sz = d === 2 ? 1024 : 2048, ext = d === 2 ? 55 : 85;
-	if ( sun.shadow.map ) { sun.shadow.map.dispose(); sun.shadow.map = null; }
-	sun.shadow.mapSize.set( sz, sz );
-	Object.assign( sun.shadow.camera, { left: - ext, right: ext, top: ext, bottom: - ext, near: 50, far: 600 } );
-	sun.shadow.camera.updateProjectionMatrix();
+	facades.radius = q.facR; // photos stay on the walls further out, so the change to drawn walls happens in the distance (below zero: no photos)
+	facades.sharp = ! light; // the sharpening costs four extra texture reads: the full look only
+	facades.maxTex = q.facTex; // photo facades at full resolution on computers; phones a quarter of the pixels (upload + mipmaps)
+	facades.lite = light;
+	scene.fog.near = q.fog[ 0 ]; scene.fog.far = q.fog[ 1 ];
+	// shadows: none at all on the lowest tier (the shadow pass draws every caster a second time: 0.9 M triangles a frame
+	// around Kristiine), else the tier's map size and reach. The blob under the car stays either way.
+	const on = q.shadow > 0;
+	if ( sun.castShadow !== on ) sun.castShadow = on;
+	if ( on ) {
+
+		const sz = q.shadow, ext = q.shadowExt;
+		if ( sun.shadow.mapSize.x !== sz || sun.shadow.camera.right !== ext ) {
+
+			if ( sun.shadow.map ) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+			sun.shadow.mapSize.set( sz, sz );
+			Object.assign( sun.shadow.camera, { left: - ext, right: ext, top: ext, bottom: - ext, near: 50, far: 600 } );
+			sun.shadow.camera.updateProjectionMatrix();
+
+		}
+
+	}
+
+	// instanced things (trees, props) cast only in the full look; fix the ones tagged under another tier
+	scene.traverse( o => { if ( o.userData.tgc ) o.castShadow = ! lite; } );
+	telemetry.tier = q.id;
 
 }
+
+// Change the graphics tier while the game runs: by hand (settings) or by the governor ('down', 'up', 'back').
+function setTier( v, why ) {
+
+	v = Math.max( 0, Math.min( TIERS.length - 1, v ) );
+	if ( v === S.detail ) return;
+	S.detail = v;
+	if ( why !== 'hand' ) store.set( 'gfxtier', v );
+	applyDetail();
+	MAX_PR = maxPR();
+	setPR( Math.max( minPR(), Math.min( MAX_PR, pr ) ) );
+	slowN = 0; adaptT = 0; adaptDt.length = 0;
+	governor.settle();
+	track( 'tier', String( v ), why, Math.round( fpsAvg ), 0 );
+	if ( why !== 'hand' ) { toast( t( 'Graafika' ) + ': ' + t( TIER_NAMES[ v ] ) ); refreshUI(); }
+
+}
+
+const governor = new Governor( {
+	get: () => S.detail, set: setTier, store,
+	pr: () => ( { pr, min: minPR(), max: MAX_PR } ),
+	auto: () => S.gfx === 'auto',
+	calm: () => ! game.run,
+	top: isTouch ? 2 : 4,
+	onCap: f => track( 'tier', 'cap' + f, GPU.slice( 0, 60 ), Math.round( fpsAvg ), 0 ),
+} );
 
 // the city loads behind the loading screen; the menu then shows the car parked where the last drive began
 async function boot() {
@@ -4015,7 +4071,9 @@ function loop( now ) {
 	requestAnimationFrame( loop );
 	if ( window.__game.freeze ) { last = now; return; }
 	// frame limit: on a fast screen a steady 120 looks smoother than a frame rate that swings while the city loads
-	if ( S.fps && now - last < 1000 / S.fps - 1.5 ) return;
+	// (and an even 30 when the governor found that the lowest graphics tier cannot hold 60 on this device)
+	const capF = governor.cap && ( ! S.fps || S.fps > governor.cap ) ? governor.cap : S.fps;
+	if ( capF && now - last < 1000 / capF - 1.5 ) return;
 	const dt = Math.min( 0.1, ( now - last ) / 1000 );
 	last = now;
 

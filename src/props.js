@@ -179,6 +179,11 @@ export function models() {
 			part( Box( 0.62, 0.62, 0.02 ), 0x9a9ea2, 0, 2.35, 0.035 ),
 		] ), 2.7, 0.08 ],
 	};
+	// the picket fence (9) from a distance and on the low graphics tiers: the post and one board in the pickets' colour
+	MODELS.fenceLow = [ mergeGeometries( [
+		part( Box( 0.08, 1.3, 0.08 ), 0x4a4f52, - 0.48, 0.65, 0 ),
+		part( Box( 0.9, 1.2, 0.03 ), 0x73573c, 0, 0.68, 0.02 ),
+	] ), 1.3, 0.5 ];
 	// bus stop without a shelter (Estonian sign 541): blue plate, white field, a dark bus
 	MODELS[ 30 ] = [ mergeGeometries( [
 		part( Cyl( 0.04, 0.04, 2.7 ), POLE, 0, 1.35, 0 ),

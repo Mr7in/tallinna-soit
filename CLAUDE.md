@@ -666,3 +666,28 @@
   (Selver red, K-Rauta blue). A board's terrace is the one 1.2 m inside its wall; malls.js judges a board's facing by its bottom
   edge (a board on a low entrance block showed its black back).
 - A big store that looks like a blurred photo block: check that OSM names it; if not, add it to SITES with ONLY.
+## Adaptive graphics: five tiers and a governor (5 Dec 2026, night)
+- Martin's laptop (Intel UHD 630) ran the full look at 16 FPS. Measured there in the Claude desktop app's browser (frame time
+  with a `gl.readPixels` after each frame, groups switched off one by one): at 819 x 614 a frame still took 58..71 ms, so it was
+  not the pixels. 2.5 M triangles a frame: picket fences 0.8 M (120 triangles a metre), far tree crowns 0.5 M, the shadow pass
+  0.9 M, near tree models 0.3 M. That chip does about 23 ms per million triangles.
+- src/quality.js: `TIERS` 0 Mini, 1 Madal, 2 Kerge (the old phone path), 3 Kõrge (look pass with 2x MSAA), 4 Täis (the old desktop).
+  A tier sets: look pass or straight to canvas, pixel budget and resolution range, shadow map (none on 0), draw radii, fog,
+  fence and tree-crown detail, street furniture distance, near tree models, parked cars, city cars, photo facades.
+  `guessTier( gpuName() )` picks the start from the chip's name (Intel HD / UHD 1, Iris Xe 2, a real graphics card 4, phones 2,
+  software 0); the tier a device settled on is stored (`gfxtier`) and is where it starts next time.
+- `Governor` (called from `frameStats`): median frame of 1.5 s windows while driving. Down a tier when the resolution scaler is
+  on the tier's floor and 60 is still not held (two windows; at once under 36). Up: after 30 steady seconds at full resolution
+  (12 s when the screen runs well over 60) the upper tier is tried outside races; when it does not hold, back, and that is the
+  device's ceiling for a week (`gfxceil`). Phones never go above Kerge by themselves. Lowest tier, lowest resolution and under
+  42: an even 30 (`governor.cap`, used by the frame limiter in `loop`).
+- Settings > Graafika: Auto (shows the tier in use, "Auto · Madal") or one of the five by hand (`S.gfx`, store `gfx`; `S.detail` is
+  the tier in use). `setTier( v, why )` applies it live; `applyDetail()` is the one place a tier's values reach the modules.
+- Detail by distance, on every tier: roads.js `propLod` (pickets only within one chunk of the car, a post and a board beyond:
+  props.js `fenceLow`; furniture hidden beyond `propRing`), world.js `treeLod` (three-lump crowns near, a 20-triangle blob
+  beyond; `crownLow`). Both only swap the geometry of the chunk's instanced mesh, nothing is rebuilt. Every prop mesh carries
+  `userData.prop` (its type).
+- The canvas' own MSAA is fixed when the page loads (`aa` of the start tier); a tier change by hand to or from the two low tiers
+  takes full effect on that after a reload.
+- Events: `tier` (a = tier or `cap30`, b = down / up / back / hand), daily snapshot `gfx` and `gpu`.
+- A new heavy thing in the world must get a tier knob in `TIERS` and `applyDetail`, not a check of `isTouch` or `lite`.

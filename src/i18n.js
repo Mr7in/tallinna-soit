@@ -30,7 +30,7 @@ const EN = {
 	'Kõrgus': 'Ride height', 'Madal': 'Low', 'Väga madal': 'Very low',
 	'Sõidutunne': 'Handling', 'Haardub': 'Grippy', 'Pigem haardub': 'Mostly grip', 'Pigem libiseb': 'Mostly slide', 'Libiseb': 'Slidey',
 	'Summuti': 'Exhaust', 'Sport': 'Sport', 'Koht': 'Place', 'Kaamera': 'Camera', 'Taga': 'Chase', 'Kaugel': 'Far', 'Kapott': 'Bonnet', 'Stange': 'Bumper', 'Droon': 'Drone',
-	'Graafika': 'Graphics', 'Kerge': 'Light', 'Täis': 'Full', 'Heli': 'Sound', 'Sees': 'On', 'Väljas': 'Off', 'Muusika': 'Music', 'Keel': 'Language',
+	'Graafika': 'Graphics', 'Kerge': 'Light', 'Täis': 'Full', 'Auto': 'Auto', 'Mini': 'Mini', 'Madal': 'Low', 'Kõrge': 'High', 'Heli': 'Sound', 'Sees': 'On', 'Väljas': 'Off', 'Muusika': 'Music', 'Keel': 'Language',
 	// pause
 	'Paus': 'Paused', 'Jätka': 'Resume', 'Lõpeta režiim': 'End mode', 'Alusta uuesti': 'Restart', 'Mänguheli': 'Game sound', 'Fotorežiim': 'Photo mode', 'Tagasi teele': 'Back on the road', 'Peamenüü': 'Main menu',
 	'Salvesta pilt': 'Save picture', 'Sulge': 'Close', 'Kaart': 'Map', 'Minu auto': 'My car',

@@ -297,6 +297,18 @@ const crownDecid = ( () => {
 	return g;
 
 } )();
+// the same crown from far away and on the low graphics tiers (quality.js): one blob of 20 triangles instead of 120,
+// same size, same shading; the instance matrices and colours are shared, only the geometry is swapped (treeLod)
+const crownLow = ( () => {
+
+	const g = lumpy( 0.92, 0, - 0.04, 0, 0, 0 );
+	const p = g.attributes.position, c = new Float32Array( p.count * 3 );
+	for ( let i = 0; i < p.count; i ++ ) { const v = 0.62 + 0.38 * Math.min( 1, Math.max( 0, ( p.getY( i ) + 0.8 ) / 1.6 ) ); c[ i * 3 ] = c[ i * 3 + 1 ] = c[ i * 3 + 2 ] = v; }
+	g.setAttribute( 'color', new THREE.BufferAttribute( c, 3 ) );
+	g.computeVertexNormals();
+	return g;
+
+} )();
 const crownConif = ( () => {
 
 	const g = mergeGeometries( [ 0, 1, 2 ].map( k => new THREE.ConeGeometry( 1 - k * 0.24, 0.5, 7, 1, true ).toNonIndexed().translate( 0, 0.25 + k * 0.27, 0 ) ) );
@@ -360,6 +372,7 @@ export class World {
 		this.tiles = new Map(); // terrain tiles
 		this.ready = false;
 		this.radius = 3;
+		this.crown = 2; // far tree crowns: 2 = three lumps everywhere, 1 = within one chunk of the car, 0 = in the car's chunk only
 		this.falling = [];
 		this.onTreeFall = null;
 		this.foliage = new Foliage( this );
@@ -379,7 +392,6 @@ export class World {
 		try { Object.assign( this.manifest, await ( await fetch( './city/extra.json' ) ).json() ); } catch { /* optional */ }
 		this.manifest.passages = ( this.manifest.passages || [] ).concat( [ KRISTIINE_CUT ], STATION_CUTS, MALL_CUTS ); // the shop of the hand-built fuel station, roofs the map drew into a building, the hand-built shopping centres
 		this.ready = true;
-		this.foliage.setDetail( this.radius <= 2 );
 		this.foliage.load().catch( e => console.warn( 'tree models', e ) );
 
 	}
@@ -637,6 +649,7 @@ export class World {
 
 		if ( ! this.ready ) return 0;
 		const [ cx, cy ] = this.chunkOf( x, z );
+		if ( cx !== this.ccx || cy !== this.ccy ) { this.ccx = cx; this.ccy = cy; this.treeLod(); }
 		const R = this.radius;
 		const want = new Set(), fresh = [];
 		for ( let dy = - R; dy <= R; dy ++ ) for ( let dx = - R; dx <= R; dx ++ ) {
@@ -970,6 +983,24 @@ export class World {
 		T.meshes = { crownD, crownC, trunks };
 		c.trees = g;
 		this.group.add( g );
+		this.treeLod( c );
+
+	}
+
+	// far tree crowns by distance (see `crown`): swap the crown geometry of whole chunks, nothing is rebuilt
+	treeLod( one ) {
+
+		if ( this.ccx === undefined ) return;
+		const full = this.crown >= 2 ? 99 : this.crown;
+		for ( const c of one ? [ one ] : this.chunks.values() ) {
+
+			const m = c.treeData && c.treeData.meshes;
+			if ( ! m ) continue;
+			const ring = Math.max( Math.abs( c.cx - this.ccx ), Math.abs( c.cy - this.ccy ) );
+			const geo = ring <= full ? crownDecid : crownLow;
+			if ( m.crownD.geometry !== geo ) m.crownD.geometry = geo;
+
+		}
 
 	}
 
