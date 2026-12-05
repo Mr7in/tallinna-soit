@@ -603,3 +603,29 @@
   building, the ground over the ramp hidden with the world's ground mask (joined with the streets' own mask in `applyMask`).
 - `node scripts/malls/drive-check.mjs` (in npm test) drives every ramp up and down and the garage to its top deck on the ground hook:
   no step over 0.25 m. Run it after every rebuild of malls-data.json.
+## Circuits, second pass: what was broken and the rules that came out of it (5 Dec 2026, evening)
+- Martin drove the first version and called it broken: heaps coming out of the canal wall, patchy overlapping kerbs, a see-through
+  seam between the asphalt and the median, boards that stopped the car. Drive every circuit yourself before it ships:
+  `python3 scripts/tracks/drive-view.py <track id | tabasalu> PREFIX [step m] [from m] [to m]` (vite on :5173) puts the chase camera
+  on the lap line and writes 3 x 2 contact sheets (env CAM="back,up,side", REV=1, WAIT first frame ms, NEXT later frames, 9000).
+  A frame taken under about 8 s after a teleport shows ground the streets have not shaped or masked yet (it looks like asphalt
+  ramps out of the walls): that is the tool, not the game. Editing any source file reloads the dev page and kills a running drive.
+- Asphalt heaps at x = 3250 in the cutting: a surface corner exactly on a chunk's edge was asked of the neighbouring chunk, which
+  was not built yet, and got the raw terrain (3 m over the floor). roads.js `at()` now gives such a point to the bordering chunk
+  whose ground shaping is done (`c.shaped`). When something stands up in a line at a multiple of 250 m, look there first.
+  To find what a stray piece is: view.py prints console lines that start with `VIEW ` (use it from `PRE`), and
+  `PRE="g.roads.group.visible=false"` tells the streets from the scenery.
+- The cutting: a run of rock ends at full height with a buttress across the shoulder (`cutEnds`; laagna.py no longer tapers the
+  ends). The floor is the concrete shoulder plus an asphalt underlay under the whole carriageway to 0.9 m beyond its far edge,
+  turned 1.2 m down into the median: the ground is cut away by whole 1 m cells under a carriageway in a cutting, and between
+  the asphalt and the first lawn cell one looked through the world. Footpaths (kind 4 and up) and pavement kerbs stop at the rock.
+- Kerbs (dress.py): one need flag per metre and side, joined into runs, eased, resampled at exactly 1 m with an even number
+  of blocks; never per corner (two corners' kerbs overlapped). raceway.js draws one profile (`PROF`) along the run.
+- Knock-down scenery: src/knock.js. Boards, braking boards, marshal huts and flag poles are built into a `Batch` with an `item`;
+  their posts in `treesNear` are `solid: false` with `fell()`, and fallen items are left out of `treesNear`. `tickKnock( dt )`
+  runs every frame (main.js). Grandstands, tents, lorries, tyre walls and the gantry stay solid. Tabasalu's boards the same.
+  Check: `PRE` calling `p.fell( 1, 0 )` on `window.__tr.raceway.cells` posts, then `window.__tr.tickKnock( 1 )`.
+- Racing line: src/racingline.js. dress.py plans it (`rubber`: [ x, z, y, strength ] every 2 m, the lap line smoothed and kept
+  1.7 m inside the edges, darker in braking zones and corners); `rubberStrip` draws two soft tyre bands with an alpha texture.
+  Keep it faint (strength under 0.5): at full strength it read as a tar stripe. The kart track plans its own (`planLine`).
+- The kart track tells the streets where it is (`roads.bare = tabasalu.site`): the map's raised pavements were drawn across it.

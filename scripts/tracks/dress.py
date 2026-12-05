@@ -138,20 +138,44 @@ for tid, S in SITES.items():
 	inCorner = lambda i: any( ( a - 14 ) <= ( i % n ) <= ( b + 14 ) or ( a - 14 ) <= ( i % n ) - n <= ( b + 14 ) or ( a - 14 ) <= ( i % n ) + n <= ( b + 14 ) for a, b, _, _ in corners )
 	R = dict( name = S[ 'name' ], len = round( LEN ), kerbs = [], tyres = [], fences = [], boards = [], brake = [], posts = [], flags = [], grid = [], tents = [], cars = [], lorries = [], stands = [], pads = [], cones = [] )
 	r2 = lambda v: round( v, 2 )
-	def strip( i0, i1, sd, o0, o1 ): # runs of kerb points [ x, z, y, nx, nz ] along the edge (o0..o1 across, outwards positive)
-		cur = []
-		for i in range( i0, i1 ):
-			d = ED[ sd ][ i % n ]
-			if d is None: 
-				if len( cur ) > 35: R[ 'kerbs' ].append( dict( o = [ o0, o1 ], p = cur ) )
-				cur = []; continue
-			# the edge distance jumps where a side street opens: no kerb across it
-			dp = ED[ sd ][ ( i - 1 ) % n ]
-			if dp is not None and abs( d - dp ) > 1.2:
-				if len( cur ) > 35: R[ 'kerbs' ].append( dict( o = [ o0, o1 ], p = cur ) )
-				cur = []
-			nx, nz = nrm( i, sd ); x, z, y = W( i ); cur += [ r2( x + nx * d ), r2( z + nz * d ), r2( y ), round( nx, 3 ), round( nz, 3 ) ]
-		if len( cur ) > 35: R[ 'kerbs' ].append( dict( o = [ o0, o1 ], p = cur ) )
+	# Kerbs. Every corner asks for stretches of kerb (inside, turn-in, exit); the asks are joined per side first, so no two
+	# strips ever lie on top of each other, and each run becomes ONE smooth line: the edge points eased, laid out again at
+	# exactly one metre, with the normal square to the line itself (blocks are true rectangles, as on a real circuit).
+	NEED = { 1: [ False ] * n, - 1: [ False ] * n }
+	def strip( i0, i1, sd, o0 = 0, o1 = 0 ):
+		for i in range( i0, i1 ): NEED[ sd ][ i % n ] = True
+	def kerbs():
+		for sd in ( 1, - 1 ):
+			ok = [ NEED[ sd ][ i ] and ED[ sd ][ i ] is not None for i in range( n ) ]
+			for i in range( n ): # the edge jumps where a side street opens: the kerb stops there
+				a, b = ED[ sd ][ i ], ED[ sd ][ ( i - 1 ) % n ]
+				if ok[ i ] and b is not None and abs( a - b ) > 0.9: ok[ i ] = False
+			if all( ok ): starts = [ 0 ]
+			else: starts = [ i for i in range( n ) if ok[ i ] and not ok[ i - 1 ] ]
+			for a in starts:
+				run = []; i = a
+				while ok[ i % n ] and len( run ) < n: run.append( i % n ); i += 1
+				if len( run ) < 9: continue
+				pts = []
+				for i in run: nx, nz = nrm( i, sd ); x, z, y = Q[ i ]; pts.append( [ x + nx * ED[ sd ][ i ], z + nz * ED[ sd ][ i ], y, nx, nz ] )
+				for it in range( 4 ): pts = [ pts[ 0 ] ] + [ [ ( pts[ q - 1 ][ c ] + 2 * pts[ q ][ c ] + pts[ q + 1 ][ c ] ) / 4 for c in range( 5 ) ] for q in range( 1, len( pts ) - 1 ) ] + [ pts[ - 1 ] ]
+				# one metre apart along the eased line
+				D = [ 0 ]
+				for q in range( 1, len( pts ) ): D.append( D[ - 1 ] + math.hypot( pts[ q ][ 0 ] - pts[ q - 1 ][ 0 ], pts[ q ][ 1 ] - pts[ q - 1 ][ 1 ] ) )
+				m = int( D[ - 1 ] ); m -= m % 2 # whole blocks, an even number: the run starts and ends on red
+				if m < 8: continue
+				res = []; k = 0
+				for q in range( m + 1 ):
+					d = ( D[ - 1 ] - m ) / 2 + q
+					while D[ k + 1 ] < d: k += 1
+					t = ( d - D[ k ] ) / ( D[ k + 1 ] - D[ k ] or 1 ); res.append( [ pts[ k ][ c ] + ( pts[ k + 1 ][ c ] - pts[ k ][ c ] ) * t for c in range( 5 ) ] )
+				flat = []
+				for q, r in enumerate( res ):
+					A = res[ max( 0, q - 1 ) ]; B = res[ min( m, q + 1 ) ]; tx = B[ 0 ] - A[ 0 ]; tz = B[ 1 ] - A[ 1 ]; l = math.hypot( tx, tz ) or 1
+					nx, nz = - tz / l, tx / l
+					if nx * r[ 3 ] + nz * r[ 4 ] < 0: nx, nz = - nx, - nz
+					flat += [ r2( r[ 0 ] ), r2( r[ 1 ] ), r2( r[ 2 ] ), round( nx, 3 ), round( nz, 3 ) ]
+				R[ 'kerbs' ].append( dict( p = flat ) )
 	def line( i0, i1, sd, off, key, gap = 1 ):
 		cur = []
 		for i in range( i0, i1, gap ):
@@ -176,6 +200,27 @@ for tid, S in SITES.items():
 			for q in range( - 2, 3 ):
 				p = at( mid + q * 6, - sd, 4.2 )
 				if p and free( p[ 0 ], p[ 1 ], p[ 2 ], 1.0 ): R[ 'flags' ].append( [ r2( p[ 0 ] ), r2( p[ 1 ] ), 'C', len( R[ 'flags' ] ) ] )
+	kerbs()
+	# The racing line, for the rubber laid into the asphalt (src/racingline.js): the lap line eased until it cuts every
+	# corner (a Gaussian of 16 m), held 1.7 m inside the asphalt edges, eased again; and how hard each metre is worked:
+	# the load through a corner and the braking before it. [ x, z, y, a ] every 2 m, closed.
+	sig = 16.0; GK = [ ( q, math.exp( - q * q / ( 2 * sig * sig ) ) ) for q in range( - 40, 41 ) ]; gw = sum( g for _, g in GK )
+	off = []
+	for i in range( n ):
+		sx = sum( W( i + q )[ 0 ] * g for q, g in GK ) / gw; sz = sum( W( i + q )[ 1 ] * g for q, g in GK ) / gw
+		x, z, y = Q[ i ]; nx, nz = nrm( i, 1 ); o = ( sx - x ) * nx + ( sz - z ) * nz
+		dr, dl = ED[ 1 ][ i ], ED[ - 1 ][ i ]
+		hi = dr - 1.7 if dr is not None else 2.5; lo = - ( dl - 1.7 ) if dl is not None else - 2.5
+		if hi < lo: hi = lo = ( hi + lo ) / 2
+		off.append( max( lo, min( hi, o ) ) )
+	for it in range( 12 ): off = [ ( off[ i - 1 ] + 2 * off[ i ] + off[ ( i + 1 ) % n ] ) / 4 for i in range( n ) ]
+	RL = [ ( Q[ i ][ 0 ] + nrm( i, 1 )[ 0 ] * off[ i ], Q[ i ][ 1 ] + nrm( i, 1 )[ 1 ] * off[ i ], Q[ i ][ 2 ] ) for i in range( n ) ]
+	rh = [ math.atan2( RL[ ( i + 3 ) % n ][ 1 ] - RL[ i - 3 ][ 1 ], RL[ ( i + 3 ) % n ][ 0 ] - RL[ i - 3 ][ 0 ] ) for i in range( n ) ]
+	cv = [ abs( wrap( rh[ ( i + 6 ) % n ] - rh[ i - 6 ] ) ) / ( 12 * step ) for i in range( n ) ]
+	R[ 'rubber' ] = []
+	for i in list( range( 0, n, 2 ) ) + [ 0 ]:
+		c = max( cv[ ( i + q ) % n ] for q in range( - 4, 5 ) ); br = max( cv[ ( i + q ) % n ] * ( 1 - q / 70.0 ) for q in range( 1, 70 ) )
+		R[ 'rubber' ] += [ r2( RL[ i ][ 0 ] ), r2( RL[ i ][ 1 ] ), r2( RL[ i ][ 2 ] ), round( min( 1, 0.3 + min( 1, c / 0.03 ) * 0.7 + min( 1, br / 0.03 ) * 0.5 ), 2 ) ]
 	# boards along the straights, both sides, 26 m apart
 	nb = 0
 	for i in range( 0, n, 26 ):
@@ -227,13 +272,20 @@ for tid, S in SITES.items():
 		i = g0 + ( a + b ) // 2; p = at( i, sd, off ); nx, nz = nrm( i, sd )
 		if p and all( free( p[ 0 ] + math.cos( hd[ i % n ] ) * e + nx * f, p[ 1 ] + math.sin( hd[ i % n ] ) * e + nz * f, p[ 2 ], 0.8 ) for e in ( a - ( a + b ) / 2, 0, b - ( a + b ) / 2 ) for f in ( - 2.5, 2.5 ) ): R[ 'stands' ].append( [ r2( p[ 0 ] ), r2( p[ 1 ] ), round( math.atan2( - nx, - nz ), 3 ), b - a ] )
 	if S[ 'pad' ]:
-		a, b, o0, o1 = S[ 'pad' ]; left = []; right = []
+		a, b, o0, o1 = S[ 'pad' ]; left = []; right = []; deep = []
 		for i in range( g0 + a, g0 + b + 1, 4 ):
-			p = at( i, sd, o0 ); q = at( i, sd, o1 )
-			if p and q: left += [ r2( p[ 0 ] ), r2( p[ 1 ] ) ]; right += [ r2( q[ 0 ] ), r2( q[ 1 ] ) ]
+			p = at( i, sd, o0 )
+			if not p: continue
+			# the pad stops a metre short of any other carriageway (the lap's own return leg ran across it as gravel)
+			nx, nz = nrm( i, sd ); d = 0.0
+			while d < o1 - o0 and not onWay( p[ 0 ] + nx * ( d + 0.5 ), p[ 1 ] + nz * ( d + 0.5 ), p[ 2 ], 1.2 ): d += 0.5
+			deep.append( d ); left += [ r2( p[ 0 ] ), r2( p[ 1 ] ) ]; right += [ ( p[ 0 ], p[ 1 ], nx, nz ) ]
+		deep = [ min( deep[ max( 0, k - 1 ) : k + 2 ] ) for k in range( len( deep ) ) ]
+		right = [ v for k, ( x, z, nx, nz ) in enumerate( right ) for v in ( r2( x + nx * deep[ k ] ), r2( z + nz * deep[ k ] ) ) ]
+		print( '  pad depth', min( deep ), max( deep ) )
 		R[ 'pads' ].append( [ left, right ] )
 	xs = [ q[ 0 ] for q in Q ]; zs = [ q[ 1 ] for q in Q ]; R[ 'box' ] = [ r2( min( xs ) ), r2( min( zs ) ), r2( max( xs ) ), r2( max( zs ) ) ]
 	out[ tid ] = R
-	print( tid, '%d m, %d corners (%s deg)' % ( LEN, len( corners ), ', '.join( '%d' % c[ 3 ] for c in corners ) ), ' '.join( '%s %d' % ( k, len( v ) ) for k, v in R.items() if isinstance( v, list ) and k not in ( 'gantry', 'line', 'box' ) ) )
+	print( tid, '%d m, %d corners (%s deg)' % ( LEN, len( corners ), ', '.join( '%d' % c[ 3 ] for c in corners ) ), ' '.join( '%s %d' % ( k, len( v ) ) for k, v in R.items() if isinstance( v, list ) and k not in ( 'gantry', 'line', 'box', 'rubber' ) ) )
 json.dump( out, open( os.path.join( ROOT, 'src', 'raceway-data.json' ), 'w' ), separators = ( ',', ':' ) )
 print( 'wrote src/raceway-data.json', os.path.getsize( os.path.join( ROOT, 'src', 'raceway-data.json' ) ), 'bytes' )

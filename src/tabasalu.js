@@ -4,6 +4,8 @@ import { buildCar, carModelsReady } from './car.js';
 import { coneGeometry } from './airport.js';
 import { layout, at, headingAt, STEP, HALF, PAVED, ISLANDS } from './tabasalu-layout.js';
 import { buildFlags, tickFlags } from './flags.js';
+import { Batch, item, fall } from './knock.js';
+import { planLine, rubberStrip } from './racingline.js';
 
 // Tabasalu kardirada (Harku tee 67): the karting circuit as a mode and as a place to drive around.
 //   - the circuit "Tabasalu kardirada" joins the circuits (about 1 km, 7 corners, forward and reverse)
@@ -48,7 +50,7 @@ const pavingTex = () => canvasTex( 512, 512, ( x, s ) => {
 // the track surface: u across (0..1), v along (8 m). Worn grey asphalt, two darker rubbered lines and lighter dust at the edges
 const trackTex = () => canvasTex( 128, 256, ( x, w, h ) => {
 
-	x.fillStyle = '#3d3e42'; x.fillRect( 0, 0, w, h );
+	x.fillStyle = '#5c5d61'; x.fillRect( 0, 0, w, h ); // (#3d3e42 drew nearly black under the noon sun's tone curve)
 	for ( let i = 0; i < 5200; i ++ ) { const v = ( Math.random() - 0.5 ) * 44; x.fillStyle = v > 0 ? `rgba(255,255,255,${ v / 255 })` : `rgba(0,0,0,${ - v / 255 })`; x.fillRect( Math.random() * w, Math.random() * h, 1 + Math.random() * 1.5, 1 + Math.random() * 1.5 ); }
 	for ( const c of [ 0.3, 0.7 ] ) { const g = x.createLinearGradient( ( c - 0.12 ) * w, 0, ( c + 0.12 ) * w, 0 ); g.addColorStop( 0, 'rgba(10,10,12,0)' ); g.addColorStop( 0.5, 'rgba(10,10,12,0.34)' ); g.addColorStop( 1, 'rgba(10,10,12,0)' ); x.fillStyle = g; x.fillRect( 0, 0, w, h ); }
 	for ( const e of [ 0, 1 ] ) { const g = x.createLinearGradient( e ? w : 0, 0, e ? w * 0.86 : w * 0.14, 0 ); g.addColorStop( 0, 'rgba(150,146,134,0.42)' ); g.addColorStop( 1, 'rgba(150,146,134,0)' ); x.fillStyle = g; x.fillRect( 0, 0, w, h ); }
@@ -148,6 +150,8 @@ export class Tabasalu {
 
 	// the map's own raceway road lies inside this band: roads.js leaves it out (the hidden predicate)
 	covers( x, z ) { return this.onTrack( x, z, HALF + 1.5 ); }
+	// the whole site: the map's guessed pavements along the raceway road (they lay as grey slabs along and across the track) are not drawn
+	site( x, z ) { return Math.abs( x - this.cx ) < 300 && Math.abs( z - this.cz ) < 300 && this.onTrack( x, z, HALF + 16 ); }
 
 	// the top of the resurfaced track, the same for the picture and the physics
 	trackY( x, z ) { return this.world.height( x, z ) + RIB; }
@@ -199,7 +203,7 @@ export class Tabasalu {
 			for ( let i = a; i <= b; i ++ ) for ( let j = c; j <= d; j ++ ) {
 
 				const cell = me.cells.get( i + ',' + j );
-				if ( cell ) for ( const p of cell ) if ( ! p.down && Math.abs( p.x - x ) < r && Math.abs( p.z - z ) < r ) out.push( p );
+				if ( cell ) for ( const p of cell ) if ( ! p.down && ! ( p.item && p.item.fallen ) && Math.abs( p.x - x ) < r && Math.abs( p.z - z ) < r ) out.push( p );
 
 			}
 
@@ -212,6 +216,8 @@ export class Tabasalu {
 	solid( o ) { const k = Math.floor( o.x / 16 ) + ',' + Math.floor( o.z / 16 ); let c = this.cells.get( k ); if ( ! c ) this.cells.set( k, c = [] ); c.push( o ); }
 
 	post( x, z, y, h, r ) { this.solid( { type: - 1, solid: true, x, z, y, h, r, fallen: false, fell() {} } ); }
+	// a post of something a car knocks flat (boards, flag poles): src/knock.js
+	soft( x, z, y, h, r, it ) { this.solid( { type: - 1, solid: false, x, z, y, h, r, fallen: false, item: it, fell( dx, dz ) { fall( it, dx, dz ); } } ); }
 
 	// near the circuit but not built yet: a spawn there waits for it
 	pending( x, z ) { return this.state !== 2 && Math.hypot( x - this.cx, z - this.cz ) < BUILD_R; }
@@ -331,9 +337,16 @@ export class Tabasalu {
 		g.computeVertexNormals();
 		const nrm = g.attributes.normal; // a ribbon built the other way round faces down: flip
 		if ( nrm.getY( 0 ) < 0 ) { const ix = g.index.array; for ( let i = 0; i < ix.length; i += 3 ) { const t = ix[ i + 1 ]; ix[ i + 1 ] = ix[ i + 2 ]; ix[ i + 2 ] = t; } g.computeVertexNormals(); }
+		// the surface is lit as flat ground: with the computed normals parts of the ribbon faced away from the noon sun and the
+		// whole track drew black
+		for ( let i = 0; i < nrm.count; i ++ ) nrm.setXYZ( i, 0, 1, 0 );
 		const tex = trackTex();
-		const m = this.add( g, new THREE.MeshLambertMaterial( { map: tex, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 6 } ), false, 1 );
+		const m = this.add( g, new THREE.MeshLambertMaterial( { map: tex, emissive: 0x141414, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 6 } ), false, 1 );
 		m.frustumCulled = false;
+		// rubber on the racing line (src/racingline.js)
+		const line = planLine( T.P.map( p => [ p[ 0 ], p[ 1 ] ] ), HALF ); line.push( line[ 0 ] );
+		const rub = rubberStrip( line, 3.0, 0.012, ( x, z ) => this.trackY( x, z ), 0.5 );
+		if ( rub ) this.group.add( rub );
 
 	}
 
@@ -572,11 +585,11 @@ export class Tabasalu {
 
 			const i = i0 + ( k - ( CODES.length - 1 ) / 2 ) * 2.2;
 			const [ x, z ] = at( T, i, side * ( HALF + 3.4 ) ), y = this.ground( x, z );
-			list.push( { x, z, y, code, h: 7 } ); this.post( x, z, y, 7, 0.1 );
+			list.push( { x, z, y, code, h: 7 } );
 
 		} );
 		const g = buildFlags( list );
-		if ( g ) this.group.add( g );
+		if ( g ) { this.group.add( g.group ); g.items.forEach( ( it, k ) => this.soft( list[ k ].x, list[ k ].z, list[ k ].y, 7, 0.1, it ) ); }
 
 	}
 
@@ -595,25 +608,24 @@ export class Tabasalu {
 			} );
 
 		} );
-		const faces = [], legs = [];
+		const faces = new Batch(), legs = new Batch();
 		for ( const b of L.boards ) {
 
-			const y = this.ground( b.x, b.z ), s = Math.sin( b.yaw ), c = Math.cos( b.yaw );
+			const y = this.ground( b.x, b.z ), s = Math.sin( b.yaw ), c = Math.cos( b.yaw ), it = item( b.x, y, b.z, [ s, c ] );
 			const f = new THREE.PlaneGeometry( 4.2, 1.0 );
 			const r = b.i % R, uv = f.attributes.uv;
 			// plane uv: v = 1 at the top, 0 at the bottom: map to the atlas row r
 			for ( let k = 0; k < 4; k ++ ) uv.setY( k, k < 2 ? 1 - r / R : 1 - ( r + 1 ) / R );
 			f.rotateY( b.yaw ); f.translate( b.x, y + 0.95, b.z );
-			faces.push( f );
-			for ( const sx of [ - 1.7, 1.7 ] ) { const g = new THREE.BoxGeometry( 0.08, 1.0, 0.08 ).toNonIndexed(); g.translate( sx, 0.5, - 0.06 ); g.rotateY( b.yaw ); g.translate( b.x, y, b.z ); legs.push( paint( g, 0x303236 ) ); }
-			const bk = new THREE.PlaneGeometry( 4.2, 1.0 ).toNonIndexed(); bk.rotateY( b.yaw + Math.PI ); bk.translate( b.x - s * 0.08, y + 0.95, b.z - c * 0.08 ); legs.push( paint( bk, 0x25272b ) );
-			for ( let k = - 2; k <= 2; k ++ ) this.post( b.x + c * k * 0.9, b.z - s * k * 0.9, y, 1.4, 0.1 );
+			faces.add( f, it );
+			for ( const sx of [ - 1.7, 1.7 ] ) { const g = new THREE.BoxGeometry( 0.08, 1.0, 0.08 ).toNonIndexed(); g.translate( sx, 0.5, - 0.06 ); g.rotateY( b.yaw ); g.translate( b.x, y, b.z ); legs.add( paint( g, 0x303236 ), it ); }
+			const bk = new THREE.PlaneGeometry( 4.2, 1.0 ).toNonIndexed(); bk.rotateY( b.yaw + Math.PI ); bk.translate( b.x - s * 0.08, y + 0.95, b.z - c * 0.08 ); legs.add( paint( bk, 0x25272b ), it );
+			for ( let k = - 2; k <= 2; k ++ ) this.soft( b.x + c * k * 0.9, b.z - s * k * 0.9, y, 1.4, 0.1, it ); // a car goes through: the board falls flat
 
 		}
 
-		const fm = this.add( mergeGeometries( faces ), new THREE.MeshLambertMaterial( { map: tex } ), false );
-		fm.castShadow = true;
-		const lm = this.add( mergeGeometries( legs ), new THREE.MeshLambertMaterial( { vertexColors: true, side: THREE.DoubleSide } ), true );
+		const fm = faces.mesh( new THREE.MeshLambertMaterial( { map: tex } ) ); fm.castShadow = true; fm.userData.sh = 1; this.group.add( fm );
+		const lm = legs.mesh( new THREE.MeshLambertMaterial( { vertexColors: true, side: THREE.DoubleSide } ) ); lm.castShadow = lm.receiveShadow = true; lm.userData.sh = 1; this.group.add( lm );
 
 	}
 

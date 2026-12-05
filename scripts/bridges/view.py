@@ -32,6 +32,7 @@ async def main():
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
         pg = await b.new_page(viewport={'width': W, 'height': H})
         pg.on('pageerror', lambda e: print('PAGEERROR', e))
+        pg.on('console', lambda m: print(m.text[5:], flush=True) if m.text.startswith('VIEW ') else None)
         await pg.goto(os.environ.get('URL', 'http://127.0.0.1:5173/') + '?notrack')
         for i in range(240):
             await pg.wait_for_timeout(1000)

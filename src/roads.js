@@ -986,6 +986,9 @@ export class Roads {
 
 		}
 
+		// how many cutting segments meet at each end point (1: the rock ends there)
+		const cutEnds = new Map();
+		for ( let k = CUT0; RW && k < RW.length; k += 8 ) for ( const q of [ 0, 3 ] ) { const e = Math.round( RW[ k + q ] * 10 ) + ',' + Math.round( RW[ k + q + 1 ] * 10 ); cutEnds.set( e, ( cutEnds.get( e ) || 0 ) + 1 ); }
 		let seedRW = null, seedY = null, corr = null, corrY = null, seedP = null, seedPY = null, seedPO = null;
 		if ( RW && LV[ 0 ] ) {
 
@@ -1103,6 +1106,7 @@ export class Roads {
 
 		}
 
+		c.shaped = true;
 		yield; if ( ! c.alive ) return;
 		// tunnel mouths: where the ground would hang into the tunnel, it is cut away
 		if ( LV[ 2 ] || corr ) {
@@ -1150,8 +1154,38 @@ export class Roads {
 					const s0 = SH[ ( k - CUT0 ) / 2 ], s1 = SH[ ( k - CUT0 ) / 2 + 1 ], ta = Math.max( fy, SH[ ( k - CUT0 ) / 2 + 2 ] ) + 0.4, tb = Math.max( fy, SH[ ( k - CUT0 ) / 2 + 3 ] ) + 0.4; // the top follows the rock; the ground above is level along the segment
 					P.quad( P.vu( ax, ay - 0.6, az, ua, ay - 0.6 ), P.vu( bx, by - 0.6, bz, ub, by - 0.6 ), P.vu( bx, tb, bz, ub, tb ), P.vu( ax, ta, az, ua, ta ) );
 					P.quad( P.vu( ax, ta, az, ua, ta ), P.vu( bx, tb, bz, ub, tb ), P.vu( bx + lx * 1.3, fy - 0.2, bz + lz * 1.3, ub, tb + 1.3 ), P.vu( ax + lx * 1.3, fy - 0.2, az + lz * 1.3, ua, ta + 1.3 ) );
-					const F = B.verge;
-					F.quad( F.v( ax - lx * ( s0 + 5.5 ), az - lz * ( s0 + 5.5 ), 0.005, ay ), F.v( bx - lx * ( s1 + 5.5 ), bz - lz * ( s1 + 5.5 ), 0.005, by ), F.v( bx + lx * 0.05, bz + lz * 0.05, 0.005, by ), F.v( ax + lx * 0.05, az + lz * 0.05, 0.005, ay ) ); // runs on under the lanes, which are drawn over it
+					// The floor from the rock right across under the lanes to 1.6 m beyond their far edge. The ground is cut away
+					// under a carriageway in a cutting, by whole 1 m cells: between the asphalt's edge and the first cell of
+					// lawn on the median there was nothing, and from low down one looked through the world there.
+					const F = B.verge, far = ( x, z, s ) => {
+
+						let seen = false, miss = 0, edge = s + 5.5;
+						for ( let o = s + 0.5; o < 30; o += 0.5 ) {
+
+							const i = Math.floor( x - lx * o - ox ), j = Math.floor( oz - ( z - lz * o ) );
+							if ( i < 0 || j < 0 || i >= N || j >= N ) return seen ? edge : s + 16; // off this chunk: its neighbour draws the rest
+							if ( LV[ 0 ] && LV[ 0 ][ j * N + i ] === LV[ 0 ][ j * N + i ] ) { seen = true; miss = 0; edge = o + 0.5; } else if ( seen && ++ miss > 3 ) break;
+
+						}
+
+						return edge;
+
+					};
+
+					const e0 = far( ax, az, s0 ) + 0.9, e1 = far( bx, bz, s1 ) + 0.9, A = B.asphalt;
+					F.quad( F.v( ax - lx * ( s0 + 0.6 ), az - lz * ( s0 + 0.6 ), 0.005, ay ), F.v( bx - lx * ( s1 + 0.6 ), bz - lz * ( s1 + 0.6 ), 0.005, by ), F.v( bx + lx * 0.05, bz + lz * 0.05, 0.005, by ), F.v( ax + lx * 0.05, az + lz * 0.05, 0.005, ay ) );
+					A.quad( A.v( ax - lx * e0, az - lz * e0, 0.004, ay ), A.v( bx - lx * e1, bz - lz * e1, 0.004, by ), A.v( bx - lx * ( s1 + 0.4 ), bz - lz * ( s1 + 0.4 ), 0.004, by ), A.v( ax - lx * ( s0 + 0.4 ), az - lz * ( s0 + 0.4 ), 0.004, ay ) );
+					// and its edge on the median turned down into the ground
+					A.quad( A.v( ax - lx * e0, az - lz * e0, 0.004, ay ), A.v( bx - lx * e1, bz - lz * e1, 0.004, by ), A.v( bx - lx * ( e1 + 0.3 ), bz - lz * ( e1 + 0.3 ), 0.004, by - 1.2 ), A.v( ax - lx * ( e0 + 0.3 ), az - lz * ( e0 + 0.3 ), 0.004, ay - 1.2 ) );
+					// where the rock ends (no segment carries on from this end), a buttress across the shoulder closes it: the
+					// face seen end-on, falling from the top at the wall to the floor at the edge of the lanes
+					for ( const [ ex, ey, ez, et, es, eu ] of [ [ ax, ay, az, ta, s0, ua ], [ bx, by, bz, tb, s1, ub ] ] ) {
+
+						if ( cutEnds.get( Math.round( ex * 10 ) + ',' + Math.round( ez * 10 ) ) > 1 ) continue;
+						P.quad( P.vu( ex + lx * 1.3, ey - 0.6, ez + lz * 1.3, eu + 1.3, ey - 0.6 ), P.vu( ex - lx * ( es + 0.4 ), ey - 0.6, ez - lz * ( es + 0.4 ), eu - es, ey - 0.6 ), P.vu( ex - lx * ( es + 0.4 ), ey + 0.25, ez - lz * ( es + 0.4 ), eu - es, ey + 0.25 ), P.vu( ex + lx * 1.3, et, ez + lz * 1.3, eu + 1.3, et ) );
+
+					}
+
 					// rubble at the foot: a low slanted skirt
 					P.quad( P.vu( ax - lx * 0.45, ay + 0.02, az - lz * 0.45, ua, ay - 1 ), P.vu( bx - lx * 0.45, by + 0.02, bz - lz * 0.45, ub, by - 1 ), P.vu( bx, by + 0.4, bz, ub, by + 0.4 ), P.vu( ax, ay + 0.4, az, ua, ay + 0.4 ) );
 					continue;
@@ -1225,6 +1259,24 @@ export class Roads {
 				if ( t < - 0.05 || t > 1.05 ) continue;
 				const o = ( x - ax ) * uz - ( z - az ) * ux;
 				if ( Math.abs( o ) < bo ) { bo = Math.abs( o ); best = o > 0.1 ? 1 : - 1; }
+
+			}
+
+			return best;
+
+		};
+
+		// metres outside the nearest cutting wall (negative: on the floor side), null when none is within 16 m
+		const cutO = ( x, z ) => {
+
+			let best = null;
+			for ( let k = CUT0; k < RW.length; k += 8 ) {
+
+				const ax = RW[ k ], az = RW[ k + 1 ], bx = RW[ k + 3 ], bz = RW[ k + 4 ], l = Math.hypot( bx - ax, bz - az ) || 1, ux = ( bx - ax ) / l, uz = ( bz - az ) / l;
+				const t = ( ( x - ax ) * ux + ( z - az ) * uz ) / l;
+				if ( t < - 0.05 || t > 1.05 ) continue;
+				const o = ( x - ax ) * uz - ( z - az ) * ux;
+				if ( Math.abs( o ) < 16 && ( best === null || Math.abs( o ) < Math.abs( best ) ) ) best = o;
 
 			}
 
@@ -1342,6 +1394,7 @@ export class Roads {
 
 				const a = I[ k ], b = I[ k + 1 ], q = I[ k + 2 ];
 				if ( lanesSeg.length && inLane( ( V[ a * 2 ] + V[ b * 2 ] + V[ q * 2 ] ) / 3, ( V[ a * 2 + 1 ] + V[ b * 2 + 1 ] + V[ q * 2 + 1 ] ) / 3 ) ) continue;
+				if ( this.bare && this.bare( ( V[ a * 2 ] + V[ b * 2 ] + V[ q * 2 ] ) / 3, ( V[ a * 2 + 1 ] + V[ b * 2 + 1 ] + V[ q * 2 + 1 ] ) / 3 ) ) continue; // a place that lays its own ground (the kart track)
 				if ( SH ) { const s0 = cutSide( V[ a * 2 ], V[ a * 2 + 1 ] ), s1 = cutSide( V[ b * 2 ], V[ b * 2 + 1 ] ), s2 = cutSide( V[ q * 2 ], V[ q * 2 + 1 ] ); if ( Math.min( s0, s1, s2 ) < 0 && Math.max( s0, s1, s2 ) > 0 ) continue; } // not up the face of a rock cutting
 				const cr = ( V[ b * 2 ] - V[ a * 2 ] ) * ( V[ q * 2 + 1 ] - V[ a * 2 + 1 ] ) - ( V[ b * 2 + 1 ] - V[ a * 2 + 1 ] ) * ( V[ q * 2 ] - V[ a * 2 ] );
 				if ( cr < 0 ) P.i.push( base + a, base + b, base + q ); else P.i.push( base + a, base + q, base + b );
@@ -1358,6 +1411,18 @@ export class Roads {
 				for ( let k = 0; k < e.length; k += 2 ) { pts.push( [ e[ k ], e[ k + 1 ] ] ); mx += e[ k ]; mz += e[ k + 1 ]; }
 				if ( lanesSeg.length && pts.length && inLane( mx / pts.length, mz / pts.length ) ) continue;
 				pts.push( pts[ 0 ] );
+				if ( SH ) {
+
+					// a pavement's kerb is not drawn across the face of a rock cutting (it showed as a pale line slanting down
+					// the rock) nor within 2.2 m of its foot, where heights read from the rasters are part of the way up
+					let run = [];
+					const flush = () => { if ( run.length > 1 ) B.kerb.wall( run, 0, null, 0.055, RAISE + 0.07 ); run = []; };
+					for ( const q of pts ) { const o = cutO( q[ 0 ], q[ 1 ] ); if ( o !== null && o > - 2.2 && o < 1.5 ) flush(); else { if ( run.length && cutSide( run[ run.length - 1 ][ 0 ], run[ run.length - 1 ][ 1 ] ) * cutSide( q[ 0 ], q[ 1 ] ) < 0 ) flush(); run.push( q ); } }
+					flush();
+					continue;
+
+				}
+
 				B.kerb.wall( pts, 0, null, 0.055, RAISE + 0.07 );
 
 			}
@@ -1393,6 +1458,26 @@ export class Roads {
 				const pts = [];
 				for ( let k = 0; k < flat.length; k += 2 ) pts.push( [ flat[ k ], flat[ k + 1 ] ] );
 				const b = surf === 4 ? B.turf : surf === 3 ? B.sand : kind === 5 || surf === 2 ? B.gravel : surf === 1 ? B.cobble : kind === 6 ? B.asphalt : B.paving;
+				if ( SH ) {
+
+					// A path that comes down into a rock cutting (the stairs to a bus stop) was a ramp of asphalt sticking out
+					// of the rock face: the stairs themselves are not built. Such a path is drawn on top only, up to 1.5 m
+					// from the edge, and where it runs along the foot of the wall on the floor.
+					const fine = [ pts[ 0 ] ];
+					for ( let k = 1; k < pts.length; k ++ ) { const a = pts[ k - 1 ], e = pts[ k ], m = Math.max( 1, Math.ceil( Math.hypot( e[ 0 ] - a[ 0 ], e[ 1 ] - a[ 1 ] ) / 1.5 ) ); for ( let q = 1; q <= m; q ++ ) fine.push( [ a[ 0 ] + ( e[ 0 ] - a[ 0 ] ) * q / m, a[ 1 ] + ( e[ 1 ] - a[ 1 ] ) * q / m ] ); }
+					const O = fine.map( q => cutO( q[ 0 ], q[ 1 ] ) );
+					if ( O.some( o => o !== null && o > 0.1 ) && O.some( o => o !== null && o < - 0.1 ) ) {
+
+						let run = [];
+						const flush = () => { if ( run.length > 1 ) b.strip( run, - hw, hw, 0.06, 4 ); run = []; };
+						fine.forEach( ( q, k ) => { if ( O[ k ] === null || O[ k ] > 1.5 ) run.push( q ); else flush(); } );
+						flush();
+						continue;
+
+					}
+
+				}
+
 				b.strip( pts, - hw, hw, 0.06, 4 );
 				continue;
 
@@ -2096,7 +2181,27 @@ export class Roads {
 		const cx = Math.floor( fe / 250 ), cy = Math.floor( fn / 250 );
 		let c = this._lc;
 		if ( ! c || c.kx !== cx || c.ky !== cy || ! c.alive ) { c = this.chunks.get( cx + '_' + cy ); if ( c && c.surf ) this._lc = c; }
-		if ( ! c || ! c.surf ) return null;
+		if ( ! c || ! c.surf || ! c.shaped ) {
+
+			const own = c && c.surf ? c : null;
+			// A point exactly on the west or south edge of a chunk that is not there yet belongs just as well to the chunk
+			// it borders: while that one is built, its surfaces' edge corners must get its own shaped ground, not the raw
+			// terrain (in the Laagna cutting they stood up to 3 m over the floor as asphalt heaps at x = 3250).
+			// (shaped: its ground adjustment is worked out, not only its rasters)
+			const ex = fe - cx * 250 < 0.02, ey = fn - cy * 250 < 0.02;
+			if ( ex || ey ) for ( const [ dx, dy ] of [ [ ex ? 1 : 0, 0 ], [ 0, ey ? 1 : 0 ], [ ex ? 1 : 0, ey ? 1 : 0 ] ] ) {
+
+				if ( ! dx && ! dy ) continue;
+				const n = this.chunks.get( ( cx - dx ) + '_' + ( cy - dy ) );
+				if ( n && n.surf && n.shaped ) { this._fx = dx ? 249.999 : fe - cx * 250; this._fy = dy ? 249.999 : fn - cy * 250; return n; }
+
+			}
+
+			if ( ! own ) return null;
+			c = own;
+
+		}
+
 		this._fx = fe - cx * 250; this._fy = fn - cy * 250;
 		return c;
 

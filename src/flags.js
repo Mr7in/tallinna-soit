@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { Batch, item } from './knock.js';
 
 // Flag poles for the circuits (src/raceway.js, src/tabasalu.js). A flag is a code:
 //   ee, tln (Tallinn: three blue and three white bars, blue on top), harku (Harku vald: white over blue, the parish arms in the
@@ -107,7 +107,8 @@ const TIME = { value: 0 };
 let CLOTH = null, POLE = null;
 const WIND = 0.9; // the cloth streams this way (radians from +z towards +x): a south-westerly, as most days in Tallinn
 
-// list: [ { x, y, z, code, h } ] (y: the ground; h: pole height, 7 m by default). Returns a group; poles are for the caller to make solid.
+// list: [ { x, y, z, code, h } ] (y: the ground; h: pole height, 7 m by default). Returns { group, items }: one knock-down item
+// (src/knock.js) a flag, in the order of the list; the caller gives each its post.
 export function buildFlags( list ) {
 
 	if ( ! list.length ) return null;
@@ -127,10 +128,10 @@ export function buildFlags( list ) {
 
 	} )();
 	POLE = POLE || new THREE.MeshStandardMaterial( { color: 0xd9dbde, roughness: 0.45, metalness: 0.5 } );
-	const cloth = [], poles = [], sx = Math.sin( WIND ), cz = Math.cos( WIND );
+	const cloth = new Batch(), poles = new Batch(), items = [], sx = Math.sin( WIND ), cz = Math.cos( WIND );
 	for ( const f of list ) {
 
-		const H = f.h || 7, i = Math.max( 0, CODES.indexOf( f.code ) ), W = 1.65, T = 1.05, N = 10;
+		const H = f.h || 7, i = Math.max( 0, CODES.indexOf( f.code ) ), W = 1.65, T = 1.05, N = 10, it = item( f.x, f.y, f.z ); items.push( it );
 		const g = new THREE.PlaneGeometry( W, T, N, 1 ), uv = g.attributes.uv, p = g.attributes.position, fl = new Float32Array( p.count * 2 ), ph = ( f.x * 0.37 + f.z * 0.91 ) % 6.28;
 		for ( let k = 0; k < p.count; k ++ ) {
 
@@ -143,17 +144,17 @@ export function buildFlags( list ) {
 		}
 
 		g.setAttribute( 'fl', new THREE.BufferAttribute( fl, 2 ) ); g.computeVertexNormals();
-		cloth.push( g );
-		const pole = new THREE.CylinderGeometry( 0.035, 0.055, H, 6 ); pole.translate( f.x, f.y + H / 2, f.z ); poles.push( pole );
-		const knob = new THREE.SphereGeometry( 0.07, 6, 4 ); knob.translate( f.x, f.y + H + 0.04, f.z ); poles.push( knob );
+		cloth.add( g, it );
+		const pole = new THREE.CylinderGeometry( 0.035, 0.055, H, 6 ); pole.translate( f.x, f.y + H / 2, f.z ); poles.add( pole, it );
+		const knob = new THREE.SphereGeometry( 0.07, 6, 4 ); knob.translate( f.x, f.y + H + 0.04, f.z ); poles.add( knob, it );
 
 	}
 
 	const grp = new THREE.Group();
-	const c = new THREE.Mesh( mergeGeometries( cloth ), CLOTH ); c.frustumCulled = false; c.userData.sh = 1;
-	const q = new THREE.Mesh( mergeGeometries( poles ), POLE ); q.castShadow = true; q.userData.sh = 1;
+	const c = cloth.mesh( CLOTH ); c.userData.sh = 1;
+	const q = poles.mesh( POLE ); q.castShadow = true; q.userData.sh = 1;
 	grp.add( c, q );
-	return grp;
+	return { group: grp, items };
 
 }
 

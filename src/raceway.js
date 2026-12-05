@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildStill, carLod } from './car.js';
 import { buildFlags, tickFlags, TEAMS, teamMark } from './flags.js';
+import { Batch, item, fall } from './knock.js';
+import { rubberStrip } from './racingline.js';
 import DATA from './raceway-data.json';
 
 // A street circuit dressed as a race track (Martin, 5 Dec 2026): the two Linnaring layouts in Lasnamäe, built out in full.
@@ -9,7 +11,8 @@ import DATA from './raceway-data.json';
 // walls, catch fences, boards, braking boards, marshal posts, the start gantry with its line and grid, flags, a grandstand and
 // the paddock (team tents with a rally car in each, transporters). Everything stands BESIDE the carriageway and stays up in
 // free roam: Laagna tee and Smuuli tee are open streets. Built in pieces of 220 m as the car comes near, hidden far away.
-// Solid things join world.treesNear (as the kart track's do).
+// Solid things join world.treesNear (as the kart track's do). Grandstands, tents, transporters, tyre walls and the gantry stop a
+// car; advertising boards, braking boards, marshal huts and flag poles go down flat when hit (src/knock.js).
 
 const CELL = 220, BUILD_R = 430, SHOW_R = 760;
 const hash = ( a, b ) => { const h = Math.sin( a * 12.9898 + b * 78.233 ) * 43758.5453; return h - Math.floor( h ); };
@@ -67,6 +70,14 @@ export class Raceway {
 		for ( const key of [ 'boards', 'brake', 'posts', 'flags', 'grid', 'tents', 'cars', 'lorries', 'stands' ] ) for ( const v of R[ key ] ) put( key, v[ 0 ], v[ 1 ], v );
 		for ( const p of R.pads ) put( 'pads', p[ 0 ][ 0 ], p[ 0 ][ 1 ], p );
 		put( 'gantry', R.gantry[ 0 ], R.gantry[ 1 ], R.gantry ); put( 'line', R.line[ 0 ], R.line[ 1 ], R.line );
+		// the rubber on the racing line, cut where it passes from one piece to the next (the pieces share that point)
+		const L = R.rubber || []; let run = null, cur = null;
+		for ( let i = 0; i < L.length; i += 4 ) {
+
+			const p = [ L[ i ], L[ i + 1 ], L[ i + 2 ], L[ i + 3 ] ], c = C( p[ 0 ], p[ 1 ] );
+			if ( c !== cur ) { if ( run ) run.push( p ); run = [ p ]; ( c.it.rubber || ( c.it.rubber = [] ) ).push( run ); cur = c; } else run.push( p );
+
+		}
 
 	}
 
@@ -77,7 +88,7 @@ export class Raceway {
 
 			treesNear( x, z, r, out );
 			const a = Math.floor( ( x - r ) / 16 ), b = Math.floor( ( x + r ) / 16 ), c = Math.floor( ( z - r ) / 16 ), d = Math.floor( ( z + r ) / 16 );
-			for ( let i = a; i <= b; i ++ ) for ( let j = c; j <= d; j ++ ) { const cell = me.cells.get( i + ',' + j ); if ( cell ) for ( const p of cell ) if ( Math.abs( p.x - x ) < r && Math.abs( p.z - z ) < r ) out.push( p ); }
+			for ( let i = a; i <= b; i ++ ) for ( let j = c; j <= d; j ++ ) { const cell = me.cells.get( i + ',' + j ); if ( cell ) for ( const p of cell ) if ( ! ( p.item && p.item.fallen ) && Math.abs( p.x - x ) < r && Math.abs( p.z - z ) < r ) out.push( p ); }
 			return out;
 
 		};
@@ -85,6 +96,9 @@ export class Raceway {
 	}
 
 	post( x, z, y, h, r ) { const k = Math.floor( x / 16 ) + ',' + Math.floor( z / 16 ); let c = this.cells.get( k ); if ( ! c ) this.cells.set( k, c = [] ); c.push( { type: - 1, solid: true, x, z, y, h, r, fallen: false, fell() {} } ); }
+
+	// a post of something a car knocks flat
+	soft( x, z, y, h, r, it ) { const k = Math.floor( x / 16 ) + ',' + Math.floor( z / 16 ); let c = this.cells.get( k ); if ( ! c ) this.cells.set( k, c = [] ); c.push( { type: - 1, solid: false, x, z, y, h, r, fallen: false, item: it, fell( dx, dz ) { fall( it, dx, dz ); } } ); }
 
 	ground( x, z ) { const W = this.world; return W.ground( x, z, W.height( x, z ) + 3 ); }
 
@@ -142,23 +156,23 @@ export class Raceway {
 
 	async build( c ) {
 
-		const M = this.materials(), I = c.it, solid = [], flat = [];
+		const M = this.materials(), I = c.it, solid = [], flat = [], soft = new Batch();
 		c.group = new THREE.Group(); c.group.visible = false;
 		const idle = () => new Promise( r => setTimeout( r, 0 ) );
 		const local = ( parts, x, y, z, yaw ) => mergeGeometries( parts ).rotateY( yaw ).translate( x, y, z );
 		const quad = ( P, col ) => { const g = new THREE.BufferGeometry(); g.setAttribute( 'position', new THREE.Float32BufferAttribute( P.flat(), 3 ) ); g.setIndex( [ 0, 1, 2, 0, 2, 3 ] ); const n = g.toNonIndexed(); n.computeVertexNormals(); return paint( n, col ); };
 
-		// ---- kerbs: red and white metre blocks, 4.5 cm proud, chamfered both ways ----
+		// ---- kerbs: red and white metre blocks along one eased line a run (dress.py), a low ramp from the asphalt up to a
+		// flat top that stands just over the pavement behind it, and a drop into the ground at the back ----
+		const PROF = [ [ - 0.42, 0.004 ], [ - 0.2, 0.075 ], [ 0.72, 0.135 ], [ 0.94, - 0.08 ] ];
 		for ( const k of I.kerbs || [] ) {
 
-			const p = k.p, [ o0, o1 ] = k.o, H = 0.045;
+			const p = k.p;
 			for ( let i = 0; i + 5 < p.length; i += 5 ) {
 
 				const col = ( i / 5 ) % 2 ? 0xf3f3ef : 0xd8281e, A = [ p[ i ], p[ i + 1 ], p[ i + 2 ], p[ i + 3 ], p[ i + 4 ] ], B = [ p[ i + 5 ], p[ i + 6 ], p[ i + 7 ], p[ i + 8 ], p[ i + 9 ] ];
-				const at = ( q, o, h ) => [ q[ 0 ] + q[ 3 ] * o, q[ 2 ] + h, q[ 1 ] + q[ 4 ] * o ];
-				flat.push( quad( [ at( A, o0 + 0.12, H ), at( A, o1 - 0.12, H ), at( B, o1 - 0.12, H ), at( B, o0 + 0.12, H ) ], col ) );
-				flat.push( quad( [ at( A, o0, 0.004 ), at( A, o0 + 0.12, H ), at( B, o0 + 0.12, H ), at( B, o0, 0.004 ) ], col ) );
-				flat.push( quad( [ at( A, o1 - 0.12, H ), at( A, o1, - 0.03 ), at( B, o1, - 0.03 ), at( B, o1 - 0.12, H ) ], col ) );
+				const at = ( q, [ o, h ] ) => [ q[ 0 ] + q[ 3 ] * o, q[ 2 ] + h, q[ 1 ] + q[ 4 ] * o ];
+				for ( let q = 0; q + 1 < PROF.length; q ++ ) flat.push( quad( [ at( A, PROF[ q ] ), at( A, PROF[ q + 1 ] ), at( B, PROF[ q + 1 ] ), at( B, PROF[ q ] ) ], q === 2 ? ( col === 0xf3f3ef ? 0xbdbdb8 : 0xa01d15 ) : col ) );
 
 			}
 
@@ -186,6 +200,7 @@ export class Raceway {
 		}
 
 		if ( flat.length ) this.mesh( c, mergeGeometries( flat ), M.flat, false, 3 ).frustumCulled = false;
+		for ( const run of I.rubber || [] ) { const m = rubberStrip( run, 3.4, 0.014 ); if ( m ) c.group.add( m ); }
 		await idle();
 
 		// ---- tyre walls: three tyres high, black with white and red runs ----
@@ -215,41 +230,41 @@ export class Raceway {
 		await idle();
 
 		// ---- advertising boards ----
-		const faces = [];
+		const faces = new Batch();
 		for ( const b of I.boards || [] ) {
 
-			const [ x, z, yaw, i ] = b, y = this.ground( x, z ), s = Math.sin( yaw ), co = Math.cos( yaw ), R = SPONSORS.length, r = Math.floor( hash( i, 3 ) * R );
+			const [ x, z, yaw, i ] = b, y = this.ground( x, z ), s = Math.sin( yaw ), co = Math.cos( yaw ), R = SPONSORS.length, r = Math.floor( hash( i, 3 ) * R ), it = item( x, y, z, [ s, co ] );
 			const f = new THREE.PlaneGeometry( 4.2, 1.0 ), uv = f.attributes.uv;
 			for ( let k = 0; k < 4; k ++ ) uv.setY( k, k < 2 ? 1 - r / R : 1 - ( r + 1 ) / R );
-			f.rotateY( yaw ); f.translate( x, y + 0.75, z ); faces.push( f );
-			solid.push( local( [ box( 0.08, 1.25, 0.08, - 1.7, 0.62, - 0.07, 0x303236 ), box( 0.08, 1.25, 0.08, 1.7, 0.62, - 0.07, 0x303236 ), box( 4.2, 1.0, 0.03, 0, 0.75, - 0.03, 0x25272b ) ], x, y, z, yaw ) );
-			for ( let k = - 2; k <= 2; k ++ ) this.post( x + co * k * 0.9, z - s * k * 0.9, y, 1.3, 0.12 );
+			f.rotateY( yaw ); f.translate( x, y + 0.75, z ); faces.add( f, it );
+			soft.add( local( [ box( 0.08, 1.25, 0.08, - 1.7, 0.62, - 0.07, 0x303236 ), box( 0.08, 1.25, 0.08, 1.7, 0.62, - 0.07, 0x303236 ), box( 4.2, 1.0, 0.03, 0, 0.75, - 0.03, 0x25272b ) ], x, y, z, yaw ), it );
+			for ( let k = - 2; k <= 2; k ++ ) this.soft( x + co * k * 0.9, z - s * k * 0.9, y, 1.3, 0.12, it );
 
 		}
 
-		if ( faces.length ) this.mesh( c, mergeGeometries( faces ), M.boards, false );
+		{ const m = faces.mesh( M.boards ); if ( m ) { m.userData.sh = 1; c.group.add( m ); } }
 
 		// ---- braking boards: 150, 100, 50 ----
-		const br = [];
+		const br = new Batch();
 		for ( const b of I.brake || [] ) {
 
-			const [ x, z, hd, m ] = b, y = this.ground( x, z ), yaw = Math.PI / 2 - hd + Math.PI, r = [ 150, 100, 50 ].indexOf( m ); // facing the cars that come
+			const [ x, z, hd, m ] = b, y = this.ground( x, z ), yaw = Math.PI / 2 - hd + Math.PI, r = [ 150, 100, 50 ].indexOf( m ), it = item( x, y, z ); // facing the cars that come
 			const f = new THREE.PlaneGeometry( 0.9, 0.5 ), uv = f.attributes.uv;
 			for ( let k = 0; k < 4; k ++ ) uv.setY( k, k < 2 ? 1 - r / 3 : 1 - ( r + 1 ) / 3 );
-			f.rotateY( yaw ); f.translate( x, y + 1.25, z ); br.push( f );
-			solid.push( box( 0.06, 1.5, 0.06, x, y + 0.75, z, 0x8d9197 ) ); this.post( x, z, y, 1.5, 0.1 );
+			f.rotateY( yaw ); f.translate( x, y + 1.25, z ); br.add( f, it );
+			soft.add( box( 0.06, 1.5, 0.06, x, y + 0.75, z, 0x8d9197 ), it ); this.soft( x, z, y, 1.5, 0.1, it );
 
 		}
 
-		if ( br.length ) this.mesh( c, mergeGeometries( br ), M.brake, false );
+		{ const m = br.mesh( M.brake ); if ( m ) { m.userData.sh = 1; c.group.add( m ); } }
 
 		// ---- marshal posts: an orange and white hut on a plinth, a yellow flag on a stick ----
 		for ( const p of I.posts || [] ) {
 
-			const [ x, z, yaw ] = p, y = this.ground( x, z );
-			solid.push( local( [ box( 2.0, 0.25, 2.0, 0, 0.12, 0, 0x8f8f8a ), box( 1.7, 1.0, 1.7, 0, 0.75, 0, 0xf26a1b ), box( 0.08, 1.1, 0.08, - 0.8, 1.8, - 0.8, 0xe9e9e4 ), box( 0.08, 1.1, 0.08, 0.8, 1.8, - 0.8, 0xe9e9e4 ), box( 0.08, 1.1, 0.08, - 0.8, 1.8, 0.8, 0xe9e9e4 ), box( 0.08, 1.1, 0.08, 0.8, 1.8, 0.8, 0xe9e9e4 ), box( 2.0, 0.1, 2.0, 0, 2.4, 0, 0xe9e9e4 ),
-				box( 0.04, 1.6, 0.04, 0.7, 2.2, 0.95, 0x8d9197 ), box( 0.6, 0.4, 0.02, 0.4, 2.8, 0.95, 0xf2c200 ) ], x, y, z, yaw ) );
-			for ( const a of [ - 0.6, 0.6 ] ) for ( const b of [ - 0.6, 0.6 ] ) this.post( x + a, z + b, y, 2.4, 0.5 );
+			const [ x, z, yaw ] = p, y = this.ground( x, z ), it = item( x, y, z );
+			soft.add( local( [ box( 2.0, 0.25, 2.0, 0, 0.12, 0, 0x8f8f8a ), box( 1.7, 1.0, 1.7, 0, 0.75, 0, 0xf26a1b ), box( 0.08, 1.1, 0.08, - 0.8, 1.8, - 0.8, 0xe9e9e4 ), box( 0.08, 1.1, 0.08, 0.8, 1.8, - 0.8, 0xe9e9e4 ), box( 0.08, 1.1, 0.08, - 0.8, 1.8, 0.8, 0xe9e9e4 ), box( 0.08, 1.1, 0.08, 0.8, 1.8, 0.8, 0xe9e9e4 ), box( 2.0, 0.1, 2.0, 0, 2.4, 0, 0xe9e9e4 ),
+				box( 0.04, 1.6, 0.04, 0.7, 2.2, 0.95, 0x8d9197 ), box( 0.6, 0.4, 0.02, 0.4, 2.8, 0.95, 0xf2c200 ) ], x, y, z, yaw ), it );
+			for ( const a of [ - 0.6, 0.6 ] ) for ( const b of [ - 0.6, 0.6 ] ) this.soft( x + a, z + b, y, 2.4, 0.5, it ); // light: goes over from about 11 km/h
 
 		}
 
@@ -338,12 +353,13 @@ export class Raceway {
 		}
 
 		if ( solid.length ) this.mesh( c, mergeGeometries( solid ), M.vc );
+		{ const m = soft.mesh( M.vc ); if ( m ) { m.castShadow = m.receiveShadow = true; m.userData.sh = 1; c.group.add( m ); } }
 		await idle();
 
 		// ---- flags: the national and the city flag along the start, the teams' in the paddock ----
 		const FL = ( I.flags || [] ).map( f => ( { x: f[ 0 ], z: f[ 1 ], y: this.ground( f[ 0 ], f[ 1 ] ), code: f[ 2 ] === 'N' ? 'ee' : f[ 2 ] === 'T' ? 'tln' : f[ 2 ] === 'M' ? 't' + f[ 3 ] : f[ 3 ] % 2 ? 'tln' : 'ee', h: f[ 2 ] === 'M' ? 5.5 : 7 } ) );
 		const fg = buildFlags( FL );
-		if ( fg ) { c.group.add( fg ); for ( const f of FL ) this.post( f.x, f.z, f.y, f.h, 0.1 ); }
+		if ( fg ) { c.group.add( fg.group ); fg.items.forEach( ( it, k ) => this.soft( FL[ k ].x, FL[ k ].z, FL[ k ].y, FL[ k ].h, 0.1, it ) ); }
 
 		this.scene.add( c.group ); c.state = 2;
 		this.cars( c ); // on their own: the next piece of the circuit does not wait for car models

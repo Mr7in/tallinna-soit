@@ -153,11 +153,8 @@ for name in SEEDS:
 		for it in range( 3 ): # ease: 14 m moving mean, ends held
 			pad = np.concatenate( [ np.full( 3, ff[ 0 ] ), ff, np.full( 3, ff[ - 1 ] ) ] ); ff = np.convolve( pad, np.ones( 7 ) / 7, 'valid' )
 			pad = np.concatenate( [ np.full( 3, tt[ 0 ] ), tt, np.full( 3, tt[ - 1 ] ) ] ); tt = np.convolve( pad, np.ones( 7 ) / 7, 'valid' )
-		# a run ends as rock does where it meets a bank: the face comes down to the street over 24 m (an abrupt end left a
-		# hole between the cut floor and the ground beside it)
-		for q in range( len( tt ) ):
-			e = min( q, len( tt ) - 1 - q ) / 12.0
-			if e < 1: tt[ q ] = max( 0.06, tt[ q ] * e * e * ( 3 - 2 * e ) )
+		# (a run ends at full height: the game closes it with a buttress across the shoulder. Bringing the top down to the street
+		# over 24 m, as first built, made the ground behind it a ramp of asphalt that seemed to come out of the rock.)
 		pts = []
 		for q in range( a, b ):
 			x, z, y, hw, ux, uz = st[ q ]; o = hw + ff[ q - a ]

@@ -30,6 +30,7 @@ import { CityCars } from './citycars.js';
 import { STATIONS, CHAIN_TOTAL, nearestStation } from './fuel-stations.js';
 import { Tabasalu } from './tabasalu.js';
 import { Raceway } from './raceway.js';
+import { tickKnock } from './knock.js';
 import { applyPoi } from './poi.js';
 import { telemetry, track } from './telemetry.js';
 
@@ -382,6 +383,7 @@ const tabasalu = new Tabasalu( world, scene, c => setEnv( c, envTex, 0.9 ) );
 const raceway = new Raceway( world, scene, c => setEnv( c, envTex, 0.9 ), c => warmUp( c.root ) ); // the street circuits dressed as race tracks
 airport.vehicle = vehicle;
 tabasalu.vehicle = vehicle;
+roads.bare = ( x, z ) => tabasalu.site( x, z ); // ... and lays its own aprons: the map's pavements along the raceway road are left out
 roads.hidden = ( x, z ) => tabasalu.covers( x, z ); // the kart track draws its own surface over the map's raceway road
 let car = null;
 
@@ -4115,6 +4117,7 @@ function loop( now ) {
 	cityCars.update( vehicle.pos.x, vehicle.pos.z );
 	tabasalu.update( dt, vehicle.pos.x, vehicle.pos.z );
 	raceway.update( dt, vehicle.pos.x, vehicle.pos.z );
+	tickKnock( dt );
 	roads.names.update( dt, vehicle.pos.x, vehicle.pos.z );
 	wall.material.uniforms.uCar.value.copy( vehicle.pos );
 
@@ -4183,7 +4186,7 @@ selectCar( S.car );
 carModelsReady.then( n => { if ( ! n ) return; makeCar( S.car ); if ( showCar ) makeShowCar(); } );
 openMenu();
 requestAnimationFrame( loop );
-if ( import.meta.env.DEV ) window.__tr = { game, vehicle, airport, structures, carMeet, cityCars, tabasalu, raceway, world, startGame, camera, S };
+if ( import.meta.env.DEV ) window.__tr = { game, vehicle, airport, structures, carMeet, cityCars, tabasalu, raceway, tickKnock, world, startGame, camera, S };
 boot();
 
 // test hooks
