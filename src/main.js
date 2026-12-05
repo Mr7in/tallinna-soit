@@ -1948,7 +1948,7 @@ function pollPad( dt ) {
 
 		const lx = gp.axes[ 0 ] || 0, ly = gp.axes[ 1 ] || 0;
 		const dz = v => Math.abs( v ) < 0.15 ? 0 : v;
-		big.pan( - dz( lx ) * 700 * dt, - dz( ly ) * 700 * dt );
+		if ( dz( lx ) || dz( ly ) ) big.pan( - dz( lx ) * 700 * dt, - dz( ly ) * 700 * dt );
 		const zi = ( gp.buttons[ 7 ] || { value: 0 } ).value, zo = ( gp.buttons[ 6 ] || { value: 0 } ).value;
 		if ( zi > 0.05 || zo > 0.05 ) big.zoomAt( Math.exp( ( zo - zi ) * dt * 2.5 ) );
 		if ( ev[ 0 ] ) { const p = big.toEN( big.w / 2, big.h / 2 ); teleport( p.E, p.N ); }
@@ -3465,6 +3465,7 @@ function openMap() {
 	keys.clear();
 	if ( document.pointerLockElement ) document.exitPointerLock();
 	$( 'bigmap' ).style.display = 'block';
+	big.resize(); // the pad pans before the first draw: without a size that pan turned the centre into NaN (a blank map on the first open)
 	const { E, N } = worldToEN( vehicle.pos.x, vehicle.pos.z );
 	big.E = E; big.N = N; big.mpp = 2.2;
 	big.car = { E, N, yaw: vehicle.yaw };

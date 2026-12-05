@@ -88,6 +88,7 @@ export class TileMap {
 	// CSS pixel inside the canvas -> L-EST
 	toEN( px, py ) {
 
+		if ( ! this.w ) this.resize(); // asked before the first draw (a pad panning a map that has just opened)
 		let dx = ( px - this.w / 2 ) * this.mpp, dy = ( py - this.h / 2 ) * this.mpp;
 		if ( this.rotate ) { const c = Math.cos( this.heading ), s = Math.sin( this.heading ); [ dx, dy ] = [ dx * c - dy * s, dx * s + dy * c ]; }
 		return { E: this.E + dx, N: this.N - dy };
@@ -295,6 +296,7 @@ export class TileMap {
 
 	zoomAt( f, px = this.w / 2, py = this.h / 2 ) {
 
+		if ( ! this.w ) { this.resize(); if ( arguments.length < 2 ) { px = this.w / 2; py = this.h / 2; } }
 		const a = this.toEN( px, py );
 		this.mpp = Math.max( 0.18, Math.min( 40, this.mpp * f ) );
 		const b = this.toEN( px, py );
@@ -304,8 +306,9 @@ export class TileMap {
 
 	pan( dx, dy ) {
 
+		if ( ! this.w ) this.resize();
 		const p = this.toEN( this.w / 2 - dx, this.h / 2 - dy );
-		this.E = p.E; this.N = p.N;
+		if ( isFinite( p.E ) && isFinite( p.N ) ) { this.E = p.E; this.N = p.N; }
 
 	}
 
