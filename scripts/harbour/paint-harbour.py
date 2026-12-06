@@ -60,7 +60,7 @@ def bars( img, have ):
 	m = ( ( th > 28 ) & ( sat < 45 ) & have ).astype( np.uint8 )
 	m = cv2.morphologyEx( m, cv2.MORPH_OPEN, np.ones( ( 2, 2 ), np.uint8 ) )
 	n, lab, st, cen = cv2.connectedComponentsWithStats( m, 8 )
-	bg = cv2.blur( g, ( 5, 5 ) ); out = []
+	bg = cv2.blur( g, ( 5, 5 ) ); sb = cv2.blur( sat, ( 5, 5 ) ); out = []; arcs = []
 	for i in range( 1, n ):
 		if st[ i, 4 ] < 12: continue
 		x0, y0, w, h = st[ i, :4 ]
@@ -68,8 +68,13 @@ def bars( img, have ):
 		pts = np.stack( [ xs + x0, ys + y0 ], 1 ).astype( np.float32 )
 		( cx, cy ), ( rw, rh ), ang = cv2.minAreaRect( pts )
 		L, Wd = max( rw, rh ), min( rw, rh )
-		if L < 15 or Wd > max( 4.5, 0.12 * L ) or Wd > 7: continue
-		if st[ i, 4 ] / ( L * max( Wd, 1 ) ) < 0.45: continue
+		if L < 15: continue
+		if Wd > max( 4.5, 0.12 * L ) or Wd > 7 or st[ i, 4 ] / ( L * max( Wd, 1 ) ) < 0.45:
+			a = arc( lab[ y0:y0 + h, x0:x0 + w ] == i, x0, y0, st[ i, 4 ] )
+			if a is not None:
+				ps = [ q for q in a[ 0 ] if on_asphalt( q, bg, sb ) ]
+				if ps: arcs.append( ( ps, a[ 1 ] ) )
+			continue
 		t = math.radians( ang if rw >= rh else ang + 90 ); ux, uy = math.cos( t ), math.sin( t )
 		# asphalt of one tone on both sides, darker than the paint
 		side = []
@@ -80,9 +85,77 @@ def bars( img, have ):
 				if 0 <= px_ < g.shape[ 1 ] and 0 <= py_ < g.shape[ 0 ]: v.append( bg[ int( py_ ), int( px_ ) ] )
 			side.append( np.median( v ) if v else 999 )
 		mid = float( np.median( g[ ys + y0, xs + x0 ] ) )
-		if abs( side[ 0 ] - side[ 1 ] ) > 25 or mid < max( side ) - 5: continue  # (the top-hat already asks for paint brighter than its 0.9 m round)
+		if abs( side[ 0 ] - side[ 1 ] ) > 25 or mid < max( side ) - 5: continue
+		if not on_asphalt( [ ( cx - ux * L / 2, cy - uy * L / 2 ), ( cx + ux * L / 2, cy + uy * L / 2 ) ], bg, sb ): continue  # (the top-hat already asks for paint brighter than its 0.9 m round)
 		out.append( ( cx - ux * L / 2, cy - uy * L / 2, cx + ux * L / 2, cy + uy * L / 2, Wd ) )
-	return out
+	return out, arcs
+
+def on_asphalt( pts, bg, sb ):
+	"""asphalt of one grey tone on both sides of a mark, every metre along it (a kerb has paving or lawn on one side, a mark in
+	the grass has green round it)"""
+	P = np.array( pts, float )
+	for a, b in zip( P, P[ 1: ] ):
+		d = b - a; L = np.hypot( *d )
+		if L < 1e-6: continue
+		n = np.array( [ - d[ 1 ], d[ 0 ] ] ) / L
+		for f in np.linspace( 0, 1, max( 2, int( L / 10 ) + 1 ) ):
+			c = a + d * f; v = []
+			for sd in ( -1, 1 ):
+				x, y = c + n * sd * 7
+				if not ( 0 <= x < bg.shape[ 1 ] and 0 <= y < bg.shape[ 0 ] ): return False
+				v.append( ( bg[ int( y ), int( x ) ], sb[ int( y ), int( x ) ] ) )
+			if abs( v[ 0 ][ 0 ] - v[ 1 ][ 0 ] ) > 25 or max( v[ 0 ][ 1 ], v[ 1 ][ 1 ] ) > 28 or min( v[ 0 ][ 0 ], v[ 1 ][ 0 ] ) < 70: return False
+	return True
+
+def arc( mask, x0, y0, area ):
+	"""a thin curved mark as an exact circular arc: its skeleton's longest path fitted with a circle (least squares), kept when
+	every point lies within 7 cm of it and the radius is 3 .. 250 m. Returns ( points px [ ( x, y ) ... ], width px ) or None"""
+	from skimage.morphology import skeletonize
+	sk = skeletonize( mask )
+	ys, xs = np.nonzero( sk )
+	n = len( xs )
+	if n < 30: return None
+	wd = area / n  # mean width
+	if wd > 5: return None  # not a thin line (a car, a marking symbol)
+	# the longest path: two passes of breadth first search over the skeleton's pixels
+	idx = { ( x, y ): k for k, ( x, y ) in enumerate( zip( xs, ys ) ) }
+	def far( s0 ):
+		prev = { s0: None }; q = [ s0 ]; last = s0
+		while q:
+			nq = []
+			for k in q:
+				x, y = xs[ k ], ys[ k ]
+				for dx in ( -1, 0, 1 ):
+					for dy in ( -1, 0, 1 ):
+						j = idx.get( ( x + dx, y + dy ) )
+						if j is not None and j not in prev: prev[ j ] = k; nq.append( j ); last = j
+			q = nq
+		return last, prev
+	a, _ = far( 0 ); b, prev = far( a )
+	path = []; k = b
+	while k is not None: path.append( k ); k = prev[ k ]
+	if len( path ) < 0.6 * n or len( path ) < 30: return None  # branched: a symbol
+	P = np.array( [ [ xs[ k ] + x0, ys[ k ] + y0 ] for k in path ], float )
+	return fit_pieces( P ), wd
+
+def fit_pieces( P ):
+	"""a skeleton path as exact pieces: a circular arc (radius 3 .. 250 m) or a straight line, every point within 10 cm of its
+	piece; a path that fits neither is split where it is furthest off and each half tried again (halves under 3 m are dropped)"""
+	if len( P ) < 30: return []
+	d = P[ -1 ] - P[ 0 ]; L = np.hypot( *d )
+	if L > 1e-6:
+		off = np.abs( ( P[ :, 0 ] - P[ 0, 0 ] ) * d[ 1 ] - ( P[ :, 1 ] - P[ 0, 1 ] ) * d[ 0 ] ) / L
+		if off.max() <= 1.0: return [ [ tuple( P[ 0 ] ), tuple( P[ -1 ] ) ] ]
+	A = np.c_[ 2 * P, np.ones( len( P ) ) ]; bb = ( P ** 2 ).sum( 1 )
+	cx, cy, cc = np.linalg.lstsq( A, bb, rcond = None )[ 0 ]; r = math.sqrt( max( 1e-9, cc + cx * cx + cy * cy ) )
+	res = np.abs( np.hypot( P[ :, 0 ] - cx, P[ :, 1 ] - cy ) - r )
+	if 30 <= r <= 2500 and res.max() <= 1.0:
+		t = np.unwrap( np.arctan2( P[ :, 1 ] - cy, P[ :, 0 ] - cx ) )
+		m = max( 2, int( abs( t[ -1 ] - t[ 0 ] ) * r / 5 ) + 1 )  # a point every 0.5 m
+		return [ [ ( cx + r * math.cos( u ), cy + r * math.sin( u ) ) for u in np.linspace( t[ 0 ], t[ -1 ], m + 1 ) ] ]
+	k = int( np.argmax( res ) ) if 30 <= r <= 2500 else len( P ) // 2
+	k = min( max( k, 15 ), len( P ) - 15 )
+	return fit_pieces( P[ :k + 1 ] ) + fit_pieces( P[ k: ] )
 
 def merge( segs ):
 	"""bars on one straight line -> one fitted line; returns lines [ ( ux, uy, ox, oy, [ ( t0, t1, w ) ... ] ) ]"""
@@ -140,6 +213,7 @@ from scipy.spatial import cKDTree
 PT = cKDTree( np.array( plan ) ) if plan and not os.environ.get( "NOPLAN" ) else None
 
 out = []  # [ ax, az, bx, bz, w ] game coordinates
+arcs_out = []  # ( [ ( x, z ) ... ], w )
 dbg = []
 for te in range( int( e0b ), int( e1b ), T ):
 	for tn in range( int( n0b ), int( n1b ), T ):
@@ -148,7 +222,18 @@ for te in range( int( e0b ), int( e1b ), T ):
 		E0, N0, E1, N1 = te - PAD, tn - PAD, te + T + PAD, tn + T + PAD
 		img, have = read( E0, N0, E1, N1 )
 		if not have.any(): continue
-		lines = merge( bars( img, have ) )
+		segs, arcs = bars( img, have )
+		lines = merge( segs )
+		for pts, w in [ ( q, w ) for ps, w in arcs for q in ps ]:
+			G = [ ( E0 + x * PX, N1 - y * PX ) for x, y in pts ]
+			mx, my = G[ len( G ) // 2 ]
+			if not ( te <= mx < te + T and tn <= my < tn + T ): continue
+			ok = True
+			for x, y in G:
+				j, i = int( n1b - y ), int( x - e0b )
+				if not ( 0 <= j < FM.shape[ 0 ] and 0 <= i < FM.shape[ 1 ] and FM[ j, i ] ): ok = False; break
+				if PT is not None and PT.query_ball_point( [ x - ORIGIN_E, - ( y - ORIGIN_N ) ], 1.2 ): ok = False; break
+			if ok: arcs_out.append( ( [ ( x - ORIGIN_E, - ( y - ORIGIN_N ) ) for x, y in G ], min( 0.3, max( 0.1, w * PX * 0.9 ) ) ) )
 		for u, c, J in lines:
 			for t0, t1, w in J:
 				if t1 - t0 < 15: continue
@@ -188,6 +273,21 @@ for ax, az, bx, bz, w in out:
 		pk = f'q_{ce // 1000}_{cn // 1000}'; ck = f'{ce}_{cn}'
 		packs.setdefault( pk, {} ).setdefault( ck, [] ).append( [ int( round( w * 100 ) ), 0, 0, 0, 1 << SRC, int( round( xa * 100 ) ), int( round( za * 100 ) ), int( round( xb * 100 ) ), int( round( zb * 100 ) ) ] )
 
+for G, w in arcs_out:
+	# a polyline is cut where it crosses into another chunk (the crossing point goes to both runs)
+	run = [ G[ 0 ] ]; ck0 = chunk_of( *G[ 0 ] )
+	def put( run, ck ):
+		if len( run ) < 2: return
+		pk = f'q_{ck[ 0 ] // 1000}_{ck[ 1 ] // 1000}'
+		L = [ int( round( w * 100 ) ), 0, 0, 0, 1 << SRC ]
+		for x, z in run: L += [ int( round( x * 100 ) ), int( round( z * 100 ) ) ]
+		packs.setdefault( pk, {} ).setdefault( f'{ck[ 0 ]}_{ck[ 1 ]}', [] ).append( L )
+	for q in G[ 1: ]:
+		ck = chunk_of( *q ); run.append( q )
+		if ck != ck0: put( run, ck0 ); run = [ run[ -2 ], q ]; ck0 = ck
+	put( run, ck0 )
+print( 'arcs', len( arcs_out ) )
+
 idx_path = ROOT + '/public/paint/index.json'; idx = json.load( open( idx_path ) )
 names = set( idx[ 'packs' ] if isinstance( idx, dict ) and 'packs' in idx else idx )
 for pk, chunks in packs.items():
@@ -207,6 +307,9 @@ print( 'lines', len( out ), 'packs', len( packs ) )
 if DBG:
 	img, have = read( 543500, 6589700, 544330, 6590100 )
 	sm = cv2.resize( img, ( img.shape[ 1 ] // 4, img.shape[ 0 ] // 4 ) ) // 2
+	for G, w in arcs_out:
+		Q = np.array( [ ( ( x + ORIGIN_E - 543500 ) / 0.4, ( 6590100 - ( ORIGIN_N - z ) ) / 0.4 ) for x, z in G ], np.int32 )
+		cv2.polylines( sm, [ Q ], False, ( 60, 255, 60 ), 1 )
 	for ax, az, bx, bz, w in out:
 		A = ( ( ax + ORIGIN_E - 543500 ) / 0.4, ( 6590100 - ( ORIGIN_N - az ) ) / 0.4 ); B = ( ( bx + ORIGIN_E - 543500 ) / 0.4, ( 6590100 - ( ORIGIN_N - bz ) ) / 0.4 )
 		cv2.line( sm, ( int( A[ 0 ] ), int( A[ 1 ] ) ), ( int( B[ 0 ] ), int( B[ 1 ] ) ), ( 255, 60, 60 ), 1 )

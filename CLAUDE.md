@@ -819,3 +819,8 @@
 - scripts/harbour/paint-harbour.py <10 cm sheets> [debug.jpg]: white paint of Vanasadam's flat quays as straight bars
   (top-hat, thin full rectangles, same asphalt tone on both sides), collinear bars fitted as one line; written into the paint
   packs with flag bit 8 (a rerun replaces them), not within 1.2 m of a planned line. Run after build-harbour and after plan-paint.
+- Third pass (6 Dec evening): paint-harbour.py also fits curved marks as exact circular arcs or straight pieces (skeleton path,
+  every point within 10 cm, split where it is furthest off), and every mark needs asphalt of one grey tone on both sides every
+  10 m (`on_asphalt`: kerbs round islands and marks in the grass are dropped). The Sadama gymkhana is painted yellow (the yard's
+  own queue lanes are white). On the flat quays there are no raised pavements (`sw`, `swa`), paving and setts ground classes
+  become asphalt too, and OSM fences anywhere in a harbour zone are drawn as a 2.2 m galvanised mesh fence (prop 32), not pickets.

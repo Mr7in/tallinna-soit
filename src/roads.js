@@ -701,6 +701,8 @@ export class Roads {
 
 			}
 
+			// fences in a port are security fences, not garden pickets
+			if ( d && d.b ) for ( let k = 0; k < d.b.length; k += 5 ) if ( d.b[ k ] === 9 && this.world.harbourWater( d.b[ k + 1 ], d.b[ k + 2 ] ) !== null ) d.b[ k ] = 32;
 			if ( d && d.d && DROP_DECKS.length ) d.d = d.d.filter( p => ! DROP_DECKS.some( f => f( p[ 4 ] ) ) ); // decks built by hand elsewhere (Admirali sild)
 			if ( d && d.pr ) { const q = []; for ( let k = 0; k < d.pr.length; k += 7 ) if ( ! onReplacedRamp( d.pr[ k ], d.pr[ k + 1 ] ) ) for ( let e = 0; e < 7; e ++ ) q.push( d.pr[ k + e ] ); d.pr = q; } // the shopping centres' ramps are built by src/malls.js
 			c.data = d; c.paint = paint; c.park = park; tryBuild();
@@ -1460,6 +1462,7 @@ export class Roads {
 			return false;
 
 		};
+		const flatQ = W.harbourBits( key ) ? ( x, z ) => W.harbourFlat( x, z ) : null;
 		for ( const [ SW, P ] of [ [ d.sw, B.paving ], [ d.swa, B.walk ] ] ) {
 
 			if ( ! SW ) continue;
@@ -1471,6 +1474,7 @@ export class Roads {
 				const a = I[ k ], b = I[ k + 1 ], q = I[ k + 2 ];
 				if ( lanesSeg.length && inLane( ( V[ a * 2 ] + V[ b * 2 ] + V[ q * 2 ] ) / 3, ( V[ a * 2 + 1 ] + V[ b * 2 + 1 ] + V[ q * 2 + 1 ] ) / 3 ) ) continue;
 				if ( this.bare && this.bare( ( V[ a * 2 ] + V[ b * 2 ] + V[ q * 2 ] ) / 3, ( V[ a * 2 + 1 ] + V[ b * 2 + 1 ] + V[ q * 2 + 1 ] ) / 3 ) ) continue; // a place that lays its own ground (the kart track)
+				if ( flatQ && flatQ( ( V[ a * 2 ] + V[ b * 2 ] + V[ q * 2 ] ) / 3, ( V[ a * 2 + 1 ] + V[ b * 2 + 1 ] + V[ q * 2 + 1 ] ) / 3 ) ) continue; // a port's flat quays have no raised pavements
 				if ( SH ) { const s0 = cutSide( V[ a * 2 ], V[ a * 2 + 1 ] ), s1 = cutSide( V[ b * 2 ], V[ b * 2 + 1 ] ), s2 = cutSide( V[ q * 2 ], V[ q * 2 + 1 ] ); if ( Math.min( s0, s1, s2 ) < 0 && Math.max( s0, s1, s2 ) > 0 ) continue; } // not up the face of a rock cutting
 				const cr = ( V[ b * 2 ] - V[ a * 2 ] ) * ( V[ q * 2 + 1 ] - V[ a * 2 + 1 ] ) - ( V[ b * 2 + 1 ] - V[ a * 2 + 1 ] ) * ( V[ q * 2 ] - V[ a * 2 ] );
 				if ( this.asphaltAt && this.asphaltAt( ( V[ a * 2 ] + V[ b * 2 ] + V[ q * 2 ] ) / 3, ( V[ a * 2 + 1 ] + V[ b * 2 + 1 ] + V[ q * 2 + 1 ] ) / 3 ) ) {
@@ -1492,6 +1496,7 @@ export class Roads {
 				let mx = 0, mz = 0;
 				for ( let k = 0; k < e.length; k += 2 ) { pts.push( [ e[ k ], e[ k + 1 ] ] ); mx += e[ k ]; mz += e[ k + 1 ]; }
 				if ( lanesSeg.length && pts.length && inLane( mx / pts.length, mz / pts.length ) ) continue;
+				if ( flatQ && pts.length && flatQ( mx / pts.length, mz / pts.length ) ) continue;
 				pts.push( pts[ 0 ] );
 				if ( SH ) {
 

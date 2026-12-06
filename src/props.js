@@ -184,6 +184,12 @@ export function models() {
 		part( Box( 0.08, 1.3, 0.08 ), 0x4a4f52, - 0.48, 0.65, 0 ),
 		part( Box( 0.9, 1.2, 0.03 ), 0x73573c, 0, 0.68, 0.02 ),
 	] ), 1.3, 0.5 ];
+	// a port's security fence (fences on the harbour's flat quays, roads.js): galvanised posts, rails and a wire mesh, 2.2 m
+	MODELS[ 32 ] = [ mergeGeometries( [
+		part( Box( 0.07, 2.2, 0.07 ), 0x8e9496, - 0.48, 1.1, 0 ),
+		...[ 0.08, 1.15, 2.15 ].map( y => part( Box( 1, 0.04, 0.03 ), 0x8e9496, 0, y, 0 ) ),
+		...[ - 0.4, - 0.3, - 0.2, - 0.1, 0, 0.1, 0.2, 0.3, 0.4 ].map( x => part( Box( 0.012, 2.1, 0.012 ), 0x6f7577, x, 1.1, 0.02 ) ),
+	] ), 2.2, 0.5 ];
 	// bus stop without a shelter (Estonian sign 541): blue plate, white field, a dark bus
 	MODELS[ 30 ] = [ mergeGeometries( [
 		part( Cyl( 0.04, 0.04, 2.7 ), POLE, 0, 1.35, 0 ),

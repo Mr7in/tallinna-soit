@@ -65,7 +65,7 @@ NOCLASS.needsUpdate = true;
 // whole ground is still one material per chunk. The class lookup is jittered by a fraction of a metre, so the edges
 // of a lawn or a yard are not rows of square metres.
 // Grip of each class (codes of vehicle.js GRIP): 0 grass, 1 asphalt, 2 paving, 3 gravel, 4 setts, 5 sand / earth, 7 hard ground
-const HARBOUR_ASPHALT = [ 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1 ];
+const HARBOUR_ASPHALT = [ 1, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1 ]; // lawn, meadow, sand, gravel, paving, setts, earth, concrete
 export const CLASS_GRIP = Uint8Array.from( [ 0, 0, 0, 5, 5, 3, 1, 2, 4, 0, 5, 0, 7 ] );
 const GROUND_GLSL = `
 	vec3 groundColour( float cl, vec2 p, float dn, float big ) {

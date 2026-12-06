@@ -432,8 +432,9 @@ export class Vanasadam {
 	// ---------- the cone course ----------
 	buildCourse() {
 
+		// the course is painted yellow: the yard has its own white queue lanes under it (paint-harbour.py)
 		const W = this.world, C = coursePath(), n = C.length, D = SADAM_COURSE, hY = ( x, z ) => this.hY( x, z );
-		const white = new THREE.MeshLambertMaterial( { color: 0xf0f0ea, emissive: 0x303030, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 12 } );
+		const white = new THREE.MeshLambertMaterial( { color: 0xf2c014, emissive: 0x3a2c00, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 12 } );
 		const nearPath = ( x, z, d ) => { for ( const p of C ) if ( ( p[ 0 ] - x ) ** 2 + ( p[ 1 ] - z ) ** 2 < d * d ) return true; return false; };
 		const dn = D.donuts.map( ( [ u, v, r ] ) => [ ...yard( u, v ), r ] );
 		const inDonut = ( x, z ) => dn.some( d => Math.hypot( x - d[ 0 ], z - d[ 1 ] ) < d[ 2 ] + 7 );
