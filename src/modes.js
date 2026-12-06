@@ -4,6 +4,13 @@ import { t } from './i18n.js';
 import { DriftScore } from './driftscore.js';
 import { makeLogoToken, logoTime } from './logo.js';
 import { STATIONS, CHAIN_TOTAL, stationAt, nearestStation } from './fuel-stations.js';
+import { inZone } from './poi.js';
+
+// The drift challenge (Martin, 6 Dec 2026): stop inside a drift area (or start it from the menu), 3-2-1, then four minutes to
+// score as much as you can inside the area. Only combos banked inside count; leaving the area loses the running combo and
+// after DRIFT_AWAY seconds outside the session ends with what it has.
+export const DRIFT_SECS = 240;
+const DRIFT_AWAY = 20, DRIFT_STILL = 1;
 
 // The tank: a full one lasts about 35 km of free roam (more when you lift, less flat out). Races never burn fuel.
 // Low at 15 %: a hint to the nearest station. Empty: the car creeps on its reserve at 30 km/h (main.js readInput), it never stops dead.
@@ -14,7 +21,8 @@ const tr = t;
 // this.xp.award( kind, n )).
 //   circuit  - city loops with gates, lap times, a ghost car: your best lap or the leaderboard's best (rival)
 //   sprint   - from A to B by any route
-//   always on while driving: speed cameras (top speed past each), drift zones (best combo in each),
+//   drift    - four minutes of drifting inside one drift area for the highest score (startDrift)
+//   always on while driving: speed cameras (top speed past each), the drift combo,
 //   viewpoints (stop there for a look around) and hidden TLN tokens
 // Data: public/city/game.json (built by scripts/prepare-extra.mjs from the street network).
 
@@ -53,7 +61,9 @@ export class Game {
 		{ const k = this.store.get( 'tank', 1 ); this.tank = Number.isFinite( k ) ? Math.max( 0, Math.min( 1, k ) ) : 1; }
 		this.empty = this.tank <= 0; this.gas = 0; this.tankSaved = this.tank; this.tankWarn = this.tank <= TANK_LOW;
 		this.camBest = this.store.get( 'cams', {} );
-		this.zoneBest = this.store.get( 'zones', {} );
+		// best score of a four-minute drift session per area (new areas and a new mode on 6 Dec 2026, so a new key)
+		this.dzBest = this.store.get( 'dz1', {} );
+		this.dzStill = 0; this.dzArmed = true;
 		// jumps: personal records for the longest jump, the most airtime and the highest one, each with the car
 		this.jumpBest = this.store.get( 'jumps', {} ); // { dist: { v, car }, air: { v, car }, h: { v, car } }
 		// the biggest drift combo anywhere: { v, car }
@@ -62,7 +72,7 @@ export class Game {
 		this.camCool = new Map();
 		this.near = { tokens: new Map(), views: new Map(), cams: new Map() };
 		this.scanT = 0;
-		this.zone = null;
+		this.zone = null; // the drift area the car is in
 
 		// ---- shared 3D pieces ----
 		const glow = c => new THREE.MeshBasicMaterial( { color: c, transparent: true, opacity: 0.85, depthWrite: false, fog: false } );
@@ -168,7 +178,9 @@ export class Game {
 
 	refreshZones() {
 
-		const Z = this.data.zones.map( z => [ z[ 1 ] + ORIGIN_E, - z[ 2 ] + ORIGIN_N, z[ 3 ] || 110, z[ 0 ] ] );
+		// the maps draw the areas in E / N: { rings, name, E, N }
+		// (the map's own game.json still lists the old round zones until applyPoi replaces them: those are skipped)
+		const Z = this.data.zones.filter( z => z.rings ).map( z => ( { name: z.name, E: z.c[ 0 ] + ORIGIN_E, N: - z.c[ 1 ] + ORIGIN_N, r: z.r, rings: z.rings.map( R => { const o = []; for ( let i = 0; i < R.length; i += 2 ) o.push( R[ i ] + ORIGIN_E, - R[ i + 1 ] + ORIGIN_N ); return o; } ) } ) );
 		for ( const m of [ this.mini, this.big ] ) if ( m ) m.zones = Z;
 
 	}
@@ -246,7 +258,7 @@ export class Game {
 	progress() {
 
 		const d = this.data || { tokens: [], views: [], cams: [], zones: [] };
-		return { fuel: STATIONS.filter( s => this.found.fuel.has( s.k ) ).length, fuelAll: STATIONS.length, tokens: this.found.tokens.size, tokensAll: d.tokens.length, views: this.found.views.size, viewsAll: d.views.length, cams: Object.keys( this.camBest ).length, camsAll: d.cams.length, zones: Object.keys( this.zoneBest ).length, zonesAll: d.zones.length };
+		return { fuel: STATIONS.filter( s => this.found.fuel.has( s.k ) ).length, fuelAll: STATIONS.length, tokens: this.found.tokens.size, tokensAll: d.tokens.length, views: this.found.views.size, viewsAll: d.views.length, cams: Object.keys( this.camBest ).length, camsAll: d.cams.length, zones: d.zones.filter( z => this.dzBest[ z.id ] ).length, zonesAll: d.zones.length };
 
 	}
 
@@ -290,12 +302,65 @@ export class Game {
 
 	}
 
+	// the drift challenge in area i. here = started by stopping in the area: the car stays where it is; otherwise it is put
+	// on the area's start (a road or a car park aisle inside it)
+	startDrift( i, here = false ) {
+
+		const Z = this.data.zones[ i ];
+		if ( ! Z ) return;
+		this.stop();
+		this.combo.reset();
+		this.run = { type: 'drift', idx: i, Z, id: 'zone.dz.' + Z.id, t: 0, dur: DRIFT_SECS, score: 0, combos: 0, top: 0, out: 0, best: this.dzBest[ Z.id ] || 0, state: 'spawn', count: 0 };
+		this.onRun && this.onRun();
+		if ( ! here ) this.goTo( Z.start[ 0 ], Z.start[ 1 ], Z.start[ 2 ] );
+		this.setRoute( null );
+		this.hold = true;
+		this.dzArmed = false;
+		this.panel();
+
+	}
+
+	// the session is over (time, too long outside the area, or ended from the pause menu): the running combo is banked when the
+	// car is in the area, the record kept, the results screen opened by main.js (onFinish)
+	endDrift( why = 'time' ) {
+
+		const r = this.run;
+		if ( ! r || r.type !== 'drift' || r.state === 'done' ) return null;
+		const C = this.combo;
+		if ( C.on && this.zone === r.Z && C.score >= 50 ) { const s = Math.round( C.score ); r.score += s; r.combos ++; r.top = Math.max( r.top, s ); this.xp && this.xp.award( 'drift', s ); }
+		C.reset();
+		r.state = 'done'; r.score = Math.round( r.score );
+		const prev = this.dzBest[ r.Z.id ] || 0, isBest = r.score > prev;
+		if ( isBest ) { this.dzBest[ r.Z.id ] = r.score; this.store.set( 'dz1', this.dzBest ); this.onScore && this.onScore( r.id, r.score, this.vehicle.spec.id ); if ( prev ) this.xp && this.xp.award( 'record', 1, 'Drifti rekord' ); }
+		const o = { kind: 'drift', id: r.id, idx: r.idx, name: r.Z.name, score: r.score, prev, isBest, combos: r.combos, top: r.top, why, t: Math.min( r.t, r.dur ) };
+		this.pop( why === 'away' ? t( 'DRIFTIVÄLJAKULT LAHKUSID' ) : t( 'AEG LÄBI' ), isBest ? 'good' : '', 3, `${Math.round( r.score ).toLocaleString( 'et-EE' )} ${t( 'punkti' )}${isBest && prev ? ' · ' + t( 'UUS REKORD' ) : ''}` );
+		this.onFinish && this.onFinish( o );
+		setTimeout( () => { if ( this.run === r ) this.stop(); }, 1600 );
+		return o;
+
+	}
+
+	driftRun( r, dt ) {
+
+		if ( r.state === 'done' ) return;
+		const inside = this.zone === r.Z;
+		if ( r.state === 'run' || ! this.hold ) {
+
+			r.out = inside ? 0 : r.out + dt;
+			if ( r.out > DRIFT_AWAY ) { this.endDrift( 'away' ); return; }
+			if ( r.t >= r.dur ) this.endDrift( 'time' );
+
+		}
+
+	}
+
 	// the pause menu's "start again": back on the start line, clock at zero, countdown from the top
 	restart() {
 
 		const r = this.run;
 		if ( ! r ) return false;
 		if ( r.type === 'sprint' ) this.startSprint( this.data.sprints.indexOf( r.S ) );
+		else if ( r.type === 'drift' ) this.startDrift( r.idx );
 		else this.startCircuit( r.idx, r.rev );
 		return true;
 
@@ -371,6 +436,7 @@ export class Game {
 		const r = this.run;
 		if ( ! r ) return false;
 		if ( r.type === 'sprint' ) { this.startSprint( this.data.sprints.indexOf( r.S ) ); return true; }
+		if ( r.type === 'drift' ) return false; // a normal respawn on the street, the clock keeps running
 		const g = r.gates[ ( r.next + r.gates.length - 1 ) % r.gates.length ];
 		this.goTo( g.x, g.z, g.yaw );
 		r.side = null;
@@ -420,7 +486,7 @@ export class Game {
 			}
 
 			if ( ! this.hold ) r.t += dt;
-			if ( r.type === 'circuit' ) this.circuit( r, dt ); else this.sprint( r, dt );
+			if ( r.type === 'circuit' ) this.circuit( r, dt ); else if ( r.type === 'drift' ) this.driftRun( r, dt ); else this.sprint( r, dt );
 
 		}
 
@@ -588,10 +654,12 @@ export class Game {
 
 			this.scanT = 0.5;
 			this.sync( this.near.tokens, d.tokens, 420, i => ! this.found.tokens.has( i ), ( t, i ) => { const m = makeLogoToken(); m.position.set( t[ 0 ], t[ 2 ], t[ 1 ] ); m.userData.y = t[ 2 ]; m.userData.ph = i * 1.7; return m; } );
-			this.zone = null;
-			for ( const z of d.zones ) if ( Math.hypot( p.x - z[ 1 ], p.z - z[ 2 ] ) < z[ 3 ] ) this.zone = z;
 
 		}
+
+		// ---- the drift area the car is in (box test first, so this is cheap every frame) ----
+		this.zone = null;
+		for ( const z of d.zones ) if ( z.box && inZone( z, p.x, p.z ) ) { this.zone = z; break; }
 
 		// ---- speed cameras ----
 		for ( let i = 0; i < d.cams.length; i ++ ) {
@@ -612,7 +680,12 @@ export class Game {
 		// ---- drift combo (src/driftscore.js: angle x speed x a multiplier that style builds) ----
 		const C = this.combo;
 		const fwd = this._v[ 0 ].set( 0, 0, 1 ).applyQuaternion( v.quat ), vF = v.vel.x * fwd.x + v.vel.z * fwd.z;
+		const R = this.run && this.run.type === 'drift' ? this.run : null;
+		// in a drift session nothing scores before the start or after the end, and a combo dies the moment the car leaves the area
+		if ( R && ( R.state !== 'run' && this.hold || R.state === 'done' ) ) C.reset();
+		else if ( R && C.on && this.zone !== R.Z ) { const lost = Math.round( C.score ); C.reset(); if ( lost >= 100 ) this.pop( t( 'ALAST VÄLJAS' ), 'bad', 1.4, lost + ' ' + t( 'punkti kadus' ) ); }
 		const res = C.update( dt, { slide: v.slide, kmh, back: vF < - 2, drifting: v.drift > 0, impact: v.impact, near: C.on || v.drift > 0 ? this.tailNear( v, dt ) : null } );
+		if ( R && res && res.end === 'bank' && res.score >= 50 && this.zone === R.Z ) { R.score += res.score; R.combos ++; R.top = Math.max( R.top, res.score ); }
 		if ( res ) {
 
 			const s = res.score;
@@ -621,7 +694,7 @@ export class Game {
 				const subs = [ res.maxDeg + '°', res.maxKmh + ' km/h', '×' + res.mult.toFixed( 1 ), ...res.tags.map( x => t( x ) ) ];
 				this.xp && this.xp.award( 'drift', s );
 				if ( ! this.driftBest || s > this.driftBest.v ) { this.driftBest = { v: s, car: v.spec.id }; this.store.set( 'drift', this.driftBest ); this.onScore && this.onScore( 'drift', s, v.spec.id ); this.xp && this.xp.award( 'record', 1, 'Drifti rekord' ); }
-				if ( this.zone ) { const id = this.zone[ 0 ], rec = s > ( this.zoneBest[ id ] || 0 ); if ( rec ) { this.zoneBest[ id ] = s; this.store.set( 'zones', this.zoneBest ); this.onScore && this.onScore( 'zone.' + id, s, v.spec.id ); this.xp && this.xp.award( 'record', 1, 'Tsooni rekord' ); } subs.unshift( id + ( rec ? ' · ' + t( 'UUS REKORD' ) : ' · ' + t( 'rekord' ) + ' ' + this.zoneBest[ id ] ) ); }
+				if ( R && this.zone === R.Z ) subs.unshift( t( 'kokku' ) + ' ' + Math.round( R.score ).toLocaleString( 'et-EE' ) );
 				this.pop( `DRIFT · ${s}`, 'good', 2.6, subs.join( ' · ' ) );
 
 			} else if ( res.end === 'lost' && s >= 300 ) this.pop( res.why === 'SPIN' ? t( 'SPIN' ) : t( 'DRIFT KATKES' ), 'bad', 1.4, s + ' ' + t( 'punkti kadus' ) );
@@ -676,6 +749,17 @@ export class Game {
 			if ( this.fuelT >= 1.2 && this.fuelDone !== st ) { this.fuelDone = st; this.refuel( st ); }
 
 		} else { this.fuelT = 0; if ( ! st ) this.fuelDone = null; }
+
+		// ---- drift areas: stop in one for a moment and the four-minute drift session starts (3-2-1 first) ----
+		// Not under a fuel station's roof (that is a fill) or at a viewpoint. After a session the area is armed again once the car
+		// has left it or driven off at speed, so standing still after the results does not start the next one.
+		if ( ! this.dzArmed && ( ! this.zone || kmh > 25 ) ) this.dzArmed = true;
+		if ( ! this.run && ! this.cine && this.zone && this.dzArmed && kmh <= 3 && ! st ) {
+
+			this.dzStill += dt;
+			if ( this.dzStill >= DRIFT_STILL ) { this.dzStill = 0; this.startDrift( d.zones.indexOf( this.zone ), true ); }
+
+		} else this.dzStill = 0;
 
 		if ( this.cine ) { this.cine.t += dt; if ( this.cine.t > this.cine.dur || kmh > 12 ) { this.cine = null; this.el.card.style.opacity = 0; document.body.classList.remove( 'cine' ); } }
 
@@ -835,16 +919,25 @@ export class Game {
 				const v = this.vehicle, deg = Math.round( Math.abs( v.slide ) * 57.3 ), kmh = Math.round( v.vel.length() * 3.6 );
 				const tag = C.tagT > 0 ? `<em class="dtag">${t( C.tag )}</em>` : C.prox > 0.3 ? `<em class="dtag">${t( 'LÄHEDAL' )}</em>` : '';
 				e.style.display = 'block';
-				e.innerHTML = `<small>${this.zone ? t( 'DRIFTITSOON' ) + ' · ' + this.zone[ 0 ] : 'DRIFT'}</small><b>${Math.round( C.score / 10 ) * 10}<span class="dmul">×${C.mult.toFixed( 1 )}</span></b><i>${deg}° · ${kmh} km/h</i>${tag}`;
+				e.innerHTML = `<small>${this.zone ? t( 'DRIFTIVÄLJAK' ) + ' · ' + this.zone.name : 'DRIFT'}</small><b>${Math.round( C.score / 10 ) * 10}<span class="dmul">×${C.mult.toFixed( 1 )}</span></b><i>${deg}° · ${kmh} km/h</i>${tag}`;
 
 			}
-			else if ( this.zone ) { e.style.display = 'block'; e.innerHTML = `<small>${t( 'DRIFTITSOON' )} · ${this.zone[ 0 ]}</small><i>${t( 'rekord' )} ${this.zoneBest[ this.zone[ 0 ] ] || 0}</i>`; }
+			else if ( this.zone ) { const b = this.dzBest[ this.zone.id ]; e.style.display = 'block'; e.innerHTML = `<small>${t( 'DRIFTIVÄLJAK' )} · ${this.zone.name}</small><i>${t( this.dzArmed ? 'Peata auto, et alustada' : 'Sõida välja ja tagasi, et uuesti alustada' )} · ${Math.round( DRIFT_SECS / 60 )} min${b ? ' · ' + t( 'rekord' ) + ' ' + b.toLocaleString( 'et-EE' ) : ''}</i>`; }
 			else e.style.display = 'none';
 			return;
 
 		}
 
 		e.style.display = 'block';
+		if ( r.type === 'drift' ) {
+
+			const left = Math.max( 0, r.dur - r.t ), out = this.zone !== r.Z && r.state === 'run';
+			const live = C.on && C.score > 50 ? ` · ${t( 'kombo' )} ${Math.round( C.score / 10 ) * 10} ×${C.mult.toFixed( 1 )}` : '';
+			e.innerHTML = `<small>DRIFT · ${r.Z.name}</small><b>${Math.round( r.score ).toLocaleString( 'et-EE' )}</b><i>${fmtTime( left ).replace( /\.\d$/, '' )} · ${t( 'rekord' )} ${r.best ? r.best.toLocaleString( 'et-EE' ) : '-'}${live}</i>${out ? `<em class="dtag">${t( 'TAGASI ALASSE' )} · ${Math.ceil( DRIFT_AWAY - r.out )} s</em>` : C.on && C.tagT > 0 ? `<em class="dtag">${t( C.tag )}</em>` : ''}`;
+			return;
+
+		}
+
 		const dist = r.dist === undefined ? '' : r.dist > 950 ? ( r.dist / 1000 ).toFixed( 1 ) + ' km' : Math.round( r.dist / 10 ) * 10 + ' m';
 		if ( r.type === 'circuit' ) {
 

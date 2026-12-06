@@ -1,14 +1,40 @@
 import POI from './poi-data.json';
 import TRACKS from './tracks-data.json';
 import { straightGates } from './gates.js';
+import DRIFT from './driftzones-data.json';
 
 // Points of interest set by hand (Dec 2026), laid over the map's city/game.json: the viewpoints (19 of them, exactly at the
 // coordinates Martin gave), the sprints, the 100 TLN tokens on the main roads and the list of drift zones. Built by
 // scripts/poi/build-poi.mjs from the real road data, so the map itself did not have to be rebuilt.
 
-// drift zones taken away (Martin, 3 Dec 2026). The car parks of Ülemiste keskus and Rocca al Mare, the Haabersti ring,
-// Viru ring, Kristiine ristmik and the terminal apron stay.
-const DROP_ZONES = new Set( [ 'Balti jaam', 'Vabaduse väljak', 'Järve', 'Mustamäe', 'Lasnamäe', 'Lennujaama plats', 'Ülemiste' ] );
+// Drift areas (Martin, 6 Dec 2026): every round drift zone of the map is gone (Haabersti ring, Viru ring, Kristiine ristmik,
+// Terminali plats, the Ülemiste and Rocca al Mare circles); in their place ten real places drawn as polygons
+// (scripts/drift/build-zones.py -> src/driftzones-data.json), each a timed drift challenge (modes.js startDrift).
+// A zone: { id, name, rings: [ [ x, z, ... ], ... ] (outer rings and holes, even-odd), start: [ x, z, yaw ], box, c: [ x, z ], r }
+export const driftZones = () => DRIFT.map( Z => {
+
+	let x0 = Infinity, z0 = Infinity, x1 = - Infinity, z1 = - Infinity;
+	for ( const R of Z.rings ) for ( let i = 0; i < R.length; i += 2 ) { x0 = Math.min( x0, R[ i ] ); x1 = Math.max( x1, R[ i ] ); z0 = Math.min( z0, R[ i + 1 ] ); z1 = Math.max( z1, R[ i + 1 ] ); }
+	return { ...Z, box: [ x0, z0, x1, z1 ], c: [ ( x0 + x1 ) / 2, ( z0 + z1 ) / 2 ], r: Math.hypot( x1 - x0, z1 - z0 ) / 2 };
+
+} );
+
+// inside a zone: the box first, then even-odd over all its rings (holes are the islands between roads)
+export function inZone( Z, x, z ) {
+
+	const b = Z.box;
+	if ( x < b[ 0 ] || x > b[ 2 ] || z < b[ 1 ] || z > b[ 3 ] ) return false;
+	let c = false;
+	for ( const R of Z.rings ) for ( let i = 0, n = R.length, j = n - 2; i < n; j = i, i += 2 ) {
+
+		const zi = R[ i + 1 ], zj = R[ j + 1 ];
+		if ( ( zi > z ) !== ( zj > z ) && x < ( R[ j ] - R[ i ] ) * ( z - zi ) / ( zj - zi ) + R[ i ] ) c = ! c;
+
+	}
+
+	return c;
+
+}
 // sprints taken away
 const DROP_SPRINTS = new Set( [ 'Telliskivi - Ülemiste' ] );
 
@@ -16,7 +42,7 @@ export function applyPoi( d ) {
 
 	d.views = POI.views.map( v => v.slice() );
 	d.tokens = POI.tokens.map( v => v.slice() );
-	d.zones = d.zones.filter( z => ! DROP_ZONES.has( z[ 0 ] ) );
+	d.zones = driftZones();
 	// the sprints that stay keep the id they had ('sprint.<index in the old list>'), so records and leaderboards stay where they were
 	const keep = d.sprints.map( ( s, i ) => ( { ...s, id: s.id || 'sprint.' + i } ) ).filter( s => ! DROP_SPRINTS.has( s.name ) );
 	POI.sprints.forEach( ( s, i ) => { const id = 'sprint.' + ( 4 + i ); if ( ! keep.some( k => k.id === id ) ) keep.push( { ...s, id } ); } );

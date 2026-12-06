@@ -887,3 +887,23 @@
   open side's edge comes from the road's own width). raceway.js accepts a dressing without a gantry.
 - Driven with drive-view.py (70 m frames, all clear) and a solids / ground-step pass along both laps (0 solids within 1.2 m,
   worst step 8 cm).
+
+## Drift areas: the timed drift mode (6 Dec 2026, night)
+- Martin: every round drift zone is gone from the city (Haabersti ring, Viru ring, Kristiine ristmik, Terminali plats, the airport
+  apron, the Ülemiste / Rocca al Mare circles). The drift mode is now a session: drive into a drift area, 3-2-1, then four minutes
+  (`DRIFT_SECS` in modes.js) to score as much as you can inside it. Leaderboard per area: `zone.dz.<id>` (the worker takes any
+  `zone.*` board; the old `zone.<name>` boards stay in the database but are not listed). Local bests: store `dz1`.
+- Ten areas, real outlines (not circles): `python3 scripts/drift/osm-all.py Tallinn.osm.gz all.pkl` (every tagged way in world
+  metres, 25 s), then `python3 scripts/drift/build-zones.py all.pkl [plot folder]` -> src/driftzones-data.json ({ id, name, rings
+  (outer + holes, even-odd), start [ x, z, yaw ], area }). With a plot folder it draws each area over OSM into it (scripts/drift/plot.py). Areas: Lilleküla stadium's triangular car park (P4, way 736839243), Rocca al Mare's whole
+  retail ground up to Paldiski mnt and Mõisa tee (roof car park included), Ülemiste keskus with the multi-storey car park and the
+  roads round it (Tartu mnt left out), Õismäe ring (the roundabout by Haabersti loomakliinik) and its arms, Tondi ringid (the
+  Tondiringid lap + Tondi tänav's roads + the Selver car parks), the whole Pärnu mnt / Järvevana tee interchange, Vanasadam (A to D
+  terminal, cruise mole, Admirali sild), Lennusadam, the Kopli peninsula tip from Eesti Mereakadeemia, IKEA + Kurna Park.
+- Start: in free roam, stopping (3 km/h or less) for 1 s inside an area starts the session where the car is (not under a fuel roof,
+  not during a viewpoint shot); after a session the area re-arms once the car leaves it or passes 25 km/h. From Sõida > Drift the
+  car is put on the area's `start`. The car is held (handbrake) through the countdown like a race start.
+- Scoring: the normal combo (src/driftscore.js). Only combos banked inside the area add to the session; leaving the area kills the
+  running combo; more than 20 s outside ends the session (`DRIFT_AWAY`). Ending from the pause menu banks and shows results.
+  Results screen (hub.js `show`, kind 'drift'): points, combos, biggest combo, delta to the personal best.
+- poi.js `driftZones()` / `inZone( Z, x, z )`; the maps draw the outlines (map.js, `{ rings, name, E, N, r }`).

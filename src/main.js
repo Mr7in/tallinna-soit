@@ -20,17 +20,17 @@ const ENGINE_CYL = Object.fromEntries( Object.entries( CARS_AUDIO ).filter( ( [ 
 import { TileMap, worldToEN, enToWorld, tileGen, warmOverview } from './map.js';
 import { StreetFinder } from './streetfinder.js';
 import { areaAt, wallGeometry } from './area.js';
-import { Game, fmtTime } from './modes.js';
+import { Game, fmtTime, DRIFT_SECS } from './modes.js';
 import { t, getLang, setLang, localize } from './i18n.js';
 import { account } from './account.js';
-import { Airport, gymkhanaTracks, ZONES } from './airport.js';
+import { Airport, gymkhanaTracks } from './airport.js';
 import { Structures } from './structures.js';
 import { Fuel } from './fuel.js';
 import { Malls } from './malls.js';
 import { Signs } from './signs.js';
 import { Harbour } from './harbour.js';
 import { Vanasadam, sadamTracks } from './vanasadam.js';
-import { CarMeet, MEET_ZONE, isMeetLot } from './carmeet.js';
+import { CarMeet, isMeetLot } from './carmeet.js';
 import { CityCars } from './citycars.js';
 import { STATIONS, CHAIN_TOTAL, nearestStation } from './fuel-stations.js';
 import { Tabasalu } from './tabasalu.js';
@@ -1158,7 +1158,7 @@ function setPaused( on ) {
 	if ( on && document.pointerLockElement ) document.exitPointerLock();
 	$( 'pause' ).style.display = on ? 'block' : 'none';
 	if ( on ) { clearTimeout( npT ); $( 'np' ).classList.remove( 'on' ); updateMiniPlayer(); }
-	$( 'p-where' ).textContent = game.run ? ( game.run.T || game.run.S ).name : PLACES[ S.place ].name;
+	$( 'p-where' ).textContent = game.run ? ( game.run.T || game.run.S || game.run.Z ).name : PLACES[ S.place ].name;
 	$( 'p-stop' ).style.display = $( 'p-restart' ).style.display = game.run ? '' : 'none';
 	keys.clear();
 	if ( on ) { pauseView( 'main', 'p-resume' ); refreshUI(); } else {
@@ -1196,7 +1196,7 @@ $( 'p-resume' ).onclick = () => setPaused( false );
 $( 'p-reset' ).onclick = () => { setPaused( false ); resetCar(); };
 $( 'p-menu' ).onclick = () => { setPaused( false ); openMenu(); };
 $( 'p-garage' ).onclick = () => { setPaused( false ); game.stop(); openMenu(); showView( 'garage' ); };
-$( 'p-stop' ).onclick = () => { const o = circuitResult( game.run ); game.stop(); setPaused( false ); if ( o ) openResults( o ); else toast( t( 'Vaba sõit' ) ); };
+$( 'p-stop' ).onclick = () => { if ( game.run && game.run.type === 'drift' && game.run.state === 'run' ) { setPaused( false ); game.endDrift( 'stop' ); return; } const o = circuitResult( game.run ); game.stop(); setPaused( false ); if ( o ) openResults( o ); else toast( t( 'Vaba sõit' ) ); };
 
 // ---------- results: after a sprint's finish line, or when a circuit session is ended from the pause menu ----------
 // The screen holds the game like the pause menu does (paused = true) and has its own focus list (navRoot).
@@ -1475,9 +1475,11 @@ function evCatalog() {
 
 	} );
 	head();
-	const zoneMarks = sel => d.zones.map( z => mk( z[ 1 ], z[ 2 ], z === sel ? '#f4c27a' : '#8a8f98', z === sel ? z[ 0 ] : '', z === sel ? 10 : 5 ) );
-	d.zones.forEach( z => row( z[ 0 ], String( game.zoneBest[ z[ 0 ] ] || '-' ), t( 'Parim kombo' ), () => openIntro( { kind: t( 'Driftitsoon' ), title: z[ 0 ], text: t( 'Oranž ring kaardil on tsoon. Punkte annab nurk korda kiirus: mida kiiremini ja suurema nurga all, seda rohkem, aga üle 85 kraadi on juba spinn. Kordaja kasvab ainult hea drifti ja stiiliga: kiire sisenemine, üleminek ühelt küljelt teisele, suur nurk, kiire drift ja saba lähedal pargitud autodele või seinale. Lohakas aeglane libisemine laseb kordajal kukkuda, puudutus poolitab selle, kokkupõrge või spinn kaotab kombo.' ),
-		stats: [ [ String( game.zoneBest[ z[ 0 ] ] || '-' ), t( 'rekord' ) ], [ ( z[ 3 ] || 110 ) * 2 + ' m', t( 'tsooni läbimõõt' ) ] ], marks: [ mk( z[ 1 ], z[ 2 ], '#ff9a2e', z[ 0 ], 6, true ) ], zones: true, focus: [ z[ 1 ], z[ 2 ], ( z[ 3 ] || 110 ) * 2.2 ], go: () => { game.stop(); startGame(); game.goTo( z[ 1 ], z[ 2 ] ); } } ) ) );
+	// the drift areas: a four-minute session each, started here or by stopping inside the area in free roam
+	const fmtP = n => n ? Math.round( n ).toLocaleString( 'et-EE' ) : '-';
+	const areaTxt = a => a > 99000 ? ( a / 1e6 ).toFixed( 2 ).replace( '.', ',' ) + ' km²' : Math.round( a / 100 ) * 100 + ' m²';
+	d.zones.forEach( ( z, i ) => row( z.name, fmtP( game.dzBest[ z.id ] ), `${Math.round( DRIFT_SECS / 60 )} min · ${areaTxt( z.area )}`, () => openIntro( { kind: t( 'Driftiväljak' ), title: z.name, board: 'zone.dz.' + z.id, text: t( 'Neli minutit, et koguda võimalikult palju driftipunkte. Sõida oranžile alale ja peata auto (või vajuta siin Alusta), siis 3, 2, 1 ja kell käib. Punkte annab ainult ala sees lõpetatud kombo: nurk korda kiirus, kordaja kasvab hea drifti ja stiiliga (kiire sisenemine, üleminek, suur nurk, kiire drift, saba lähedal autodele või seinale). Alast välja sõites kaob pooleli kombo ja kui oled väljas üle 20 sekundi, sessioon lõpeb. Puudutus poolitab kordaja, kokkupõrge või spinn kaotab kombo.' ),
+		stats: [ [ fmtP( game.dzBest[ z.id ] ), t( 'rekord' ) ], [ Math.round( DRIFT_SECS / 60 ) + ' min', t( 'aega' ) ], [ areaTxt( z.area ), t( 'ala' ) ] ], marks: [ mk( z.start[ 0 ], z.start[ 1 ], '#ff9a2e', t( 'START' ), 7, true ) ], zones: true, focus: [ z.c[ 0 ], z.c[ 1 ], z.r * 1.25 + 40 ], go: () => { game.stop(); startGame(); game.startDrift( i ); } } ) ) );
 	head();
 	{
 
@@ -1533,7 +1535,7 @@ function evItems( cat ) {
 		evCatalog().circuit.forEach( ( it, i ) => { const T = d.tracks[ i ]; if ( !! T.gym === ( cat === 'gym' ) ) out.push( { ...it, key: 'circuit:' + i, thumb: pathThumb( T.pts ), board: T.id } ); } );
 
 	} else if ( cat === 'sprint' ) C.forEach( ( it, i ) => add( it, i, sprintThumb( d.sprints[ i ] ), d.sprints[ i ].id || 'sprint.' + i ) );
-	else if ( cat === 'drift' ) { C.forEach( ( it, i ) => add( it, i, ICON.zone, 'zone.' + d.zones[ i ][ 0 ] ) ); }
+	else if ( cat === 'drift' ) { C.forEach( ( it, i ) => add( it, i, ICON.zone, 'zone.dz.' + d.zones[ i ].id ) ); }
 	else if ( cat === 'jump' ) C.forEach( ( it, i ) => add( it, i, ICON.jump, 'jump.dist' ) );
 	else C.forEach( ( it, i ) => add( it, i, [ ICON.cam, ICON.view, ICON.fuel, ICON.token ][ i ] || ICON.view, i === 0 ? 'speed' : '' ) );
 	return out;
@@ -1551,7 +1553,7 @@ function buildEvTabs() {
 	const sub = {
 		circuit: `${drivenT( false )} / ${allT( false )} ${t( 'sõidetud' )}`, gym: `${drivenT( true )} / ${allT( true )} ${t( 'sõidetud' )}`,
 		sprint: `${d.sprints.filter( ( q, i ) => game.best( q.id || 'sprint.' + i ) ).length} / ${d.sprints.length} ${t( 'sõidetud' )}`,
-		drift: `${P.zones} / ${P.zonesAll} ${t( 'tsooni' )}`, jump: J.dist ? `${t( 'Parim' )} ${J.dist.v.toFixed( 1 ).replace( '.', ',' )} m` : t( 'Rekordit pole' ),
+		drift: `${P.zones} / ${P.zonesAll} ${t( 'väljakut' )}`, jump: J.dist ? `${t( 'Parim' )} ${J.dist.v.toFixed( 1 ).replace( '.', ',' )} m` : t( 'Rekordit pole' ),
 		find: `${P.tokens + P.views + P.cams + P.fuel} / ${P.tokensAll + P.viewsAll + P.camsAll + P.fuelAll} ${t( 'leitud' )}`,
 	};
 	const tile = ( icon, name, line ) => { const b = document.createElement( 'button' ); b.className = 'disc nav'; b.innerHTML = `<span class="ic">${icon}</span><b></b><small></small>`; b.children[ 1 ].textContent = name; b.children[ 2 ].textContent = line; tabs.append( b ); return b; };
@@ -1738,7 +1740,7 @@ function syncRecords() {
 	for ( const id of ids ) { const b = game.best( id ); if ( b && isFinite( b.t ) ) times.push( { track: id, ms: Math.round( b.t * 1000 ), car: carId( b.car ) } ); }
 	for ( const k of [ 'dist', 'air', 'h' ] ) { const b = game.jumpBest[ k ]; if ( b ) scores.push( { board: 'jump.' + k, v: b.v, car: carId( b.car ) } ); }
 	if ( game.driftBest ) scores.push( { board: 'drift', v: game.driftBest.v, car: carId( game.driftBest.car ) } );
-	for ( const [ z, v ] of Object.entries( game.zoneBest ) ) scores.push( { board: 'zone.' + z, v, car: S.car } );
+	for ( const z of d.zones ) { const v = game.dzBest[ z.id ]; if ( v ) scores.push( { board: 'zone.dz.' + z.id, v, car: S.car } ); }
 	const top = Math.max( 0, ...Object.values( game.camBest ) );
 	if ( top ) scores.push( { board: 'speed', v: top, car: S.car } );
 	account.sync( { times, scores } );
@@ -1769,6 +1771,7 @@ function boardInfo( id ) {
 	}
 
 	if ( id === 'drift' ) return { group: 'drift', name: t( 'Suurim driftikombo' ), fmt: fmtN };
+	if ( id.startsWith( 'zone.dz.' ) ) { const z = ( d.zones || [] ).find( q => 'zone.dz.' + q.id === id ); return { group: 'drift', name: z ? z.name : id.slice( 8 ), fmt: fmtN }; }
 	if ( id.startsWith( 'zone.' ) ) return { group: 'drift', name: id.slice( 5 ), fmt: fmtN };
 	if ( id === 'speed' ) return { group: 'speed', name: t( 'Suurim kiirus kaamera all' ), fmt: v => Math.round( v ) + ' km/h' };
 	const ms = v => fmtTime( v / 1000 );
@@ -1785,7 +1788,7 @@ function allBoards() {
 		[ t( 'Ringrajad' ), d.tracks.flatMap( T => [ T.id, T.id + '.r' ] ) ],
 		[ t( 'Sprint' ), d.sprints.map( ( q, i ) => q.id || 'sprint.' + i ) ],
 		[ t( 'Hüpped' ), [ 'jump.dist', 'jump.air', 'jump.h' ] ],
-		[ t( 'Drift' ), [ 'drift', ...d.zones.map( z => 'zone.' + z[ 0 ] ) ] ],
+		[ t( 'Drift' ), [ 'drift', ...d.zones.map( z => 'zone.dz.' + z.id ) ] ],
 		[ t( 'Kiirus' ), [ 'speed' ] ],
 	];
 
@@ -3418,7 +3421,7 @@ const game = new Game( { scene, world, roads, vehicle, store, audio, mini, big, 
 	goTo: ( x, z, yaw ) => { keepYaw = yaw === undefined ? null : yaw; spawnAt( new THREE.Vector3( x, 0, z ) ); },
 		onMap: () => { miniFW = 0; },
 	onRun: () => hub && hub.runReset(),
-	onFinish: o => setTimeout( () => openResults( { ...o, car: vehicle.spec.id, again: () => game.startSprint( o.idx ) } ), 1500 ),
+	onFinish: o => setTimeout( () => openResults( { ...o, car: vehicle.spec.id, again: () => o.kind === 'drift' ? game.startDrift( o.idx ) : game.startSprint( o.idx ) } ), 1500 ),
 	onTime: ( id, secs, car ) => { track( 'finish', id, car, secs, presetOf( S.aid ) === 'pro' ? 1 : 0 ); account.submit( id, secs, car, presetOf( S.aid ) ); },
 	onFound: ( kind, i ) => { if ( kind === 'view' ) account.found( [ i ], [] ); else if ( kind === 'fuel' ) { account.found( [], [], [ i ] ); const st = STATIONS.find( q => q.k === i ); track( 'fuel', st ? st.chain : '', '', game.found.fuel.size ); } else { account.found( [], [ i ] ); badgeClaimed(); } },
 	onScore: ( board, v, car ) => { if ( ! /^(speed|drift)$/.test( board ) ) track( 'record', board, car, v ); account.score( board, v, car, presetOf( S.aid ) ); },
@@ -4175,10 +4178,8 @@ async function boot() {
 		game.data.tracks.push( lauluvaljak.track() ); // Lauluväljaku ring on the grounds' own paths: with the city circuits, ahead of the kart track
 		game.data.tracks.push( tabasalu.track() );
 		game.data.tracks.push( ...gymkhanaTracks( ( x, z ) => world.height( x, z ) ), ...sadamTracks( ( x, z ) => world.height( x, z ) ) );
-		game.data.zones.push( ...ZONES );
-		// the Ülemiste car meet: the drift zone covers the whole lot
-		game.data.zones = game.data.zones.filter( z => z[ 0 ] !== MEET_ZONE[ 0 ] ).concat( [ MEET_ZONE ] );
-		// the hand-set points of interest: viewpoints, sprints, TLN tokens, the drift zones that stay (src/poi.js)
+		// the hand-set points of interest: viewpoints, sprints, TLN tokens and the drift areas (src/poi.js; the map's round
+		// drift zones, the airport's and the car meet's are gone since 6 Dec 2026)
 		applyPoi( game.data );
 		game.setupPoi();
 		game.refreshZones();

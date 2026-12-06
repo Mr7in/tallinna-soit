@@ -169,13 +169,17 @@ export class TileMap {
 		}
 
 		// drift zones: the area where slides score
+		// (since 6 Dec 2026 real outlines: car parks, junctions, port yards; { rings in E / N, name, E, N, r })
 		for ( const z of this.zones || [] ) {
 
-			const x = ( z[ 0 ] - this.E ) * k, y = ( this.N - z[ 1 ] ) * k, r = z[ 2 ] * k;
+			const x = ( z.E - this.E ) * k, y = ( this.N - z.N ) * k, r = z.r * k;
 			if ( x < - r || y < - r || x > this.w + r || y > this.h + r ) continue;
-			ctx.fillStyle = 'rgba(255,150,40,.22)'; ctx.strokeStyle = 'rgba(255,170,70,.95)'; ctx.lineWidth = 2; ctx.setLineDash( [ 7, 5 ] );
-			ctx.beginPath(); ctx.arc( x, y, Math.max( 4, r ), 0, 7 ); ctx.fill(); ctx.stroke(); ctx.setLineDash( [] );
-			if ( z[ 3 ] && r > 14 ) { ctx.font = '600 12px "Barlow Condensed", sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText( 'DRIFT', x, y + 4 ); ctx.fillStyle = '#ffd9a0'; ctx.fillText( 'DRIFT', x, y + 4 ); }
+			ctx.beginPath();
+			if ( r < 5 ) ctx.arc( x, y, 5, 0, 7 );
+			else for ( const R of z.rings ) { for ( let i = 0; i < R.length; i += 2 ) { const px = ( R[ i ] - this.E ) * k, py = ( this.N - R[ i + 1 ] ) * k; if ( i ) ctx.lineTo( px, py ); else ctx.moveTo( px, py ); } ctx.closePath(); }
+			ctx.fillStyle = 'rgba(255,150,40,.24)'; ctx.fill( 'evenodd' );
+			ctx.strokeStyle = 'rgba(255,170,70,.95)'; ctx.lineWidth = 2; ctx.setLineDash( [ 7, 5 ] ); ctx.stroke(); ctx.setLineDash( [] );
+			if ( r > 14 ) { ctx.font = '600 12px "Barlow Condensed", sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText( 'DRIFT', x, y + 4 ); ctx.fillStyle = '#ffd9a0'; ctx.fillText( 'DRIFT', x, y + 4 ); }
 
 		}
 
