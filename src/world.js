@@ -356,14 +356,21 @@ export class World {
 		this.making = new Set(); // chunks waiting in the queue to be set up
 		this.want = new Set(); // chunks the last update asked for
 		this.jobBudget = 3;
+		// A job that ran long (over 12 ms) while driving is followed by a short rest (45 / 90 ms) before the queue runs on,
+		// so two heavy jobs never land on frames next to each other; every job over 20 ms is kept in `slow` (test tools).
+		this.slow = [];
+		let rest = 0;
 		const pump = () => {
 
-			const t0 = performance.now();
-			while ( this.jobs.length ) {
+			const t0 = performance.now(), driving = this.jobBudget < 10;
+			if ( ! driving || t0 >= rest ) while ( this.jobs.length ) {
 
-				const j = this.jobs.shift();
+				const j = this.jobs.shift(), a = performance.now();
 				try { j.done( j.fn() ); } catch ( e ) { j.fail( e ); }
-				if ( performance.now() - t0 > this.jobBudget ) break;
+				const b = performance.now(), d = b - a;
+				if ( d > 20 ) { this.slow.push( [ j.fn.name || 'job', Math.round( d ) ] ); if ( this.slow.length > 150 ) this.slow.shift(); }
+				if ( driving && d > 12 ) { rest = b + ( d > 40 ? 90 : 45 ); break; }
+				if ( b - t0 > this.jobBudget ) break;
 
 			}
 

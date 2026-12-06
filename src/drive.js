@@ -58,6 +58,26 @@ export const DM = {
 	airYaw: 0.6, airPitch: 0.5, // in the air: the stick turns the car a little, the throttle lifts the nose, the brake drops it
 };
 
+// The arcade driving model ("Arkaad", Dec 2026): the same body, suspension, engine and driveline, but its own tyre and a
+// drift layer on top, so a slide is easy to start, easy to hold on the throttle and never turns into a spin:
+//  - the tyre's peak comes later (more progressive) and it keeps almost all its grip past the peak (94 %)
+//  - a spinning or locked tyre keeps part of its side grip (spinKeep): the throttle sets how far the tail steps out
+//  - the handbrake cuts the rear tyres' side grip instead of locking the wheels hard: the car keeps its momentum
+//  - in a slide: the slide angle is held under ~50 deg, its turn rate is damped, and on the throttle the car's path
+//    swings round to where the nose points and it is pushed along the nose (a power slide carries speed out of a corner)
+//  - the steering turns more at speed and the counter-steer window is wider, so big angles can be held
+export const AM = {
+	steerKmh: [ 0, 30, 60, 90, 200 ], steerK: [ 1, 1, 0.8, 0.62, 0.3 ],
+	win: 2.4, winAdd: 0.14,
+	grip: 0.9, // side grip only (braking and traction keep the full value)
+	slipA: 5, slipK: 0.3, slideMu: 0.94, spinKeep: 0.45, spinWide: 1.5,
+	powerLoss: 0.16, // rear side grip given up on full throttle by driven rear tyres (power oversteer; half on four-wheel drive)
+	handGrip: 0.25, handTorque: 0.35,
+	capA: 0.8, capK: 30, rateD: 0.12, carry: 0.35, carryMax: 5, push: 2.2,
+	straight: 3, // rad/s2 per rad: with the stick let go the slide winds itself back (the car can always be got straight)
+	steerYaw: 1.4, // rad/s2 of yaw the stick gives in a slide (steers the angle)
+};
+
 export const tyreTempGrip = T => Math.max( DM.tMin, 1 - DM.tLoss * ( ( T - DM.tOpt ) / DM.tWide ) ** 2 );
 
 const clamp = ( v, a, b ) => Math.max( a, Math.min( b, v ) );
@@ -110,6 +130,7 @@ export function driveReset( sim, roll = 0 ) {
 export function driveStep( sim, J, dt, inp ) {
 
 	const v = sim.v, t = sim._t, spec = v.spec, AS = v.assist, world = v.world, S = sim.setup, P = sim.ws, k = sim.wk;
+	const ARC = v.model === 'arcade', TY = ARC ? tyreArc : tyre;
 	const id = sim.body.GetID(), bi = sim.bi;
 	const up = t.up.set( 0, 1, 0 ).applyQuaternion( v.quat );
 	const fwd = t.fwd.set( 0, 0, 1 ).applyQuaternion( v.quat );
@@ -225,7 +246,7 @@ export function driveStep( sim, J, dt, inp ) {
 		const ra = t.a.copy( fwd ).multiplyScalar( spec.axle[ 0 ] );
 		const vf = t.b.crossVectors( v.angVel, ra ).add( v.vel );
 		const thF = Math.atan2( vf.dot( left ), Math.max( vf.dot( fwd ), 3 ) );
-		let delta = s * sim.lock * lerpTable( DM.steerKmh, DM.steerK, Math.abs( vF ) * 3.6 );
+		let delta = s * sim.lock * ( ARC ? lerpTable( AM.steerKmh, AM.steerK, Math.abs( vF ) * 3.6 ) : lerpTable( DM.steerKmh, DM.steerK, Math.abs( vF ) * 3.6 ) );
 		// caster: with the wheel let go the front wheels turn to where the car is actually going, as a real car's do. In a
 		// slide that is the counter-steer; without it a car sliding with the wheels held straight kept pulling into the turn
 		// for as long as the throttle was down (keyboard: it could not be driven straight again). Not in plain cornering
@@ -236,7 +257,7 @@ export function driveStep( sim, J, dt, inp ) {
 		// axle is going. In a slide that is the counter-steer: stick centred, the wheels follow the road by themselves.
 		const fz = ( W[ 0 ].Fz + W[ 1 ].Fz ) / 2 || spec.mass * 9.81 * P.front / 2;
 		const peak = ( DM.slipA + DM.slipK * fz / 1000 ) * Math.PI / 180;
-		const win = peak * 1.5 + ( AS.steer ? 0.03 : 0.07 );
+		const win = ARC ? peak * AM.win + AM.winAdd : peak * 1.5 + ( AS.steer ? 0.03 : 0.07 );
 		const kk = clamp( ( vF - 4 ) / 5, 0, 1 );
 		if ( kk > 0 ) delta += ( clamp( delta, thF - win, thF + win ) - delta ) * kk;
 		delta = clamp( delta, - sim.lock, sim.lock );
@@ -343,6 +364,14 @@ export function driveStep( sim, J, dt, inp ) {
 		c.mus = P.cls.mu[ i < 2 ? 0 : 1 ][ 0 ] * P.grip * w.mu * load * tyreTempGrip( k.temp[ i ] ) * camK;
 		c.muk = c.mus * ( w.surf % 6 === 0 ? DM.mud : pair[ 1 ] / pair[ 0 ] );
 		c.sys = Math.tan( ( DM.slipA + DM.slipK * c.Fz / 1000 ) * 1.5 * Math.PI / 180 );
+		if ( ARC ) {
+
+			c.sys = Math.tan( ( AM.slipA + AM.slipK * c.Fz / 1000 ) * Math.PI / 180 );
+			if ( w.surf % 6 !== 0 ) c.muk = c.mus * AM.slideMu;
+			c.hk = i > 1 ? ( 1 - ( 1 - AM.handGrip ) * v.handT ) * ( 1 - AM.powerLoss * fwdIn * ( spec.drive === 'rwd' ? 1 : spec.drive === 'awd' ? 1.1 : 0 ) ) : 1;
+
+		}
+
 		c.sxs = c.sys / P.cls.lonStiff;
 		// the side slip builds up over a short rolling distance (relaxation)
 		const ta = c.vy / Math.max( Math.abs( c.vx ), 1.5 );
@@ -415,7 +444,7 @@ export function driveStep( sim, J, dt, inp ) {
 			if ( c.on && c.Fz > 1 ) {
 
 				const kap = ( om * R - c.vx ) / vref;
-				[ Fx, Fy ] = tyre( c, kap, k.al[ i ], lonK );
+				[ Fx, Fy ] = TY( c, kap, k.al[ i ], lonK );
 				g = Math.abs( kap ) > 1e-4 ? Math.max( 0, Fx / kap ) * R * R / vref : c.Fz * 3 * c.mus / c.sxs * R * R / vref; // d( Fx R ) / d( omega ), secant
 				k.kap[ i ] = kap;
 
@@ -431,7 +460,7 @@ export function driveStep( sim, J, dt, inp ) {
 			} else k.absK[ i ] = 1;
 
 			if ( i > 1 && AS.brake && Math.abs( inp.steer ) > 0.3 ) Tb *= 0.75; // braking aid: less rear brake while steering
-			if ( i > 1 ) Tb += P.hand * v.handT;
+			if ( i > 1 ) Tb += P.hand * v.handT * ( ARC ? AM.handTorque : 1 );
 			// the tyre's pull on the wheel is solved implicitly (it is far too stiff for a plain step)
 			const den = 1 + h / Iw * g;
 			let om1 = ( om + h / Iw * ( Td[ i ] - Fx * R + g * om ) ) / den;
@@ -439,7 +468,7 @@ export function driveStep( sim, J, dt, inp ) {
 			om1 = Math.abs( om1 ) <= dB ? 0 : om1 - Math.sign( om1 ) * dB;
 			if ( c.on && c.Fz > 1 ) {
 
-				[ Fx, Fy ] = tyre( c, ( om1 * R - c.vx ) / vref, k.al[ i ], lonK );
+				[ Fx, Fy ] = TY( c, ( om1 * R - c.vx ) / vref, k.al[ i ], lonK );
 				c.Fx += Fx / SUB; c.Fy += Fy / SUB;
 
 			}
@@ -483,6 +512,23 @@ export function driveStep( sim, J, dt, inp ) {
 	const sp3 = v.vel.length(), kd = - ( spec.cda || 0.4 ) * sp3;
 	sim.tv.Set( v.vel.x * kd, v.vel.y * kd, v.vel.z * kd );
 	bi.AddForce( id, sim.tv, J.EActivation_Activate );
+
+	// the arcade model's drift layer
+	if ( ARC && onGround >= 3 && vF > 5 ) {
+
+		const act = Math.min( 1, a / 0.12 ), m = spec.mass;
+		let T = - Iy0( v ) * AM.rateD * v.slideRate * act;
+		const st = clamp( inp.steer, - 1, 1 );
+		T += Iy0( v ) * AM.steerYaw * st * act * ( 0.4 + 0.6 * fwdIn ) * clamp( 1 - a / 1.2, 0, 1 );
+		T -= Iy0( v ) * AM.straight * sig * ( 1 - Math.abs( st ) ) ** 2 * act;
+		if ( a > AM.capA ) T -= Iy0( v ) * AM.capK * ( a - AM.capA ) * Math.sign( sig );
+		sim.tv.Set( up.x * T, up.y * T, up.z * T ); bi.AddTorque( id, sim.tv, J.EActivation_Activate );
+		const kc = AM.carry * ( 0.3 + 0.7 * fwdIn ) * act;
+		const Fl = clamp( - m * kc * vL, - m * AM.carryMax, m * AM.carryMax ), Fp = m * AM.push * fwdIn * act * ( v.gear > 0 ? 1 : 0 );
+		sim.tv.Set( left.x * Fl + fwd.x * Fp, left.y * Fl + fwd.y * Fp, left.z * Fl + fwd.z * Fp );
+		bi.AddForce( id, sim.tv, J.EActivation_Activate );
+
+	}
 
 	// stability control ("antispin"): damps the turn of a slide, more at the higher level
 	const Iy = v.inertia.y;
@@ -538,6 +584,29 @@ export function driveStep( sim, J, dt, inp ) {
 	const px = v.pos.x, py = v.pos.y, pz = v.pos.z, vx = v.vel.x, vy = v.vel.y, vz = v.vel.z;
 	v.collide();
 	if ( px !== v.pos.x || py !== v.pos.y || pz !== v.pos.z || vx !== v.vel.x || vy !== v.vel.y || vz !== v.vel.z ) sim.write();
+
+}
+
+const Iy0 = v => v.inertia.y;
+
+// The arcade tyre: rises to its peak a little later than the brush tyre, keeps 94 % past it, side grip first when the
+// friction budget runs out, and a spinning or locked tyre keeps part of its side grip (the throttle sets the slide).
+function tyreArc( c, kap, tanA, lonK ) {
+
+	const ex = kap / c.sxs, ey = tanA / c.sys, mu = c.mus * c.hk * AM.grip, slideK = c.muk / c.mus;
+	const sat = e => { const q = Math.abs( e ); return q < 1 ? q * ( 1.5 - 0.5 * q * q ) : 1 - ( 1 - slideK ) * Math.min( 1, ( q - 1 ) / 1.5 ); };
+	let Fy = - Math.sign( ey ) * c.Fz * mu * sat( ey );
+	let Fx = Math.sign( ex ) * c.Fz * c.mus * sat( ex ) * lonK;
+	Fy *= 1 - ( 1 - AM.spinKeep ) * Math.min( 1, Math.max( 0, Math.abs( ex ) - 1 ) / AM.spinWide );
+	const lim = c.Fz * c.mus;
+	if ( Math.hypot( Fx, Fy ) > lim ) {
+
+		const fy = Math.min( Math.abs( Fy ), lim * 0.97 ); Fy = Math.sign( Fy ) * fy;
+		const fx = Math.sqrt( lim * lim - fy * fy ); Fx = clamp( Fx, - fx, fx );
+
+	}
+
+	return [ Fx, Fy ];
 
 }
 

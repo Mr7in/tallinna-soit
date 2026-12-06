@@ -11,24 +11,25 @@ for ( let i = 0; i < QUADS; i ++ ) INDEX.set( [ i * 4, i * 4 + 1, i * 4 + 2, i *
 
 export class Skids {
 
-	constructor( scene ) {
+	// colour: the mark's colour (rubber on a street; torn turf or a rut on grass, gravel and sand), half: half its width
+	constructor( scene, colour = [ 0.012, 0.012, 0.014 ], half = HALF ) {
 
-		this.scene = scene;
+		this.scene = scene; this.half = half;
 		this.material = new THREE.ShaderMaterial( {
 			transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: - 6, polygonOffsetUnits: - 24, fog: true,
-			uniforms: THREE.UniformsUtils.merge( [ THREE.UniformsLib.fog ] ),
+			uniforms: THREE.UniformsUtils.merge( [ THREE.UniformsLib.fog, { uC: { value: new THREE.Vector3( ...colour ) } } ] ),
 			// mark.x = strength, mark.y = -1 / 1 across the tyre (soft edges, a slightly lighter middle as a real print has)
 			vertexShader: `attribute vec2 mark; varying vec2 vM;
 				#include <fog_pars_vertex>
 				void main() { vM = mark; vec4 mvPosition = modelViewMatrix * vec4( position, 1.0 ); gl_Position = projectionMatrix * mvPosition;
 				#include <fog_vertex>
 				}`,
-			fragmentShader: `varying vec2 vM;
+			fragmentShader: `varying vec2 vM; uniform vec3 uC;
 				#include <fog_pars_fragment>
 				void main() {
 					float e = abs( vM.y );
 					float a = vM.x * ( 1.0 - smoothstep( 0.72, 1.0, e ) ) * ( 0.86 + 0.14 * smoothstep( 0.1, 0.6, e ) );
-					gl_FragColor = vec4( 0.012, 0.012, 0.014, a );
+					gl_FragColor = vec4( uC, a );
 				#include <fog_fragment>
 				#include <tonemapping_fragment>
 				#include <colorspace_fragment>
@@ -71,7 +72,7 @@ export class Skids {
 		if ( d > 3 || Math.abs( y - L.y ) > 0.6 ) { this.last[ w ] = { x: p.x, y, z: p.z, k: 0, kk: k, lx: 0, lz: 0, q: - 1, fresh: true }; return; }
 		// across the mark: square to the way the tyre print travels over the street (not to the car: sideways in a spin the
 		// car's own axis would give a line of no width)
-		const nx = - dz / d * HALF, nz = dx / d * HALF;
+		const nx = - dz / d * this.half, nz = dx / d * this.half;
 		if ( L.fresh ) { L.lx = nx; L.lz = nz; }
 		const kk = Math.max( k, L.kk || 0 );
 		const i = this.next;

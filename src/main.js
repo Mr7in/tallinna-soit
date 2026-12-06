@@ -38,7 +38,7 @@ import { tickKnock } from './knock.js';
 import { applyPoi } from './poi.js';
 import { telemetry, track } from './telemetry.js';
 import { TIERS, TIER_NAMES, gpuName, guessTier, Governor } from './quality.js';
-import { tickReveal } from './reveal.js';
+import { tickReveal, setWarm } from './reveal.js';
 
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
@@ -96,6 +96,8 @@ const S = {
 	// driver aids. Default everywhere (6 Dec 2026): DEFAULT_AID (ABS on, partial steering help, the rest off, automatic box).
 	// Version 3 of the setting moved everyone onto that default once (version 2 had moved everyone onto Pro).
 	aid: store.get( 'aidv', 0 ) >= 3 ? store.get( 'aid', { ...DEFAULT_AID } ) : { ...DEFAULT_AID },
+	// driving model (Dec 2026, Martin: a switch to compare): 'arcade' (the new drift-friendly model, the default) or 'drive'
+	model: store.get( 'model', 'arcade' ),
 	place: 0, // the game always opens at Kristiine
 	// graphics: 'auto' (the governor picks and moves the tier, quality.js) or a tier 0..4 fixed by hand
 	gfx: store.get( 'gfx', 'auto' ),
@@ -366,7 +368,7 @@ scene.add( wall );
 // ---------- world, car ----------
 const world = new World( scene );
 const vehicle = new Vehicle( world );
-vehicle.setAssist( S.aid );
+vehicle.setAssist( S.aid ); vehicle.model = S.model;
 vehicle.tune = S.tune[ S.car ] || {};
 world.onTreeFall = h => audio.play( 'treefall', Math.min( 1, 0.4 + h / 25 ) );
 const roads = new Roads( world );
@@ -377,6 +379,10 @@ const STREAMED = [ world.group, roads.group, facades.group ]; // groups whose ch
 roads.names.facades = facades;
 roads.onPropFall = p => { audio.bang( p.type === 3 ? 0.8 : 0.35 ); rumble( 0.6, 0.4, 120 ); };
 const skids = new Skids( scene );
+// ruts: torn turf on grass (dark earth), lighter scuffs on gravel and sand
+const ruts = new Skids( scene, [ 0.07, 0.055, 0.035 ], 0.13 ), ruts2 = new Skids( scene, [ 0.25, 0.21, 0.16 ], 0.13 );
+const liftMarks = skids.lift.bind( skids );
+skids.lift = () => { liftMarks(); ruts.lift(); ruts2.lift(); };
 const airport = new Airport( world, scene );
 const structures = new Structures( world, scene );
 const fuel = new Fuel( world, scene ); // fuel station canopies you can drive under
@@ -390,6 +396,7 @@ roads.parked.skip = isMeetLot;
 // the picture for 50 to 80 ms a program on Windows, 0.4 s for a car with five new kinds). Compiled for the target the city is
 // drawn into (`present`): a program is specific to it.
 const warmUp = root => { renderer.setRenderTarget( lite ? null : lookRT ); let p; try { p = renderer.compileAsync( root, camera, scene ); } catch { p = Promise.resolve(); } renderer.setRenderTarget( null ); return p; };
+setWarm( o => { const v = o.layers.mask; o.layers.mask = o.userData.rv; const p = warmUp( o ); o.layers.mask = v; return p; } );
 const cityCars = new CityCars( roads.parked, scene, c => setEnv( c, envTex, 0.9 ), c => warmUp( c.root ) ); // the game's own cars among the parked ones
 const tabasalu = new Tabasalu( world, scene, c => setEnv( c, envTex, 0.9 ) );
 const lauluvaljak = new Lauluvaljak( world, scene ); // the song stage, its arch and the fire tower
@@ -626,6 +633,7 @@ const CAMS = [
 
 // ---------- options (shared by the main menu and the pause menu) ----------
 const OPTS = {
+	model: { label: 'Sõidumudel', values: [ 'arcade', 'drive' ], names: [ 'Arkaad', 'Simulatsioon' ], get: () => S.model, set: v => { S.model = v; store.set( 'model', v ); vehicle.model = v; track( 'set', 'model', v ); } },
 	aid: { label: 'Juhiabid', values: [ 'easy', 'medium', 'pro', 'custom' ], cycle: [ 'easy', 'medium', 'pro' ], names: [ 'Algaja', 'Keskmine', 'Pro', 'Kohandatud' ], get: () => presetOf( S.aid ), set: v => setAid( ASSIST_PRESETS[ v ] ) },
 	abs: { label: 'ABS', values: [ true, false ], names: [ 'Sees', 'Väljas' ], get: () => S.aid.abs, set: v => setAid( { abs: v } ) },
 	tc: { label: 'Veojõukontroll', values: [ true, false ], names: [ 'Sees', 'Väljas' ], get: () => S.aid.tc, set: v => setAid( { tc: v } ) },
@@ -707,7 +715,7 @@ function applyTune() {
 }
 
 // How each option is drawn: cyc = value with arrows, seg = every value as a button, sw = colour chips, slider = a volume slider.
-const UI = { phys: 'seg', aid: 'seg', abs: 'seg', tc: 'seg', esc: 'seg', steer: 'seg', brake: 'seg', box: 'seg', car: 'cyc', color: 'sw', rim: 'sw', height: 'seg', exhaust: 'seg', place: 'cyc', cam: 'seg', tacho: 'seg', fps: 'seg', detail: 'cyc', sfx: 'slider', music: 'slider' };
+const UI = { model: 'seg', phys: 'seg', aid: 'seg', abs: 'seg', tc: 'seg', esc: 'seg', steer: 'seg', brake: 'seg', box: 'seg', car: 'cyc', color: 'sw', rim: 'sw', height: 'seg', exhaust: 'seg', place: 'cyc', cam: 'seg', tacho: 'seg', fps: 'seg', detail: 'cyc', sfx: 'slider', music: 'slider' };
 const muteMem = {};
 const pctText = v => v <= 0 ? t( 'Väljas' ) : Math.round( v * 100 ) + '%';
 
@@ -769,7 +777,7 @@ function buildOpts( el, keys ) {
 
 }
 
-const AIDS = [ 'aid', 'abs', 'tc', 'esc', 'steer', 'brake', 'box' ];
+const AIDS = [ 'model', 'aid', 'abs', 'tc', 'esc', 'steer', 'brake', 'box' ];
 buildOpts( $( 'maids' ), AIDS );
 buildOpts( $( 'mopts' ), [ 'cam', 'tacho' ] );
 buildOpts( $( 'msound' ), [ 'music', 'sfx' ] );
@@ -2854,7 +2862,7 @@ function trackStart() {
 	const day = new Date().toISOString().slice( 0, 10 );
 	if ( store.get( 'evday', '' ) === day ) return;
 	store.set( 'evday', day );
-	const snap = { car: S.car, phys: 'drive', aid: presetOf( S.aid ), box: S.aid.box, cam: S.cam, tacho: S.tacho, fps: S.fps, detail: S.detail, gfx: S.gfx, gpu: GPU.replace( /^ANGLE \(|, D3D.*$|Direct3D.*$/g, '' ).slice( 0, 60 ), sfx: S.sfx, music: S.music, shuffle: audio.shuffle, exhaust: S.exhaust, height: S.height, signedin: !! account.user };
+	const snap = { car: S.car, phys: S.model, aid: presetOf( S.aid ), box: S.aid.box, cam: S.cam, tacho: S.tacho, fps: S.fps, detail: S.detail, gfx: S.gfx, gpu: GPU.replace( /^ANGLE \(|, D3D.*$|Direct3D.*$/g, '' ).slice( 0, 60 ), sfx: S.sfx, music: S.music, shuffle: audio.shuffle, exhaust: S.exhaust, height: S.height, signedin: !! account.user };
 	for ( const k in snap ) track( 'daily', k, snap[ k ] );
 
 }
@@ -4289,6 +4297,18 @@ function loop( now ) {
 		}
 
 		skids.add( i, mark > 0 ? w.cp : null, _side, mark, mark > 0 ? w.cp.y + 0.02 : 0 );
+		// soft ground (lawn, grass track, gravel, sand, earth): every rolling tyre leaves a rut, a sliding one tears the turf
+		let rut = 0;
+		if ( ! spawning && w.contact && ! hard && w.cp && Math.abs( vehicle.speed ) > 2 ) {
+
+			const slip = Math.min( 1, Math.max( 0, ( ( w.rho || 0 ) - 0.6 ) / 0.8 ) );
+			rut = Math.min( 0.9, 0.3 + 0.6 * Math.max( slip, w.front ? 0 : Math.abs( vehicle.slide ) * 2 * vehicle.drift ) ) * Math.min( 1, 0.5 + ( w.Fz || 0 ) / 5000 );
+
+		}
+
+		const soft = w.surf === 0 || w.surf === 6 ? ruts : ruts2;
+		( soft === ruts ? ruts2 : ruts ).add( i, null );
+		soft.add( i, rut > 0 ? w.cp : null, _side, rut, rut > 0 ? w.cp.y + 0.025 : 0 );
 
 	} );
 	const gy = world.ready ? world.ground( vehicle.pos.x, vehicle.pos.z, vehicle.pos.y ) : 0;

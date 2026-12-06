@@ -3,6 +3,7 @@
 // Static markup is translated in place by localize(): every text node keeps its Estonian original.
 
 const EN = {
+	'Sõidumudel': 'Driving model', 'Arkaad': 'Arcade', 'Simulatsioon': 'Simulation',
 	// Tallinna lauluväljak (Dec 2026)
 	'Lauluväljaku ring': 'Song Festival Grounds circuit', 'Lauluväljaku ring: lauluväljaku enda teedel ja platsidel ümber laulukaare ja lauluvälja. Start on põhjapromenaadil, siis mööda välja idakaart ja lõunaserva tagasi, laululava lõunajala juurest kaare taha ja üle platsi stardisirgele. Teed on kitsad ja kurvid järsud. Sõida väravatest nende järjekorras läbi.': 'Song Festival Grounds circuit: on the grounds\' own paths and squares, round the song arch and the singing field. The start is on the north promenade, then along the field\'s eastern curve and back along its south edge, past the south foot of the song stage, behind the arch and over the square to the start straight. The paths are narrow and the corners sharp. Drive through the gates in order.',
 	// fuel stations (Dec 2026)

@@ -17,10 +17,18 @@
 - At most 20 000 files per deploy (about 4 000 used since the map is packed) and 25 MiB per file. Pack, don't add files.
 - Deploy: push to `main`; Cloudflare Workers Builds deploys tallinn.racing. Never deploy to Vercel.
 
-## Handling: the driving model, the only one (5 Dec 2026)
-- Martin, 5 Dec 2026 evening: one driving model for every player, the other two models removed. The classic model (vehicle.js
-  `step` / `steering` / `stability`, DiRT 2/3 style) and the Jolt-tyre model with the classic layer on top are gone, with their
-  tests (handling-test.mjs, jolt-test.mjs) and the Füüsika option. Do not bring a switch back; tune `DM` in src/drive.js.
+## Handling: two driving models behind one switch (6 Dec 2026, night)
+- Martin, 6 Dec 2026 night: a new drift-friendly model ("Arkaad", `vehicle.model = 'arcade'`, the default) with a switch to the
+  previous one ("Simulatsioon", `'drive'`) so he can compare: Seaded > Juhiabid > Sõidumudel (`S.model`, store `model`). Both run
+  in the same driveStep on the same Jolt body; the arcade one swaps the tyre (`tyreArc`), the steering profile and handbrake, and
+  adds a drift layer (`AM` in src/drive.js): slide angle capped near 47 deg, its turn rate damped, the stick steers the angle in a
+  slide, with the stick let go the slide winds back, on the throttle the path swings to the nose and the car is pushed along it.
+  Leaderboard times stay as they are (Martin). Do not remove either model without asking him.
+- `node scripts/arcade-test.mjs [cars] [model]` prints drift numbers for both (handbrake entry held at ~30 deg on the throttle, a
+  power slide and its recovery, steady cornering g). `MODEL=arcade node scripts/drive-test.mjs` runs the full check on the arcade
+  model (it passes); the plain run checks the simulation model.
+- (5 Dec 2026, superseded by the switch above: one model, the classic and Jolt-tyre models removed.) Tune `DM` for the
+  simulation model, `AM` for the arcade one.
 - Files: src/vehicle.js = the car's state, `CAR_SPECS`, `ASSIST_PRESETS`, `GRIP` / `DRAG` by surface, the sphere collision
   (`collide`). src/jolt-vehicle.js `JoltSim` = body, suspension rays and wheel pads on Jolt Physics (WASM, MIT). src/drive.js =
   engine, clutch, gearbox logic, differentials, brakes, tyres, steering, aids (`driveStep`, called by `JoltSim.step` at 120 Hz).
@@ -710,6 +718,9 @@
   footways (`walk`) stay lighter on purpose. Do not bring back tinted asphalt or painted-on wear: every tone step shows as a patch.
 - Looking for such things: in the page, set a street material's colour (`__game.roads.mats.<name>.color`) to something loud, put
   the camera above (`scripts/bridges/view.py "top:x,z,size"`), compare. `gl.readPixels` on the canvas gives numbers.
+- Ruts on soft ground (6 Dec 2026, night): two more `Skids` with their own colour and width (main.js `ruts` for lawn and grass
+  track, dark earth; `ruts2` for gravel, sand, earth and hard ground, a light scuff): every rolling tyre over 2 m/s lays one,
+  stronger when it slides; they stay for the session like the rubber marks.
 - Tyre marks (src/skids.js, laid in main.js with the wheels): a tyre lays rubber on asphalt, paving and setts when its whole
   print slides (`w.rho` from drive.js over 1.05: locked under braking, spinning, sideways), the rear tyres also whenever the
   car drifts, the driven tyres on a full-throttle start up to 50 km/h (the model holds wheelspin near the peak on a straight, so
@@ -725,6 +736,10 @@
   buildings, trees, street chunks, facades and fuel stations go through it; anything new that streams in while driving should too.
   `bake( group )` merges a group's static meshes per material (fuel stations: 268 meshes -> 124 around Kristiine). Do not bake
   a group whose parts move or are looked up later; mark a part `userData.live` to keep it out.
+- Shaders before a mesh shows (6 Dec 2026, night): reveal.js holds a staggered mesh whose material (uuid + version, instanced,
+  shadow flags) it has not seen and compiles it with `setWarm` (main.js: renderer.compileAsync for the target in use) before
+  letting it in, so a new kind of material never compiles on the frame it first appears. The world's job queue rests 45 / 90 ms
+  after a job that ran over 12 ms while driving and logs every job over 20 ms in `world.slow` (name, ms).
 - Viewpoint pillars are drawn within 2.5 km only (modes.js): all 15 were 45 draw calls everywhere.
 - Measuring on Martin's laptop from a cloud session: the Claude app's browser pane runs the live site on the same Intel chip.
   While it is hidden its frame rate means nothing (30 with a scene, 1 idle); wrap `renderer.render` and time it with a

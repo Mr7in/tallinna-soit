@@ -145,6 +145,7 @@ export class Vehicle {
 		this.rpm = IDLE;
 		this.gear = 1;
 		this.assist = { ...ASSIST_PRESETS.medium };
+		this.model = 'arcade'; // driving model: 'arcade' or 'drive' (drive.js)
 		this.shiftT = 0;
 		this.throttle = 0;
 		this.spheres = [ [ 0.6, 0, 1.6 ], [ - 0.6, 0, 1.6 ], [ 0.6, 0, - 1.65 ], [ - 0.6, 0, - 1.65 ], [ 0.62, 0.05, 0 ], [ - 0.62, 0.05, 0 ], [ 0, 0.55, - 0.25 ] ].map( a => new V3( ...a ) );

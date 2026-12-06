@@ -15,6 +15,14 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 
 const queue = [], seen = new WeakSet();
 
+// Shaders are compiled before a mesh is let in (Dec 2026): a material the renderer has not drawn yet would compile its
+// program on the frame it first shows, tens to hundreds of ms on Windows. A mesh whose material is new is held back while
+// `warm( mesh )` (renderer.compileAsync, set by main.js) compiles it in the background; meshes with known materials go on.
+let warm = null;
+const known = new Set(), compiling = new Map(), held = [];
+export function setWarm( fn ) { warm = fn; }
+const keyOf = o => { let k = ''; for ( const m of Array.isArray( o.material ) ? o.material : [ o.material ] ) k += ( m && m.uuid ) + ( m && m.version ) + ','; return k + ( o.isInstancedMesh ? 'i' : '' ) + ( o.castShadow ? 's' : '' ) + ( o.receiveShadow ? 'r' : '' ); };
+
 function bytesOf( o ) {
 
 	let n = 0;
@@ -55,10 +63,30 @@ export function stagger( obj ) {
 export function tickReveal( budget ) {
 
 	let spent = 0;
+	// meshes whose programs have finished compiling go back to the front of the queue
+	for ( let i = held.length - 1; i >= 0; i -- ) if ( known.has( held[ i ].k ) ) { queue.unshift( held[ i ].o ); held.splice( i, 1 ); }
 	while ( queue.length && spent < budget ) {
 
 		const o = queue.shift();
 		if ( o.userData.rv === undefined ) continue;
+		if ( warm && budget !== Infinity && o.parent ) {
+
+			const k = keyOf( o );
+			if ( ! known.has( k ) ) {
+
+				if ( ! compiling.has( k ) ) {
+
+					let p; try { p = Promise.resolve( warm( o ) ); } catch { p = Promise.resolve(); }
+					compiling.set( k, p.catch( () => {} ).then( () => { known.add( k ); compiling.delete( k ); } ) );
+
+				}
+
+				held.push( { o, k } );
+				continue;
+
+			}
+
+		} else if ( budget === Infinity ) known.add( keyOf( o ) );
 		o.layers.mask = o.userData.rv;
 		o.userData.rv = undefined;
 		if ( ! o.parent ) continue; // unloaded before its turn
@@ -69,7 +97,7 @@ export function tickReveal( budget ) {
 
 }
 
-export const revealPending = () => queue.length;
+export const revealPending = () => queue.length + held.length;
 
 const M = new THREE.Matrix4(), I = new THREE.Matrix4();
 
