@@ -4,6 +4,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { World, toWorld } from './world.js';
 import { Vehicle, CAR_SPECS, IDLE, ASSIST_PRESETS, DEFAULT_AID, presetOf } from './vehicle.js';
 import { loadJolt, JoltSim } from './jolt-vehicle.js';
+import { voiceFor } from './engine-voices.js';
 import { buildCar, rumble, carModelsReady, carColors, carFixed, carModel, hasCarModel } from './car.js';
 import { UNLOCKS, XP_UNLOCKS, levelFor, needFor, isOpen, nextUnlock, DISTRICTS } from './badges.js';
 import { Ledger, levelFrac, xpFor, titleOf, titleAt, MAX_LEVEL } from './xp.js';
@@ -16,8 +17,6 @@ import { Roads } from './roads.js';
 import { Facades } from './facades.js';
 import { Skids } from './skids.js';
 import { ShopSigns } from './shopsigns.js';
-import CARS_AUDIO from '../scripts/audio/cars.json';
-const ENGINE_CYL = Object.fromEntries( Object.entries( CARS_AUDIO ).filter( ( [ , v ] ) => v && v.cyl ).map( ( [ k, v ] ) => [ k, v.cyl ] ) );
 import { TileMap, worldToEN, enToWorld, tileGen, warmOverview } from './map.js';
 import { StreetFinder } from './streetfinder.js';
 import { areaAt, wallGeometry } from './area.js';
@@ -114,6 +113,8 @@ const S = {
 	height: store.get( 'height', 0 ),
 	rims: store.get( 'rims', {} ),
 	exhaust: store.get( 'exhaust', 0 ),
+	// engine sound (Dec 2026): 'synth' (the physical model, default) or 'rec' (the recorded loops)
+	engsnd: store.get( 'engsnd', 'synth' ),
 	tacho: store.get( 'tacho', 0 ),
 	// phones are often 90 / 120 Hz screens that cannot hold that rate: 64 FPS there means frames of 8, 16 and 25 ms in
 	// turn, which reads as stutter. A steady 60 by default (fpsv: moved every phone onto it once).
@@ -659,11 +660,12 @@ const OPTS = {
 	fps: { label: 'Kaadrilimiit', values: [ 0, 120, 60 ], names: [ 'Piiramata', '120', '60' ], get: () => S.fps, set: v => { S.fps = v; store.set( 'fps', v ); } },
 	// Auto: the governor (quality.js) moves the tier to hold 60 FPS; the row shows the tier in use ("Auto · Madal")
 	detail: { label: 'Graafika', values: [ 'auto', 0, 1, 2, 3, 4 ], get names() { return [ t( 'Auto' ) + ' · ' + t( TIER_NAMES[ S.detail ] ), ...TIER_NAMES ]; }, get: () => S.gfx, set: v => { S.gfx = v; store.set( 'gfx', v ); governor.cap = 0; governor.trial = null; if ( v !== 'auto' ) setTier( v, 'hand' ); else { const k = store.get( 'gfxtier', null ); setTier( TIERS[ k ] ? k : guessTier( GPU, isTouch ), 'hand' ); governor.settle( 2 ); } } },
+	engsnd: { label: 'Mootorihääl', values: [ 'synth', 'rec' ], names: [ 'Süntees', 'Salvestis' ], get: () => S.engsnd, set: v => { S.engsnd = v; store.set( 'engsnd', v ); } },
 	sfx: { label: 'Mänguheli', values: [ 0, 0.25, 0.5, 0.75, 1 ], names: [ 'Väljas', '25%', '50%', '75%', '100%' ], get: () => S.sfx, set: v => { S.sfx = v; store.set( 'sfx', v ); audio.unlock(); audio.sfxLevel(); } },
 	music: { label: 'Muusika', values: [ 0, 0.25, 0.5, 0.75, 1 ], names: [ 'Väljas', '25%', '50%', '75%', '100%' ], get: () => S.music, set: v => { S.music = v; store.set( 'music', v ); audio.unlock(); audio.musicLevel(); } },
 };
 // analytics: every settings change by hand (the aids, car and colour report themselves)
-for ( const k of [ 'rim', 'height', 'exhaust', 'place', 'cam', 'tacho', 'fps', 'detail', 'sfx', 'music' ] ) {
+for ( const k of [ 'rim', 'height', 'exhaust', 'place', 'cam', 'tacho', 'fps', 'detail', 'sfx', 'music', 'engsnd' ] ) {
 
 	const o = OPTS[ k ], set = o.set;
 	o.set = v => { set( v ); track( 'set', k, k === 'place' ? PLACES[ v ] && PLACES[ v ].name !== 'Kodu' ? PLACES[ v ].name : 'other' : v ); };
@@ -787,13 +789,13 @@ function buildOpts( el, keys ) {
 const AIDS = [ 'model', 'aid', 'abs', 'tc', 'esc', 'steer', 'brake', 'box' ];
 buildOpts( $( 'maids' ), AIDS );
 buildOpts( $( 'mopts' ), [ 'cam', 'tacho' ] );
-buildOpts( $( 'msound' ), [ 'music', 'sfx' ] );
+buildOpts( $( 'msound' ), [ 'music', 'sfx', 'engsnd' ] );
 buildOpts( $( 'mgfx' ), [ 'lang', 'detail', 'fps' ] );
 buildOpts( $( 'paids' ), AIDS );
 buildOpts( $( 'pdrive' ), [ 'cam', 'tacho' ] );
 buildOpts( $( 'popts' ), [ 'car', 'color', 'rim', 'height', 'exhaust' ] );
 buildOpts( $( 'pgfx' ), [ 'lang', 'detail', 'fps' ] );
-buildOpts( $( 'psound' ), [ 'music', 'sfx' ] );
+buildOpts( $( 'psound' ), [ 'music', 'sfx', 'engsnd' ] );
 buildOpts( $( 'hopts' ), [ 'place' ] );
 buildOpts( $( 'gopts-c' ), [ 'color' ] );
 buildOpts( $( 'gopts' ), [ 'rim', 'height', 'exhaust' ] );
@@ -2414,34 +2416,15 @@ const audio = {
 			// tyre roar and wind: they grow with speed and give the sense of going fast; a rumble on cobbles and gravel
 			const mk = ( type, f, q ) => { const src = ctx.createBufferSource(); src.buffer = nb; src.loop = true; const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = ctx.createGain(); g.gain.value = 0; src.connect( fl ).connect( g ).connect( this.master ); src.start( 0, Math.random() ); return { fl, g }; };
 			this.roar = mk( 'lowpass', 220, 0.6 ); this.rough = mk( 'lowpass', 120, 1.2 );
-			// The synthesised engine (Dec 2026), laid under the recorded loops: a tone at the engine's firing frequency (rpm / 60
-			// x cylinders / 2) with its overtones, a crank-speed undertone (a boxer's or a five's off-beat), a saw an octave up
-			// through a soft clipper that bites harder under load, intake noise tuned to the revs, and a resonant filter for the
-			// exhaust. It follows the revs without the steps and the pitch-shift smear of the loops, most of all high up where
-			// the recordings stop; the recordings give the car its own voice.
-			{
+			// the engine voice: a physical model in an AudioWorklet (public/engine-worklet.js, voices in src/engine-voices.js)
+			if ( ctx.audioWorklet && typeof AudioWorkletNode === 'function' ) ctx.audioWorklet.addModule( './engine-worklet.js' ).then( () => {
 
-				const S2 = this.eng = {};
-				S2.out = ctx.createGain(); S2.out.gain.value = 0;
-				S2.lp = ctx.createBiquadFilter(); S2.lp.type = 'lowpass'; S2.lp.frequency.value = 900; S2.lp.Q.value = 0.9;
-				S2.pk = ctx.createBiquadFilter(); S2.pk.type = 'peaking'; S2.pk.frequency.value = 140; S2.pk.Q.value = 1.4; S2.pk.gain.value = 6;
-				S2.lp.connect( S2.pk ).connect( S2.out ).connect( this.master );
-				const wave = ctx.createPeriodicWave( new Float32Array( [ 0, 0, 0, 0, 0, 0, 0, 0 ] ), new Float32Array( [ 0, 1, 0.55, 0.32, 0.2, 0.12, 0.07, 0.04 ] ) );
-				S2.fire = ctx.createOscillator(); S2.fire.setPeriodicWave( wave ); S2.fireG = ctx.createGain(); S2.fireG.gain.value = 0.55;
-				S2.crank = ctx.createOscillator(); S2.crank.type = 'triangle'; S2.crankG = ctx.createGain(); S2.crankG.gain.value = 0.18;
-				S2.saw = ctx.createOscillator(); S2.saw.type = 'sawtooth'; S2.sawG = ctx.createGain(); S2.sawG.gain.value = 0.2;
-				S2.clip = ctx.createWaveShaper(); const cv = new Float32Array( 257 ); for ( let i = 0; i < 257; i ++ ) cv[ i ] = Math.tanh( 2.4 * ( i / 128 - 1 ) ); S2.clip.curve = cv;
-				S2.drive = ctx.createGain(); S2.drive.gain.value = 0.6;
-				S2.fire.connect( S2.fireG ).connect( S2.drive ); S2.crank.connect( S2.crankG ).connect( S2.drive ); S2.saw.connect( S2.sawG ).connect( S2.drive );
-				S2.drive.connect( S2.clip ).connect( S2.lp );
-				const n = ctx.createBufferSource(); n.buffer = nb; n.loop = true;
-				S2.inBp = ctx.createBiquadFilter(); S2.inBp.type = 'bandpass'; S2.inBp.frequency.value = 600; S2.inBp.Q.value = 2.5;
-				S2.inG = ctx.createGain(); S2.inG.gain.value = 0;
-				n.connect( S2.inBp ).connect( S2.inG ).connect( S2.out );
-				for ( const o of [ S2.fire, S2.crank, S2.saw ] ) o.start();
-				n.start( 0, Math.random() );
+				this.voice = new AudioWorkletNode( ctx, 'tr-engine', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [ 1 ] } );
+				this.voiceG = ctx.createGain(); this.voiceG.gain.value = 0;
+				this.voice.connect( this.voiceG ).connect( this.master );
+				this.voiceCar = null; this.voiceCfg( S.car );
 
-			}
+			} ).catch( () => {} );
 
 			this.load();
 			this.musicInit();
@@ -2688,7 +2671,7 @@ const audio = {
 			this.mixSet( c.off, fT, Math.sqrt( 1 - m ) * ( 1 - hand ) );
 			// load: an engine pulling hard sounds fuller and brighter than one revving free with the clutch in
 			const ld = Math.max( 0, Math.min( 1, vehicle.load ?? m ) );
-			const vol = ( 0.3 + m * 0.3 + ld * 0.14 ) * mute * ( this.exhaust ? 1.3 : 1 );
+			const vol = ( 0.3 + m * 0.3 + ld * 0.14 ) * mute * ( this.exhaust ? 1.3 : 1 ) * ( this.synthOn() ? 0 : 1 );
 			for ( const l of c.loops ) {
 
 				l.g.gain.setTargetAtTime( l.w * vol, t, 0.035 );
@@ -2697,20 +2680,20 @@ const audio = {
 			}
 
 			this.lp.frequency.setTargetAtTime( 1400 + m * 4800 + ld * 2600, t, 0.08 );
-			this.engSynth( t, rpm, m, ld, mute );
 
 		} else {
 
 			this.o1.frequency.setTargetAtTime( rpm / 30, t, 0.02 );
-			this.syn.gain.setTargetAtTime( ( 0.05 + throttle * 0.07 ) * mute, t, 0.05 );
+			this.syn.gain.setTargetAtTime( ( 0.05 + throttle * 0.07 ) * mute * ( this.synthOn() ? 0 : 1 ), t, 0.05 );
 
 		}
 
+		if ( this.voice ) this.voiceSet( rpm, throttle, mute );
 		if ( this.skid ) this.skid.gain.setTargetAtTime( Math.min( 0.5, slide * Math.min( 1, speed / 5 ) * 0.55 ) * mute, t, 0.06 );
 		if ( this.skidSrc ) this.skidSrc.playbackRate.setTargetAtTime( 0.85 + Math.min( 1, slide ) * 0.2 + Math.min( 1, speed / 40 ) * 0.1, t, 0.1 );
 		if ( this.tw ) {
 
-			const b = boost * mute;
+			const b = boost * mute * ( this.synthOn() ? 0 : 1 );
 			this.tw.frequency.setTargetAtTime( 1700 + b * 4200 + rpm * 0.15, t, 0.08 );
 			this.twG.gain.setTargetAtTime( b * b * 0.035 * ( 0.3 + throttle * 0.7 ), t, 0.08 );
 			this.twBp.frequency.setTargetAtTime( 2200 + b * 3000, t, 0.1 );
@@ -2719,25 +2702,28 @@ const audio = {
 		}
 
 	},
-	// the synthesised engine under the recordings (see `eng` above): more of it high in the revs and under load
-	engSynth( t, rpm, m, ld, mute ) {
+	// the synthesised engine (default) or the recorded loops (S.engsnd = 'rec')
+	synthOn() { return !! this.voice && S.engsnd !== 'rec'; },
+	voiceCfg( id ) {
 
-		const E = this.eng; if ( ! E ) return;
-		const cyl = ENGINE_CYL[ S.car ] || 4, fire = rpm / 60 * cyl / 2, crank = rpm / 60 / 2, red = vehicle.redline || 7000;
-		const hi = Math.max( 0, Math.min( 1, ( rpm - 0.45 * red ) / ( 0.5 * red ) ) );
-		E.fire.frequency.setTargetAtTime( fire, t, 0.012 );
-		E.saw.frequency.setTargetAtTime( fire * 2, t, 0.012 );
-		E.crank.frequency.setTargetAtTime( crank, t, 0.012 );
-		E.crankG.gain.setTargetAtTime( ( cyl === 5 || /rally|evo|celica|delta/.test( S.car ) ? 0.32 : 0.16 ) * ( 0.6 + 0.4 * ( 1 - hi ) ), t, 0.05 );
-		E.drive.gain.setTargetAtTime( 0.45 + 0.9 * ld + 0.4 * m, t, 0.03 );
-		E.lp.frequency.setTargetAtTime( Math.min( 9000, 350 + fire * 3.2 + m * 1800 + ld * 1400 ), t, 0.04 );
-		E.pk.frequency.setTargetAtTime( 90 + fire * 0.55, t, 0.06 );
-		E.inBp.frequency.setTargetAtTime( 300 + fire * 5, t, 0.05 );
-		E.inG.gain.setTargetAtTime( m * ( 0.04 + 0.08 * hi ) * mute, t, 0.03 );
-		const lim = rpm > red * 0.985 && m > 0.5 ? 0.55 + 0.45 * Math.round( ( t * 28 ) % 1 ) : 1; // the limiter's stutter
-		E.out.gain.setTargetAtTime( ( 0.05 + 0.07 * m + 0.05 * ld ) * ( 0.55 + 0.6 * hi ) * lim * mute * ( this.exhaust ? 1.25 : 1 ), t, 0.02 );
+		if ( ! this.voice || this.voiceCar === id ) return;
+		this.voiceCar = id;
+		const spec = CAR_SPECS.find( s => s.id === id ) || {};
+		this.voice.port.postMessage( { cfg: voiceFor( id, spec ) } );
 
 	},
+	voiceSet( rpm, throttle, mute ) {
+
+		const t = this.ctx.currentTime, on = this.synthOn();
+		this.voiceG.gain.setTargetAtTime( on ? mute * ( this.exhaust ? 1.25 : 1 ) * 0.9 : 0, t, 0.05 );
+		if ( ! on ) return;
+		this.voiceCfg( S.car );
+		const sp = vehicle.spec || {}, thr = Math.max( 0, Math.min( 1, throttle ) );
+		this.voice.port.postMessage( { set: { rpm, thr, load: Math.max( 0, Math.min( 1, vehicle.load ?? thr ) ), boost: sp.turbo ? vehicle.boost || 0 : 0,
+			cut: rpm >= ( sp.limit || 7500 ) - 80 && thr > 0.3 ? 1 : 0, shift: vehicle.shiftT > 0 && thr > 0.3 ? 1 : 0, redline: vehicle.redline || 7000, idle: IDLE, on: 1, vol: 1 } } );
+
+	},
+	voiceEv( kind, k ) { if ( this.synthOn() ) { this.voice.port.postMessage( { ev: kind, k } ); return true; } return false; },
 	noise( dur, type, f0, f1, q, vol, delay = 0 ) {
 
 		if ( ! this.ctx || this.muted ) return;
@@ -2754,10 +2740,11 @@ const audio = {
 	splash() { if ( this.bufs.splash ) return this.play( 'splash', 0.8 ); this.noise( 0.9, 'lowpass', 1800, 300, 0.7, 0.5 ); this.noise( 0.5, 'bandpass', 900, 250, 1.0, 0.35, 0.12 ); },
 	shift( k ) { if ( this.bufs.shift ) return this.play( 'shift', 0.35 * k, 0.9 + Math.random() * 0.2 ); this.clack( k ); },
 	clack( k ) { this.noise( 0.07, 'bandpass', 900, 400, 1.6, 0.22 * k ); },
-	bov( k ) { this.noise( 0.35 + k * 0.25, 'bandpass', 4200, 1400, 1.2, 0.22 * k ); this.noise( 0.12, 'highpass', 6000, 3000, 0.7, 0.08 * k ); },
+	bov( k ) { if ( this.voiceEv( 'bov', k ) ) return; this.noise( 0.35 + k * 0.25, 'bandpass', 4200, 1400, 1.2, 0.22 * k ); this.noise( 0.12, 'highpass', 6000, 3000, 0.7, 0.08 * k ); },
 	pop( k ) {
 
 		if ( ! this.ctx || this.muted ) return;
+		if ( this.voiceEv( 'pop', k ) ) return;
 		const pops = this.am ? this.am.pops.filter( n => this.bufs[ n ] ) : [];
 		if ( pops.length ) return this.play( pops[ Math.floor( Math.random() * pops.length ) ], 0.25 + k * 0.35, 0.85 + Math.random() * 0.35 );
 		const c = this.ctx, t = c.currentTime;

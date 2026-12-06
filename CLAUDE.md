@@ -923,9 +923,16 @@
 - Trees: wind sway and leaf / needle flutter (foliage.js `patchWind`, `windTick`; far crowns and the near models); far conifers of
   10 m and more are mostly drawn as Scots pines (world.js `pineAt`: long trunk, a rounded crown in the top quarter, dark green),
   the rest stay spruce cones (`coneAt`).
-- Engine: a synthesised layer under the recorded loops (main.js audio `eng`, `engSynth`): firing frequency from rpm and the
-  cylinder count (scripts/audio/cars.json `cyl`), crank undertone (stronger on boxers and fives), a saw an octave up through a
-  soft clipper driven by load, intake noise, a resonant peak for the exhaust, a stutter on the limiter. Its level grows with revs.
+- Engine sound (7 Dec 2026, Martin: the oscillator layer was "a wasp", nothing like a real car): the default is now a physical
+  model in an AudioWorklet, public/engine-worklet.js (`tr-engine`, class EngineVoice): the crank turns through 720 deg, every
+  cylinder fires at its angle in firing order, each firing sends a pressure pulse (sharp rise, blowdown, partly turbulent noise)
+  down its bank, per-cylinder header delays (boxer burble), banks ring as damped feedback pipes, silencer resonances, a low-pass
+  opened by revs and load plus a mid band (`air`), rasp (uneven clip of the upper band), intake roar, valve ticks, turbo whine
+  as narrow-band air chopped by the pulses (never a sine: the old sine whistle was the wasp), blow-off with compressor flutter,
+  overrun pops and anti-lag, limiter and shift cuts. Voices per car: src/engine-voices.js (layouts: boxer4, i3..i6, flat6, v6,
+  v8flat, v8cross). The recorded loops stay behind Seaded > Heli > Mootorihääl (`S.engsnd`: synth / rec).
+  `node scripts/audio/engine-render.mjs [car ...]` renders .cache/engine/<id>.wav (idle, pull, limiter, lift) with levels;
+  tonal balance was set against the car's own recorded loops (octave bands, 63 Hz..8 kHz, same rpm): keep within ~5 dB.
 - Shop signs (6 Dec 2026, night): `python3 scripts/street/build-shopsigns.py <folder with Tallinn.osm.gz>` -> public/shopsigns.json
   (about 4 900 named shops, cafes, restaurants, pharmacies, banks inside the play area: [ street x, z, unit dir to the shop, reach,
   name, style ]). src/shopsigns.js casts a ray from the street point at the building 3.2 m (then 2.4 m) up and hangs a 0.75 m board
