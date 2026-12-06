@@ -15,6 +15,8 @@ import { toLest } from './lest.js';
 import { Roads } from './roads.js';
 import { Facades } from './facades.js';
 import { Skids } from './skids.js';
+import CARS_AUDIO from '../scripts/audio/cars.json';
+const ENGINE_CYL = Object.fromEntries( Object.entries( CARS_AUDIO ).filter( ( [ , v ] ) => v && v.cyl ).map( ( [ k, v ] ) => [ k, v.cyl ] ) );
 import { TileMap, worldToEN, enToWorld, tileGen, warmOverview } from './map.js';
 import { StreetFinder } from './streetfinder.js';
 import { areaAt, wallGeometry } from './area.js';
@@ -2407,6 +2409,35 @@ const audio = {
 			// tyre roar and wind: they grow with speed and give the sense of going fast; a rumble on cobbles and gravel
 			const mk = ( type, f, q ) => { const src = ctx.createBufferSource(); src.buffer = nb; src.loop = true; const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = ctx.createGain(); g.gain.value = 0; src.connect( fl ).connect( g ).connect( this.master ); src.start( 0, Math.random() ); return { fl, g }; };
 			this.roar = mk( 'lowpass', 220, 0.6 ); this.rough = mk( 'lowpass', 120, 1.2 );
+			// The synthesised engine (Dec 2026), laid under the recorded loops: a tone at the engine's firing frequency (rpm / 60
+			// x cylinders / 2) with its overtones, a crank-speed undertone (a boxer's or a five's off-beat), a saw an octave up
+			// through a soft clipper that bites harder under load, intake noise tuned to the revs, and a resonant filter for the
+			// exhaust. It follows the revs without the steps and the pitch-shift smear of the loops, most of all high up where
+			// the recordings stop; the recordings give the car its own voice.
+			{
+
+				const S2 = this.eng = {};
+				S2.out = ctx.createGain(); S2.out.gain.value = 0;
+				S2.lp = ctx.createBiquadFilter(); S2.lp.type = 'lowpass'; S2.lp.frequency.value = 900; S2.lp.Q.value = 0.9;
+				S2.pk = ctx.createBiquadFilter(); S2.pk.type = 'peaking'; S2.pk.frequency.value = 140; S2.pk.Q.value = 1.4; S2.pk.gain.value = 6;
+				S2.lp.connect( S2.pk ).connect( S2.out ).connect( this.master );
+				const wave = ctx.createPeriodicWave( new Float32Array( [ 0, 0, 0, 0, 0, 0, 0, 0 ] ), new Float32Array( [ 0, 1, 0.55, 0.32, 0.2, 0.12, 0.07, 0.04 ] ) );
+				S2.fire = ctx.createOscillator(); S2.fire.setPeriodicWave( wave ); S2.fireG = ctx.createGain(); S2.fireG.gain.value = 0.55;
+				S2.crank = ctx.createOscillator(); S2.crank.type = 'triangle'; S2.crankG = ctx.createGain(); S2.crankG.gain.value = 0.18;
+				S2.saw = ctx.createOscillator(); S2.saw.type = 'sawtooth'; S2.sawG = ctx.createGain(); S2.sawG.gain.value = 0.2;
+				S2.clip = ctx.createWaveShaper(); const cv = new Float32Array( 257 ); for ( let i = 0; i < 257; i ++ ) cv[ i ] = Math.tanh( 2.4 * ( i / 128 - 1 ) ); S2.clip.curve = cv;
+				S2.drive = ctx.createGain(); S2.drive.gain.value = 0.6;
+				S2.fire.connect( S2.fireG ).connect( S2.drive ); S2.crank.connect( S2.crankG ).connect( S2.drive ); S2.saw.connect( S2.sawG ).connect( S2.drive );
+				S2.drive.connect( S2.clip ).connect( S2.lp );
+				const n = ctx.createBufferSource(); n.buffer = nb; n.loop = true;
+				S2.inBp = ctx.createBiquadFilter(); S2.inBp.type = 'bandpass'; S2.inBp.frequency.value = 600; S2.inBp.Q.value = 2.5;
+				S2.inG = ctx.createGain(); S2.inG.gain.value = 0;
+				n.connect( S2.inBp ).connect( S2.inG ).connect( S2.out );
+				for ( const o of [ S2.fire, S2.crank, S2.saw ] ) o.start();
+				n.start( 0, Math.random() );
+
+			}
+
 			this.load();
 			this.musicInit();
 
@@ -2661,6 +2692,7 @@ const audio = {
 			}
 
 			this.lp.frequency.setTargetAtTime( 1400 + m * 4800 + ld * 2600, t, 0.08 );
+			this.engSynth( t, rpm, m, ld, mute );
 
 		} else {
 
@@ -2680,6 +2712,25 @@ const audio = {
 			this.twN.gain.setTargetAtTime( b * 0.05 * throttle, t, 0.08 );
 
 		}
+
+	},
+	// the synthesised engine under the recordings (see `eng` above): more of it high in the revs and under load
+	engSynth( t, rpm, m, ld, mute ) {
+
+		const E = this.eng; if ( ! E ) return;
+		const cyl = ENGINE_CYL[ S.car ] || 4, fire = rpm / 60 * cyl / 2, crank = rpm / 60 / 2, red = vehicle.redline || 7000;
+		const hi = Math.max( 0, Math.min( 1, ( rpm - 0.45 * red ) / ( 0.5 * red ) ) );
+		E.fire.frequency.setTargetAtTime( fire, t, 0.012 );
+		E.saw.frequency.setTargetAtTime( fire * 2, t, 0.012 );
+		E.crank.frequency.setTargetAtTime( crank, t, 0.012 );
+		E.crankG.gain.setTargetAtTime( ( cyl === 5 || /rally|evo|celica|delta/.test( S.car ) ? 0.32 : 0.16 ) * ( 0.6 + 0.4 * ( 1 - hi ) ), t, 0.05 );
+		E.drive.gain.setTargetAtTime( 0.45 + 0.9 * ld + 0.4 * m, t, 0.03 );
+		E.lp.frequency.setTargetAtTime( Math.min( 9000, 350 + fire * 3.2 + m * 1800 + ld * 1400 ), t, 0.04 );
+		E.pk.frequency.setTargetAtTime( 90 + fire * 0.55, t, 0.06 );
+		E.inBp.frequency.setTargetAtTime( 300 + fire * 5, t, 0.05 );
+		E.inG.gain.setTargetAtTime( m * ( 0.04 + 0.08 * hi ) * mute, t, 0.03 );
+		const lim = rpm > red * 0.985 && m > 0.5 ? 0.55 + 0.45 * Math.round( ( t * 28 ) % 1 ) : 1; // the limiter's stutter
+		E.out.gain.setTargetAtTime( ( 0.05 + 0.07 * m + 0.05 * ld ) * ( 0.55 + 0.6 * hi ) * lim * mute * ( this.exhaust ? 1.25 : 1 ), t, 0.02 );
 
 	},
 	noise( dur, type, f0, f1, q, vol, delay = 0 ) {
