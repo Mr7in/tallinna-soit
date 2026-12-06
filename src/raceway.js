@@ -71,7 +71,7 @@ export class Raceway {
 		for ( const key of [ 'tyres', 'fences' ] ) for ( const l of R[ key ] ) put( key, l[ 0 ], l[ 1 ], l );
 		for ( const key of [ 'boards', 'brake', 'posts', 'flags', 'grid', 'tents', 'cars', 'lorries', 'stands' ] ) for ( const v of R[ key ] ) put( key, v[ 0 ], v[ 1 ], v );
 		for ( const p of R.pads ) put( 'pads', p[ 0 ][ 0 ], p[ 0 ][ 1 ], p );
-		put( 'gantry', R.gantry[ 0 ], R.gantry[ 1 ], R.gantry ); put( 'line', R.line[ 0 ], R.line[ 1 ], R.line );
+		if ( R.gantry ) put( 'gantry', R.gantry[ 0 ], R.gantry[ 1 ], R.gantry ); put( 'line', R.line[ 0 ], R.line[ 1 ], R.line );
 		// the rubber on the racing line, cut where it passes from one piece to the next (the pieces share that point)
 		const L = R.rubber || []; let run = null, cur = null;
 		for ( let i = 0; i < L.length; i += 4 ) {

@@ -844,3 +844,23 @@
   (a black disc over the yard): roads.js `DROP_PIERS` tests ( x, z ) and drops pier rows there and junction discs / caps / hulls
   higher than 5 m; silja.js drops the decks along the ramp's line. Found by hiding scene groups one by one in view.py `PRE`.
 - drive-view.py takes `LAP=<json of x, z, y>` for a lap built in the game (dump it from `__game.game.data.tracks`).
+
+## Tondiringid (6 Dec 2026)
+- Martin's lap from the Tondi Selver car park over Tondi tänav's four roundabouts: `python3 scripts/tracks/tondiringid.py` (needs
+  public/city; reuses linnaring.py's graph / via / lap). Forward: the car park road by Tammsaare tee (start), up the east side, the
+  aisle in front of the store, the west side, the road behind Selver, left onto Sõjakooli, right at the Tondi roundabout, over the
+  Pöialpoisi and Kajaka roundabouts, all the way round the Linnu tee roundabout (U-turn, gate ON it, `gws` 12), back down Tondi,
+  left at the lights into the Neste (the mapped left-turn link), through it into the car park. The reverse is routed on its own
+  (out through the Neste exit onto the northbound carriageway, round the Tondi roundabout onto Sõjakooli).
+- Roundabouts: the map's ring pieces meet the arms in nodes off the ring, so the shortest path spiked into the arms. `arcs()`
+  replaces every passage by an anticlockwise arc round the fitted ring centre (ccw = compass angle increasing; a sweep under 40 deg
+  is taken as a full U-turn). Gates are matched in order along the lap (`seq`): the lap passes the same points twice between
+  Pöialpoisi and Kajaka (one carriageway, both ways).
+- check-tracks: forward "wrong way 40 m" is the Neste access road: in reality two lanes, the game has only its exit piece (OSM's
+  entry lane 488194423 is not in the map). Reverse 0 m.
+- dress.py: SITES `tondiringid` with `rings` (`ringIsland`: island radius from 72 casts to the carriageway, a full kerb round its
+  edge facing the lap, a solid tyre ring 1.6 m inside it; auto kerbs / tyres / fences on the island dropped), paddock on the sand
+  field beside Tondi (440..525 m), `gantry = 'if-free'` (a start in a car park: no gantry when a leg would stand on a yard; the
+  open side's edge comes from the road's own width). raceway.js accepts a dressing without a gantry.
+- Driven with drive-view.py (70 m frames, all clear) and a solids / ground-step pass along both laps (0 solids within 1.2 m,
+  worst step 8 cm).

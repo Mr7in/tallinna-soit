@@ -32,6 +32,11 @@ SITES = {
 			line = ( - 1, 1206, 1240, ( 4492.0, - 1105.0 ), 1230 ) ) ] ), # side, fit range, first point near, last lap metre
 	# Õismäe ring: no paddock (the oval runs between blocks of flats), only what every circuit gets; flags beside the start
 	'oismae': dict( name = 'ÕISMÄE RING', side = 1, tents = ( 0, 0, 0 ), lorries = [], stands = [], pad = None, flagrow = ( - 30, 10, 2.6 ) ),
+	# Tondiringid (Martin, 6 Dec 2026): start on the Selver car park's road by Tammsaare tee; the paddock on the sand field beside
+	# Tondi tänav between the Tondi and Pöialpoisi roundabouts (right of the outbound lap, 440..520 m). The four roundabouts are
+	# passed round their islands, never over them: `rings` walls every island off (kerb round its edge, tyres on it).
+	'tondiringid': dict( name = 'TONDIRINGID', side = 1, tents = ( 440, 525, 6 ), lorries = [ ( 432, 13 ), ( 452, 13 ) ], stands = [], pad = ( 425, 530, 3, 26 ), flagrow = ( - 30, 12, 2.4 ), gantry = 'if-free',
+		rings = [ ( - 1378.2, 3640.4 ), ( - 1139.4, 3444.0 ), ( - 949.8, 3282.8 ), ( - 757.5, 3159.5 ) ] ),
 }
 TEAMS = 10; CARS = [ 'rally', 'evo', 'celica', 'gryaris', 'fiesta', 'delta', 'pikes' ]
 
@@ -143,6 +148,29 @@ def handCorner( H, R, Q, ED, nrm ):
 		p0 = project( L, *first )[ 0 ]; p1 = project( L, *edgeAt( last, sd ) )[ 0 ]
 		R[ 'kerbs' ].append( kerbRun( [ p0, p1 ], Q, True ) )
 		print( '  straight kerb', round( math.hypot( p1[ 0 ] - p0[ 0 ], p1[ 1 ] - p0[ 1 ] ), 1 ), 'm' )
+
+def ringIsland( cx, cz, R, Q ):
+	# a roundabout's island: where the carriageway begins, cast out from the centre in 72 directions (median of the casts, the
+	# island is round), then a kerb all round its edge and a ring of tyres on it, so the lap cannot be cut straight across
+	y = min( Q, key = lambda q: ( q[ 0 ] - cx ) ** 2 + ( q[ 1 ] - cz ) ** 2 )[ 2 ]
+	hits = []
+	for k in range( 72 ):
+		a = k * math.pi / 36; d = 0.5
+		while d < 30 and not onWay( cx + math.cos( a ) * d, cz + math.sin( a ) * d ): d += 0.1
+		if d < 30: hits.append( d )
+	hits.sort(); ri = hits[ len( hits ) // 2 ]
+	# auto kerbs, tyres and fences on or round the island go: the ring's own take their place
+	near = lambda l, st: any( math.hypot( l[ q ] - cx, l[ q + 1 ] - cz ) < ri + 1.5 for q in range( 0, len( l ), st ) )
+	R[ 'kerbs' ] = [ k for k in R[ 'kerbs' ] if not near( k[ 'p' ], 5 ) ]
+	for key in ( 'tyres', 'fences' ): R[ key ] = [ l for l in R[ key ] if not near( l, 2 ) ]
+	m = int( 2 * math.pi * ri ); m -= m % 2
+	ring = [ ( cx + math.cos( 2 * math.pi * q / m ) * ri, cz + math.sin( 2 * math.pi * q / m ) * ri ) for q in range( m + 1 ) ]
+	flat = []
+	for x, z in ring: nx, nz = ( cx - x ) / ri, ( cz - z ) / ri; flat += [ round( x, 2 ), round( z, 2 ), round( y, 2 ), round( nx, 3 ), round( nz, 3 ) ] # face out to the lap, back into the island
+	R[ 'kerbs' ].append( dict( p = flat ) )
+	rt = ri - 1.6; mt = max( 12, int( 2 * math.pi * rt / 1.0 ) )
+	R[ 'tyres' ].append( [ round( v, 2 ) for q in range( mt + 1 ) for v in ( cx + math.cos( 2 * math.pi * q / mt ) * rt, cz + math.sin( 2 * math.pi * q / mt ) * rt ) ] )
+	print( '  ring island %.1f %.1f: radius %.1f m (casts %.1f .. %.1f)' % ( cx, cz, ri, hits[ 0 ], hits[ - 1 ] ) )
 
 out = {}
 for tid, S in SITES.items():
@@ -314,11 +342,15 @@ for tid, S in SITES.items():
 			if p and free( p[ 0 ], p[ 1 ], p[ 2 ], 1.2 ): nx, nz = nrm( g - 12, sd ); R[ 'posts' ].append( [ r2( p[ 0 ] ), r2( p[ 1 ] ), round( math.atan2( - nx, - nz ), 3 ) ] ); break
 	# start: gantry over the carriageway (legs beyond both edges), the line, the grid
 	g0 = GI[ 0 ]; dl, dr = ED[ - 1 ][ g0 ], ED[ 1 ][ g0 ]
+	if S.get( 'gantry', True ) is not True: # a start in a car park: the open side has no edge, the road's own width stands in
+		dl = dl if dl is not None else wayEdge( g0, - 1 ); dr = dr if dr is not None else wayEdge( g0, 1 )
 	assert dl is not None and dr is not None, 'no carriageway edges at the start of ' + tid
 	x, z, y = Q[ g0 ]; nx, nz = nrm( g0, 1 ); c = ( dr - dl ) / 2
 	legs = [ ( x + nx * ( dr + 1.0 ), z + nz * ( dr + 1.0 ) ), ( x - nx * ( dl + 1.0 ), z - nz * ( dl + 1.0 ) ) ]
-	assert all( free( lx, lz, y, 0.3 ) for lx, lz in legs ), 'a gantry leg of %s would stand on a street' % tid
-	R[ 'gantry' ] = [ r2( x + nx * c ), r2( z + nz * c ), r2( y ), round( hd[ g0 ], 4 ), r2( ( dl + dr ) / 2 + 1.0 ) ]
+	if S.get( 'gantry', True ) == 'if-free' and not all( free( lx, lz, y, 0.3 ) for lx, lz in legs ): print( '  no gantry: a leg would stand on a street or yard' )
+	elif S.get( 'gantry', True ):
+		assert all( free( lx, lz, y, 0.3 ) for lx, lz in legs ), 'a gantry leg of %s would stand on a street' % tid
+		R[ 'gantry' ] = [ r2( x + nx * c ), r2( z + nz * c ), r2( y ), round( hd[ g0 ], 4 ), r2( ( dl + dr ) / 2 + 1.0 ) ]
 	R[ 'line' ] = [ r2( x + nx * c ), r2( z + nz * c ), r2( y ), round( hd[ g0 ], 4 ), r2( ( dl + dr ) / 2 ) ]
 	for k in range( 10 ):
 		i = g0 - 8 - k * 7; px, pz, py = W( i ); mx, mz = nrm( i, 1 ); o = 2.0 if k % 2 else - 2.0
@@ -361,6 +393,7 @@ for tid, S in SITES.items():
 		print( '  pad depth', min( deep ), max( deep ) )
 		R[ 'pads' ].append( [ left, right ] )
 	for H in S.get( 'hand', [] ): handCorner( H, R, Q, ED, nrm )
+	for cx, cz in S.get( 'rings', [] ): ringIsland( cx, cz, R, Q )
 	xs = [ q[ 0 ] for q in Q ]; zs = [ q[ 1 ] for q in Q ]; R[ 'box' ] =[ r2( min( xs ) ), r2( min( zs ) ), r2( max( xs ) ), r2( max( zs ) ) ]
 	out[ tid ] = R
 	print( tid, '%d m, %d corners (%s deg)' % ( LEN, len( corners ), ', '.join( '%d' % c[ 3 ] for c in corners ) ), ' '.join( '%s %d' % ( k, len( v ) ) for k, v in R.items() if isinstance( v, list ) and k not in ( 'gantry', 'line', 'box', 'rubber' ) ) )
