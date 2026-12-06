@@ -740,6 +740,14 @@
   shadow flags) it has not seen and compiles it with `setWarm` (main.js: renderer.compileAsync for the target in use) before
   letting it in, so a new kind of material never compiles on the frame it first appears. The world's job queue rests 45 / 90 ms
   after a job that ran over 12 ms while driving and logs every job over 20 ms in `world.slow` (name, ms).
+- Instance pools (6 Dec 2026, night; src/pool.js): on the tiers Kõrge and Täis the far trees (3 kinds + the low crown) share one
+  InstancedMesh per kind per 1 km block (world.js `treePools`, `setPoolTrees`) and street furniture per kind per 2 km block
+  (roads.js `propPools`, `poolProps`, type 2 signals stay per chunk for their lens colours). A chunk holds a `View` of slots
+  (setMatrixAt etc. work as before; `flush()` once a frame sends the changed range). Measured at the Kristiine start, Täis:
+  672 -> about 500 draw calls a frame (trees 144 -> 32). On the low tiers the old per-chunk meshes stay: there the block pools
+  drew the trees behind the camera too, +30 % triangles (620 k -> 808 k on Mini), which costs a weak chip more than the calls.
+  `python3 scripts/perf/drawcalls.py [start | x,z,yaw]` (vite preview on :4173, TIER=0..4) prints the draw calls of a frame by
+  scene branch, main and shadow pass apart, and the triangles.
 - Viewpoint pillars are drawn within 2.5 km only (modes.js): all 15 were 45 draw calls everywhere.
 - Measuring on Martin's laptop from a cloud session: the Claude app's browser pane runs the live site on the same Intel chip.
   While it is hidden its frame rate means nothing (30 with a scene, 1 idle); wrap `renderer.render` and time it with a

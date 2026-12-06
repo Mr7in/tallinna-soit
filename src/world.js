@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { stagger } from './reveal.js';
+import { Pools, View } from './pool.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GenerateMeshBVHWorker } from 'three-mesh-bvh/worker';
 import { Foliage, patchHide, hiddenDepth } from './foliage.js';
@@ -352,6 +353,9 @@ export class World {
 		// Building a chunk (ground mesh, building mesh, trees) is queued and done a few milliseconds a frame, so
 		// several chunks arriving together never stall one frame. jobBudget is raised while the game is loading.
 		this.jobs = [];
+		// tree instances of all the chunks in a 1 km block share one instanced mesh per kind (pool.js): 3 draw calls a
+		// block instead of 3 a chunk
+		this.treePools = null; this.poolTrees = false;
 		this.sinkAt = { mesh: null, i: 0 }; // the ground mesh being re-shaped and how far it is
 		this.making = new Set(); // chunks waiting in the queue to be set up
 		this.want = new Set(); // chunks the last update asked for
@@ -1062,7 +1066,82 @@ export class World {
 	buildTrees( c, lod ) {
 
 		const T = c.treeData;
-		if ( c.trees ) { this.group.remove( c.trees ); c.trees.children.forEach( m => m.dispose() ); }
+		this.dropTrees( c );
+		if ( ! this.poolTrees ) return this.buildTreesChunk( c, lod );
+		c.treesLod = lod;
+		if ( ! this.treePools ) {
+
+			this.treePools = new Pools( this.group, 1000 );
+			this.treeSetup = m => { m.customDepthMaterial = hiddenDepth; m.userData.trees = 1; };
+
+		}
+
+		const decid = [], conif = [];
+		for ( let i = 0; i < T.n; i ++ ) ( T.conif[ i ] && T.h[ i ] >= BUSH ? conif : decid ).push( i );
+		// the block's pools, keyed by a point of the chunk (its first tree, or the middle of its trees)
+		let ax = 0, az = 0, ay = 0;
+		for ( let i = 0; i < T.n; i ++ ) { ax += T.x[ i ]; az += T.z[ i ]; ay += T.y[ i ]; }
+		ax /= Math.max( 1, T.n ); az /= Math.max( 1, T.n ); ay /= Math.max( 1, T.n );
+		const P = this.treePools, opt = { cap: 8192, setup: this.treeSetup };
+		const ring = this.ccx === undefined ? 0 : Math.max( Math.abs( c.cx - this.ccx ), Math.abs( c.cy - this.ccy ) );
+		const full = this.crown >= 2 ? 99 : this.crown;
+		const crownD = new View( ring <= full ? P.get( 'cd', crownDecid, treeMats.crown, ax, az, ay, opt ) : P.get( 'cl', crownLow, treeMats.crown, ax, az, ay, opt ), decid.length );
+		const crownC = new View( P.get( 'cc', crownConif, treeMats.crown, ax, az, ay, opt ), conif.length );
+		const trunks = new View( P.get( 'tr', trunkGeo, treeMats.trunk, ax, az, ay, opt ), T.n );
+		crownD.at = [ ax, az, ay ];
+		const m = new THREE.Matrix4(), col = new THREE.Color();
+		T.slot = new Int32Array( T.n );
+		decid.forEach( ( i, k ) => {
+
+			crownD.setMatrixAt( k, this.treeMatrices( T, i, m, 'crown', T.fallen[ i ] ? T.fall?.[ i ] : null ) );
+			// summer greens by species (the same pick as the near model, foliage.js): birch light and yellowish, lime and
+			// maple mid green, oak and poplar darker
+			const sp = this.foliage.species( T, i ), s = ( Math.sin( i * 91.7 ) * 0.5 + 0.5 );
+			const base = SUMMER[ sp ] || SUMMER.hornbeam;
+			col.setRGB( base[ 0 ] * ( 0.88 + s * 0.24 ), base[ 1 ] * ( 0.9 + s * 0.2 ), base[ 2 ] * ( 0.88 + s * 0.24 ) );
+			if ( T.h[ i ] < BUSH ) col.multiplyScalar( 0.85 );
+			crownD.setColorAt( k, col );
+			T.slot[ i ] = k;
+
+		} );
+		conif.forEach( ( i, k ) => {
+
+			crownC.setMatrixAt( k, this.treeMatrices( T, i, m, 'crown', T.fallen[ i ] ? T.fall?.[ i ] : null ) );
+			const s = ( Math.sin( i * 37.3 ) * 0.5 + 0.5 );
+			col.setRGB( 0.11 + s * 0.05, 0.25 + s * 0.08, 0.13 + s * 0.05 ); // spruce and pine: deep blue-green
+			crownC.setColorAt( k, col );
+			T.slot[ i ] = k;
+
+		} );
+		for ( let i = 0; i < T.n; i ++ ) trunks.setMatrixAt( i, this.treeMatrices( T, i, m, 'trunk', T.fallen[ i ] ? T.fall?.[ i ] : null ) );
+		T.meshes = { crownD, crownC, trunks };
+		c.trees = T.meshes;
+
+	}
+
+	// a chunk's trees give their pool slots back
+	dropTrees( c ) {
+
+		const M = c.treeData && c.treeData.meshes;
+		if ( M && M.crownD.release ) { M.crownD.release(); M.crownC.release(); M.trunks.release(); }
+		else if ( c.trees && c.trees.isObject3D ) { const g = c.trees; this.group.remove( g ); this.defer( () => g.children.forEach( m => m.dispose() ) ); }
+		if ( c.treeData ) c.treeData.meshes = null;
+		c.trees = null;
+
+	}
+
+	// pooled trees on the upper tiers (draw calls cost more than triangles there), one mesh a chunk below (quality.js)
+	setPoolTrees( on ) {
+
+		if ( this.poolTrees === on ) return;
+		this.poolTrees = on;
+		for ( const c of this.chunks.values() ) if ( c.treeData && ( c.trees || c.treeData.meshes ) ) this.buildTrees( c, c.treesLod );
+
+	}
+
+	buildTreesChunk( c, lod ) {
+
+		const T = c.treeData;
 		c.treesLod = lod;
 		const g = new THREE.Group();
 		const decid = [], conif = [];
@@ -1106,6 +1185,7 @@ export class World {
 
 	}
 
+
 	// far tree crowns by distance (see `crown`): swap the crown geometry of whole chunks, nothing is rebuilt
 	treeLod( one ) {
 
@@ -1116,8 +1196,9 @@ export class World {
 			const m = c.treeData && c.treeData.meshes;
 			if ( ! m ) continue;
 			const ring = Math.max( Math.abs( c.cx - this.ccx ), Math.abs( c.cy - this.ccy ) );
-			const geo = ring <= full ? crownDecid : crownLow;
-			if ( m.crownD.geometry !== geo ) m.crownD.geometry = geo;
+			if ( ! m.crownD.moveTo ) { const geo = ring <= full ? crownDecid : crownLow; if ( m.crownD.geometry !== geo ) m.crownD.geometry = geo; continue; }
+			const [ ax, az, ay ] = m.crownD.at, opt = { cap: 8192, setup: this.treeSetup };
+			m.crownD.moveTo( ring <= full ? this.treePools.get( 'cd', crownDecid, treeMats.crown, ax, az, ay, opt ) : this.treePools.get( 'cl', crownLow, treeMats.crown, ax, az, ay, opt ) );
 
 		}
 
@@ -1184,6 +1265,7 @@ export class World {
 
 	animate( dt ) {
 
+		if ( this.treePools ) { this.treePools.flush(); if ( ( this._sw = ( this._sw || 0 ) + dt ) > 5 ) { this._sw = 0; this.treePools.sweep(); } }
 		if ( this.falling.length ) this.foliage.write();
 		const m = new THREE.Matrix4();
 		for ( let k = this.falling.length - 1; k >= 0; k -- ) {
@@ -1269,10 +1351,9 @@ export class World {
 		// out of the scene at once; the memory is handed back through the job queue, a piece a frame
 		if ( c.ground ) this.group.remove( c.ground );
 		if ( c.bld ) this.group.remove( c.bld );
-		if ( c.trees ) this.group.remove( c.trees );
+		this.dropTrees( c );
 		this.defer( () => { if ( c.ground ) c.ground.geometry.dispose(); if ( c.bmat.map && c.bmat.map !== PLACEHOLDER ) c.bmat.map.dispose(); c.material.dispose(); } );
 		this.defer( () => { if ( c.bld ) { c.bld.geometry.disposeBoundsTree(); c.bld.geometry.dispose(); } c.bmat.dispose(); } );
-		if ( c.trees ) this.defer( () => c.trees.children.forEach( m => m.dispose() ) );
 
 	}
 

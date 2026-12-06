@@ -4042,7 +4042,8 @@ function applyDetail() {
 	if ( ! q.lite && lookRT.samples !== q.msaa ) { lookRT.samples = q.msaa; lookRT.dispose(); }
 	setLite( q.lite );
 	world.radius = q.world;
-	world.crown = q.crown; world.treeLod();
+	world.crown = q.crown; world.setPoolTrees( q.id >= 3 ); world.treeLod();
+	roads.poolProps = q.id >= 3; // furniture by 2 km block on the upper tiers (pool.js); chunks loaded from now on
 	world.foliage.setDetail( q.foliage[ 0 ], q.foliage[ 1 ] );
 	roads.radius = q.roads;
 	roads.fence = q.fence; roads.propRing = q.propRing; roads.propLod();
@@ -4394,4 +4395,4 @@ if ( import.meta.env.DEV ) window.__tr = { lauluvaljak, game, vehicle, airport, 
 boot();
 
 // test hooks
-window.__game = { openResults, malls, fuel, get hub() { return hub; }, showView, xp, structures, streets, layout, placeWidgets, game, startGame, get inMenu() { return inMenu; }, audio, renderer, scene, camera, sun, openMap, closeMap, teleport, big, mini, orbit, get mapOpen() { return mapOpen; }, vehicle, world, roads, facades, ctl, keys, skids, CAR_SPECS, S, selectCar, setPaused, cycle, get car() { return car; }, get spawning() { return spawning; }, get paused() { return paused; } };
+window.__game = { setTier: ( v, w ) => setTier( v, w ), openResults, malls, fuel, get hub() { return hub; }, showView, xp, structures, streets, layout, placeWidgets, game, startGame, get inMenu() { return inMenu; }, audio, renderer, scene, camera, sun, openMap, closeMap, teleport, big, mini, orbit, get mapOpen() { return mapOpen; }, vehicle, world, roads, facades, ctl, keys, skids, CAR_SPECS, S, selectCar, setPaused, cycle, get car() { return car; }, get spawning() { return spawning; }, get paused() { return paused; } };

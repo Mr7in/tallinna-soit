@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { stagger } from './reveal.js';
+import { Pools, View } from './pool.js';
 import { ParkedCars } from './parked.js';
 import { StreetNames } from './streetnames.js';
 import { chunkJson } from './packs.js';
@@ -1987,6 +1988,20 @@ export class Roads {
 
 			if ( ! c.group ) continue;
 			const ring = Math.max( Math.abs( c.kx - this.cx ), Math.abs( c.ky - this.cy ) );
+			for ( const v of c.pviews || [] ) {
+
+				const want = ring > this.propRing ? null : v.type === 9 ? ( this.fence && ring <= 1 ? 9 : 'fenceLow' ) : v.type;
+				if ( v.want === want ) continue;
+				v.want = want;
+				if ( v.view ) { v.view.release(); v.view = null; }
+				if ( want === null ) continue;
+				if ( ! this.propPools ) { this.propPools = new Pools( this.group, 2000 ); this.propSetup = m => { m.userData.sh = 1; m.userData.pooled = 1; }; }
+				const pool = this.propPools.get( 'p' + want, M[ want ][ 0 ], M.mat, v.ax, v.az, v.ay, { cap: 4096, setup: this.propSetup } );
+				v.view = new View( pool, v.list.length );
+				v.list.forEach( ( p, i ) => v.view.setMatrixAt( i, this.matrix( p, _pm ) ) );
+
+			}
+
 			for ( const o of c.group.children ) {
 
 				const type = o.userData.prop;
@@ -2025,9 +2040,24 @@ export class Roads {
 		}
 
 		const m4 = new THREE.Matrix4();
+		c.pviews = c.pviews || [];
 		for ( const type in byType ) {
 
 			const list = byType[ type ];
+			if ( + type !== 2 && this.poolProps ) {
+
+				// pooled by 2 km block (pool.js): a kind of furniture is one draw call a block, not one a chunk. Which pool
+				// (or none, beyond propRing) is decided in propLod.
+				let ax = 0, az = 0, ay = 0;
+				for ( const p of list ) { ax += p.x; az += p.z; ay += p.y; }
+				const v = { type: + type, list, ax: ax / list.length, az: az / list.length, ay: ay / list.length, want: undefined, view: null,
+					setMatrixAt( k, m ) { if ( this.view ) this.view.setMatrixAt( k, m ); }, instanceMatrix: { needsUpdate: false } };
+				list.forEach( ( p, i ) => { p.mesh = v; p.slot = i; p.chunk = c; p.fell = ( dx, dz ) => this.fell( p, dx, dz ); c.props.push( p ); } );
+				c.pviews.push( v );
+				continue;
+
+			}
+
 			const im = new THREE.InstancedMesh( M[ type ][ 0 ], M.mat, list.length );
 			im.userData.sh = 1; // street furniture: no shadow casting (cheap shadow pass)
 			im.userData.prop = + type;
@@ -2554,6 +2584,8 @@ export class Roads {
 
 	animate( dt ) {
 
+		if ( this.propPools ) { this.propPools.flush(); if ( ( this._sw = ( this._sw || 0 ) + dt ) > 5 ) { this._sw = 0; this.propPools.sweep(); } }
+
 		// one chunk at a time, a few milliseconds of it per frame
 		if ( ! this.job && this.queue && this.queue.length ) {
 
@@ -2623,6 +2655,8 @@ export class Roads {
 		}
 
 		this.falling = this.falling.filter( p => ! c.props.includes( p ) );
+		for ( const v of c.pviews || [] ) if ( v.view ) { v.view.release(); v.view = null; }
+		c.pviews = [];
 		if ( this._lc === c ) this._lc = null;
 		if ( c.mask ) { this.world.setMask( key, null ); c.mask.dispose(); }
 		if ( c.gcTex ) { this.world.setGroundClass( key, null ); c.gcTex.dispose(); }
@@ -2632,4 +2666,4 @@ export class Roads {
 
 }
 
-const Y = new THREE.Vector3( 0, 1, 0 ), ONE = new THREE.Vector3( 1, 1, 1 ), SC = new THREE.Vector3();
+const Y = new THREE.Vector3( 0, 1, 0 ), ONE = new THREE.Vector3( 1, 1, 1 ), SC = new THREE.Vector3(), _pm = new THREE.Matrix4();
