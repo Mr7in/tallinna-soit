@@ -77,6 +77,18 @@
   `node scripts/jolt-route/drive-band.mjs car=evo aid=medium` then drives it in Node with an autopilot, flicks and handbrake
   drifts, and prints wheels off the ground, roll and vertical speed.
 
+- Added 6 Dec 2026 evening (Martin: "ehita ja pane live 3, 4 ja 5"), all our own, tuned in `DM`, measured by drive-test before / after
+  (cornering g and 0-100 within 1-3 %):
+  - Tyre temperature per wheel (`k.temp`, `w.temp`, `tyreTempGrip`): heated by slip power |Fx x slip speed| + |Fy x vy| / `tHeat`,
+    cooled towards 30..65 C (rolling) faster with speed; grip peaks at 85 C, at most 14 % less. Starts at 60, a respawn keeps it.
+    A long drift heats the rear tyres to ~140 C (-8 %), a burnout to the floor.
+  - Two-stage dampers on top of Jolt's linear one (digressive past 0.1 m/s, rebound 1.2x / bump 0.9x below the knee), progressive
+    bump stops in the last 3.5 cm, camber change with body roll (outer wheel tips out, mild grip loss beyond 3 deg off -2 deg).
+  - In the air: stick yaws the car (`airYaw`), throttle lifts the nose, brake drops it (`airPitch`), against the levelling torque.
+  - `v.load` (clutch torque / peak, smoothed) drives the engine sound's volume and brightness (main.js audio.update).
+  - Chase camera (`camFeel`): falls back up to ~0.7 m under acceleration, closes in under braking, dips on vertical knocks
+    (kerbs, landings); the high-speed shake is smooth waves, not per-frame noise. Pad and key response were not touched.
+
 ## Streets: lanes, paint, surfaces (Nov 2026)
 - Everything comes from the OpenStreetMap tags of each way (scripts/prepare-extra.mjs): `lanes`, `lanes:forward/backward`,
   `turn:lanes`, `lane_markings`, `surface`, traffic signal and crossing nodes. Do not invent paint: a street is painted

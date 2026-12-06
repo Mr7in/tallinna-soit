@@ -46,7 +46,19 @@ export const DM = {
 	hard: [ 0, 1, 1, 0, 1, 0, 0, 0 ], // surface codes with the hard-surface friction pair (asphalt, paving, setts)
 	mud: 1.0 / 1.15, // sliding / static on grass
 	engineI: 0.15, wheelI: 1.0,
+	// tyre temperature (our own simple model): the tread warms with the power its sliding turns into heat and with
+	// rolling, and cools towards the air faster the faster the car goes. Grip peaks at `tOpt` and falls off either side
+	// on a parabola (`tLoss` at `tWide` degrees away), never under `tMin`: a long drift heats the rear tyres and they let
+	// go a little more, a car fresh off the start has a touch less grip than one that has been driven.
+	tStart: 60, tAir: 30, tRun: 35, tOpt: 85, tWide: 60, tLoss: 0.1, tMin: 0.86, tHeat: 4000, tCool: 0.04, tCoolV: 0.004,
+	// dampers in two stages (digressive past the knee, stiffer in rebound than in bump), as factors of the plain damping
+	knee: 0.1, bump: [ 0.9, 0.5 ], reb: [ 1.2, 0.75 ],
+	stopLen: 0.085, stopK: 150, // bump stops: the last 3.5 cm of travel, N/m per kg of car
+	camber0: - 1.5, camberRoll: 0.6, camberOpt: - 2, camberFree: 3, camberK: 0.0012, camberMin: 0.93, // camber with body roll
+	airYaw: 0.6, airPitch: 0.5, // in the air: the stick turns the car a little, the throttle lifts the nose, the brake drops it
 };
+
+export const tyreTempGrip = T => Math.max( DM.tMin, 1 - DM.tLoss * ( ( T - DM.tOpt ) / DM.tWide ) ** 2 );
 
 const clamp = ( v, a, b ) => Math.max( a, Math.min( b, v ) );
 const RPM = 30 / Math.PI;
@@ -89,6 +101,8 @@ export function driveReset( sim, roll = 0 ) {
 	const k = sim.wk || ( sim.wk = {} );
 	k.om = [ roll, roll, roll, roll ]; k.al = [ 0, 0, 0, 0 ]; k.absK = [ 1, 1, 1, 1 ];
 	k.we = Math.max( IDLE, sim.v.rpm || IDLE ) / RPM; k.clutch = 1; k.tcK = 1; k.ask = 0; k.kap = [ 0, 0, 0, 0 ];
+	k.temp = k.temp || [ DM.tStart, DM.tStart, DM.tStart, DM.tStart ]; // (a respawn keeps the tyres' warmth)
+	k.len = [ null, null, null, null ]; k.Tc = 0;
 	sim.clutch = 1; sim.boost = 0;
 
 }
@@ -275,6 +289,38 @@ export function driveStep( sim, J, dt, inp ) {
 
 	}
 
+	// two-stage dampers and bump stops (ours, on top of Jolt's plain linear damper): Jolt damps every wheel with c * v;
+	// here the difference to a digressive damper that is firmer in rebound is added, and in the last few centimetres of
+	// travel a progressive rubber stop takes over before the hard end of travel
+	for ( let i = 0; i < 4; i ++ ) {
+
+		const w = W[ i ];
+		const prev = k.len[ i ];
+		k.len[ i ] = w.contact ? w.len : null;
+		if ( ! w.contact ) continue;
+		let f = 0;
+		if ( prev !== null ) {
+
+			const vs = clamp( ( w.len - prev ) / dt, - 3, 3 ); // + = extending
+			const m = spec.mass * ( i < 2 ? P.front : 1 - P.front ) / 2, cLin = 2 * P.damp * m * 2 * Math.PI * ( i < 2 ? P.freqF : P.freqR );
+			const st = vs > 0 ? DM.reb : DM.bump, av = Math.abs( vs );
+			const want = cLin * ( av < DM.knee ? st[ 0 ] * av : st[ 0 ] * DM.knee + st[ 1 ] * ( av - DM.knee ) );
+			f += clamp( cLin * av - want, - 3000, 3000 ) * Math.sign( vs ); // + = pushes the body up
+
+		}
+
+		if ( w.len < DM.stopLen ) f += DM.stopK * spec.mass * ( DM.stopLen - w.len ) * ( 1 + ( DM.stopLen - w.len ) / 0.02 );
+		if ( f === 0 ) continue;
+		const pt = t.a.copy( w.local ).applyQuaternion( v.quat ).add( v.pos );
+		sim.tv.Set( up.x * f, up.y * f, up.z * f ); sim.tr.Set( pt.x, pt.y, pt.z );
+		bi.AddForce( id, sim.tv, sim.tr, J.EActivation_Activate );
+
+	}
+
+	// camber with body roll: the wheels on the side the body leans to tip out at the top, the others in; a tyre far from
+	// its best camber has a little less grip (a car leaning hard on its bump stops pushes wide a touch more)
+	const rollDeg = Math.asin( clamp( left.y, - 1, 1 ) ) * 180 / Math.PI; // + = the left side up
+
 	// ---------- tyres and driveline ----------
 	// per wheel: where it touches, which way it rolls, how fast the road passes under it
 	const C = sim._wc || ( sim._wc = [ 0, 1, 2, 3 ].map( () => ( { on: false, vx: 0, vy: 0, Fz: 0, lx: 0, ly: 0, lz: 0, sx: 0, sy: 0, sz: 0, mus: 0, muk: 0, sys: 0, sxs: 0, Fx: 0, Fy: 0 } ) ) );
@@ -292,7 +338,9 @@ export function driveStep( sim, J, dt, inp ) {
 		c.Fz = w.Fz = Math.max( 0, j.GetSuspensionLambda() / dt );
 		const load = Math.pow( ( c.Fz + DM.loadOff ) / DM.loadOff, DM.loadPow );
 		const pair = ( DM.hard[ w.surf ] ? P.cls.mu : P.cls.loose )[ i < 2 ? 0 : 1 ];
-		c.mus = P.cls.mu[ i < 2 ? 0 : 1 ][ 0 ] * P.grip * w.mu * load;
+		const gam = DM.camber0 + DM.camberRoll * Math.abs( rollDeg ) * ( ( i % 2 === 1 ) === ( rollDeg > 0 ) ? 1 : - 1 ); // (wheels 0 and 2 are on the left)
+		const camK = Math.max( DM.camberMin, 1 - DM.camberK * Math.max( 0, Math.abs( gam - DM.camberOpt ) - DM.camberFree ) ** 2 );
+		c.mus = P.cls.mu[ i < 2 ? 0 : 1 ][ 0 ] * P.grip * w.mu * load * tyreTempGrip( k.temp[ i ] ) * camK;
 		c.muk = c.mus * ( w.surf % 6 === 0 ? DM.mud : pair[ 1 ] / pair[ 0 ] );
 		c.sys = Math.tan( ( DM.slipA + DM.slipK * c.Fz / 1000 ) * 1.5 * Math.PI / 180 );
 		c.sxs = c.sys / P.cls.lonStiff;
@@ -328,6 +376,8 @@ export function driveStep( sim, J, dt, inp ) {
 			Tc = clamp( ( k.we - wOut * G ) * Kc, - cap, cap );
 
 		}
+
+		k.Tc = Tc;
 
 		k.we = Math.min( limW * 1.02, Math.max( idleW * 0.6, k.we + ( Te - Tc ) / Ie * h ) );
 		// differentials: half each side, and a lock that carries torque towards the slower wheel
@@ -402,12 +452,20 @@ export function driveStep( sim, J, dt, inp ) {
 
 	if ( absOn ) v.aids.abs = 1;
 	v.rpm = k.we * RPM;
+	// how hard the engine works (0 free revving or coasting, 1 full torque through the clutch): the engine sound's load
+	const ld = clamp( k.Tc / ( P.peak * S.power / 100 ), 0, 1 );
+	v.load = ( v.load || 0 ) + ( ld - ( v.load || 0 ) ) * Math.min( 1, dt * 10 );
 
 	// the tyre forces onto the body, near the roll centre (the car leans but does not trip over its own grip)
 	for ( let i = 0; i < 4; i ++ ) {
 
 		const c = C[ i ], w = W[ i ];
 		sim.jw[ i ].SetAngularVelocity( k.om[ i ] );
+		// tyre temperature: heat from the power the slip turns into heat, cooling towards a running temperature
+		const heat = c.on ? Math.abs( c.Fx * ( k.om[ i ] * R - c.vx ) ) + Math.abs( c.Fy * c.vy ) : 0;
+		const tRest = DM.tAir + DM.tRun * Math.min( 1, Math.abs( k.om[ i ] * R ) / 20 );
+		k.temp[ i ] += ( heat / DM.tHeat - ( k.temp[ i ] - tRest ) * ( DM.tCool + DM.tCoolV * sp ) ) * dt;
+		w.temp = k.temp[ i ];
 		if ( ! c.on ) continue;
 		// never more than would stop the slip within two steps (a parked car stays parked, nothing rings)
 		const m = c.Fz / 9.81, capY = 0.5 * m * Math.abs( c.vy ) / dt, capX = 0.5 * m * Math.abs( k.om[ i ] * R - c.vx ) / dt + Math.abs( Td[ i ] ) / R;
@@ -449,6 +507,10 @@ export function driveStep( sim, J, dt, inp ) {
 		// in the air: ease the car level so jumps land on the wheels
 		const lev = t.b.crossVectors( up, Y ).multiplyScalar( Iy * 1.6 );
 		lev.add( t.a.copy( v.angVel ).addScaledVector( up, - v.angVel.dot( up ) ).multiplyScalar( - Iy * 0.5 ) );
+		// the driver's say in the air: the stick turns the car a little; the throttle spins the driven wheels up and their
+		// reaction lifts the nose, the brake stops them and the nose drops (both against the levelling above)
+		const s = clamp( inp.steer, - 1, 1 ), pitch = ( inp.brake - inp.throttle ) * DM.airPitch;
+		lev.addScaledVector( up, Iy * DM.airYaw * s ).addScaledVector( left, Iy * pitch );
 		sim.tv.Set( lev.x, lev.y, lev.z ); bi.AddTorque( id, sim.tv, J.EActivation_Activate );
 
 	}

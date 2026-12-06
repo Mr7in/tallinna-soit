@@ -2606,7 +2606,9 @@ const audio = {
 			for ( const l of c.loops ) l.w = 0;
 			this.mixSet( c.on, fT, Math.sqrt( m ) + Math.sqrt( 1 - m ) * hand * 0.8 );
 			this.mixSet( c.off, fT, Math.sqrt( 1 - m ) * ( 1 - hand ) );
-			const vol = ( 0.32 + m * 0.4 ) * mute * ( this.exhaust ? 1.3 : 1 );
+			// load: an engine pulling hard sounds fuller and brighter than one revving free with the clutch in
+			const ld = Math.max( 0, Math.min( 1, vehicle.load ?? m ) );
+			const vol = ( 0.3 + m * 0.3 + ld * 0.14 ) * mute * ( this.exhaust ? 1.3 : 1 );
 			for ( const l of c.loops ) {
 
 				l.g.gain.setTargetAtTime( l.w * vol, t, 0.035 );
@@ -2614,7 +2616,7 @@ const audio = {
 
 			}
 
-			this.lp.frequency.setTargetAtTime( 1400 + m * 7000, t, 0.08 );
+			this.lp.frequency.setTargetAtTime( 1400 + m * 4800 + ld * 2600, t, 0.08 );
 
 		} else {
 
@@ -2988,6 +2990,9 @@ function goPlace( i ) {
 // ---------- camera ----------
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
 let camYaw = 0;
+// the chase camera's feel: it falls back a little under acceleration and closes in under braking (the g the driver
+// feels), dips with the body's vertical knocks, and at speed sways on smooth waves rather than per-frame noise
+const camFeel = { g: 0, lastV: 0, vy: 0, bump: 0, t: 0 };
 // free look around the car: right stick, mouse or a swipe. It eases back behind the car once you let go.
 const orbit = { yaw: 0, pitch: 0, idle: 99 };
 function orbitBy( dy, dp ) {
@@ -3096,6 +3101,21 @@ function updateCamera( dt ) {
 	const sp = Math.abs( vehicle.speed );
 	const arm = Math.hypot( c.back + sp * 0.04, c.up ), el = Math.max( 0.04, Math.min( 1.45, Math.atan2( c.up, c.back + sp * 0.04 ) + orbit.pitch ) );
 	const want = p.clone().addScaledVector( f, - arm * Math.cos( el ) ).addScaledVector( UP, arm * Math.sin( el ) );
+	if ( dt > 0 ) {
+
+		const F = camFeel, vs = vehicle.speed;
+		F.g += ( Math.max( - 1.5, Math.min( 1.5, ( vs - F.lastV ) / dt / 9.81 ) ) - F.g ) * Math.min( 1, dt * 3 );
+		F.lastV = vs;
+		// a sudden change of the body's vertical speed (a kerb, a landing) knocks the camera down, then it springs back
+		const dv = vehicle.vel.y - F.vy; F.vy = vehicle.vel.y;
+		if ( dv < - 0.4 ) F.bump = Math.min( 0.35, F.bump + ( - dv - 0.4 ) * 0.08 );
+		F.bump *= Math.exp( - dt * 6 );
+		F.t += dt;
+
+	}
+
+	want.addScaledVector( f, - camFeel.g * 0.45 * Math.min( 1, sp / 6 ) );
+	want.y -= camFeel.bump;
 	const from = p.clone().addScaledVector( UP, 1.4 );
 	const to = want.clone().sub( from );
 	const dist = to.length();
@@ -3119,7 +3139,7 @@ function updateCamera( dt ) {
 	}
 
 	// a faint shake at speed
-	if ( sp > 44 ) { const k = Math.min( 1, ( sp - 44 ) / 22 ) * 0.035; camera.position.x += ( Math.random() - 0.5 ) * k; camera.position.y += ( Math.random() - 0.5 ) * k; }
+	if ( sp > 30 ) { const k = Math.min( 1, ( sp - 30 ) / 30 ) * 0.03, T = camFeel.t; camera.position.x += ( Math.sin( T * 13.1 ) + Math.sin( T * 21.7 + 1 ) ) * k * 0.5; camera.position.y += ( Math.sin( T * 17.3 + 2 ) + Math.sin( T * 29.9 ) ) * k * 0.5; }
 
 	camera.lookAt( camLook );
 	camera.fov += ( 55 + Math.min( 20, sp * 0.34 ) - camera.fov ) * Math.min( 1, dt * 3 );
