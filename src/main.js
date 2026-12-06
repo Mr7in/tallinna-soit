@@ -32,7 +32,7 @@ import { CarMeet, MEET_ZONE, isMeetLot } from './carmeet.js';
 import { CityCars } from './citycars.js';
 import { STATIONS, CHAIN_TOTAL, nearestStation } from './fuel-stations.js';
 import { Tabasalu } from './tabasalu.js';
-import { Lauluvaljak, clearAt as songGroundsClear } from './lauluvaljak.js';
+import { Lauluvaljak, clearAt as songGroundsClear, asphaltAt as songGroundsAsphalt } from './lauluvaljak.js';
 import { Raceway } from './raceway.js';
 import { tickKnock } from './knock.js';
 import { applyPoi } from './poi.js';
@@ -393,7 +393,7 @@ const warmUp = root => { renderer.setRenderTarget( lite ? null : lookRT ); let p
 const cityCars = new CityCars( roads.parked, scene, c => setEnv( c, envTex, 0.9 ), c => warmUp( c.root ) ); // the game's own cars among the parked ones
 const tabasalu = new Tabasalu( world, scene, c => setEnv( c, envTex, 0.9 ) );
 const lauluvaljak = new Lauluvaljak( world, scene ); // the song stage, its arch and the fire tower
-world.treeClear = songGroundsClear; roads.clearAt = songGroundsClear; // no trees or street furniture inside the stage and the towers
+world.treeClear = songGroundsClear; roads.clearAt = songGroundsClear; roads.asphaltAt = songGroundsAsphalt; // no trees or street furniture inside the stage and the towers
 const raceway = new Raceway( world, scene, c => setEnv( c, envTex, 0.9 ), c => warmUp( c.root ) ); // the street circuits dressed as race tracks
 airport.vehicle = vehicle;
 vanasadam.vehicle = vehicle;

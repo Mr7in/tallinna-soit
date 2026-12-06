@@ -753,6 +753,19 @@
   south-west edge path, squares up to 24 m), steps, solids and trees on the line. 6 Dec: 0 grass, 0 solid, 0 trees, step 0.11 m.
 - route.py / build-tracks.mjs take `ONLY=id,id`: route and rebuild just those circuits, every other entry of tracks-data.json stays.
 - Pictures: view.py at "3775,-925,75,100,10,10" (the stage from the field) and "3755,-920,130,250,20,10" (from behind).
+- Second pass (6 Dec 2026, Martin: the arch must be drawn very well, a music event will be held there). Look reference: the
+  photogrammetry model on Sketchfab (jmihelson, 1f4c4067..., viewable in the built-in browser's embed, not downloadable).
+  The roof is no longer the raw lidar: `this.roofAt( u, s )` is a smooth surface between the back eave (backPoly, Chaikin) and
+  the rim (lip between the two corners), he + ( hr - he ) * s ^ p with p fitted per strip to the lidar (16.6 m at the back,
+  30.4 m at the rim). Under it the golden pine ceiling (boards along the shell, emissive map so it reads in the shade) with
+  battens. The back is the curved glass front of the backstage block: limestone ground floor with windows, white band,
+  two storeys of glazing in mullions and transoms, a pillar every 5.6 m, the eave's white fascia. The rim is a big rounded
+  white beam. The lobes at the ends stay lidar, smoothed (ten passes), as open shells (white underside, walls only where
+  they come under 2.6 m). The stand: 30 light rows, four tunnel mouths and the conductor's box. The fire tower is limestone
+  piers round a glazed stair; the stair block at the south foot is a white frame with glass (its map block is cut now);
+  the north wing's back wall to the tower is limestone with a white coping (it was a beam on two columns).
+- The grounds' paths and squares are all one asphalt (`asphaltAt`, roads.asphaltAt): the base map drew them as light raised
+  footways and paving beside the OSM paths' dark asphalt, a second lighter layer showing through (Martin, 6 Dec).
 ## Harbours: water at the quays, Vanasadam (6 Dec 2026)
 - Martin: grass where the quays meet the water at Muuga (Maardu) and Vanasadam. The 5 m terrain model is older than the quays: it
   filled Muuga's whole basin as land (drawn as lawn) and missed newer quays. `python3 scripts/harbour/build-harbour.py <10 cm sheets>

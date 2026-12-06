@@ -1337,6 +1337,9 @@ export class Roads {
 			if ( tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 
 			const fy = SH ? cutSide : null, cy = SH ? cutY : null;
+			// a place whose paths and squares are all one asphalt (the Song Festival Grounds): the base map's footways and
+			// squares are laid with the street asphalt, so they do not show a second, lighter layer beside the mapped paths
+			if ( type !== 4 && type !== 0 && type !== 3 && this.asphaltAt && ( () => { let x = 0, z = 0; for ( let k = 0; k < flat.length; k += 2 ) { x += flat[ k ]; z += flat[ k + 1 ]; } return this.asphaltAt( x * 2 / flat.length, z * 2 / flat.length ); } )() ) { B.asphalt.polygon( flat, 0.069, fy, cy ); fillPoly( flat, 1 ); continue; }
 			if ( type === 4 ) { B.asphalt.polygon( flat, 0.069, fy, cy ); fillPoly( flat, 1 ); continue; } // between the two carriageways of one road
 			if ( type === 5 ) { B.walk.polygon( flat, 0.055, fy, cy ); fillPoly( flat, 1 ); continue; } // asphalt footway (Tallinn base map)
 			if ( type === 6 ) { B.paving.polygon( flat, 0.06, fy, cy ); fillPoly( flat, 2 ); continue; } // paved footway (Tallinn base map)
@@ -1419,6 +1422,7 @@ export class Roads {
 			if ( ! SW ) continue;
 			const { v: V, i: I, e: EG } = SW, base = P.p.length / 3;
 			for ( let k = 0; k < V.length; k += 2 ) P.v( V[ k ], V[ k + 1 ], RAISE + 0.07, SH ? cutY : null );
+			let baseA = - 1; // the same vertices in the street asphalt, for the triangles of a place laid all in asphalt (asphaltAt)
 			for ( let k = 0; k < I.length; k += 3 ) {
 
 				const a = I[ k ], b = I[ k + 1 ], q = I[ k + 2 ];
@@ -1426,7 +1430,13 @@ export class Roads {
 				if ( this.bare && this.bare( ( V[ a * 2 ] + V[ b * 2 ] + V[ q * 2 ] ) / 3, ( V[ a * 2 + 1 ] + V[ b * 2 + 1 ] + V[ q * 2 + 1 ] ) / 3 ) ) continue; // a place that lays its own ground (the kart track)
 				if ( SH ) { const s0 = cutSide( V[ a * 2 ], V[ a * 2 + 1 ] ), s1 = cutSide( V[ b * 2 ], V[ b * 2 + 1 ] ), s2 = cutSide( V[ q * 2 ], V[ q * 2 + 1 ] ); if ( Math.min( s0, s1, s2 ) < 0 && Math.max( s0, s1, s2 ) > 0 ) continue; } // not up the face of a rock cutting
 				const cr = ( V[ b * 2 ] - V[ a * 2 ] ) * ( V[ q * 2 + 1 ] - V[ a * 2 + 1 ] ) - ( V[ b * 2 + 1 ] - V[ a * 2 + 1 ] ) * ( V[ q * 2 ] - V[ a * 2 ] );
-				if ( cr < 0 ) P.i.push( base + a, base + b, base + q ); else P.i.push( base + a, base + q, base + b );
+				if ( this.asphaltAt && this.asphaltAt( ( V[ a * 2 ] + V[ b * 2 ] + V[ q * 2 ] ) / 3, ( V[ a * 2 + 1 ] + V[ b * 2 + 1 ] + V[ q * 2 + 1 ] ) / 3 ) ) {
+
+					const A = B.asphalt;
+					if ( baseA < 0 ) { baseA = A.p.length / 3; for ( let k = 0; k < V.length; k += 2 ) A.v( V[ k ], V[ k + 1 ], RAISE + 0.07, SH ? cutY : null ); }
+					if ( cr < 0 ) A.i.push( baseA + a, baseA + b, baseA + q ); else A.i.push( baseA + a, baseA + q, baseA + b );
+
+				} else if ( cr < 0 ) P.i.push( base + a, base + b, base + q ); else P.i.push( base + a, base + q, base + b );
 				// raster: paving, raised (cells a street already holds stay street)
 				const tri = [ V[ a * 2 ], V[ a * 2 + 1 ], V[ b * 2 ], V[ b * 2 + 1 ], V[ q * 2 ], V[ q * 2 + 1 ] ];
 				fillPoly( tri, 2, raisedMask );

@@ -67,7 +67,7 @@ const STAGE_HULL = grow( hull( stagePts ), 1.2 );
 const TOWER_HULL = grow( DATA.tower.p, 0.6 );
 const ST = DATA.stair, SU = ST.u, SV = [ - SU[ 1 ], SU[ 0 ] ], SL = Math.min( ST.l, 16 ), SW = Math.min( ST.w, 6.5 );
 const STAIR_HULL = [ [ - 1, - 1 ], [ 1, - 1 ], [ 1, 1 ], [ - 1, 1 ] ].map( ( [ a, b ] ) => [ ST.c[ 0 ] + SU[ 0 ] * a * ( SL / 2 + 0.5 ) + SV[ 0 ] * b * ( SW / 2 + 0.5 ), ST.c[ 1 ] + SU[ 1 ] * a * ( SL / 2 + 0.5 ) + SV[ 1 ] * b * ( SW / 2 + 0.5 ) ] );
-export const CUTS = [ STAGE_HULL, TOWER_HULL ].map( h => [ 'P', 1000, ...h.flat().map( v => + v.toFixed( 2 ) ) ] );
+export const CUTS = [ STAGE_HULL, TOWER_HULL, STAIR_HULL ].map( h => [ 'P', 1000, ...h.flat().map( v => + v.toFixed( 2 ) ) ] );
 
 const inPoly = ( Q, x, z ) => { let c = false; for ( let i = 0, j = Q.length - 1; i < Q.length; j = i ++ ) if ( ( Q[ i ][ 1 ] > z ) !== ( Q[ j ][ 1 ] > z ) && x < ( Q[ j ][ 0 ] - Q[ i ][ 0 ] ) * ( z - Q[ i ][ 1 ] ) / ( Q[ j ][ 1 ] - Q[ i ][ 1 ] ) + Q[ i ][ 0 ] ) c = ! c; return c; };
 
@@ -76,6 +76,16 @@ export function clearAt( x, z ) {
 
 	if ( Math.abs( x - CX ) > 200 || Math.abs( z - CZ ) > 160 ) return false;
 	return inPoly( STAGE_HULL, x, z ) || inPoly( TOWER_HULL, x, z ) || inPoly( STAIR_HULL, x, z );
+
+}
+
+// the grounds' paths and squares (inside the lap's hull and 6 m beyond): all one asphalt, as on the real grounds. The base map
+// draws them as light raised footways and paving beside the mapped paths' darker asphalt, which showed as a second layer.
+const GROUNDS = grow( hull( LAP ), 6 );
+export function asphaltAt( x, z ) {
+
+	if ( Math.abs( x - CX ) > 220 || Math.abs( z - CZ ) > 180 ) return false;
+	return inPoly( GROUNDS, x, z );
 
 }
 
@@ -96,9 +106,21 @@ const noise = ( x, w, h, n, a ) => { for ( let i = 0; i < n; i ++ ) { const v = 
 // the wooden acoustic ceiling: boards along the shell, dark joints
 const woodTex = () => canvasTex( 256, 256, ( x, w, h ) => {
 
-	for ( let i = 0; i < 16; i ++ ) { const l = 0.42 + Math.random() * 0.12; x.fillStyle = `rgb(${ Math.min( 255, 150 * l * 2.3 ) | 0 },${ 98 * l * 2.3 | 0 },${ 58 * l * 2.3 | 0 })`; x.fillRect( 0, i * 16, w, 16 ); }
-	noise( x, w, h, 6000, 30 );
-	x.fillStyle = 'rgba(40,24,12,0.55)'; for ( let i = 0; i < 16; i ++ ) x.fillRect( 0, i * 16, w, 1.5 );
+	// warm golden pine boards along the shell, each a touch different, thin dark joints (photos of the ceiling)
+	for ( let i = 0; i < 16; i ++ ) { const l = 0.9 + Math.random() * 0.2; x.fillStyle = `rgb(${ Math.min( 255, 196 * l ) | 0 },${ Math.min( 255, 132 * l ) | 0 },${ 72 * l | 0 })`; x.fillRect( 0, i * 16, w, 16 ); }
+	for ( let i = 0; i < 900; i ++ ) { x.fillStyle = `rgba(110,62,26,${ Math.random() * 0.12 })`; x.fillRect( Math.random() * w, Math.random() * h, 8 + Math.random() * 40, 1 ); }
+	noise( x, w, h, 5000, 22 );
+	x.fillStyle = 'rgba(60,34,14,0.6)'; for ( let i = 0; i < 16; i ++ ) x.fillRect( 0, i * 16, w, 1.2 );
+
+} );
+
+// limestone ashlar: pale grey-buff blocks in courses (the ground floor of the back block, the walls of the wings, the tower)
+const stoneTex = () => canvasTex( 256, 256, ( x, w, h ) => {
+
+	x.fillStyle = '#d8d2c4'; x.fillRect( 0, 0, w, h );
+	for ( let r = 0; r < 8; r ++ ) for ( let c = 0; c < 5; c ++ ) { const l = 0.92 + Math.random() * 0.12, o = r % 2 ? 26 : 0; x.fillStyle = `rgb(${ 214 * l | 0 },${ 208 * l | 0 },${ 194 * l | 0 })`; x.fillRect( c * 52 + o, r * 32, 51, 31 ); x.fillRect( c * 52 + o - 260, r * 32, 51, 31 ); }
+	noise( x, w, h, 6000, 26 );
+	x.fillStyle = 'rgba(120,112,98,0.5)'; for ( let r = 0; r < 8; r ++ ) x.fillRect( 0, r * 32, w, 1 );
 
 } );
 
@@ -267,10 +289,12 @@ export class Lauluvaljak {
 		const need = [ [ 3720, - 920 ], [ 3710, - 985 ], [ 3975, - 985 ], [ 3975, - 790 ], [ 3760, - 840 ], [ 3880, - 780 ] ];
 		for ( let t = 0; t < 240 && ! ( W.roads && need.every( ( [ x, z ] ) => W.roads.rasterAt( x, z ) ) ); t ++ ) await new Promise( r => setTimeout( r, 250 ) );
 		this.mats = {
-			white: new THREE.MeshStandardMaterial( { color: 0xffffff, vertexColors: true, roughness: 0.75, metalness: 0.02, emissive: 0x1a1a1a, side: THREE.DoubleSide } ),
-			sheet: new THREE.MeshStandardMaterial( { map: sheetTex(), vertexColors: true, roughness: 0.6, metalness: 0.1, emissive: 0x151515 } ),
-			wood: new THREE.MeshStandardMaterial( { map: woodTex(), roughness: 0.8, metalness: 0, emissive: 0x2a1708 } ),
-			step: new THREE.MeshStandardMaterial( { map: stepTex(), vertexColors: true, roughness: 0.9 } ),
+			white: new THREE.MeshStandardMaterial( { color: 0xffffff, vertexColors: true, roughness: 0.75, metalness: 0.02, emissive: 0x262626, side: THREE.DoubleSide } ),
+			rim: new THREE.MeshStandardMaterial( { color: 0xffffff, vertexColors: true, roughness: 0.55, metalness: 0.02, emissive: 0x333333 } ),
+			stone: new THREE.MeshStandardMaterial( { map: stoneTex(), vertexColors: true, roughness: 0.9, metalness: 0, emissive: 0x161410, side: THREE.DoubleSide } ),
+			sheet: new THREE.MeshStandardMaterial( { map: sheetTex(), vertexColors: true, roughness: 0.6, metalness: 0.1, emissive: 0x202020, side: THREE.DoubleSide } ),
+			wood: ( () => { const t = woodTex(); return new THREE.MeshStandardMaterial( { map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.32, roughness: 0.75, metalness: 0 } ); } )(),
+			step: new THREE.MeshStandardMaterial( { map: stepTex(), vertexColors: true, roughness: 0.9, emissive: 0x2a2a2a } ),
 			glass: new THREE.MeshStandardMaterial( { color: 0x6f8798, roughness: 0.12, metalness: 0.6, emissive: 0x0b1218 } ),
 			vc: new THREE.MeshLambertMaterial( { vertexColors: true } ),
 			paint: new THREE.MeshLambertMaterial( { vertexColors: true, polygonOffset: true, polygonOffsetFactor: - 4, polygonOffsetUnits: - 4 } ),
@@ -293,7 +317,7 @@ export class Lauluvaljak {
 	}
 
 	// ---------- the shell, its legs and the back wall ----------
-	rel( i, j ) { return i < 0 || j < 0 || i >= G.nx || j >= G.nz ? - 1 : G.h[ j * G.nx + i ] / 10; }
+	rel( i, j ) { return i < 0 || j < 0 || i >= G.nx || j >= G.nz || ! G.k[ j * G.nx + i ] ? - 1 : this.hs ? this.hs[ j * G.nx + i ] : G.h[ j * G.nx + i ] / 10; }
 	kind( i, j ) { return i < 0 || j < 0 || i >= G.nx || j >= G.nz ? 0 : G.k[ j * G.nx + i ]; }
 	// the shell's height above the ground at a point (bilinear between cell centres), or -1 outside it
 	shellRel( x, z ) {
@@ -333,10 +357,37 @@ export class Lauluvaljak {
 
 	}
 
+	// the lobes at both ends are the lidar surface itself, which is rough there (people, poles, the edge mixing with the
+	// ground): their cells are smoothed among themselves once (ten passes of a 3 x 3 mean over the shell's cells)
+	smoothLegs() {
+
+		if ( this.hs ) return;
+		const nx = G.nx, nz = G.nz, h = Float32Array.from( G.h, v => v / 10 );
+		for ( let it = 0; it < 10; it ++ ) {
+
+			const o = h.slice();
+			for ( let j = 0; j < nz; j ++ ) for ( let i = 0; i < nx; i ++ ) {
+
+				if ( G.k[ j * nx + i ] !== 2 ) continue;
+				let s = 0, n = 0;
+				for ( let dj = - 1; dj <= 1; dj ++ ) for ( let di = - 1; di <= 1; di ++ ) { const a = i + di, b = j + dj; if ( a >= 0 && b >= 0 && a < nx && b < nz && G.k[ b * nx + a ] ) { s += h[ b * nx + a ]; n ++; } }
+				o[ j * nx + i ] = s / n;
+
+			}
+
+			h.set( o );
+
+		}
+
+		this.hs = h;
+
+	}
+
 	buildShell() {
 
-		const W = this.world, top = new Geo(), under = new Geo(), walls = new Geo(), glass = new Geo(), legs = new Geo(), S = this.solidGeo;
-		const THICK = 0.45;
+		const W = this.world, S = this.solidGeo;
+		const top = new Geo(), under = new Geo(), walls = new Geo(), glass = new Geo(), legs = new Geo(), stone = new Geo(), rim = new Geo();
+		this.smoothLegs();
 		// a polygon as small triangles (edges under maxE), each [ x, z ] x 3
 		const tris = ( Q, maxE ) => {
 
@@ -354,77 +405,173 @@ export class Lauluvaljak {
 		};
 		const up = ( a, b, c ) => ( b[ 2 ] - a[ 2 ] ) * ( c[ 0 ] - a[ 0 ] ) - ( b[ 0 ] - a[ 0 ] ) * ( c[ 2 ] - a[ 2 ] ) > 0; // the triangle faces up
 		const V = ( p, dy = 0 ) => [ p[ 0 ], W.height( p[ 0 ], p[ 1 ] ) + this.relAt( p[ 0 ], p[ 1 ] ) + dy, p[ 1 ] ];
-		const dens = ( P, step, close ) => { const out = []; const Q = close ? P.concat( [ P[ 0 ] ] ) : P; for ( let k = 0; k < Q.length - 1; k ++ ) { const a = Q[ k ], b = Q[ k + 1 ], n = Math.max( 1, Math.ceil( Math.hypot( b[ 0 ] - a[ 0 ], b[ 1 ] - a[ 1 ] ) / step ) ); for ( let q = 0; q < n; q ++ ) out.push( [ a[ 0 ] + ( b[ 0 ] - a[ 0 ] ) * q / n, a[ 1 ] + ( b[ 1 ] - a[ 1 ] ) * q / n ] ); } if ( ! close ) out.push( Q[ Q.length - 1 ] ); return out; };
+		const dens = ( P, step, close ) => { const out = []; const Q = close ? P.concat( [ P[ 0 ] ] ) : P; for ( let k = 0; k < Q.length - 1; k ++ ) { const a = Q[ k ], b = Q[ k + 1 ], n = Math.max( 1, Math.ceil( Math.hypot( b[ 0 ] - a[ 0 ], b[ 1 ] - a[ 1 ] ) / step ) ); for ( let q = 0; q < n; q ++ ) out.push( a.map( ( v, c ) => v + ( b[ c ] - v ) * q / n ) ); } if ( ! close ) out.push( Q[ Q.length - 1 ] ); return out; };
+		const resample = ( P, n ) => {
 
-		// the shell: sheet roof on top, the wooden ceiling under it
-		for ( const [ p, q, r ] of tris( DATA.shell, 1.6 ) ) {
+			const s = [ 0 ]; for ( let k = 1; k < P.length; k ++ ) s.push( s[ k - 1 ] + Math.hypot( P[ k ][ 0 ] - P[ k - 1 ][ 0 ], P[ k ][ 1 ] - P[ k - 1 ][ 1 ] ) );
+			const T = s[ s.length - 1 ], out = [];
+			for ( let q = 0; q <= n; q ++ ) {
 
-			let a = V( p ), b = V( q ), c = V( r );
-			if ( ! up( a, b, c ) ) [ b, c ] = [ c, b ];
-			const uv = v => [ v[ 0 ] / 8, v[ 2 ] / 8 ];
-			top.tri( a, b, c, WHITE, [ ...uv( a ), ...uv( b ), ...uv( c ) ] );
-			const dn = v => [ v[ 0 ], v[ 1 ] - THICK, v[ 2 ] ], wuv = v => [ v[ 2 ] / 4, v[ 0 ] / 4 ];
-			under.tri( dn( a ), dn( c ), dn( b ), WHITE, [ ...wuv( a ), ...wuv( c ), ...wuv( b ) ] );
-			if ( Math.min( a[ 1 ], b[ 1 ], c[ 1 ] ) - W.height( p[ 0 ], p[ 1 ] ) < 3.5 ) S.tri( a, b, c, WHITE );
+				const t = q / n * T; let k = 1; while ( k < P.length - 1 && s[ k ] < t ) k ++;
+				const f = Math.max( 0, Math.min( 1, ( t - s[ k - 1 ] ) / ( s[ k ] - s[ k - 1 ] || 1 ) ) );
+				out.push( P[ k ].map( ( v, c ) => P[ k - 1 ][ c ] + ( v - P[ k - 1 ][ c ] ) * f ) );
+
+			}
+
+			return out;
+
+		};
+		const chaikin = ( P, n ) => { for ( let r = 0; r < n; r ++ ) { const o = [ P[ 0 ] ]; for ( let k = 0; k < P.length - 1; k ++ ) { const a = P[ k ], b = P[ k + 1 ]; o.push( a.map( ( v, c ) => v * 0.75 + b[ c ] * 0.25 ), a.map( ( v, c ) => v * 0.25 + b[ c ] * 0.75 ) ); } o.push( P[ P.length - 1 ] ); P = o; } return P; };
+		const smooth1 = ( a, w ) => a.map( ( _, i ) => { let s = 0, n = 0; for ( let k = - w; k <= w; k ++ ) { const j = i + k; if ( j >= 0 && j < a.length ) { s += a[ j ]; n ++; } } return s / n; } );
+
+		// ---- the roof: a smooth surface from the back eave up to the rim, fitted to the lidar ----
+		// Both edges are resampled at the same fractions of their length (the lens between the two corners where the back
+		// eave meets the rim). Across, the roof rises from the eave to the rim as he + ( hr - he ) * s ^ p: the lidar shows a
+		// clean concave sweep (16.6 m at the back, 30.4 m at the rim in the middle), p is fitted per strip and smoothed.
+		const L = DATA.lip, BP = DATA.backPoly;
+		const near = q => { let bi = 0, bd = 1e9; L.forEach( ( p, i ) => { const d = Math.hypot( p[ 0 ] - q[ 0 ], p[ 1 ] - q[ 1 ] ); if ( d < bd ) { bd = d; bi = i; } } ); return bi; };
+		const iA = near( BP[ 0 ] ), iB = near( BP[ BP.length - 1 ] );
+		const rimSeg = iA < iB ? L.slice( iA, iB + 1 ) : L.slice( iB, iA + 1 ).reverse();
+		const eave = chaikin( BP.map( p => [ p[ 0 ], p[ 1 ] ] ), 3 );
+		const NU = 72, NV = 20, R = resample( chaikin( rimSeg.map( p => [ p[ 0 ], p[ 1 ], p[ 2 ] ] ), 2 ), NU ), E = resample( eave, NU );
+		const He = smooth1( E.map( p => Math.max( 6, this.relAt( p[ 0 ], p[ 1 ] ) ) ), 4 ), Hr = R.map( p => p[ 2 ] - 0.25 );
+		const at = ( u, s ) => [ E[ u ][ 0 ] + ( R[ u ][ 0 ] - E[ u ][ 0 ] ) * s, E[ u ][ 1 ] + ( R[ u ][ 1 ] - E[ u ][ 1 ] ) * s ];
+		let Pw = R.map( ( _, u ) => {
+
+			const d = Hr[ u ] - He[ u ];
+			if ( d < 2 ) return 1;
+			const est = [];
+			for ( let s = 0.15; s < 0.9; s += 0.1 ) { const q = at( u, s ), h = this.relAt( q[ 0 ], q[ 1 ] ); if ( h > He[ u ] + 0.2 && h < Hr[ u ] - 0.2 ) est.push( Math.log( ( h - He[ u ] ) / d ) / Math.log( s ) ); }
+			est.sort( ( a, b ) => a - b );
+			return est.length ? Math.max( 0.9, Math.min( 3, est[ est.length >> 1 ] ) ) : 1.6;
+
+		} );
+		Pw = smooth1( Pw, 6 );
+		this.roofAt = ( u, s ) => { const q = at( u, s ); return [ q[ 0 ], W.height( q[ 0 ], q[ 1 ] ) + He[ u ] + ( Hr[ u ] - He[ u ] ) * Math.pow( s, Pw[ u ] ), q[ 1 ] ]; };
+		const RG = [], ulen = [ 0 ];
+		for ( let u = 0; u <= NU; u ++ ) { const row = []; for ( let v = 0; v <= NV; v ++ ) row.push( this.roofAt( u, v / NV ) ); RG.push( row ); }
+		for ( let u = 1; u <= NU; u ++ ) ulen.push( ulen[ u - 1 ] + Math.hypot( RG[ u ][ NV >> 1 ][ 0 ] - RG[ u - 1 ][ NV >> 1 ][ 0 ], RG[ u ][ NV >> 1 ][ 2 ] - RG[ u - 1 ][ NV >> 1 ][ 2 ] ) );
+		const THICK = 0.6;
+		for ( let u = 0; u < NU; u ++ ) for ( let v = 0; v < NV; v ++ ) {
+
+			const a = RG[ u ][ v ], b = RG[ u + 1 ][ v ], c = RG[ u + 1 ][ v + 1 ], d = RG[ u ][ v + 1 ];
+			const sv = q => v + q, t = ( uu, vv ) => [ ulen[ uu ] / 7, vv / NV * 6 ];
+			let A = a, B = b, Cc = c, D = d;
+			if ( ! up( a, b, c ) ) [ A, B, Cc, D ] = [ a, d, c, b ];
+			const uvA = up( a, b, c ) ? [ t( u, v ), t( u + 1, v ), t( u + 1, v + 1 ), t( u, v + 1 ) ] : [ t( u, v ), t( u, v + 1 ), t( u + 1, v + 1 ), t( u + 1, v ) ];
+			top.quad( A, B, Cc, D, WHITE, uvA );
+			// the wooden ceiling: boards along the shell (texture rows run along u)
+			const dn = q => [ q[ 0 ], q[ 1 ] - THICK, q[ 2 ] ], w = ( uu, vv ) => [ ulen[ uu ] / 5, vv / NV * 9 ];
+			const wA = up( a, b, c ) ? [ w( u, v ), w( u, v + 1 ), w( u + 1, v + 1 ), w( u + 1, v ) ] : [ w( u, v ), w( u + 1, v ), w( u + 1, v + 1 ), w( u, v + 1 ) ];
+			if ( up( a, b, c ) ) under.quad( dn( a ), dn( d ), dn( c ), dn( b ), WHITE, wA ); else under.quad( dn( a ), dn( b ), dn( c ), dn( d ), WHITE, wA );
+			void sv;
 
 		}
 
-		// the legs: the shell's lobes run down to the ground at both ends, closed all round
-		for ( const L of [ DATA.legS, DATA.legN ] ) {
+		// ribs under the ceiling: a slim batten every few metres from the back to the rim
+		for ( let u = 3; u < NU; u += 6 ) for ( let v = 0; v < NV; v ++ ) {
 
-			for ( const [ p, q, r ] of tris( L, 1.6 ) ) {
+			const a = RG[ u ][ v ], b = RG[ u ][ v + 1 ], o = 0.12;
+			const A = [ a[ 0 ], a[ 1 ] - THICK - 0.02, a[ 2 ] ], B = [ b[ 0 ], b[ 1 ] - THICK - 0.02, b[ 2 ] ];
+			const dx = RG[ u + 1 ][ v ][ 0 ] - a[ 0 ], dz = RG[ u + 1 ][ v ][ 2 ] - a[ 2 ], l = Math.hypot( dx, dz ) || 1, sx = dx / l * o, sz = dz / l * o;
+			walls.quad( [ A[ 0 ] - sx, A[ 1 ], A[ 2 ] - sz ], [ B[ 0 ] - sx, B[ 1 ], B[ 2 ] - sz ], [ B[ 0 ] - sx, B[ 1 ] - 0.28, B[ 2 ] - sz ], [ A[ 0 ] - sx, A[ 1 ] - 0.28, A[ 2 ] - sz ], C( 0x6a4526 ) );
+			walls.quad( [ A[ 0 ] + sx, A[ 1 ] - 0.28, A[ 2 ] + sz ], [ B[ 0 ] + sx, B[ 1 ] - 0.28, B[ 2 ] + sz ], [ B[ 0 ] + sx, B[ 1 ], B[ 2 ] + sz ], [ A[ 0 ] + sx, A[ 1 ], A[ 2 ] + sz ], C( 0x6a4526 ) );
+
+		}
+
+		// the roof's two side edges at the corners (where the lobes begin) are closed by the lobes; along the rim the edge is
+		// under the rim beam; along the back the fascia covers it
+
+		// ---- the lobes: the shell's ends running down to the ground, closed all round ----
+		for ( const LG of [ DATA.legS, DATA.legN ] ) {
+
+			for ( const [ p, q, r ] of tris( LG, 1.2 ) ) {
 
 				let a = V( p ), b = V( q ), c = V( r );
 				if ( ! up( a, b, c ) ) [ b, c ] = [ c, b ];
-				legs.tri( a, b, c, WHITE, [ a[ 0 ] / 8, a[ 2 ] / 8, b[ 0 ] / 8, b[ 2 ] / 8, c[ 0 ] / 8, c[ 2 ] / 8 ] ); S.tri( a, b, c, WHITE );
+				legs.tri( a, b, c, WHITE, [ a[ 0 ] / 7, a[ 2 ] / 7, b[ 0 ] / 7, b[ 2 ] / 7, c[ 0 ] / 7, c[ 2 ] / 7 ] ); S.tri( a, b, c, WHITE );
 
 			}
 
-			const E = dens( L, 1, true );
-			for ( let k = 0; k < E.length; k ++ ) {
+			// a shell, not a solid: its white underside 0.6 m below, an edge band all round, and a wall to the ground only where
+			// the lobe comes down low (under 2.6 m), so the stand stays open under it as on the real stage
+			for ( const [ p, q, r ] of tris( LG, 1.2 ) ) {
 
-				const p = E[ k ], q = E[ ( k + 1 ) % E.length ];
-				const A = [ p[ 0 ], W.height( p[ 0 ], p[ 1 ] ) - 0.3, p[ 1 ] ], B = [ q[ 0 ], W.height( q[ 0 ], q[ 1 ] ) - 0.3, q[ 1 ] ];
-				const quad = [ A, B, V( q ), V( p ) ];
-				walls.quad( ...quad, WHITE2 ); S.quad( ...quad, WHITE2 );
+				let a = V( p, - 0.6 ), b = V( q, - 0.6 ), c = V( r, - 0.6 );
+				if ( up( a, b, c ) ) [ b, c ] = [ c, b ];
+				walls.tri( a, b, c, WHITE );
+
+			}
+			const ED = dens( LG, 1, true );
+			for ( let k = 0; k < ED.length; k ++ ) {
+
+				const p = ED[ k ], q = ED[ ( k + 1 ) % ED.length ], hp = this.relAt( p[ 0 ], p[ 1 ] ), hq = this.relAt( q[ 0 ], q[ 1 ] );
+				walls.quad( V( p, - 0.6 ), V( q, - 0.6 ), V( q ), V( p ), WHITE );
+				if ( Math.max( hp, hq ) < 2.6 ) {
+
+					const A = [ p[ 0 ], W.height( p[ 0 ], p[ 1 ] ) - 0.3, p[ 1 ] ], B = [ q[ 0 ], W.height( q[ 0 ], q[ 1 ] ) - 0.3, q[ 1 ] ];
+					const quad = [ A, B, V( q, - 0.6 ), V( p, - 0.6 ) ];
+					walls.quad( ...quad, WHITE2 ); S.quad( ...quad, WHITE2 );
+
+				}
 
 			}
 
 		}
 
-		// the back wall: from the ground up to the shell along its back, with the glazed band of the backstage rooms
-		const BK = dens( DATA.backPoly, 1, false );
+		// ---- the back: the curved glass front of the backstage block under the eave ----
+		// limestone ground floor with windows, a white band, two storeys of glazing in white mullions and transoms, slim white
+		// pillars every 5.6 m, and the white fascia of the eave (photos and the 2019 photogrammetry model of the grounds)
+		const BK = dens( eave, 1, false ), EH = smooth1( BK.map( p => Math.max( 7, this.relAt( p[ 0 ], p[ 1 ] ) ) ), 3 );
+		const STONE = C( 0xd2ccbf ), MULL = C( 0xf1f2f0 );
+		let run = 0;
 		for ( let k = 0; k < BK.length - 1; k ++ ) {
 
-			const p = BK[ k ], q = BK[ k + 1 ], g0 = W.height( p[ 0 ], p[ 1 ] ) - 0.3, g1 = W.height( q[ 0 ], q[ 1 ] ) - 0.3;
-			const quad = [ [ p[ 0 ], g0, p[ 1 ] ], [ q[ 0 ], g1, q[ 1 ] ], V( q ), V( p ) ];
-			walls.quad( ...quad, WHITE2 ); S.quad( ...quad, WHITE2 );
-			const h0 = this.relAt( p[ 0 ], p[ 1 ] ), h1 = this.relAt( q[ 0 ], q[ 1 ] );
-			if ( Math.min( h0, h1 ) > 9 ) {
+			const p = BK[ k ], q = BK[ k + 1 ], l = Math.hypot( q[ 0 ] - p[ 0 ], q[ 1 ] - p[ 1 ] ) || 1;
+			let nx = ( q[ 1 ] - p[ 1 ] ) / l, nz = - ( q[ 0 ] - p[ 0 ] ) / l;
+			if ( nx * ( p[ 0 ] - 3752 ) + nz * ( p[ 1 ] + 924 ) < 0 ) { nx = - nx; nz = - nz; } // outwards
+			const g0 = W.height( p[ 0 ], p[ 1 ] ), g1 = W.height( q[ 0 ], q[ 1 ] ), e0 = g0 + EH[ k ], e1 = g1 + EH[ k + 1 ];
+			const P = ( pt, y, o = 0 ) => [ pt[ 0 ] + nx * o, y, pt[ 1 ] + nz * o ];
+			// the wall itself (solid), stone below, glass above
+			stone.quad( P( p, g0 - 0.3 ), P( q, g1 - 0.3 ), P( q, g1 + 4.2 ), P( p, g0 + 4.2 ), STONE, [ [ run / 4, 0 ], [ ( run + l ) / 4, 0 ], [ ( run + l ) / 4, 1.1 ], [ run / 4, 1.1 ] ] );
+			S.quad( P( p, g0 - 0.3 ), P( q, g1 - 0.3 ), P( q, e1 ), P( p, e0 ), STONE );
+			glass.quad( P( p, g0 + 4.8, - 0.25 ), P( q, g1 + 4.8, - 0.25 ), P( q, e1 - 1.2, - 0.25 ), P( p, e0 - 1.2, - 0.25 ), GLASS );
+			// ground floor windows: dark panes between the stone piers
+			if ( run % 3.2 < 1.9 ) glass.quad( P( p, g0 + 0.9, 0.03 ), P( q, g1 + 0.9, 0.03 ), P( q, g1 + 3.4, 0.03 ), P( p, g0 + 3.4, 0.03 ), GLASS );
+			// the white band over the ground floor, and the sill under the glass
+			walls.quad( P( p, g0 + 4.2, 0.08 ), P( q, g1 + 4.2, 0.08 ), P( q, g1 + 4.8, 0.08 ), P( p, g0 + 4.8, 0.08 ), WHITE );
+			walls.quad( P( p, g0 + 4.8, 0.08 ), P( q, g1 + 4.8, 0.08 ), P( q, g1 + 4.8, - 0.25 ), P( p, g0 + 4.8, - 0.25 ), WHITE2 );
+			// transoms every 2.6 m up the glazing
+			for ( let y = 4.8 + 2.6; y < Math.min( EH[ k ], EH[ k + 1 ] ) - 1.6; y += 2.6 ) walls.quad( P( p, g0 + y - 0.07, - 0.2 ), P( q, g1 + y - 0.07, - 0.2 ), P( q, g1 + y + 0.07, - 0.2 ), P( p, g0 + y + 0.07, - 0.2 ), MULL );
+			// mullions every 1.4 m and a pillar every 5.6 m
+			const m0 = Math.floor( run / 1.4 ), m1 = Math.floor( ( run + l ) / 1.4 );
+			for ( let m = m0 + 1; m <= m1; m ++ ) {
 
-				const cx = ( p[ 0 ] + q[ 0 ] ) / 2, cz = ( p[ 1 ] + q[ 1 ] ) / 2, mx = 3752 - cx, mz = - 924 - cz, L = Math.hypot( mx, mz );
-				const ox = - mx / L * 0.06, oz = - mz / L * 0.06; // outwards
-				glass.quad( [ p[ 0 ] + ox, g0 + 1.2, p[ 1 ] + oz ], [ q[ 0 ] + ox, g1 + 1.2, q[ 1 ] + oz ], [ q[ 0 ] + ox, g1 + 4.6, q[ 1 ] + oz ], [ p[ 0 ] + ox, g0 + 4.6, p[ 1 ] + oz ], GLASS );
-				if ( k % 3 === 0 ) walls.box( p[ 0 ] + ox * 2, p[ 1 ] + oz * 2, g0 + 1.2, ( q[ 0 ] - p[ 0 ] ), ( q[ 1 ] - p[ 1 ] ), 0.12, 0.12, 3.4, WHITE );
+				const f = ( m * 1.4 - run ) / l, x = p[ 0 ] + ( q[ 0 ] - p[ 0 ] ) * f, z = p[ 1 ] + ( q[ 1 ] - p[ 1 ] ) * f, g = W.height( x, z ), eh = EH[ k ] + ( EH[ k + 1 ] - EH[ k ] ) * f;
+				const pil = m % 4 === 0, wd = pil ? 0.5 : 0.1, dp = pil ? 0.55 : 0.16;
+				walls.box( x + nx * ( dp / 2 - 0.25 ), z + nz * ( dp / 2 - 0.25 ), g + ( pil ? - 0.3 : 4.8 ), ( q[ 0 ] - p[ 0 ] ) / l, ( q[ 1 ] - p[ 1 ] ) / l, wd, dp, eh - ( pil ? - 0.3 : 4.8 ) - 1.1, pil ? WHITE : MULL );
 
 			}
 
+			// the eave's fascia: a white band standing out 0.6 m, with its soffit
+			walls.quad( P( p, e0 - 1.35, 0.6 ), P( q, e1 - 1.35, 0.6 ), P( q, e1 + 0.3, 0.6 ), P( p, e0 + 0.3, 0.6 ), WHITE );
+			walls.quad( P( p, e0 - 1.35, - 0.3 ), P( q, e1 - 1.35, - 0.3 ), P( q, e1 - 1.35, 0.6 ), P( p, e0 - 1.35, 0.6 ), WHITE2 );
+			walls.quad( P( p, e0 + 0.3, 0.6 ), P( q, e1 + 0.3, 0.6 ), P( q, e1 + 0.3, - 0.6 ), P( p, e0 + 0.3, - 0.6 ), WHITE );
+			run += l;
+
 		}
 
-		// the shell's edge along the open front, between the roof and the ceiling (the rim lies over it)
-		const LP = dens( DATA.shell.slice( DATA.backPoly.length - 1 ), 1, false );
-		for ( let k = 0; k < LP.length - 1; k ++ ) { const p = LP[ k ], q = LP[ k + 1 ]; walls.quad( V( p, - THICK ), V( q, - THICK ), V( q ), V( p ), WHITE2 ); }
+		// ---- the rim: a big rounded white beam along the open front, on from the corners down to the two feet ----
+		const RL = chaikin( L.map( p => [ p[ 0 ], p[ 1 ], p[ 2 ] ] ), 2 );
+		const PR = []; for ( let k = 0; k < 16; k ++ ) { const a = k / 16 * Math.PI * 2, c = Math.cos( a ), s = Math.sin( a ); PR.push( [ Math.sign( c ) * Math.pow( Math.abs( c ), 0.7 ) * 0.85, Math.sign( s ) * Math.pow( Math.abs( s ), 0.7 ) * 0.75 ] ); }
+		const ring = RL.map( ( p, k ) => {
 
-		// the rim: a rounded beam along the open front, on from the lip's ends down to the two feet
-		const R = DATA.lip, rim = new Geo(), PR = [ [ 0.62, 0.2 ], [ 0.55, 0.55 ], [ 0.25, 0.72 ], [ - 0.25, 0.72 ], [ - 0.55, 0.55 ], [ - 0.62, 0.2 ], [ - 0.6, - 0.75 ], [ 0.6, - 0.75 ] ];
-		const ring = R.map( ( p, k ) => {
-
-			const a = R[ Math.max( 0, k - 1 ) ], b = R[ Math.min( R.length - 1, k + 1 ) ];
+			const a = RL[ Math.max( 0, k - 1 ) ], b = RL[ Math.min( RL.length - 1, k + 1 ) ];
 			const ga = W.height( a[ 0 ], a[ 1 ] ) + a[ 2 ], gb = W.height( b[ 0 ], b[ 1 ] ) + b[ 2 ];
 			const t = new THREE.Vector3( b[ 0 ] - a[ 0 ], gb - ga, b[ 1 ] - a[ 1 ] ).normalize();
 			const side = new THREE.Vector3( - t.z, 0, t.x ).normalize(), upv = new THREE.Vector3().crossVectors( side, t ).normalize();
 			if ( upv.y < 0 ) upv.negate();
-			const y = W.height( p[ 0 ], p[ 1 ] ) + Math.max( p[ 2 ], 0.3 ) - 0.15;
+			const y = W.height( p[ 0 ], p[ 1 ] ) + Math.max( p[ 2 ], 0.6 ) - 0.2;
 			return PR.map( ( [ s, u ] ) => [ p[ 0 ] + side.x * s + upv.x * u, y + upv.y * u, p[ 1 ] + side.z * s + upv.z * u ] );
 
 		} );
@@ -432,18 +579,25 @@ export class Lauluvaljak {
 
 			const f = ( e + 1 ) % PR.length, A = ring[ k ][ e ], B = ring[ k ][ f ], Cc = ring[ k + 1 ][ f ], D = ring[ k + 1 ][ e ];
 			rim.quad( A, B, Cc, D, WHITE );
-			if ( R[ k ][ 2 ] < 4 ) S.quad( A, B, Cc, D, WHITE );
+			if ( RL[ k ][ 2 ] < 4 ) S.quad( A, B, Cc, D, WHITE );
 
 		}
 
-		// the feet: a concrete block where each end of the rim meets the ground
-		for ( const p of [ R[ 0 ], R[ R.length - 1 ] ] ) { const y = W.height( p[ 0 ], p[ 1 ] ) - 0.3; rim.box( p[ 0 ], p[ 1 ], y, 1, 0, 2.2, 2.2, 1.4, WHITE2 ); S.box( p[ 0 ], p[ 1 ], y, 1, 0, 2.2, 2.2, 1.4, WHITE2 ); }
+		// the feet: a sloped concrete block where each end of the rim meets the ground
+		for ( const [ p, n ] of [ [ L[ 0 ], L[ 3 ] ], [ L[ L.length - 1 ], L[ L.length - 4 ] ] ] ) {
+
+			const y = W.height( p[ 0 ], p[ 1 ] ) - 0.3, dx = p[ 0 ] - n[ 0 ], dz = p[ 1 ] - n[ 1 ], l = Math.hypot( dx, dz ) || 1;
+			rim.box( p[ 0 ], p[ 1 ], y, dx / l, dz / l, 3.2, 2.4, 1.2, WHITE2 ); S.box( p[ 0 ], p[ 1 ], y, dx / l, dz / l, 3.2, 2.4, 1.2, WHITE2 );
+			rim.box( p[ 0 ] - dx / l * 0.6, p[ 1 ] - dz / l * 0.6, y + 1.2, dx / l, dz / l, 2.0, 2.0, 0.9, WHITE2 );
+
+		}
 
 		this.add( top.build(), this.mats.sheet );
 		this.add( legs.build(), this.mats.sheet );
 		this.add( under.build(), this.mats.wood, false );
 		this.add( walls.build(), this.mats.white );
-		this.add( rim.build(), this.mats.white );
+		this.add( stone.build(), this.mats.stone );
+		this.add( rim.build(), this.mats.rim );
 		this.add( glass.build(), this.mats.glass, false );
 
 	}
@@ -471,12 +625,12 @@ export class Lauluvaljak {
 
 		const NS = 48, A = sample( lip, NS ), B = sample( back, NS );
 		const y0 = W.height( 3771, - 925 ); // the stand's rows are level: heights from the ground at the middle of the front
-		const ROWS = 22, F0 = 0.07, F1 = 0.93, RISE = 0.42;
+		const ROWS = 30, F0 = 0.05, F1 = 0.95, RISE = 0.32;
 		const at = ( f, q ) => [ A[ q ][ 0 ] + ( B[ q ][ 0 ] - A[ q ][ 0 ] ) * f, A[ q ][ 1 ] + ( B[ q ][ 1 ] - A[ q ][ 1 ] ) * f ];
 		// a row's height, held under the shell where the shell comes low (the tips)
 		const rowY = ( f, q, k ) => { const p = at( f, q ), s = this.shellRel( p[ 0 ], p[ 1 ] ), g = W.height( p[ 0 ], p[ 1 ] ); const h = y0 + 0.45 + k * RISE; return s > 0 ? Math.min( h, g + s - 2.4 ) : Math.min( h, g + 0.45 ); };
 		const g = new Geo(), aisle = q => q % 8 === 4; // stair aisles: every 8th strip
-		const tread = C( 0xc9cbca ), riser = C( 0x9fa3a5 ), aisleC = C( 0xe3e3dd );
+		const tread = C( 0xe2e4e3 ), riser = C( 0xc3c7c9 ), aisleC = C( 0xf0f0ea );
 		for ( let k = 0; k < ROWS; k ++ ) {
 
 			const fa = F0 + ( F1 - F0 ) * k / ROWS, fb = F0 + ( F1 - F0 ) * ( k + 1 ) / ROWS;
@@ -496,6 +650,28 @@ export class Lauluvaljak {
 			}
 
 		}
+
+		// the stand's tunnels (photogrammetry model): four mouths low in the stand and the conductor's box high in the middle.
+		// A mouth: a dark recess over three rows and two strips with white cheek walls and a blue-grey frame.
+		const vom = new Geo(), DARKV = C( 0x1f2328 ), FRAME = C( 0x4b6a86 );
+		const mouth = ( q, k0, k1, h ) => {
+
+			const fa = F0 + ( F1 - F0 ) * k0 / ROWS, fb = F0 + ( F1 - F0 ) * k1 / ROWS;
+			const p0 = at( fa, q ), p1 = at( fa, q + 2 ), p2 = at( fb, q + 2 ), p3 = at( fb, q );
+			const y0 = rowY( fa, q, k0 ) + 0.02, y1 = rowY( fb, q, k1 - 1 ) + 0.02;
+			vom.quad( [ p0[ 0 ], y0, p0[ 1 ] ], [ p3[ 0 ], y1, p3[ 1 ] ], [ p2[ 0 ], y1, p2[ 1 ] ], [ p1[ 0 ], y0, p1[ 1 ] ], DARKV );
+			for ( const [ a, b ] of [ [ p0, p3 ], [ p1, p2 ] ] ) {
+
+				vom.quad( [ a[ 0 ], y0, a[ 1 ] ], [ b[ 0 ], y1, b[ 1 ] ], [ b[ 0 ], y1 + h, b[ 1 ] ], [ a[ 0 ], y0 + h * 0.4, a[ 1 ] ], WHITE );
+				vom.quad( [ a[ 0 ], y0 + h * 0.4, a[ 1 ] ], [ b[ 0 ], y1 + h, b[ 1 ] ], [ b[ 0 ], y1 + h + 0.12, b[ 1 ] ], [ a[ 0 ], y0 + h * 0.4 + 0.12, a[ 1 ] ], FRAME );
+
+			}
+			vom.quad( [ p3[ 0 ], y1, p3[ 1 ] ], [ p2[ 0 ], y1, p2[ 1 ] ], [ p2[ 0 ], y1 + h, p2[ 1 ] ], [ p3[ 0 ], y1 + h, p3[ 1 ] ], WHITE );
+
+		};
+		for ( const q of [ 7, 17, 29, 39 ] ) mouth( q, 3, 8, 1.1 );
+		mouth( 23, 16, 20, 1.6 );
+		this.add( vom.build(), this.mats.white );
 
 		// the stand's two open ends: a wall from the ground up to the rows along the tip strips
 		for ( const q of [ 0, NS ] ) for ( let k = 0; k < ROWS; k ++ ) {
@@ -518,9 +694,20 @@ export class Lauluvaljak {
 		const l = L, w = Math.hypot( P[ 2 ][ 0 ] - P[ 1 ][ 0 ], P[ 2 ][ 1 ] - P[ 1 ][ 1 ] );
 		const y0 = W.height( cx, cz ) - 0.3, H = T.h;
 		const shaftTop = H - 6.5, look = H - 6.5, roof = H - 2.2;
-		// the shaft: two slim white piers each side with the dark lift and stair core between them
-		g.box( cx, cz, y0, u[ 0 ], u[ 1 ], l * 0.62, w * 0.62, shaftTop, C( 0x4a5157 ) );
-		for ( const a of [ - 1, 1 ] ) for ( const b of [ - 1, 1 ] ) g.box( cx + u[ 0 ] * a * l * 0.36 - u[ 1 ] * b * w * 0.36, cz + u[ 1 ] * a * l * 0.36 + u[ 0 ] * b * w * 0.36, y0, u[ 0 ], u[ 1 ], l * 0.28, w * 0.28, shaftTop, WHITE );
+		// the shaft: limestone piers at the four corners (photos: pale ashlar), the glazed stair between them on every side
+		gl.box( cx, cz, y0, u[ 0 ], u[ 1 ], l * 0.8, w * 0.8, shaftTop, GLASS );
+		const st = new Geo();
+		for ( const a of [ - 1, 1 ] ) for ( const b of [ - 1, 1 ] ) {
+
+			const px = cx + u[ 0 ] * a * l * 0.33 - u[ 1 ] * b * w * 0.33, pz = cz + u[ 1 ] * a * l * 0.33 + u[ 0 ] * b * w * 0.33;
+			st.box( px, pz, y0, u[ 0 ], u[ 1 ], l * 0.34, w * 0.34, shaftTop, C( 0xffffff ) );
+
+		}
+		// box() gives no texture coordinates: lay the ashlar by height on every face
+		const sg = st.build( false ), sp = sg.attributes.position, su = sg.attributes.uv;
+		for ( let k = 0; k < sp.count; k ++ ) su.setXY( k, ( sp.getX( k ) + sp.getZ( k ) ) / 3, sp.getY( k ) / 2.6 );
+		sg.computeVertexNormals();
+		this.add( sg, this.mats.stone );
 		// floor bands every 3.3 m (the stair landings)
 		for ( let y = 3.3; y < shaftTop; y += 3.3 ) g.box( cx, cz, y0 + y, u[ 0 ], u[ 1 ], l * 0.98, w * 0.98, 0.35, WHITE2 );
 		// the lookout: a glazed room a little wider than the shaft, a slab roof, then the fire bowl on a stem
@@ -539,45 +726,48 @@ export class Lauluvaljak {
 
 	}
 
-	// the white stair tower at the arch's south foot: a frame with landings and flights
+	// the white stair and lift block at the arch's south foot (photos, photogrammetry): a white concrete frame, storey slabs
+	// standing out 0.4 m, glass between them set back, a solid end wall and a roof parapet. The map's block there is cut away.
 	buildStair() {
 
-		const W = this.world, S = this.solidGeo, g = new Geo(), c = ST.c, l = SL, w = SW, h = ST.h || 12;
+		const W = this.world, S = this.solidGeo, g = new Geo(), gl = new Geo(), c = ST.c, l = SL, w = SW, h = ST.h || 12;
 		const y0 = W.height( c[ 0 ], c[ 1 ] ) - 0.3, U = SU, V = SV;
 		const P = ( a, b ) => [ c[ 0 ] + U[ 0 ] * a + V[ 0 ] * b, c[ 1 ] + U[ 1 ] * a + V[ 1 ] * b ];
-		for ( const a of [ - l / 2, - l / 6, l / 6, l / 2 ] ) for ( const b of [ - w / 2, w / 2 ] ) { const p = P( a * 0.97, b * 0.92 ); g.box( p[ 0 ], p[ 1 ], y0, U[ 0 ], U[ 1 ], 0.4, 0.4, h, WHITE ); }
-		const levels = Math.max( 2, Math.round( h / 3.2 ) );
-		for ( let k = 1; k <= levels; k ++ ) {
-
-			const y = y0 + k * h / levels - 0.3;
-			g.box( c[ 0 ], c[ 1 ], y, U[ 0 ], U[ 1 ], l, w, 0.3, WHITE2 );
-			// railing band
-			for ( const b of [ - w / 2, w / 2 ] ) { const p = P( 0, b * 0.98 ); g.box( p[ 0 ], p[ 1 ], y + 0.3, U[ 0 ], U[ 1 ], l, 0.08, 1.05, WHITE ); }
-			// a flight down to the level below, along the tower, alternating sides
-			const side = k % 2 ? 1 : - 1, n = 12;
-			for ( let s = 0; s < n; s ++ ) { const a = ( - 0.3 + 0.6 * s / n ) * l * side, p = P( a, 0 ); g.box( p[ 0 ], p[ 1 ], y - ( s + 1 ) * ( h / levels ) / n, U[ 0 ], U[ 1 ], l * 0.6 / n + 0.05, w * 0.42, 0.16, GREY ); }
-
-		}
-
+		const levels = Math.max( 3, Math.round( h / 3.3 ) ), fh = h / levels;
+		gl.box( c[ 0 ], c[ 1 ], y0, U[ 0 ], U[ 1 ], l - 0.6, w - 0.6, h, GLASS );
+		for ( let k = 0; k <= levels; k ++ ) g.box( c[ 0 ], c[ 1 ], y0 + k * fh - ( k ? 0.35 : 0 ), U[ 0 ], U[ 1 ], l + 0.4, w + 0.4, k ? 0.35 : 0.3, WHITE );
+		// the frame: columns every ~4 m along, at both long faces, and solid white end walls
+		const nc = Math.max( 2, Math.round( l / 4 ) );
+		for ( let i = 0; i <= nc; i ++ ) for ( const b of [ - w / 2, w / 2 ] ) { const p = P( - l / 2 + l * i / nc, b ); g.box( p[ 0 ], p[ 1 ], y0, U[ 0 ], U[ 1 ], 0.35, 0.35, h, WHITE ); }
+		for ( const a of [ - l / 2, l / 2 ] ) { const p = P( a, 0 ); g.box( p[ 0 ], p[ 1 ], y0, U[ 0 ], U[ 1 ], 0.3, w, h + 0.9, WHITE2 ); }
+		// mullions in the glass, and the roof parapet
+		for ( let i = 0; i < nc * 3; i ++ ) for ( const b of [ - w / 2 + 0.3, w / 2 - 0.3 ] ) { const p = P( - l / 2 + l * ( i + 0.5 ) / ( nc * 3 ), b ); g.box( p[ 0 ], p[ 1 ], y0, U[ 0 ], U[ 1 ], 0.08, 0.1, h, C( 0xf0f0ee ) ); }
+		for ( const b of [ - w / 2, w / 2 ] ) { const p = P( 0, b ); g.box( p[ 0 ], p[ 1 ], y0 + h, U[ 0 ], U[ 1 ], l, 0.25, 0.9, WHITE ); }
 		this.add( g.build(), this.mats.white );
+		this.add( gl.build(), this.mats.glass, false );
 		S.box( c[ 0 ], c[ 1 ], y0, U[ 0 ], U[ 1 ], l, w, h, WHITE );
 
 	}
 
-	// the beam from the shell's north tip to the tower (lidar: about 7 m up), on two slim columns
+	// the north wing's back wall: limestone from the shell's north end to the tower (lidar about 6.5 m), white coping on top
 	buildGallery() {
 
-		const W = this.world, S = this.solidGeo, g = new Geo(), a = DATA.gallery.a, b = DATA.gallery.b;
+		const W = this.world, S = this.solidGeo, st = new Geo(), g = new Geo(), a = DATA.gallery.a, b = DATA.gallery.b;
 		const dx = b[ 0 ] - a[ 0 ], dz = b[ 1 ] - a[ 1 ], L = Math.hypot( dx, dz ), u = [ dx / L, dz / L ];
-		const top = Math.max( 6.5, Math.min( 8.5, DATA.gallery.top || 7 ) );
-		for ( let s = 0; s < L; s += 2 ) {
+		const top = Math.max( 5.5, Math.min( 8.5, DATA.gallery.top || 6.5 ) ), yt = W.height( 3790, - 960.5 ) + top;
+		for ( let s0 = 0; s0 < L; s0 += 2 ) {
 
-			const x = a[ 0 ] + u[ 0 ] * ( s + 1 ), z = a[ 1 ] + u[ 1 ] * ( s + 1 ), y = W.height( 3790, - 960.5 ) + top - 1.1;
-			g.box( x, z, y, u[ 0 ], u[ 1 ], 2.02, 1.2, 1.1, WHITE );
+			const sl = Math.min( 2, L - s0 ), x = a[ 0 ] + u[ 0 ] * ( s0 + sl / 2 ), z = a[ 1 ] + u[ 1 ] * ( s0 + sl / 2 ), y = W.height( x, z ) - 0.3;
+			st.box( x, z, y, u[ 0 ], u[ 1 ], sl + 0.01, 0.8, yt - 0.35 - y, WHITE );
+			g.box( x, z, yt - 0.35, u[ 0 ], u[ 1 ], sl + 0.01, 1.05, 0.35, WHITE );
+			S.box( x, z, y, u[ 0 ], u[ 1 ], sl, 0.8, 4, WHITE );
 
 		}
 
-		for ( const f of [ 0.36, 0.68 ] ) { const x = a[ 0 ] + dx * f, z = a[ 1 ] + dz * f, y = W.height( x, z ) - 0.3; g.box( x, z, y, u[ 0 ], u[ 1 ], 0.55, 0.55, W.height( 3790, - 960.5 ) + top - 1.1 - y, WHITE2 ); S.box( x, z, y, u[ 0 ], u[ 1 ], 0.55, 0.55, 4, WHITE ); }
+		const sg = st.build( false ), sp = sg.attributes.position, su = sg.attributes.uv;
+		for ( let k = 0; k < sp.count; k ++ ) su.setXY( k, ( sp.getX( k ) * u[ 0 ] + sp.getZ( k ) * u[ 1 ] ) / 3, sp.getY( k ) / 2.6 );
+		sg.computeVertexNormals();
+		this.add( sg, this.mats.stone );
 		this.add( g.build(), this.mats.white );
 
 	}
