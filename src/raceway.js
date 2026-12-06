@@ -57,6 +57,8 @@ export class Raceway {
 		this.world = world; this.scene = scene; this.setEnv = setEnv; this.warm = warm;
 		this.cells = new Map(); this.clusters = []; this.mats = null; this.busy = false;
 		for ( const id in DATA ) this.plan( id, DATA[ id ] );
+		// crash barriers along the main roads outside town (scripts/street/build-rails.py), fetched on their own
+		fetch( './roadrails.json' ).then( r => r.ok ? r.json() : null ).then( d => { if ( d ) for ( const id in d ) this.plan( id, d[ id ] ); } ).catch( () => {} );
 		this.hook();
 
 	}

@@ -907,3 +907,22 @@
   running combo; more than 20 s outside ends the session (`DRIFT_AWAY`). Ending from the pause menu banks and shows results.
   Results screen (hub.js `show`, kind 'drift'): points, combos, biggest combo, delta to the personal best.
 - poi.js `driftZones()` / `inZone( Z, x, z )`; the maps draw the outlines (map.js, `{ rings, name, E, N, r }`).
+
+## Forest stage, road barriers, trees, engine synth (6 Dec 2026, night)
+- Kloostrimetsa ring (`kloostrimetsa3`, the map's own track in public/city/game.json; dress.py now reads those too) is dressed as a
+  forest stage (SITES `style: 'forest'`): no kerbs, tyre walls or catch fences; galvanised W-beam (`rails`, solid posts every metre)
+  on the outside of corners over 30 deg, red / white curve chevrons (`chev`, knock-down) over 35 deg, braking boards before corners
+  over 45 deg, plastic tape on thin red / white posts along both verges 2.4 m beyond the asphalt (`tape`; each post is its own knock
+  item and its tape span falls with it), foam pads (red / white, 2 m) round every map tree within 7.5 m of the racing line
+  (raceway.js `treePads`, from world.treesNear at build time). Ads only within 160 m of the start, no gantry (legs would stand on
+  a street). raceway.js cuts long runs (tape, rails) into its 220 m pieces.
+- Road barriers outside town (Martin: on the highways out of town, not in the city): `python3 scripts/street/build-rails.py` ->
+  public/roadrails.json (fetched by raceway.js, planned as a site `maanteed` with only `rails`). Kind-1 car ways 7 m wide or more,
+  not bridges, outside the convex hull of the town-limit signs (src/signs-data.json) + 120 m and inside the play area; both verges
+  1.3 m beyond the asphalt, broken wherever another carriageway comes within reach (junctions, slip roads). About 178 km.
+- Trees: wind sway and leaf / needle flutter (foliage.js `patchWind`, `windTick`; far crowns and the near models); far conifers of
+  10 m and more are mostly drawn as Scots pines (world.js `pineAt`: long trunk, a rounded crown in the top quarter, dark green),
+  the rest stay spruce cones (`coneAt`).
+- Engine: a synthesised layer under the recorded loops (main.js audio `eng`, `engSynth`): firing frequency from rpm and the
+  cylinder count (scripts/audio/cars.json `cyl`), crank undertone (stronger on boxers and fives), a saw an octave up through a
+  soft clipper driven by load, intake noise, a resonant peak for the exhaust, a stutter on the limiter. Its level grows with revs.
