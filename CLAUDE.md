@@ -926,3 +926,9 @@
 - Engine: a synthesised layer under the recorded loops (main.js audio `eng`, `engSynth`): firing frequency from rpm and the
   cylinder count (scripts/audio/cars.json `cyl`), crank undertone (stronger on boxers and fives), a saw an octave up through a
   soft clipper driven by load, intake noise, a resonant peak for the exhaust, a stutter on the limiter. Its level grows with revs.
+- Shop signs (6 Dec 2026, night): `python3 scripts/street/build-shopsigns.py <folder with Tallinn.osm.gz>` -> public/shopsigns.json
+  (about 4 900 named shops, cafes, restaurants, pharmacies, banks inside the play area: [ street x, z, unit dir to the shop, reach,
+  name, style ]). src/shopsigns.js casts a ray from the street point at the building 3.2 m (then 2.4 m) up and hangs a 0.75 m board
+  on the wall it hits, 0.55 m out (in front of the photo facades), square to the wall; one canvas atlas + one mesh per 200 m cell,
+  built within 260 m of the car (one cell per 0.4 s, retried while the buildings stream in), dropped beyond 420 m. `STYLES`: chain
+  colours (Rimi, Selver, Coop, Maxima, Prisma, Lidl, pharmacies, banks, fast food...) or a colour per kind; plain lettering only.

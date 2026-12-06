@@ -15,6 +15,7 @@ import { toLest } from './lest.js';
 import { Roads } from './roads.js';
 import { Facades } from './facades.js';
 import { Skids } from './skids.js';
+import { ShopSigns } from './shopsigns.js';
 import CARS_AUDIO from '../scripts/audio/cars.json';
 const ENGINE_CYL = Object.fromEntries( Object.entries( CARS_AUDIO ).filter( ( [ , v ] ) => v && v.cyl ).map( ( [ k, v ] ) => [ k, v.cyl ] ) );
 import { TileMap, worldToEN, enToWorld, tileGen, warmOverview } from './map.js';
@@ -406,6 +407,7 @@ const tabasalu = new Tabasalu( world, scene, c => setEnv( c, envTex, 0.9 ) );
 const lauluvaljak = new Lauluvaljak( world, scene ); // the song stage, its arch and the fire tower
 world.treeClear = songGroundsClear; roads.clearAt = songGroundsClear; roads.asphaltAt = songGroundsAsphalt; // no trees or street furniture inside the stage and the towers
 const raceway = new Raceway( world, scene, c => setEnv( c, envTex, 0.9 ), c => warmUp( c.root ) ); // the street circuits dressed as race tracks
+const shopSigns = new ShopSigns( world, scene ); // name boards over the shops, cafes and banks OSM knows (shopsigns.js)
 airport.vehicle = vehicle;
 vanasadam.vehicle = vehicle;
 tabasalu.vehicle = vehicle;
@@ -4344,7 +4346,7 @@ function loop( now ) {
 	cityCars.update( vehicle.pos.x, vehicle.pos.z );
 	tabasalu.update( dt, vehicle.pos.x, vehicle.pos.z );
 	lauluvaljak.update( dt, vehicle.pos.x, vehicle.pos.z );
-	raceway.update( dt, vehicle.pos.x, vehicle.pos.z );
+	raceway.update( dt, vehicle.pos.x, vehicle.pos.z ); shopSigns.update( dt, vehicle.pos.x, vehicle.pos.z );
 	tickKnock( dt );
 	roads.names.update( dt, vehicle.pos.x, vehicle.pos.z );
 	wall.material.uniforms.uCar.value.copy( vehicle.pos );
@@ -4447,4 +4449,4 @@ if ( import.meta.env.DEV ) window.__tr = { lauluvaljak, game, vehicle, airport, 
 boot();
 
 // test hooks
-window.__game = { setTier: ( v, w ) => setTier( v, w ), openResults, malls, fuel, get hub() { return hub; }, showView, xp, structures, streets, layout, placeWidgets, game, startGame, get inMenu() { return inMenu; }, audio, renderer, scene, camera, sun, openMap, closeMap, teleport, big, mini, orbit, get mapOpen() { return mapOpen; }, vehicle, world, roads, facades, ctl, keys, skids, CAR_SPECS, S, selectCar, setPaused, cycle, get car() { return car; }, get spawning() { return spawning; }, get paused() { return paused; } };
+window.__game = { shopSigns, setTier: ( v, w ) => setTier( v, w ), openResults, malls, fuel, get hub() { return hub; }, showView, xp, structures, streets, layout, placeWidgets, game, startGame, get inMenu() { return inMenu; }, audio, renderer, scene, camera, sun, openMap, closeMap, teleport, big, mini, orbit, get mapOpen() { return mapOpen; }, vehicle, world, roads, facades, ctl, keys, skids, CAR_SPECS, S, selectCar, setPaused, cycle, get car() { return car; }, get spawning() { return spawning; }, get paused() { return paused; } };
