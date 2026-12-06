@@ -30,6 +30,7 @@ import { CarMeet, MEET_ZONE, isMeetLot } from './carmeet.js';
 import { CityCars } from './citycars.js';
 import { STATIONS, CHAIN_TOTAL, nearestStation } from './fuel-stations.js';
 import { Tabasalu } from './tabasalu.js';
+import { Lauluvaljak, clearAt as songGroundsClear } from './lauluvaljak.js';
 import { Raceway } from './raceway.js';
 import { tickKnock } from './knock.js';
 import { applyPoi } from './poi.js';
@@ -387,6 +388,8 @@ roads.parked.skip = isMeetLot;
 const warmUp = root => { renderer.setRenderTarget( lite ? null : lookRT ); let p; try { p = renderer.compileAsync( root, camera, scene ); } catch { p = Promise.resolve(); } renderer.setRenderTarget( null ); return p; };
 const cityCars = new CityCars( roads.parked, scene, c => setEnv( c, envTex, 0.9 ), c => warmUp( c.root ) ); // the game's own cars among the parked ones
 const tabasalu = new Tabasalu( world, scene, c => setEnv( c, envTex, 0.9 ) );
+const lauluvaljak = new Lauluvaljak( world, scene ); // the song stage, its arch and tower, and the circuit round them
+world.treeClear = songGroundsClear; roads.clearAt = songGroundsClear; // no trees or street furniture on that circuit's asphalt
 const raceway = new Raceway( world, scene, c => setEnv( c, envTex, 0.9 ), c => warmUp( c.root ) ); // the street circuits dressed as race tracks
 airport.vehicle = vehicle;
 tabasalu.vehicle = vehicle;
@@ -2720,8 +2723,9 @@ function trySpawn( dt ) {
 	carMeet.update( spawning.at.x, spawning.at.z );
 	cityCars.update( spawning.at.x, spawning.at.z );
 	tabasalu.update( 0, spawning.at.x, spawning.at.z );
+	lauluvaljak.update( 0, spawning.at.x, spawning.at.z );
 	raceway.update( 0, spawning.at.x, spawning.at.z );
-	const raster = roads.rasterAt( spawning.at.x, spawning.at.z ), places = ! airport.pending( spawning.at.x, spawning.at.z ) && ! tabasalu.pending( spawning.at.x, spawning.at.z );
+	const raster = roads.rasterAt( spawning.at.x, spawning.at.z ), places = ! airport.pending( spawning.at.x, spawning.at.z ) && ! tabasalu.pending( spawning.at.x, spawning.at.z ) && ! lauluvaljak.pending( spawning.at.x, spawning.at.z );
 	if ( booted ) travelProgress( ready, raster, places );
 	if ( ( ready < 1 || ! raster || ! places ) && spawning.t < 20 ) return;
 
@@ -4045,6 +4049,7 @@ async function boot() {
 	if ( game.data ) {
 
 		// Tabasalu karting circuit: the circuit joins the list (with the other circuits, ahead of the gymkhana courses), the kerbs, cones and the paddock are built when you get near
+		game.data.tracks.push( lauluvaljak.track() ); // Lauluväljaku ring: with the city circuits, ahead of the kart track
 		game.data.tracks.push( tabasalu.track() );
 		game.data.tracks.push( ...gymkhanaTracks( ( x, z ) => world.height( x, z ) ) );
 		game.data.zones.push( ...ZONES );
@@ -4211,6 +4216,7 @@ function loop( now ) {
 	carMeet.update( vehicle.pos.x, vehicle.pos.z );
 	cityCars.update( vehicle.pos.x, vehicle.pos.z );
 	tabasalu.update( dt, vehicle.pos.x, vehicle.pos.z );
+	lauluvaljak.update( dt, vehicle.pos.x, vehicle.pos.z );
 	raceway.update( dt, vehicle.pos.x, vehicle.pos.z );
 	tickKnock( dt );
 	roads.names.update( dt, vehicle.pos.x, vehicle.pos.z );
@@ -4298,7 +4304,7 @@ selectCar( S.car );
 carModelsReady.then( n => { if ( ! n ) return; makeCar( S.car ); if ( showCar ) makeShowCar(); } );
 openMenu();
 requestAnimationFrame( loop );
-if ( import.meta.env.DEV ) window.__tr = { game, vehicle, airport, structures, carMeet, cityCars, tabasalu, raceway, tickKnock, world, startGame, camera, S };
+if ( import.meta.env.DEV ) window.__tr = { lauluvaljak, game, vehicle, airport, structures, carMeet, cityCars, tabasalu, raceway, tickKnock, world, startGame, camera, S };
 boot();
 
 // test hooks

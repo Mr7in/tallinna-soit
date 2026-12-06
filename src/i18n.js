@@ -3,6 +3,8 @@
 // Static markup is translated in place by localize(): every text node keeps its Estonian original.
 
 const EN = {
+	// Tallinna lauluväljak (Dec 2026)
+	'Lauluväljaku ring': 'Song Festival Grounds circuit', 'Lauluväljaku ring: värske asfalt ümber laulukaare ja lauluväljaku. Start on põhjasirgel tuletorni juures, siis mööda lauluvälja idakaart, mööda edelaserva tagasi laululava lõunajala juurde ja kaare tagant läbi platsi. Punavalged teekivid on kurvide sees, rehvimüürid väljaspool. Sõida väravatest nende järjekorras läbi.': 'Song Festival Grounds circuit: fresh asphalt round the song arch and the singing field. The start is on the north straight by the fire tower, then round the eastern curve of the field, back along its south-west edge to the south foot of the song stage and through the square behind the arch. Red and white kerbs sit on the inside of the bends, tyre walls on the outside. Drive through the gates in order.',
 	// fuel stations (Dec 2026)
 	'Tanklad': 'Fuel stations', 'UUS TANKLA': 'NEW FUEL STATION', 'TÄISPAAK': 'FULL TANK', 'Uus tankla': 'New fuel station', 'Tangitud': 'Filled up', 'Kett täis': 'Chain complete', 'Kõik tanklad': 'Every fuel station',
 	'Kütus': 'Fuel', 'KÜTUS OTSAKORRAL': 'LOW FUEL', 'Lähim tankla': 'Nearest station', 'PAAK TÜHI': 'TANK EMPTY', 'Varuga saad roomata lähima tanklani': 'The reserve gets you to the nearest station at a crawl',

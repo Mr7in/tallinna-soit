@@ -7,6 +7,7 @@ import { cutMesh, boxBounds, passageCaps } from './passages.js';
 import { CUT as KRISTIINE_CUT } from './fuel-kristiine.js';
 import { CUTS as MALL_CUTS } from './malls.js';
 import { STATION_CUTS } from './fuel-stations.js';
+import { CUTS as LV_CUTS } from './lauluvaljak.js';
 import { chunkBin } from './packs.js';
 const RAISE = 0.045; // raised pavements (src/roads.js RAISE)
 
@@ -391,7 +392,7 @@ export class World {
 		this.hasBuildings = new Set( this.manifest.chunks.map( c => c[ 0 ] + '_' + c[ 1 ] ) );
 		this.hasTrees = new Set( this.manifest.treeChunks.map( c => c[ 0 ] + '_' + c[ 1 ] ) );
 		try { Object.assign( this.manifest, await ( await fetch( './city/extra.json' ) ).json() ); } catch { /* optional */ }
-		this.manifest.passages = ( this.manifest.passages || [] ).concat( [ KRISTIINE_CUT ], STATION_CUTS, MALL_CUTS ); // the shop of the hand-built fuel station, roofs the map drew into a building, the hand-built shopping centres
+		this.manifest.passages = ( this.manifest.passages || [] ).concat( [ KRISTIINE_CUT ], STATION_CUTS, MALL_CUTS, LV_CUTS ); // the song stage and its tower (src/lauluvaljak.js), the shop of the hand-built fuel station, roofs the map drew into a building, the hand-built shopping centres
 		this.ready = true;
 		this.foliage.load().catch( e => console.warn( 'tree models', e ) );
 
@@ -901,7 +902,7 @@ export class World {
 			if ( Math.abs( y - T.y[ i ] ) > 0.05 ) { T.y[ i ] = y; n ++; }
 
 			const s = this.roads.surface( T.x[ i ], T.z[ i ] );
-			if ( s === 1 || s === 4 ) { T.gone[ i ] = 1; n ++; }
+			if ( s === 1 || s === 4 || ( this.treeClear && this.treeClear( T.x[ i ], T.z[ i ] ) ) ) { T.gone[ i ] = 1; n ++; } // (treeClear: a place that lays its own ground, the Lauluväljak circuit)
 
 		}
 

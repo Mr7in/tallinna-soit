@@ -1928,6 +1928,7 @@ export class Roads {
 			let x = P[ k + 1 ], z = P[ k + 2 ];
 			const yaw = P[ k + 3 ];
 			if ( type === 3 ) { x -= Math.sin( yaw ) * 1.4; z -= Math.cos( yaw ) * 1.4; } // shelter sits back from the kerb
+			if ( this.clearAt && this.clearAt( x, z ) ) continue; // a place that lays its own ground (the Lauluväljak circuit)
 			( byType[ type ] || ( byType[ type ] = [] ) ).push( { type, x, z, y: W.height( x, z ), yaw, h: M[ type ][ 1 ], r: M[ type ][ 2 ], fallen: false } );
 
 		}
@@ -1935,6 +1936,7 @@ export class Roads {
 		for ( let k = 0; k < B.length; k += 5 ) {
 
 			const type = B[ k ], x = B[ k + 1 ], z = B[ k + 2 ];
+			if ( this.clearAt && this.clearAt( x, z ) ) continue;
 			( byType[ type ] || ( byType[ type ] = [] ) ).push( { type, x, z, y: W.height( x, z ), yaw: B[ k + 3 ], len: B[ k + 4 ], h: M[ type ][ 1 ], r: M[ type ][ 2 ], fallen: false } );
 
 		}

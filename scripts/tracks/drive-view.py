@@ -1,5 +1,5 @@
 # Drives a lap with a camera and saves what a driver sees, as contact sheets: the way to look at a whole circuit for holes,
-# heaps, bad kerbs and things in the road without a GPU.   python3 scripts/tracks/drive-view.py <track id | tabasalu> OUT_PREFIX [step m] [from m] [to m]
+# heaps, bad kerbs and things in the road without a GPU.   python3 scripts/tracks/drive-view.py <track id | tabasalu | lauluvaljak> OUT_PREFIX [step m] [from m] [to m]
 # A frame taken too soon after the jump shows the ground before the streets have shaped it (banks across the road): NEXT ms
 # (default 9000) is the wait at every later frame.
 # Env: CAM="back,up,side" (metres behind the point, above the road, to the right; default 7,1.3,0), REV=1 the other way round,
@@ -28,6 +28,9 @@ JS = """async ([x, z, y, hx, hz, back, up, side, W, H, wait]) => {
 def lap():
     if tid == 'tabasalu':
         return None
+    if tid == 'lauluvaljak': # the song grounds' circuit (src/lauluvaljak.js): its lap from the data file, heights from the game
+        P = json.load(open(os.path.join(ROOT, 'src', 'lauluvaljak-data.json')))['lap']['p']
+        return [(p[0], p[1], None) for p in P + P[:1]]
     T = [t for t in json.load(open(os.path.join(ROOT, 'src', 'tracks-data.json'))) if t['id'] == tid][0]; f = T['pts']
     return [(f[i], f[i + 1], f[i + 2]) for i in range(0, len(f), 3)]
 async def main():

@@ -721,3 +721,31 @@
   While it is hidden its frame rate means nothing (30 with a scene, 1 idle); wrap `renderer.render` and time it with a
   `gl.readPixels` after the frame, and wrap requestAnimationFrame for the loop's JS time. Always bind (`R.render.bind( R )`),
   and navigate the pane away afterwards: left open it shares the GPU with Martin's own test and spoils his numbers.
+
+## Tallinna lauluväljak: the song stage, its tower and "Lauluväljaku ring" (6 Dec 2026)
+- Martin asked for the Song Festival Grounds in detail and a circuit round the arch. The Sketchfab model he pointed at (jmihelson,
+  1f4c4067...) is NOT downloadable: it served as the look reference only (white shell, wooden ceiling, light grey choir rows, slim
+  tower, the asphalt ring round the field). Everything is built from measured data: `python3 scripts/lauluvaljak/build.py <folder
+  with the DSM sheets 589545, 590545, 589546, 590546 (+589544, 590544)>` -> src/lauluvaljak-data.json (shell height grid above the
+  ground, rim, back curve, legs, tower, stair tower, the lap). Heights are stored above the ground (the ground under the stage is a
+  Laplace fill of the open ground round it), so the game lays them on world.height().
+- src/lauluvaljak.js: the shell is the OSM outline (way 779419887) triangulated and lifted to the lidar roof (smoothed, sigma 1.7;
+  within 6 m of the open front the roof rises straight to the rim: the lidar's last metres mix the roof with the stage floor, OSM's lip
+  lies 2..3 m beyond the lidar's), sheet roof on top, wooden ceiling under it, the rounded rim along the front running down to the two
+  feet, the two legs (lobes) closed to the ground, the back wall with a glazed band. Choir stand: 22 level rows between the lip and the
+  back curve, aisles every 8th strip, held 2.4 m under the shell at the tips. Fire tower (OSM 551329613, lidar 41 m): piers, landings,
+  glazed lookout, fire bowl. The white stair tower at the south foot (lidar box) and the beam from the shell's north tip to the tower
+  (lidar about 7 m up). The map's blocks of the stage and tower are cut away (`CUTS`, prisms, world.js passages).
+- Collision: one BVH mesh (`solidGeo`: back wall, legs, low roof, rim near the ground, the first stand rows, towers, beam columns),
+  hooked into world.closest / raycast like the shopping centres.
+- The circuit (id `lauluvaljak`, 747 m, `by` so its gates stay where set): laid by hand over the 10 cm orthophoto and the lidar's tall
+  cells (LAPC in build.py): the north promenade (start, gantry "TALLINNA LAULUVÄLJAK", grid), round the field's east curve, back along
+  its south-west edge, SOUTH of the white stair tower (it stands right at the arch's south foot: the first route ran through it), round
+  the back of the arch over the square, north of the fire tower (the arch's north leg and the beam leave no 8 m gap by the tower).
+  8 m of new asphalt 16 cm over the terrain (`RIB`) with a 0.9 m edge down to the ground; world.ground / surface hooks give the
+  asphalt; kerbs inside bends over 0.018 rad/m (outside too over 0.045), tyre walls outside bends over 0.028 at 3.2 m, Estonian and
+  Tallinn flags on the start straight. It stays up in free roam.
+- Trees and street furniture on the asphalt and the structures are cleared: `clearAt` is set as world.treeClear (world.js cullTrees)
+  and roads.clearAt (prop placement). Never route the lap closer than about 2.5 m to the stair tower box.
+- Look at it: `python3 scripts/tracks/drive-view.py lauluvaljak PREFIX 62` (contact sheets round the lap), view.py orbit pictures at
+  "3775,-925,75,100,10,10" (the stage from the field) and "3755,-920,130,250,20,10" (from behind).
