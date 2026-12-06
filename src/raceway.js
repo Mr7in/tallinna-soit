@@ -58,7 +58,8 @@ export class Raceway {
 		this.cells = new Map(); this.clusters = []; this.mats = null; this.busy = false;
 		for ( const id in DATA ) this.plan( id, DATA[ id ] );
 		// crash barriers along the main roads outside town (scripts/street/build-rails.py), fetched on their own
-		fetch( './roadrails.json' ).then( r => r.ok ? r.json() : null ).then( d => { if ( d ) for ( const id in d ) this.plan( id, d[ id ] ); } ).catch( () => {} );
+		// and the traffic signs from the map (scripts/street/build-roadsigns.py: give way, stop, roundabout entries)
+		for ( const f of [ './roadrails.json', './roadsigns.json' ] ) fetch( f ).then( r => r.ok ? r.json() : null ).then( d => { if ( d ) for ( const id in d ) this.plan( id, d[ id ] ); } ).catch( () => {} );
 		this.hook();
 
 	}
@@ -84,6 +85,7 @@ export class Raceway {
 		}
 
 		for ( const v of R.chev || [] ) put( 'chev', v[ 0 ], v[ 1 ], v );
+		for ( const v of R.tsign || [] ) put( 'tsign', v[ 0 ], v[ 1 ], v );
 		for ( const key of [ 'boards', 'brake', 'posts', 'flags', 'grid', 'tents', 'cars', 'lorries', 'stands' ] ) for ( const v of R[ key ] || [] ) put( key, v[ 0 ], v[ 1 ], v );
 		for ( const p of R.pads || [] ) put( 'pads', p[ 0 ][ 0 ], p[ 0 ][ 1 ], p );
 		if ( R.gantry ) put( 'gantry', R.gantry[ 0 ], R.gantry[ 1 ], R.gantry ); if ( R.line ) put( 'line', R.line[ 0 ], R.line[ 1 ], R.line );
@@ -171,6 +173,20 @@ export class Raceway {
 				for ( const cx of [ 64, 128, 192 ] ) { x.beginPath(); x.moveTo( cx + d * 26, r * 128 + 64 ); x.lineTo( cx - d * 18, r * 128 + 20 ); x.lineTo( cx - d * 34, r * 128 + 20 ); x.lineTo( cx + d * 10, r * 128 + 64 ); x.lineTo( cx - d * 34, r * 128 + 108 ); x.lineTo( cx - d * 18, r * 128 + 108 ); x.closePath(); x.fill(); }
 
 			} ) ), side: THREE.DoubleSide } ),
+			// traffic sign plates, a row each: give way (red rimmed triangle, point down), STOP (red octagon), roundabout (blue disc)
+			tsign: new THREE.MeshLambertMaterial( { map: canvasTex( 128, 384, ( x ) => {
+
+				x.clearRect( 0, 0, 128, 384 );
+				x.beginPath(); x.moveTo( 6, 10 ); x.lineTo( 122, 10 ); x.lineTo( 64, 118 ); x.closePath(); x.fillStyle = '#d8281e'; x.fill();
+				x.beginPath(); x.moveTo( 26, 22 ); x.lineTo( 102, 22 ); x.lineTo( 64, 94 ); x.closePath(); x.fillStyle = '#f6f6f2'; x.fill();
+				x.beginPath(); for ( let k = 0; k < 8; k ++ ) { const a = Math.PI / 8 + k * Math.PI / 4; x.lineTo( 64 + Math.cos( a ) * 60, 192 + Math.sin( a ) * 60 ); } x.closePath(); x.fillStyle = '#f6f6f2'; x.fill();
+				x.beginPath(); for ( let k = 0; k < 8; k ++ ) { const a = Math.PI / 8 + k * Math.PI / 4; x.lineTo( 64 + Math.cos( a ) * 55, 192 + Math.sin( a ) * 55 ); } x.closePath(); x.fillStyle = '#d8281e'; x.fill();
+				x.fillStyle = '#f6f6f2'; x.font = 'bold 34px Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText( 'STOP', 64, 194 );
+				x.beginPath(); x.arc( 64, 320, 60, 0, Math.PI * 2 ); x.fillStyle = '#f6f6f2'; x.fill(); x.beginPath(); x.arc( 64, 320, 56, 0, Math.PI * 2 ); x.fillStyle = '#1f5fbf'; x.fill();
+				x.strokeStyle = '#f6f6f2'; x.lineWidth = 9; x.fillStyle = '#f6f6f2';
+				for ( let k = 0; k < 3; k ++ ) { const a0 = k * 2.094 - 1.9, a1 = a0 + 1.35; x.beginPath(); x.arc( 64, 320, 30, a0, a1 ); x.stroke(); const ex = 64 + Math.cos( a1 ) * 30, ey = 320 + Math.sin( a1 ) * 30, tx = - Math.sin( a1 ), ty = Math.cos( a1 ); x.beginPath(); x.moveTo( ex + tx * 12, ey + ty * 12 ); x.lineTo( ex - ty * 10 - tx * 4, ey + tx * 10 - ty * 4 ); x.lineTo( ex + ty * 10 - tx * 4, ey - tx * 10 - ty * 4 ); x.closePath(); x.fill(); }
+
+			} ), transparent: true, alphaTest: 0.4, side: THREE.DoubleSide } ),
 			pad: new THREE.MeshLambertMaterial( { map: canvasTex( 256, 256, ( x, s ) => { x.fillStyle = '#8f8a7d'; x.fillRect( 0, 0, s, s ); for ( let i = 0; i < 9000; i ++ ) { const v = ( Math.random() - 0.5 ) * 70; x.fillStyle = v > 0 ? `rgba(255,255,255,${ v / 255 })` : `rgba(0,0,0,${ - v / 255 })`; const r = Math.random() * 2.4 + 0.6; x.fillRect( Math.random() * s, Math.random() * s, r, r ); } }, true ), polygonOffset: true, polygonOffsetFactor: - 1, polygonOffsetUnits: - 4 } ),
 		};
 
@@ -305,6 +321,21 @@ export class Raceway {
 		}
 
 		{ const m = chev.mesh( M.chev ); if ( m ) { m.userData.sh = 1; c.group.add( m ); } }
+
+		// ---- traffic signs: a grey pole, the plate (and the roundabout disc under a give-way sign), knocked flat when hit ----
+		const ts = new Batch();
+		for ( const v of I.tsign || [] ) {
+
+			const [ x, z, yaw, type ] = v, y = this.ground( x, z ), it = item( x, y, z );
+			soft.add( box( 0.06, 2.6, 0.06, x, y + 1.3, z, 0x9a9da2 ), it );
+			const plate = ( row, h, sz ) => { const f = new THREE.PlaneGeometry( sz, sz ), uv = f.attributes.uv; for ( let q = 0; q < 4; q ++ ) uv.setY( q, q < 2 ? 1 - row / 3 : 1 - ( row + 1 ) / 3 ); f.rotateY( yaw ); f.translate( x + Math.sin( yaw ) * 0.04, y + h, z + Math.cos( yaw ) * 0.04 ); ts.add( f, it ); };
+			plate( type === 1 ? 1 : 0, 2.25, 0.9 );
+			if ( type === 2 ) plate( 2, 1.55, 0.7 );
+			this.soft( x, z, y, 2.6, 0.08, it );
+
+		}
+
+		{ const m = ts.mesh( M.tsign ); if ( m ) { m.userData.sh = 1; c.group.add( m ); } }
 		if ( c.R.style === 'forest' ) this.treePads( c, solid );
 		await idle();
 

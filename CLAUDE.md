@@ -932,3 +932,8 @@
   on the wall it hits, 0.55 m out (in front of the photo facades), square to the wall; one canvas atlas + one mesh per 200 m cell,
   built within 260 m of the car (one cell per 0.4 s, retried while the buildings stream in), dropped beyond 420 m. `STYLES`: chain
   colours (Rimi, Selver, Coop, Maxima, Prisma, Lidl, pharmacies, banks, fast food...) or a colour per kind; plain lettering only.
+- Traffic signs from OSM (6 Dec 2026, night): `python3 scripts/street/build-roadsigns.py <folder with Tallinn.osm.gz>` ->
+  public/roadsigns.json, a raceway.js site `liiklusmargid` with `tsign` [ x, z, yaw, type ] (0 give way, 1 STOP, 2 give way + blue
+  roundabout disc at every roundabout entry 7 m before the ring). OSM give_way / stop nodes: the approach is towards the nearer end
+  of the way (or `direction`); the sign stands on the right-hand verge of the game's carriageway (snapped, half width + 1 m), facing
+  the cars that come. 1 422 signs. Knock-down posts like the circuits' boards.
