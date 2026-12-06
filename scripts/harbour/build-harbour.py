@@ -36,7 +36,7 @@ NOT_FLAT = [ ( 542600, 6590150, 542950, 6590460 ) ]
 # Vanasadam: the cruise mole, the A-terminal pier, the D-terminal piers and yard; not the city round the Admiralty basin.
 # Muuga: all its land within 300 m of the water.
 FLAT = { 'vanasadam': [ ( 1130, 1150 ), ( 1250, 1300 ), ( 1500, 1480 ), ( 1900, 1480 ), ( 2300, 1100 ), ( 2300, 820 ), ( 2050, 820 ),
-	( 1900, 770 ), ( 1650, 740 ), ( 1450, 810 ), ( 1350, 840 ), ( 1200, 880 ), ( 1120, 1000 ) ] }
+	( 1960, 720 ), ( 1650, 715 ), ( 1450, 810 ), ( 1350, 840 ), ( 1200, 880 ), ( 1120, 1000 ) ] }
 
 def nd_any( a, j, i, r ):
 	return bool( a[ max( 0, j - r ):j + r + 1, max( 0, i - r ):i + r + 1 ].any() )

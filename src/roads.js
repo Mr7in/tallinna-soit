@@ -12,7 +12,7 @@ import { REPLACED_WAYS, onReplacedRamp } from './malls.js';
 // tests on a deck's points ( x, z, y, ... ): true drops the map's deck (a module that builds that bridge itself adds one)
 export const DROP_DECKS = [];
 // ways dropped from the map because a module builds what stands there (the upper linkspan at the D-terminal: src/silja.js)
-export const DROP_WAYS = new Set(), FLAT_WAYS = new Set(); // FLAT_WAYS: ways laid on the ground whatever heights the map gave them
+export const DROP_WAYS = new Set(), FLAT_WAYS = new Set(), DROP_PIERS = []; // DROP_PIERS: tests ( x, z ) on pier rows // FLAT_WAYS: ways laid on the ground whatever heights the map gave them
 
 const PIER = new THREE.BoxGeometry( 1, 1, 1 );
 const COLUMN = new THREE.CylinderGeometry( 0.5, 0.5, 1, 12 );
@@ -703,6 +703,10 @@ export class Roads {
 
 			// fences in a port are security fences, not garden pickets
 			if ( d && d.b ) for ( let k = 0; k < d.b.length; k += 5 ) if ( d.b[ k ] === 9 && this.world.harbourWater( d.b[ k + 1 ], d.b[ k + 2 ] ) !== null ) d.b[ k ] = 32;
+			// junction discs and caps of a dropped ramp hang where its top was (a black disc in the sky over the D-terminal yard)
+			for ( const K of [ 'j', 'jc' ] ) if ( d && d[ K ] && DROP_PIERS.length ) { const q = [], A = d[ K ]; for ( let k = 0; k < A.length; k += 5 ) if ( ! ( A[ k + 3 ] > 5 && DROP_PIERS.some( f => f( A[ k ], A[ k + 1 ] ) ) ) ) for ( let e = 0; e < 5; e ++ ) q.push( A[ k + e ] ); d[ K ] = q; }
+			if ( d && d.jp && DROP_PIERS.length ) d.jp = d.jp.filter( h => ! ( h[ 0 ] > 5 && DROP_PIERS.some( f => f( h[ 1 ], h[ 2 ] ) ) ) );
+			if ( d && d.pr && DROP_PIERS.length ) { const q = []; for ( let k = 0; k < d.pr.length; k += 7 ) if ( ! DROP_PIERS.some( f => f( d.pr[ k ], d.pr[ k + 1 ] ) ) ) for ( let e = 0; e < 7; e ++ ) q.push( d.pr[ k + e ] ); d.pr = q; }
 			if ( d && d.d && DROP_DECKS.length ) d.d = d.d.filter( p => ! DROP_DECKS.some( f => f( p[ 4 ] ) ) ); // decks built by hand elsewhere (Admirali sild)
 			if ( d && d.pr ) { const q = []; for ( let k = 0; k < d.pr.length; k += 7 ) if ( ! onReplacedRamp( d.pr[ k ], d.pr[ k + 1 ] ) ) for ( let e = 0; e < 7; e ++ ) q.push( d.pr[ k + e ] ); d.pr = q; } // the shopping centres' ramps are built by src/malls.js
 			c.data = d; c.paint = paint; c.park = park; tryBuild();

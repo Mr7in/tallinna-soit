@@ -821,3 +821,14 @@
   10 m (`on_asphalt`: kerbs round islands and marks in the grass are dropped). The Sadama gymkhana is painted yellow (the yard's
   own queue lanes are white). On the flat quays there are no raised pavements (`sw`, `swa`), paving and setts ground classes
   become asphalt too, and OSM fences anywhere in a harbour zone are drawn as a 2.2 m galvanised mesh fence (prop 32), not pickets.
+- The Sadama gymkhana goes on board (6 Dec night, id `sadam-laev`, 1.29 km; the old yard-only `sadam` times stay under their
+  own id): yard slalom and circle, round the south tip of the berths' basin (it reaches z -785), up the linkspan on the east
+  lane, through the stern door, a slalom on the car deck (in-lane frame z +6, pylons at 30 / 45 / 60 / 75 m), a U-turn round a
+  pylon at frame x STERN + 110, out on the west lane and back over the yard. The lap is planned in world coordinates
+  (`points()`, ship frame through silja.js `shipW`), its heights on board from `shipLineY`; no edge lines or edge cones on
+  board (the walls are the course). The deck's lifting posts stand 1.2 m off the walls. The cone list keeps its own box
+  (`coneBox`) for treesNear. The flat zone reaches z -715 there now.
+- The D-terminal's dropped upper ramp left its deck slabs, piers and an elevated junction disc and caps hanging in the air
+  (a black disc over the yard): roads.js `DROP_PIERS` tests ( x, z ) and drops pier rows there and junction discs / caps / hulls
+  higher than 5 m; silja.js drops the decks along the ramp's line. Found by hiding scene groups one by one in view.py `PRE`.
+- drive-view.py takes `LAP=<json of x, z, y>` for a lap built in the game (dump it from `__game.game.data.tracks`).

@@ -1,11 +1,32 @@
 import * as THREE from 'three';
-import { DROP_WAYS, FLAT_WAYS } from './roads.js';
+import { DROP_WAYS, FLAT_WAYS, DROP_DECKS, DROP_PIERS } from './roads.js';
 
 // the D-terminal's upper vehicle ramp (OSM ways 16487 and 16501, a bridge up to 11 m) ends in the air at the stern: the ship
 // here is loaded over its lower linkspan, so the upper ramp is left out
 DROP_WAYS.add( 16487 ); DROP_WAYS.add( 16501 );
 // the quay roads under it took the deck's heights from the lidar: they lie on the quay
 FLAT_WAYS.add( 16498 ); FLAT_WAYS.add( 37506 );
+// and its deck slabs (they hung in the air over the course): every point within 12 m of the ramp's line and up off the quay
+const nearRamp = ( x, z ) => {
+
+	const ax = 1660, az = - 725, bx = 1696, bz = - 838, dx = bx - ax, dz = bz - az, t = Math.max( 0, Math.min( 1, ( ( x - ax ) * dx + ( z - az ) * dz ) / ( dx * dx + dz * dz ) ) );
+	return Math.hypot( ax + dx * t - x, az + dz * t - z ) < 12;
+
+};
+DROP_PIERS.push( nearRamp );
+DROP_DECKS.push( P => {
+
+	const ax = 1660, az = - 725, bx = 1696, bz = - 838, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+	for ( let k = 0; k < P.length; k += 3 ) {
+
+		const t = Math.max( 0, Math.min( 1, ( ( P[ k ] - ax ) * dx + ( P[ k + 1 ] - az ) * dz ) / l2 ) );
+		if ( Math.hypot( ax + dx * t - P[ k ], az + dz * t - P[ k + 1 ] ) > 12 ) return false;
+
+	}
+
+	return true;
+
+} );
 
 // Silja Europa at the D-terminal's west berth (Martin, 6 Dec 2026): stern to the berth's linkspan, the stern door down, and
 // the car deck open to drive into. Measured off the 10 cm orthophoto: the stern's middle at x 1697 z -837, the ship's axis
@@ -18,8 +39,28 @@ FLAT_WAYS.add( 16498 ); FLAT_WAYS.add( 37506 );
 
 // the model's hull is 31.8 m wide (its 42 m include the bridge wings), so it is not squeezed; its transom is at x -95.4
 export const SILJA = { x: 1728.1, z: - 927.2, hd: 71.0, squeeze: 1 };
-const STERN = - 95.4, FLOOR = 2.6, H = 5.0, HALF = 10.5, FWD = 40, DOOR = 4.6, DOOR_H = 4.8;
+export const STERN = - 95.4;
+const FLOOR = 2.6, H = 5.0, HALF = 10.5, FWD = 40, DOOR = 4.6, DOOR_H = 4.8;
+export const FLOOR_Y = FLOOR, DECK_HALF = HALF, DOOR_HALF = DOOR;
 const RAMP = 11.5, LINK = 24, LW = 8.6; // ship's ramp, linkspan (length and width)
+
+// ship frame (x along the bow, z across, real metres) -> world, without an instance (the course is planned before the ship is built)
+export function shipW( lx, lz ) {
+
+	const h = SILJA.hd * Math.PI / 180, c = Math.cos( h ), s = Math.sin( h );
+	return [ SILJA.x + lx * c + lz * s, SILJA.z - lx * s + lz * c ];
+
+}
+
+// the height of the drive into the ship at a point of the ship frame's axis line (car deck, sill, ship ramp, linkspan; the quay
+// taken as 2.2 m): for the course's line before the ship is built
+export function shipLineY( lx ) {
+
+	if ( lx >= STERN - 0.3 ) return FLOOR;
+	const d = STERN - lx;
+	return d < RAMP ? FLOOR - ( FLOOR - 2.4 ) * d / RAMP : Math.max( 2.2, 2.4 - ( d - RAMP ) * 0.01 );
+
+}
 
 export class Silja {
 
@@ -131,8 +172,8 @@ export class Silja {
 		// hoistable deck panels along both sides (deck 4, folded up under the ceiling), with their lifting posts
 		for ( const sd of [ - 1, 1 ] ) {
 
-			box( mats.dark, MID, top - 0.75, sd * ( HALF - 2.1 ), LEN - 4, 0.2, 3.9 );
-			for ( let x = L0 + 8; x < L1 - 4; x += 15.6 ) box( mats.steel, x, FLOOR + H / 2, sd * ( HALF - 4.2 ), 0.35, H, 0.35, true );
+			box( mats.beam, MID, top - 0.75, sd * ( HALF - 2.1 ), LEN - 4, 0.2, 3.9 );
+			for ( let x = L0 + 8; x < L1 - 4; x += 15.6 ) box( mats.steel, x, FLOOR + H / 2, sd * ( HALF - 1.2 ), 0.35, H, 0.35, true ); // lifting posts beside the walls (the gymkhana's lanes are at z +-6)
 
 		}
 
@@ -158,7 +199,7 @@ export class Silja {
 		const [ sx, sz ] = this.w( STERN, 0 ), ux = - c, uz = s; // aft
 		let land = RAMP + LINK;
 		for ( let d = 0; d < RAMP + 40; d += 0.5 ) if ( W.harbourWater( sx + ux * d, sz + uz * d ) === true ) land = Math.max( RAMP + 12, d + 8 );
-		const qy = W.height( sx + ux * land, sz + uz * land );
+		const qy = W.height( sx + ux * ( land + 0.5 ), sz + uz * ( land + 0.5 ) ); // the quay where the linkspan ends
 		const tipY = FLOOR + ( qy - FLOOR ) * RAMP / land;
 		// ship's ramp: steel plate with ribs, its hinge at the sill
 		const rampLen = RAMP, linkLen = land - RAMP;
