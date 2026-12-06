@@ -14,6 +14,11 @@ CIRCUITS = [
 	# Rannamõisa pankrannik: Tabasalu on the klint, Klooga mnt west to Rannamõisa, back on Harku tee and Ranna tee
 	{ 'id': 'rannamoisa', 'name': 'Rannamõisa pankrannik', 'prefer': [ 'Klooga mnt', 'Harku tee', 'Ranna tee' ], 'k': 5,
 	  'via': [ ( 59.4302, 24.5480, 'Klooga mnt' ), ( 59.4345, 24.5150, 'Klooga mnt' ), ( 59.4300, 24.5150, 'Harku tee' ), ( 59.4230, 24.5240, 'Harku tee' ), ( 59.4270, 24.5410, 'Ranna tee' ) ] },
+	# Õismäe ring (Martin, 6 Dec 2026): round the big oval of Õismäe tee, nothing else; the start is on the north-east arc, away from both
+	# junctions. At its north end the westbound
+	# carriageway is mapped without a name: `unnamed` counts nameless ways of those classes as preferred
+	{ 'id': 'oismae', 'name': 'Õismäe ring', 'prefer': [ 'Õismäe tee' ], 'k': 20, 'unnamed': ( 'secondary', 'secondary_link' ),
+	  'via': [ ( 59.4180, 24.6508, 'Õismäe tee' ), ( 59.4135, 24.6522, 'Õismäe tee' ), ( 59.4115, 24.6470, 'Õismäe tee' ), ( 59.4125, 24.6405, 'Õismäe tee' ), ( 59.4160, 24.6378, 'Õismäe tee' ), ( 59.4194, 24.6440 ) ] },
 ]
 
 def dist( a, b ):
@@ -75,14 +80,14 @@ def leg( start_state, goal, prefer ):
 			if wcame is not None and wid != wcame and not allowed( wcame, node, wid ): continue
 			t = ( nxt, wid, node )
 			if t in seen: continue
-			k = 1.0 if W[ wid ][ 'name' ] in prefer else OTHER
+			k = 1.0 if W[ wid ][ 'name' ] in prefer or ( not W[ wid ][ 'name' ] and W[ wid ][ 'hw' ] in UNNAMED ) else OTHER
 			nc = c + dist( node, nxt ) * k
 			if t not in back or nc < seen.get( t, 1e18 ):
 				back.setdefault( t, s )
 				heapq.heappush( pq, ( nc, t ) )
 	return None
 
-OTHER = 2.5
+OTHER = 2.5; UNNAMED = ()
 def lap( via, prefer ):
 	# a way point may name its street: ( lat, lon, 'Laagna tee' )
 	pts = [ nearest( v[ 0 ], v[ 1 ], [ v[ 2 ] ] if len( v ) > 2 else prefer, via[ ( i + 1 ) % len( via ) ] ) for i, v in enumerate( via ) ]
@@ -99,7 +104,7 @@ ONLY = os.environ.get( 'ONLY' ) # ONLY=id,id routes just those circuits (build-t
 res = []
 for C in CIRCUITS:
 	if ONLY and C[ 'id' ] not in ONLY.split( ',' ): continue
-	OTHER = C.get( 'k', 2.5 )
+	OTHER = C.get( 'k', 2.5 ); UNNAMED = C.get( 'unnamed', () )
 	f, _ = lap( C[ 'via' ], C[ 'prefer' ] )
 	r, _ = lap( C.get( 'rvia' ) or C[ 'via' ][ :1 ] + C[ 'via' ][ 1: ][ ::-1 ], C[ 'prefer' ] )
 	L = lambda p: sum( dist( a, b ) for a, b in zip( p, p[ 1: ] + p[ :1 ] ) )

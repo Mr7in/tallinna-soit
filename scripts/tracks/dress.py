@@ -30,6 +30,8 @@ SITES = {
 			island = ( 1138, 1168 ), # kerb along the island's edge, left of travel, up to its tip
 			apex = ( ( 1156, 1168 ), ( 1186, 1200 ), 2.5, 1196 ), # Narva side, Smuuli side, tip radius, lap metre where it starts on Smuuli
 			line = ( - 1, 1206, 1240, ( 4492.0, - 1105.0 ), 1230 ) ) ] ), # side, fit range, first point near, last lap metre
+	# Õismäe ring: no paddock (the oval runs between blocks of flats), only what every circuit gets; flags beside the start
+	'oismae': dict( name = 'ÕISMÄE RING', side = 1, tents = ( 0, 0, 0 ), lorries = [], stands = [], pad = None, flagrow = ( - 30, 10, 2.6 ) ),
 }
 TEAMS = 10; CARS = [ 'rally', 'evo', 'celica', 'gryaris', 'fiesta', 'delta', 'pikes' ]
 

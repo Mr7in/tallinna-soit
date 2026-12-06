@@ -46,6 +46,8 @@ function tyreStack( n ) {
 }
 
 const SPONSORS = [ 'TALLINN RACING', 'LINNARING', 'PAEKIVI RACING', 'ACE RIKER', 'LASNAMÄE GP', 'KANALI MOTORSPORT', 'TLN 4:47', 'PÕHJATÄHT RALLY' ];
+// the rows a board may show: the Lasnamäe names only at the two Linnaring circuits
+const ADS = id => id.startsWith( 'linnaring' ) ? SPONSORS.map( ( s, i ) => i ) : [ 0, 2, 3, 5, 6, 7 ];
 const SPONSOR_BG = [ '#c8102e', '#111317', '#f26a1b', '#1b3d8f', '#f2c200', '#c8102e', '#111317', '#0b2a6f' ];
 
 export class Raceway {
@@ -230,10 +232,10 @@ export class Raceway {
 		await idle();
 
 		// ---- advertising boards ----
-		const faces = new Batch();
+		const faces = new Batch(), ads = ADS( c.id );
 		for ( const b of I.boards || [] ) {
 
-			const [ x, z, yaw, i ] = b, y = this.ground( x, z ), s = Math.sin( yaw ), co = Math.cos( yaw ), R = SPONSORS.length, r = Math.floor( hash( i, 3 ) * R ), it = item( x, y, z, [ s, co ] );
+			const [ x, z, yaw, i ] = b, y = this.ground( x, z ), s = Math.sin( yaw ), co = Math.cos( yaw ), R = SPONSORS.length, r = ads[ Math.floor( hash( i, 3 ) * ads.length ) ], it = item( x, y, z, [ s, co ] );
 			const f = new THREE.PlaneGeometry( 4.2, 1.0 ), uv = f.attributes.uv;
 			for ( let k = 0; k < 4; k ++ ) uv.setY( k, k < 2 ? 1 - r / R : 1 - ( r + 1 ) / R );
 			f.rotateY( yaw ); f.translate( x, y + 0.75, z ); faces.add( f, it );
