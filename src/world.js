@@ -65,6 +65,7 @@ NOCLASS.needsUpdate = true;
 // whole ground is still one material per chunk. The class lookup is jittered by a fraction of a metre, so the edges
 // of a lawn or a yard are not rows of square metres.
 // Grip of each class (codes of vehicle.js GRIP): 0 grass, 1 asphalt, 2 paving, 3 gravel, 4 setts, 5 sand / earth, 7 hard ground
+const HARBOUR_ASPHALT = [ 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1 ];
 export const CLASS_GRIP = Uint8Array.from( [ 0, 0, 0, 5, 5, 3, 1, 2, 4, 0, 5, 0, 7 ] );
 const GROUND_GLSL = `
 	vec3 groundColour( float cl, vec2 p, float dn, float big ) {
@@ -468,6 +469,19 @@ export class World {
 
 	}
 
+	// inside a port's flat quays (the third plane of the harbour raster): the ground there is laid even
+	harbourFlat( x, z ) {
+
+		if ( ! this.harbour || ! this.manifest ) return false;
+		const { gridE, gridN, chunk } = this.manifest;
+		const fe = x + ORIGIN_E - gridE, fn = - z + ORIGIN_N - gridN, cx = Math.floor( fe / chunk ), cy = Math.floor( fn / chunk );
+		const hb = this.harbour.chunks.get( cx + '_' + cy );
+		if ( ! hb ) return false;
+		const k = Math.floor( fn - cy * chunk ) * 250 + Math.floor( fe - cx * chunk );
+		return !! ( hb[ 2 * 7813 + ( k >> 3 ) ] & ( 128 >> ( k & 7 ) ) );
+
+	}
+
 	// a chunk's ground classes (row 0 south, size x size) before they are drawn: lawn the map guessed on a paved quay or pier
 	// becomes concrete (class 12), so a quay does not read as a park
 	harbourPave( key, arr ) {
@@ -480,8 +494,9 @@ export class World {
 			const k = Math.floor( b * f ) * N + Math.floor( a * f );
 			if ( ! ( hb[ off + ( k >> 3 ) ] & ( 128 >> ( k & 7 ) ) ) ) continue;
 			const q = b * S + a;
-			if ( arr[ q ] !== 0 && arr[ q ] !== 1 ) continue;
-			arr[ q ] = 12; arr.rgba[ q * 4 ] = 12; arr.rgba[ q * 4 + 1 ] = 12; arr.rgba[ q * 4 + 2 ] = 255;
+			// the port's quays are one even asphalt (lawn, meadow, sand, gravel, earth and concrete read off the photo become asphalt)
+			if ( ! HARBOUR_ASPHALT[ arr[ q ] ] ) continue;
+			arr[ q ] = 6; arr.rgba[ q * 4 ] = 6; arr.rgba[ q * 4 + 1 ] = 6; arr.rgba[ q * 4 + 2 ] = 255;
 
 		}
 
@@ -638,7 +653,10 @@ export class World {
 		const R = this.roads;
 		const wl = R ? R.waterLevel( x, z ) : null;
 		if ( wl === null ) return h;
+		// in a port the water is cut out of the ground by its mask: only the open water drops, so a quay stays flat to its wall
+		const hz = this.harbour ? this.harbourWater( x, z ) : null;
 		const deep = R.waterLevel( x + 4, z ) !== null && R.waterLevel( x - 4, z ) !== null && R.waterLevel( x, z + 4 ) !== null && R.waterLevel( x, z - 4 ) !== null;
+		if ( hz !== null && ! deep ) return h;
 		return Math.min( h, wl - ( deep ? 1.5 : 0.12 ) );
 
 	}

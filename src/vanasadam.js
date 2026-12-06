@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { Builder } from './roads.js';
+import { Builder, DROP_DECKS } from './roads.js';
 import { coneGeometry } from './airport.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { Silja, SILJA } from './silja.js';
 
 // Vanasadam (Tallinn's Old City Harbour), Martin 6 Dec 2026:
 //   - Admirali sild, the white swing footbridge over the Admiralty basin canal (2021, 44 m swing span, 7 m wide, central
@@ -21,10 +22,24 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 // Physics hooks wrap world.ground / treesNear / closest like airport.js does.
 
 const BR = { a: [ 1218.6, - 772 ], b: [ 1236.4, - 727 ], w: 6.4, pivot: 16.4, mast: 13.5, rise: 0.9 };
+// the map's own footbridge deck along the same line (a flat slab at 2.66 m that stood up out of both quays) is dropped
+DROP_DECKS.push( P => {
+
+	const ax = BR.a[ 0 ], az = BR.a[ 1 ], L = Math.hypot( BR.b[ 0 ] - ax, BR.b[ 1 ] - az ), ux = ( BR.b[ 0 ] - ax ) / L, uz = ( BR.b[ 1 ] - az ) / L;
+	for ( let k = 0; k < P.length; k += 3 ) {
+
+		const dx = P[ k ] - ax, dz = P[ k + 1 ] - az, s = dx * ux + dz * uz;
+		if ( Math.abs( - dx * uz + dz * ux ) > 4 || s < - 15 || s > L + 15 ) return false;
+
+	}
+
+	return true;
+
+} );
 const CENTRE = new THREE.Vector2( 1600, - 850 ), BUILD_R = 1400, SHOW_R = 2000;
 
-// [ file, x, z, heading of the bow (deg, 0 = east, 90 = north), beam squeeze (the models are wider than the real ships) ]
-const SHIPS = [ [ 'ship_silja.glb', 1810, - 880, - 125.2, 32 / 42.2 ], [ 'ship_isabella.glb', 1412, - 888, 19.5, 27.6 / 31.4 ] ];
+// [ file, x, z, heading of the bow (deg, 0 = east, 90 = north), beam squeeze (hull width of the model against the real ship) ]
+const SHIPS = [ [ 'ship_silja.glb', SILJA.x, SILJA.z, SILJA.hd, SILJA.squeeze ], [ 'ship_isabella.glb', 1412, - 888, 19.5, 27.6 / 28 ] ];
 // coaches: x, z, heading (deg) of the front, in a row on the coach lanes
 const BUSES = [ 0, 1, 2, 3 ].map( i => [ 2110 - i * 1.28, - 1020 + i * 4.31, - 16.5 ] );
 const BUS_R = 420;
@@ -149,7 +164,8 @@ export class Vanasadam {
 		this.state = 0;
 		this.cones = []; this.flying = [];
 		this.vehicle = null; this.onCone = null;
-		this.solids = []; // [ bounds tree, box ]: the bridge's parapets, the coaches
+		this.solids = []; // [ bounds tree, box ]: the bridge's parapets, the coaches, the ferry's car deck
+		this.silja = new Silja( world ); this.group.add( this.silja.group );
 		// the bridge's frame
 		const [ ax, az ] = BR.a, [ bx, bz ] = BR.b, L = Math.hypot( bx - ax, bz - az );
 		this.br = { ax, az, ux: ( bx - ax ) / L, uz: ( bz - az ) / L, L, y0: 0, y1: 0, ready: false };
@@ -180,11 +196,13 @@ export class Vanasadam {
 
 			const d = me.deckY( x, z );
 			if ( d !== null && ( yRef === undefined || yRef > d - 2.5 ) ) return d;
+			const f = me.silja.built ? me.silja.floorY( x, z ) : null;
+			if ( f !== null && ( yRef === undefined || yRef > f - 2.5 ) ) return f;
 			return ground( x, z, yRef );
 
 		};
 
-		W.surface = ( x, z ) => me.deckY( x, z ) !== null ? 1 : surface( x, z );
+		W.surface = ( x, z ) => me.deckY( x, z ) !== null || ( me.silja.built && me.silja.floorY( x, z ) !== null ) ? 1 : surface( x, z );
 
 		W.treesNear = ( x, z, r, out = [] ) => {
 
@@ -235,10 +253,11 @@ export class Vanasadam {
 			try {
 
 				if ( ! this.bridgeDone && ready( [ BR.a, BR.b ] ) ) { this.bridgeDone = true; this.buildBridge(); }
+				if ( ! this.silja.built && ready( [ this.silja.w( - 140, 0 ), this.silja.w( - 100, 0 ) ] ) ) { this.silja.built = true; this.addSolid( this.silja.build() ); }
 				if ( ! this.courseDone && ready( [ yard( - 40, 0 ), yard( 40, 0 ), yard( 0, 30 ), yard( 0, - 30 ) ] ) ) { this.courseDone = true; this.buildCourse(); }
 
 			} catch ( e ) { console.warn( 'vanasadam', e ); }
-			if ( this.bridgeDone && this.courseDone ) this.state = 2;
+			if ( this.bridgeDone && this.courseDone && this.silja.built ) this.state = 2;
 
 		}
 
@@ -261,6 +280,7 @@ export class Vanasadam {
 			o.position.set( x, 0, z ); // the keel is at -draft in the file: y 0 is the waterline (sea level)
 			o.traverse( m => { if ( m.isMesh ) { m.castShadow = true; m.receiveShadow = true; if ( m.material ) m.material.side = THREE.FrontSide; } } );
 			this.group.add( o );
+			if ( f === 'ship_silja.glb' ) this.silja.clip( o );
 
 		} ).catch( e => console.warn( 'ship', f, e ) );
 		get( 'bus_touring.glb' ).then( o => {
@@ -295,20 +315,26 @@ export class Vanasadam {
 		const W = this.world, b = this.br;
 		// the span reaches from quay to quay as the harbour's water raster has them (the measured ends are within a few metres
 		// of the photo the raster was read from, and a gap would drop the car into the canal): 3 m onto each quay
-		let s0 = null, s1 = null;
+		let s0 = null, s1 = null, shift = 0;
 		for ( let s = - 20; s <= b.L + 25; s += 0.5 ) if ( W.harbourWater( b.ax + b.ux * s, b.az + b.uz * s ) === true ) { if ( s0 === null ) s0 = s; s1 = s; }
 		if ( s0 !== null ) {
 
-			const a0 = s0 - 3, a1 = s1 + 3;
-			b.ax += b.ux * a0; b.az += b.uz * a0; b.L = a1 - a0;
+			// onto each quay until the ground is up at the quay's level (the 5 m terrain slopes down to the water's edge)
+			const hs = s => W.height( b.ax + b.ux * s, b.az + b.uz * s );
+			let a0 = s0 - 1, a1 = s1 + 1;
+			const q0 = hs( s0 - 14 ), q1 = hs( s1 + 14 );
+			while ( a0 > s0 - 12 && hs( a0 ) < q0 - 0.06 ) a0 -= 0.5;
+			while ( a1 < s1 + 12 && hs( a1 ) < q1 - 0.06 ) a1 += 0.5;
+			a0 -= 1.5; a1 += 1.5;
+			b.ax += b.ux * a0; b.az += b.uz * a0; b.L = a1 - a0; shift = a0;
 
 		}
 
-		// the deck meets what is there at its ends: the map's own footbridge deck where it reaches onto the quay, else the quay
-		const end = ( x, z ) => { const q = W.height( x, z ) + 0.07, d = W.ground( x, z, 1e4 ); return d > q && d < q + 1.5 ? d : q; };
-		b.y0 = end( b.ax, b.az );
-		b.y1 = end( b.ax + b.ux * b.L, b.az + b.uz * b.L );
-		BR.pivot = BR.pivot - ( s0 !== null ? s0 - 3 : 0 );
+		// the deck meets the quay at both ends (the map's own deck there is dropped, see DROP_DECKS)
+		const end = ( x, z ) => W.height( x, z ) + 0.05;
+		b.y0 = end( b.ax - b.ux * 1.5, b.az - b.uz * 1.5 );
+		b.y1 = end( b.ax + b.ux * ( b.L + 1.5 ), b.az + b.uz * ( b.L + 1.5 ) );
+		BR.pivot -= shift;
 		b.ready = true;
 		const white = new THREE.MeshLambertMaterial( { color: 0xf3f4f2, emissive: 0x2c2c2a } );
 		const deckM = new THREE.MeshLambertMaterial( { color: 0x8d8f90, emissive: 0x1e1e1e } );

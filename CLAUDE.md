@@ -799,3 +799,23 @@
 - `python3 scripts/icons/views.py <id> out.jpg [colour]` (vite on :5199): six views of a car in one sheet. Look before shipping.
 - Sounds: cars.json `bike: true` lets motorcycle recordings through, `top` (rpm) and `conf` set engine.py's range
   for that car. The crosskart: a kartcross race (BY) and two CC0 motorbike recordings.
+
+## Harbours, second pass: flat quays, straight edges, Silja's car deck, yard paint (6 Dec 2026, afternoon)
+- Martin: quays are flat asphalt, edges straight lines, Admirali sild drivable end to end, Silja Europa at the linkspan with the
+  stern door open and a car deck to drive into, harbour paint as straight lines.
+- build-harbour.py: the land is vectorised, every corner standing under 2.2 m off its neighbours' line is dropped (Visvalingam
+  by height), and the water raster is drawn again from those polygons (land 0.6 m inside the line). `FLAT` (per zone, polygon
+  in E-542000 / N-6589000) and Muuga's 300 m band: land nodes laid on a robust smooth surface (median 45 m + blur), blended only
+  towards inland land; the third raster plane is this flat zone. world.js: ground classes there become asphalt (6),
+  `visGround` does not drop quay vertices at the water in a harbour zone, `harbourFlat( x, z )`. roads.js: streets in the flat
+  zone lie on the quay (V raster = smooth terrain, DSM ys of type-0 ways dropped). harbour.js: a 1.8 m concrete cap, no 6 m deck.
+- roads.js `DROP_DECKS` (tests on a deck's points), `DROP_WAYS` (ways and their piers), `FLAT_WAYS`. Admirali sild drops the
+  map's 2.66 m slab and runs quay to quay (ends where the terrain is up at the quay's level). silja.js drops the D-terminal's
+  upper vehicle ramp (ways 16487, 16501; it ended in the air) and flattens 16498 / 37506 under it.
+- src/silja.js: Silja Europa at the west berth (stern middle 1697,-837, heading 71, model hull 31.8 m wide: no squeeze;
+  Isabella neither). The model's own hull is discarded in its shader inside the car deck box and the door (ship frame,
+  `clip()`); our box: floor 2.6, 5 m high, 21 m wide, transom x -95.4 to x 40, frames, beams, strip lights, folded deck-4
+  panels, yellow lanes. Stern ramp 11.5 m + linkspan with a lifting portal to the quay; `floorY` in the ground hook, walls solid.
+- scripts/harbour/paint-harbour.py <10 cm sheets> [debug.jpg]: white paint of Vanasadam's flat quays as straight bars
+  (top-hat, thin full rectangles, same asphalt tone on both sides), collinear bars fitted as one line; written into the paint
+  packs with flag bit 8 (a rerun replaces them), not within 1.2 m of a planned line. Run after build-harbour and after plan-paint.

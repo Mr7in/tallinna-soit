@@ -9,7 +9,7 @@ import { SEA_LEVEL } from './roads.js';
 // without deck or bollards. The ground itself is not drawn over the water (roads.js, harbour mask).
 // Built in pieces of about 150 m when the car comes within NEAR, hidden beyond FAR.
 
-const NEAR = 1100, FAR = 1700, DECK = 6, FOOT = SEA_LEVEL - 3, MIN_TOP = 1.0, MIN_BANK = 0.12;
+const NEAR = 1100, FAR = 1700, DECK = 1.8, FOOT = SEA_LEVEL - 3, MIN_TOP = 1.0, MIN_BANK = 0.12;
 
 export class Harbour {
 
@@ -98,7 +98,7 @@ export class Harbour {
 			const nx = dz, nz = - dx; // left of the walking direction = land
 			const top = W.height( x + nx * 1.5, z + nz * 1.5 );
 			// a sliver of land (the photo between two berths) is not a quay: nothing is drawn where it is water 3 m inland
-			const sliver = W.harbourWater( x + nx * 3, z + nz * 3 ) === true || W.harbourWater( x + nx * DECK, z + nz * DECK ) === true;
+			const sliver = W.harbourWater( x + nx * 3, z + nz * 3 ) === true || W.harbourWater( x + nx * 5, z + nz * 5 ) === true;
 			pts.push( { x, z, nx, nz, top, ok: ! sliver && top - SEA_LEVEL > MIN_BANK, quay: top - SEA_LEVEL > MIN_TOP } );
 
 		}

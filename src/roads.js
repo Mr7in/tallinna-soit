@@ -9,6 +9,10 @@ import { models, LENS, LENS_Z } from './props.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ORIGIN_E, ORIGIN_N } from './world.js';
 import { REPLACED_WAYS, onReplacedRamp } from './malls.js';
+// tests on a deck's points ( x, z, y, ... ): true drops the map's deck (a module that builds that bridge itself adds one)
+export const DROP_DECKS = [];
+// ways dropped from the map because a module builds what stands there (the upper linkspan at the D-terminal: src/silja.js)
+export const DROP_WAYS = new Set(), FLAT_WAYS = new Set(); // FLAT_WAYS: ways laid on the ground whatever heights the map gave them
 
 const PIER = new THREE.BoxGeometry( 1, 1, 1 );
 const COLUMN = new THREE.CylinderGeometry( 0.5, 0.5, 1, 12 );
@@ -674,6 +678,30 @@ export class Roads {
 		Promise.all( [ chunkJson( 'o', kx, ky ), paintFor( c.e0, c.n0 ), parkFor( c.e0, c.n0 ) ] ).then( ( [ d, paint, park ] ) => {
 
 			if ( d && d.r ) d.r = d.r.filter( p => ! REPLACED_WAYS.has( p[ 12 ] ) );
+			if ( d && d.w ) {
+
+				const gone = d.w.filter( p => DROP_WAYS.has( p[ 12 ] ) );
+				if ( gone.length ) {
+
+					d.w = d.w.filter( p => ! DROP_WAYS.has( p[ 12 ] ) );
+					// and the piers under them
+					const near = ( x, z ) => gone.some( p => { const f = p[ 7 ]; for ( let k = 0; k < f.length - 2; k += 2 ) { const ax = f[ k ], az = f[ k + 1 ], dx = f[ k + 2 ] - ax, dz = f[ k + 3 ] - az, l = dx * dx + dz * dz || 1, t = Math.max( 0, Math.min( 1, ( ( x - ax ) * dx + ( z - az ) * dz ) / l ) ); if ( Math.hypot( ax + dx * t - x, az + dz * t - z ) < 8 ) return true; } return false; } );
+					if ( d.pr ) { const q = []; for ( let k = 0; k < d.pr.length; k += 7 ) if ( ! near( d.pr[ k ], d.pr[ k + 1 ] ) ) for ( let e = 0; e < 7; e ++ ) q.push( d.pr[ k + e ] ); d.pr = q; }
+
+				}
+				// on a port's flat quays a street lies on the quay: heights read off the lidar there (a deck above it) are dropped
+				for ( const p of d.w ) if ( FLAT_WAYS.has( p[ 12 ] ) ) p[ 9 ] = 0; else if ( ! p[ 4 ] && p[ 9 ] ) {
+
+					const f = p[ 7 ];
+					let n = 0;
+					for ( let k = 0; k < f.length; k += 2 ) if ( this.world.harbourFlat( f[ k ], f[ k + 1 ] ) ) n ++;
+					if ( n * 2 >= f.length / 2 ) p[ 9 ] = 0;
+
+				}
+
+			}
+
+			if ( d && d.d && DROP_DECKS.length ) d.d = d.d.filter( p => ! DROP_DECKS.some( f => f( p[ 4 ] ) ) ); // decks built by hand elsewhere (Admirali sild)
 			if ( d && d.pr ) { const q = []; for ( let k = 0; k < d.pr.length; k += 7 ) if ( ! onReplacedRamp( d.pr[ k ], d.pr[ k + 1 ] ) ) for ( let e = 0; e < 7; e ++ ) q.push( d.pr[ k + e ] ); d.pr = q; } // the shopping centres' ramps are built by src/malls.js
 			c.data = d; c.paint = paint; c.park = park; tryBuild();
 			if ( d.gc ) decodeClass( d.gc ).then( arr => {
@@ -971,6 +999,21 @@ export class Roads {
 				}
 
 				for ( let q = 0; q < add.length; q += 2 ) { V[ add[ q ] ] = add[ q + 1 ]; fillers.push( add[ q ] ); if ( ! ras[ add[ q ] ] ) ras[ add[ q ] ] = 1; }
+
+			}
+
+		}
+
+		// a port's flat quays: every street there lies on the (flattened) quay, whatever height its junctions or the lidar gave it
+		if ( LV[ 0 ] && W.harbourBits( key ) ) {
+
+			const V = LV[ 0 ];
+			for ( let j = 0; j < N; j ++ ) for ( let i = 0; i < N; i ++ ) {
+
+				const k = j * N + i;
+				if ( V[ k ] !== V[ k ] ) continue;
+				const x = ox + i + 0.5, z = oz - j - 0.5;
+				if ( W.harbourFlat( x, z ) ) V[ k ] = W.smoothAt( x, z );
 
 			}
 

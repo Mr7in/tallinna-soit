@@ -9,10 +9,14 @@
 #   python3 scripts/harbour/build-harbour.py <folder of 10 cm orthophoto sheets> [debug folder]
 import sys, os, json, zlib, base64, urllib.request
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 from skimage import measure
-from shapely.geometry import LineString
+from shapely.geometry import LineString, Polygon, shape
+from shapely.geometry.polygon import orient
+from shapely.ops import unary_union
+import shapely.affinity, rasterio
+from rasterio import features as rfeatures
 
 ROOT = os.path.dirname( os.path.dirname( os.path.dirname( os.path.abspath( __file__ ) ) ) )
 CITY = ROOT + '/public/city/'
@@ -26,10 +30,45 @@ ZONES = [
 	( 'vanasadam', 542150, 6589350, 544330, 6590720, 3 ),
 	( 'muuga', 552950, 6594300, 556900, 6597300, 6 ),
 ]
+# land kept as it is (Linnahall's stairs and terraces are not a quay)
+NOT_FLAT = [ ( 542600, 6590150, 542950, 6590460 ) ]
+# where the port's quays are (E - 542000, N - 6589000, read off the orthophoto with a 100 m grid): only there is the land laid flat.
+# Vanasadam: the cruise mole, the A-terminal pier, the D-terminal piers and yard; not the city round the Admiralty basin.
+# Muuga: all its land within 300 m of the water.
+FLAT = { 'vanasadam': [ ( 1130, 1150 ), ( 1250, 1300 ), ( 1500, 1480 ), ( 1900, 1480 ), ( 2300, 1100 ), ( 2300, 820 ), ( 2050, 820 ),
+	( 1900, 770 ), ( 1650, 740 ), ( 1450, 810 ), ( 1350, 840 ), ( 1200, 880 ), ( 1120, 1000 ) ] }
+
+def nd_any( a, j, i, r ):
+	return bool( a[ max( 0, j - r ):j + r + 1, max( 0, i - r ):i + r + 1 ].any() )
+
+def straighten( P ):
+	# drop corners that turn by less than 12 degrees (a straight quay read as a slight zigzag), outer ring and holes
+	import math
+	def ring( C ):
+		# Visvalingam: drop the corner that spans the smallest triangle until every corner stands 2.2 m or more off the line of its neighbours, so stair steps
+		# of the 1 m raster and slight bends go and the quay's real corners (big triangles) stay
+		C = list( C )[ :-1 ]
+		while len( C ) > 3:
+			best, bk = None, -1
+			for k in range( len( C ) ):
+				a, b, c = C[ k - 1 ], C[ k ], C[ ( k + 1 ) % len( C ) ]
+				ac = max( 1e-6, ( ( c[ 0 ] - a[ 0 ] ) ** 2 + ( c[ 1 ] - a[ 1 ] ) ** 2 ) ** 0.5 )
+				ar = abs( ( b[ 0 ] - a[ 0 ] ) * ( c[ 1 ] - a[ 1 ] ) - ( c[ 0 ] - a[ 0 ] ) * ( b[ 1 ] - a[ 1 ] ) ) / ac  # off the line a-c, m
+				if best is None or ar < best: best, bk = ar, k
+			if best >= 2.2: break
+			C.pop( bk )
+		return C if len( C ) >= 3 else None
+	ext = ring( P.exterior.coords )
+	if ext is None: return None
+	holes = [ h for h in ( ring( i.coords ) for i in P.interiors ) if h is not None ]
+	Q = Polygon( ext, holes ).buffer( 0 )
+	if Q.geom_type == 'MultiPolygon': Q = max( Q.geoms, key = lambda g: g.area )
+	return Q
+
 # ferries at their berths in the photo (bright, so read as quay): their footprints from the 2023 10 cm orthophoto, game
 # coordinates [ x, z, heading dx, dz, length, width ] -> water
 FORCE_SHIP = [
-	( 1730, - 915, - 90, 160, 186, 30 ),   # D-terminal, west berth (Tallink)
+	( 1730, - 932, - 33, 95, 206, 34 ),   # D-terminal, west berth (Tallink)
 	( 1810, - 880, - 120, 170, 210, 32 ),  # D-terminal, east berth (Tallink)
 	( 1412, - 888, 155, - 55, 172, 28 ),   # A-terminal, Viking Line berth
 	( 1307, - 1532, - 30, - 195, 200, 34 ),  # the cruise pier, a cruise ship (2023)
@@ -119,19 +158,40 @@ for name, E0, N0, E1, N1, THIN in ZONES:
 		M[ ( np.abs( a ) < L / 2 ) & ( np.abs( b ) < Wd / 2 ) ] = True
 	M = nd.binary_opening( nd.binary_closing( M, iterations = 1 ), iterations = 1 )
 	M |= have & ~ nd.binary_opening( ~ M, iterations = THIN )
-	# paved quay: bright and grey (sand is yellow, grass green); the game lays concrete there where the map has only lawn
-	sat = o.max( 2 ) - o.min( 2 )
-	pave = ~ M & have & ( nd.uniform_filter( g, 3 ) > 95 ) & ( nd.uniform_filter( sat, 5 ) < 32 )
-	pave = nd.binary_opening( nd.binary_closing( pave, iterations = 2 ), iterations = 2 )
-	pave |= ~ M & ~ nd.binary_opening( ~ M, iterations = 12 )  # piers and jetties (land under 25 m wide) are concrete
-	# the quay's edge (shadows of cranes and ships, rails) next to a paved quay is paved too
-	near_water = nd.distance_transform_edt( ~ M ) < 30
-	pave |= ~ M & near_water & nd.binary_dilation( pave, iterations = 40 )
-	print( name, 'to water', int( ( M & ~ sea0 ).sum() ), 'm2, to quay', int( ( ~ M & sea0 ).sum() ), 'm2', flush = True )
+	# ---- straight edges: the land as polygons, simplified and straightened, then the water raster drawn again from them
+	# (Martin, 6 Dec: every quay edge is a straight line in the photo; read pixel by pixel they came out crooked)
+	land = ~ M
+	polys = []
+	for geom, v in rfeatures.shapes( land.astype( np.uint8 ), mask = land, connectivity = 4 ):
+		if v != 1: continue
+		P = shape( geom )
+		P = shapely.affinity.affine_transform( P, [ 1, 0, 0, - 1, E0, N1 ] )  # pixel (col, row) -> (E, N)
+		if P.area < 250: continue
+		P = straighten( P.simplify( 2.2, preserve_topology = True ) )
+		if P is not None and not P.is_empty and P.area >= 250: polys.append( P )
+	LAND = unary_union( polys ) if polys else Polygon()
+	# a cell is land only well inside the line: no ground juts past the quay wall (the wall's cap covers the steps inland)
+	inner = LAND.buffer( - 0.6, join_style = 2 )
+	M = np.ones_like( M )
+	shp = [ ( g, 1 ) for g in ( inner.geoms if hasattr( inner, 'geoms' ) else [ inner ] ) if not g.is_empty ]
+	if shp: M = rfeatures.rasterize( shp, out_shape = M.shape, transform = rasterio.transform.Affine( 1, 0, E0, 0, - 1, N1 ), fill = 0, all_touched = False ) == 0
+	# ---- flat quays: every node of the port's land within 300 m of the water is laid on a smooth surface (a robust median over
+	# 45 m, then smoothed over 20 m): the quays are flat asphalt, the terrain model had humps and the old shore in them
+	flatzone = ( nd.distance_transform_edt( ~ M ) < 300 ) & ~ M
+	if name in FLAT:
+		fp = Polygon( [ ( 542000 + x, 6589000 + y ) for x, y in FLAT[ name ] ] )
+		flatzone &= rfeatures.rasterize( [ ( fp, 1 ) ], out_shape = M.shape, transform = rasterio.transform.Affine( 1, 0, E0, 0, - 1, N1 ), fill = 0 ) == 1
+	for e0, n0, e1, n1 in NOT_FLAT:
+		flatzone[ max( 0, int( N1 - n1 ) ):max( 0, int( N1 - n0 ) ), max( 0, int( e0 - E0 ) ):max( 0, int( e1 - E0 ) ) ] = False
+	print( name, 'to water', int( ( M & ~ sea0 ).sum() ), 'm2, to quay', int( ( ~ M & sea0 ).sum() ), 'm2, polygons', len( polys ), flush = True )
 	if DBG:
 		vis = o.copy(); vis[ M ] = vis[ M ] * 0.45 + np.array( [ 0, 80, 255 ] ) * 0.55
 		vis[ M & ~ sea0 ] = [ 255, 0, 255 ]; vis[ ~ M & sea0 ] = [ 255, 200, 0 ]
-		Image.fromarray( vis.astype( np.uint8 ) ).save( f'{DBG}/{name}.png' )
+		vis[ flatzone & ( ( np.arange( M.shape[ 0 ] )[ :, None ] + np.arange( M.shape[ 1 ] )[ None, : ] ) % 12 == 0 ) ] = [ 255, 255, 255 ]
+		im = Image.fromarray( vis.astype( np.uint8 ) ); dr = ImageDraw.Draw( im )
+		for P in polys:
+			for ring in [ P.exterior ] + list( P.interiors ): dr.line( [ ( x - E0, N1 - y ) for x, y in ring.coords ], fill = ( 255, 0, 0 ), width = 2 )
+		im.save( f'{DBG}/{name}.png' )
 	# terrain nodes: water only where all of the node's 5 m cell is water (the quay keeps its height up to its edge)
 	Wfull = nd.binary_erosion( M, iterations = 3 )
 	H, W = M.shape
@@ -141,7 +201,7 @@ for name, E0, N0, E1, N1, THIN in ZONES:
 			tt = tile( tx, ty )
 			if tt is None: continue
 			S = T[ 'tile' ] + 1
-			new = tt.copy(); hit = np.zeros( ( S, S ), bool )
+			new = tt.copy(); hit = np.zeros( ( S, S ), bool ); flat = np.zeros( ( S, S ), bool )
 			for gy in range( S ):
 				Nn = T[ 'n0' ] + ty * 2000 + gy * 5; j = int( N1 - Nn )
 				if j < 0 or j >= H: continue
@@ -153,6 +213,23 @@ for name, E0, N0, E1, N1, THIN in ZONES:
 					elif not wet and old <= - 2:
 						jj, ii = ind[ 0, j, i ], ind[ 1, j, i ]
 						new[ gy, gx ] = max( 15, int( round( t[ jj, ii ] * 10 ) ) ) if dist[ j, i ] < 200 else 20; hit[ gy, gx ] = True
+					if not wet and flatzone[ min( H - 1, j ), min( W - 1, i ) ]: flat[ gy, gx ] = True
+					elif not wet:
+						# nodes of the quay just past the line (the cell reaches the water) belong to the quay
+						jj = max( 0, min( H - 1, j ) ); ii = max( 0, min( W - 1, i ) )
+						if M[ jj, ii ] and nd_any( flatzone, jj, ii, 4 ): flat[ gy, gx ] = True
+			if flat.any():
+				# the flat surface: land nodes only (water filled with the nearest land value), median 45 m, then a 20 m blur,
+				# blended into the untouched terrain over 25 m at the zone's inland edge
+				landn = new > - 2
+				_, idx = nd.distance_transform_edt( ~ landn, return_indices = True )
+				filled = new[ idx[ 0 ], idx[ 1 ] ].astype( np.float64 )
+				med = nd.median_filter( filled, size = 9 )
+				sm2 = nd.gaussian_filter( med, 4 )
+				w = np.clip( nd.distance_transform_edt( flat | ~ landn ) / 5.0, 0, 1 )  # blended only towards the land beyond the zone, never at the water
+				val = np.round( sm2 * w + new * ( 1 - w ) ).astype( np.int16 )
+				ch = flat & landn & ( val != new )
+				new[ ch ] = val[ ch ]; hit |= ch
 			if not hit.any(): continue
 			tiles[ ( tx, ty ) ] = new  # a second zone over the same tile sees the first one's work
 			# the smoothed field (s_ tiles, half decimetres): around every changed node it is laid again from the new heights,
@@ -163,11 +240,12 @@ for name, E0, N0, E1, N1, THIN in ZONES:
 			lst = nodes.setdefault( f'{tx}_{ty}', [] )
 			for gy, gx in zip( *np.nonzero( near ) ):
 				hv = int( new[ gy, gx ] ) if hit[ gy, gx ] else - 9999
-				sv = - 6 if wetn[ gy, gx ] else round( float( lsum[ gy, gx ] / max( 1e-6, lcnt[ gy, gx ] ) ), 1 )
+				sv = - 6 if wetn[ gy, gx ] else ( float( new[ gy, gx ] ) if flat[ gy, gx ] else round( float( lsum[ gy, gx ] / max( 1e-6, lcnt[ gy, gx ] ) ), 1 ) )
 				if hv == - 9999 and abs( sv - sm[ gy, gx ] ) < 0.5: continue
 				lst += [ int( gy * S + gx ), hv, sv ]
 			if not lst: del nodes[ f'{tx}_{ty}' ]
-	# 1 m water raster per street chunk
+	# 1 m rasters per street chunk: water, inside the zone, flat quay (laid as asphalt)
+	pave = flatzone
 	for kx in range( int( ( E0 - GE ) // CH ), int( ( E1 - GE ) // CH ) + 1 ):
 		for ky in range( int( ( N0 - GN ) // CH ), int( ( N1 - GN ) // CH ) + 1 ):
 			ce, cn = GE + kx * CH, GN + ky * CH
@@ -180,38 +258,26 @@ for name, E0, N0, E1, N1, THIN in ZONES:
 				if a0 >= a1: continue
 				bits[ r, a0 - i0:a1 - i0 ] = M[ j, a0:a1 ]; inz[ r, a0 - i0:a1 - i0 ] = True; pv[ r, a0 - i0:a1 - i0 ] = pave[ j, a0:a1 ]
 			if not inz.any(): continue
-			# 2 bits a cell would be neater; a cell outside the zone is marked 2 in a second plane
 			pk = np.packbits( bits.ravel() ).tobytes() + np.packbits( inz.ravel() ).tobytes() + np.packbits( pv.ravel() ).tobytes()
 			chunks[ f'{kx}_{ky}' ] = base64.b64encode( zlib.compress( pk, 9 ) ).decode()
-	# quay edges: the contour of the water, simplified to 1.6 m, only stretches that are straight-ish (quays, piers)
-	Mp = np.pad( M, 1, constant_values = False )
-	for cnt in measure.find_contours( Mp.astype( np.float32 ), 0.5 ):
-		if len( cnt ) < 12: continue
-		pts = [ ( E0 + c[ 1 ] - 1 + 0.5, N1 - ( c[ 0 ] - 1 ) - 0.5 ) for c in cnt ]
-		ls = LineString( pts ).simplify( 1.6 )
-		P = list( ls.coords )
-		# drop pieces along the zone's own border
-		keep = []
-		for a, b in zip( P, P[ 1: ] ):
-			on = lambda p: p[ 0 ] < E0 + 2 or p[ 0 ] > E1 - 2 or p[ 1 ] < N0 + 2 or p[ 1 ] > N1 - 2
-			if on( a ) and on( b ): keep.append( None ); continue
-			keep.append( ( a, b ) )
-		run = []
-		def flush():
-			if len( run ) >= 2:
-				# land on the left: test one metre to the left of the first piece
-				( ax, ay ), ( bx, by ) = run[ 0 ], run[ 1 ]; L = max( 1e-6, ( ( bx - ax ) ** 2 + ( by - ay ) ** 2 ) ** 0.5 )
-				lx, ly = ( ax + bx ) / 2 - ( by - ay ) / L * 2, ( ay + by ) / 2 + ( bx - ax ) / L * 2
-				j, i = int( N1 - ly ), int( lx - E0 )
-				r = run if not ( 0 <= j < H and 0 <= i < W and M[ j, i ] ) else run[ ::-1 ]
-				out = []
-				for x, y in r: out += [ round( x - ORIGIN_E, 2 ), round( - ( y - ORIGIN_N ), 2 ) ]
-				edges.append( out )
-		for k in keep:
-			if k is None: flush(); run = []; continue
-			if not run: run = [ k[ 0 ] ]
-			run.append( k[ 1 ] )
-		flush()
+	# quay edges: the land polygons' rings (exterior anticlockwise, holes clockwise: land on the left), not along the zone's border
+	on = lambda p: p[ 0 ] < E0 + 3 or p[ 0 ] > E1 - 3 or p[ 1 ] < N0 + 3 or p[ 1 ] > N1 - 3
+	for P in ( LAND.geoms if hasattr( LAND, 'geoms' ) else [ LAND ] ):
+		if P.is_empty: continue
+		P = orient( P, 1.0 )
+		for ring in [ P.exterior ] + list( P.interiors ):
+			C = list( ring.coords )
+			run = []
+			def flush():
+				if len( run ) >= 2:
+					out = []
+					for x, y in run: out += [ round( x - ORIGIN_E, 2 ), round( - ( y - ORIGIN_N ), 2 ) ]
+					edges.append( out )
+			for a, b in zip( C, C[ 1: ] ):
+				if on( a ) and on( b ): flush(); run = []; continue
+				if not run: run = [ a ]
+				run.append( b )
+			flush()
 
 json.dump( { 'nodes': nodes, 'chunks': chunks, 'edges': edges }, open( ROOT + '/public/harbour.json', 'w' ), separators = ( ',', ':' ) )
-print( 'nodes', sum( len( v ) // 2 for v in nodes.values() ), 'chunks', len( chunks ), 'edges', len( edges ), 'points', sum( len( e ) // 2 for e in edges ), 'size', os.path.getsize( ROOT + '/public/harbour.json' ) )
+print( 'nodes', sum( len( v ) // 3 for v in nodes.values() ), 'chunks', len( chunks ), 'edges', len( edges ), 'points', sum( len( e ) // 2 for e in edges ), 'size', os.path.getsize( ROOT + '/public/harbour.json' ) )
