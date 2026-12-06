@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
+import { buildFlags } from './flags.js';
 import DATA from './lauluvaljak-data.json';
 
 // Tallinna lauluväljak (the Song Festival Grounds, Narva mnt 95): the song stage of 1960 (Alar Kotli, Henno Sepmann,
@@ -10,12 +11,39 @@ import DATA from './lauluvaljak-data.json';
 //   - the choir stand under the shell: level rows from the front edge back to the back wall, with stair aisles
 //   - the fire tower (41 m, lidar) with its lookout and the festival fire bowl, the beam from the shell to it, the white stair
 //     tower at the arch's south foot
-// (A circuit laid as new asphalt round the field was removed on 6 Dec 2026: Martin, circuits use only roads that really exist.)
+//   - "Lauluväljaku ring" (781 m) on the grounds' own paved paths and squares, nothing laid over the grass (Martin, 6 Dec 2026:
+//     circuits use only roads and paths that really exist; a first version with new asphalt over the field was removed). The lap
+//     is routed on OSM's paths (scripts/lauluvaljak/lap.py): the north promenade (start), the field's east curve, its south edge,
+//     past the stage's south foot, the square behind the arch. Only the start gantry, the painted line and grid, tyre stacks on
+//     the grass outside the tight corners and flags are added; the paths keep their own surface and height.
 // The map's own block of the stage and of the tower are cut away (CUTS, convex prisms in the passage format of src/passages.js,
 // added in world.js), so everything here is ours: the picture and the collision (closest / raycast hooks like the shopping
 // centres). Trees and street furniture inside the structures are cleared (world.treeClear, roads.clearAt).
 
-const G = DATA.grid;
+const G = DATA.grid, LAP = DATA.lap.p, NL = LAP.length;
+const PAVED = c => c === 1 || c === 2 || c === 4; // asphalt, paving, setts (surface() % 7)
+
+// point at lap index i (float), offset `off` to the left of the driving direction; [ x, z, dx, dz ]
+function lapAt( i, off = 0 ) {
+
+	const n = NL, a = ( ( Math.floor( i ) % n ) + n ) % n, b = ( a + 1 ) % n, f = i - Math.floor( i );
+	const p = LAP[ a ], q = LAP[ b ], pa = LAP[ ( a - 1 + n ) % n ], qb = LAP[ ( b + 1 ) % n ];
+	let dx = ( q[ 0 ] - pa[ 0 ] ) * ( 1 - f ) + ( qb[ 0 ] - p[ 0 ] ) * f, dz = ( q[ 1 ] - pa[ 1 ] ) * ( 1 - f ) + ( qb[ 1 ] - p[ 1 ] ) * f;
+	const L = Math.hypot( dx, dz ) || 1; dx /= L; dz /= L;
+	return [ p[ 0 ] + ( q[ 0 ] - p[ 0 ] ) * f + dz * off, p[ 1 ] + ( q[ 1 ] - p[ 1 ] ) * f - dx * off, dx, dz ];
+
+}
+
+// the nearest lap point's distance (a coarse grid of 8 m cells)
+const lapGrid = new Map();
+LAP.forEach( ( p, i ) => { const k = Math.floor( p[ 0 ] / 8 ) + ',' + Math.floor( p[ 1 ] / 8 ); let c = lapGrid.get( k ); if ( ! c ) lapGrid.set( k, c = [] ); c.push( i ); } );
+function lapDist( x, z ) {
+
+	const a = Math.floor( x / 8 ), b = Math.floor( z / 8 ); let bd = 1e9;
+	for ( let i = a - 1; i <= a + 1; i ++ ) for ( let j = b - 1; j <= b + 1; j ++ ) { const c = lapGrid.get( i + ',' + j ); if ( c ) for ( const k of c ) bd = Math.min( bd, Math.hypot( LAP[ k ][ 0 ] - x, LAP[ k ][ 1 ] - z ) ); }
+	return bd;
+
+}
 const NEAR = 700, SHOW = 1300;
 const CX = 3835, CZ = - 900; // the middle of the site
 const idle = () => new Promise( r => setTimeout( r, 0 ) );
@@ -86,6 +114,16 @@ const sheetTex = () => canvasTex( 256, 256, ( x, w, h ) => {
 // terrace concrete
 const stepTex = () => canvasTex( 128, 128, ( x, w, h ) => { x.fillStyle = '#c3c5c3'; x.fillRect( 0, 0, w, h ); noise( x, w, h, 2500, 26 ); } );
 
+// "TALLINNA LAULUVÄLJAK" on the start gantry
+const nameTex = () => canvasTex( 1024, 128, ( x, w, h ) => {
+
+	x.fillStyle = '#1b2a3a'; x.fillRect( 0, 0, w, h );
+	x.fillStyle = '#f2f2ee'; x.font = 'bold 74px Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+	x.fillText( 'TALLINNA LAULUVÄLJAK', w / 2, h / 2 + 4 );
+	x.fillStyle = '#0072ce'; x.fillRect( 0, 0, w, 10 ); x.fillStyle = '#111'; x.fillRect( 0, 10, w, 6 ); x.fillStyle = '#fff'; x.fillRect( 0, h - 10, w, 10 );
+
+}, false );
+
 // ---------- geometry helpers ----------
 class Geo {
 
@@ -129,6 +167,35 @@ export class Lauluvaljak {
 		this.state = 0;
 		this.vehicle = null;
 		this.hook();
+
+	}
+
+	// ---------- the circuit for the modes list: pts every 4 m ( x, z, y ), gates as indices into them ----------
+	track() {
+
+		const pts = [], W = this.world;
+		for ( let i = 0; i < NL; i += 2 ) pts.push( LAP[ i ][ 0 ], LAP[ i ][ 1 ], + W.height( LAP[ i ][ 0 ], LAP[ i ][ 1 ] ).toFixed( 2 ) );
+		this.T = {
+			id: 'lauluvaljak', name: 'Lauluväljaku ring', len: DATA.lap.len, pts, gates: DATA.lap.gates.map( g => Math.round( g / 2 ) % ( pts.length / 3 ) ), gw: 10, gh: 5, by: 'lauluvaljak',
+			intro: 'Lauluväljaku ring: lauluväljaku enda teedel ja platsidel ümber laulukaare ja lauluvälja. Start on põhjapromenaadil, siis mööda välja idakaart ja lõunaserva tagasi, laululava lõunajala juurest kaare taha ja üle platsi stardisirgele. Teed on kitsad ja kurvid järsud. Sõida väravatest nende järjekorras läbi.',
+		};
+		return this.T;
+
+	}
+
+	// the paved width at a lap point: how far the path's own surface reaches left (+) and right (-) of the line
+	edges( i ) {
+
+		const W = this.world, out = [];
+		for ( const side of [ 1, - 1 ] ) {
+
+			let o = 0.5;
+			while ( o < 12 ) { const p = lapAt( i, side * o ); if ( ! PAVED( W.surface( p[ 0 ], p[ 1 ] ) % 7 ) ) break; o += 0.25; }
+			out.push( o );
+
+		}
+
+		return out;
 
 	}
 
@@ -196,7 +263,9 @@ export class Lauluvaljak {
 		for ( let x = CX - 200; x <= CX + 200; x += 100 ) for ( let z = CZ - 160; z <= CZ + 160; z += 80 ) keys.add( W.tileKey( x + 542000, - z + 6589000 ).join( ',' ) );
 		await Promise.all( [ ...keys ].map( k => { const [ a, b ] = k.split( ',' ).map( Number ); return W.loadTerrain( a, b ).promise; } ) );
 		// the street build shapes the terrain round the paths and squares: wait for it so the asphalt sits on the real surface
-		for ( let t = 0; t < 120 && ! ( W.roads && W.roads.rasterAt( 3720, - 920 ) ); t ++ ) await new Promise( r => setTimeout( r, 250 ) );
+		// the paths' surfaces: every street chunk the lap and the stage touch must be built first (edges() reads them)
+		const need = [ [ 3720, - 920 ], [ 3710, - 985 ], [ 3975, - 985 ], [ 3975, - 790 ], [ 3760, - 840 ], [ 3880, - 780 ] ];
+		for ( let t = 0; t < 240 && ! ( W.roads && need.every( ( [ x, z ] ) => W.roads.rasterAt( x, z ) ) ); t ++ ) await new Promise( r => setTimeout( r, 250 ) );
 		this.mats = {
 			white: new THREE.MeshStandardMaterial( { color: 0xffffff, vertexColors: true, roughness: 0.75, metalness: 0.02, emissive: 0x1a1a1a, side: THREE.DoubleSide } ),
 			sheet: new THREE.MeshStandardMaterial( { map: sheetTex(), vertexColors: true, roughness: 0.6, metalness: 0.1, emissive: 0x151515 } ),
@@ -204,16 +273,21 @@ export class Lauluvaljak {
 			step: new THREE.MeshStandardMaterial( { map: stepTex(), vertexColors: true, roughness: 0.9 } ),
 			glass: new THREE.MeshStandardMaterial( { color: 0x6f8798, roughness: 0.12, metalness: 0.6, emissive: 0x0b1218 } ),
 			vc: new THREE.MeshLambertMaterial( { vertexColors: true } ),
+			paint: new THREE.MeshLambertMaterial( { vertexColors: true, polygonOffset: true, polygonOffsetFactor: - 4, polygonOffsetUnits: - 4 } ),
+			name: new THREE.MeshBasicMaterial( { map: nameTex() } ),
 		};
 		this.solidGeo = new Geo(); // what a car runs into: rows, walls, the low legs, the towers
 		this.buildShell(); await idle();
 		this.buildStand(); await idle();
 		this.buildTower(); this.buildStair(); this.buildGallery(); await idle();
+		this.buildStart(); this.buildTyres(); this.buildFlags(); await idle();
 		// the collision of the stage and the towers
 		const g = this.solidGeo.build( false );
 		this.bvh = new MeshBVH( g ); g.boundsTree = this.bvh;
 		g.computeBoundingBox(); this.box = g.boundingBox;
 		this.solidMesh = new THREE.Mesh( g, new THREE.MeshBasicMaterial() );
+		// the circuit's heights from the loaded ground (the paths stand a little over the terrain)
+		if ( this.T ) { const P = this.T.pts; for ( let i = 0; i < P.length; i += 3 ) P[ i + 2 ] = + W.ground( P[ i ], P[ i + 1 ], W.height( P[ i ], P[ i + 1 ] ) + 1 ).toFixed( 2 ); }
 		this.state = 2;
 
 	}
@@ -505,6 +579,104 @@ export class Lauluvaljak {
 
 		for ( const f of [ 0.36, 0.68 ] ) { const x = a[ 0 ] + dx * f, z = a[ 1 ] + dz * f, y = W.height( x, z ) - 0.3; g.box( x, z, y, u[ 0 ], u[ 1 ], 0.55, 0.55, W.height( 3790, - 960.5 ) + top - 1.1 - y, WHITE2 ); S.box( x, z, y, u[ 0 ], u[ 1 ], 0.55, 0.55, 4, WHITE ); }
 		this.add( g.build(), this.mats.white );
+
+	}
+
+	// ---------- the circuit's few additions; the paths themselves stay as the map has them ----------
+	// the start: a gantry over the north promenade with the name board and the lights, the chequered line and the grid
+	buildStart() {
+
+		const W = this.world, g0 = DATA.lap.gates[ 0 ], g = new Geo(), paint = new Geo(), S = this.solidGeo;
+		const [ eL, eR ] = this.edges( g0 ), p = lapAt( g0, 0 ), ux = p[ 2 ], uz = p[ 3 ];
+		const Y = q => W.ground( q[ 0 ], q[ 1 ], W.height( q[ 0 ], q[ 1 ] ) + 1 ) + 0.015;
+		const L = lapAt( g0, eL + 1.0 ), R = lapAt( g0, - eR - 1.0 );
+		for ( const q of [ L, R ] ) { const y = W.height( q[ 0 ], q[ 1 ] ) - 0.2; g.box( q[ 0 ], q[ 1 ], y, ux, uz, 0.5, 0.5, 6.2, C( 0x6d737a ) ); S.box( q[ 0 ], q[ 1 ], y, ux, uz, 0.5, 0.5, 6, C( 0x6d737a ) ); }
+		const mid = lapAt( g0, ( eL - eR ) / 2 ), span = eL + eR + 2.6, yb = Y( p ) + 5.0;
+		g.box( mid[ 0 ], mid[ 1 ], yb, uz, - ux, span, 0.6, 1.2, C( 0x6d737a ) );
+		for ( let k = - 2; k <= 2; k ++ ) g.box( mid[ 0 ] + uz * k * 0.7 - ux * 0.36, mid[ 1 ] - ux * k * 0.7 - uz * 0.36, yb - 0.5, ux, uz, 0.12, 0.42, 0.42, C( 0x6a0d0d ) );
+		this.add( g.build(), this.mats.vc );
+		const board = new THREE.PlaneGeometry( span - 0.6, ( span - 0.6 ) / 8 );
+		for ( const f of [ 1, - 1 ] ) { const b = board.clone(); b.rotateY( Math.atan2( ux * f, uz * f ) ); b.translate( mid[ 0 ] + ux * f * 0.32, yb + 0.6, mid[ 1 ] + uz * f * 0.32 ); this.add( b, this.mats.name, false ); }
+		// the line, 1.2 m deep, over the path's own width
+		const cells = Math.max( 8, Math.round( ( eL + eR ) / 0.6 ) );
+		const quad = ( A, B, Cc, D, col ) => { const a = [ A[ 0 ], Y( A ), A[ 1 ] ], b = [ B[ 0 ], Y( B ), B[ 1 ] ], c = [ Cc[ 0 ], Y( Cc ), Cc[ 1 ] ], d = [ D[ 0 ], Y( D ), D[ 1 ] ]; paint.quad( a, d, c, b, col ); };
+		for ( let a = 0; a < cells; a ++ ) for ( let b = 0; b < 3; b ++ ) {
+
+			const o0 = eL - a * ( eL + eR ) / cells, o1 = eL - ( a + 1 ) * ( eL + eR ) / cells, f0 = g0 - 0.3 + b * 0.2, f1 = f0 + 0.2;
+			quad( lapAt( f0, o0 ), lapAt( f0, o1 ), lapAt( f1, o1 ), lapAt( f1, o0 ), ( a + b ) % 2 ? C( 0x16171a ) : KWHITE );
+
+		}
+
+		// the grid: six boxes, two by two, behind the line, inside the path's width
+		const half = Math.min( eL, eR ) - 0.3;
+		if ( half > 1.8 ) for ( let k = 0; k < 6; k ++ ) {
+
+			const f = g0 - 2 - k * 2.5, o = ( k % 2 ? - 1 : 1 ) * half * 0.5, hw = Math.min( 1.2, half * 0.45 ), ln = 0.12;
+			quad( lapAt( f, o + hw ), lapAt( f, o - hw ), lapAt( f + ln / 2, o - hw ), lapAt( f + ln / 2, o + hw ), KWHITE );
+			quad( lapAt( f - 2.2, o + hw ), lapAt( f - 2.2, o + hw - ln ), lapAt( f, o + hw - ln ), lapAt( f, o + hw ), KWHITE );
+			quad( lapAt( f - 2.2, o - hw + ln ), lapAt( f - 2.2, o - hw ), lapAt( f, o - hw ), lapAt( f, o - hw + ln ), KWHITE );
+
+		}
+
+		const pg = paint.build(), n = pg.attributes.normal, P = pg.attributes.position;
+		for ( let k = 0; k < P.count; k += 3 ) if ( n.getY( k ) < 0 ) for ( const at of [ P, pg.attributes.color ] ) { const t = [ at.getX( k + 1 ), at.getY( k + 1 ), at.getZ( k + 1 ) ]; at.setXYZ( k + 1, at.getX( k + 2 ), at.getY( k + 2 ), at.getZ( k + 2 ) ); at.setXYZ( k + 2, ...t ); }
+		pg.computeVertexNormals();
+		const m = this.add( pg, this.mats.paint, false ); m.renderOrder = 2;
+
+	}
+
+	// tyre stacks on the grass outside the tight corners (never on a path, under a tree or near the lap's other parts)
+	buildTyres() {
+
+		const W = this.world, T = DATA.lap.turn, stacks = [];
+		for ( let i = 0; i < NL; i ++ ) {
+
+			if ( Math.abs( T[ i ] ) < 0.05 ) continue;
+			const side = T[ i ] > 0 ? 1 : - 1, e = this.edges( i )[ side > 0 ? 0 : 1 ];
+			for ( let h = 0; h < 3; h ++ ) {
+
+				const p = lapAt( i + h / 3, side * ( e + 1.6 ) );
+				if ( PAVED( W.surface( p[ 0 ], p[ 1 ] ) % 7 ) || lapDist( p[ 0 ], p[ 1 ] ) < e + 1.2 ) continue;
+				if ( inPoly( STAGE_HULL, p[ 0 ], p[ 1 ] ) || inPoly( TOWER_HULL, p[ 0 ], p[ 1 ] ) || inPoly( STAIR_HULL, p[ 0 ], p[ 1 ] ) ) continue;
+				if ( W.treesNear( p[ 0 ], p[ 1 ], 1.2 ).some( t => ! t.type ) ) continue;
+				stacks.push( p );
+
+			}
+
+		}
+
+		if ( ! stacks.length ) return;
+		const pts = []; for ( let k = 0; k < 3; k ++ ) { const y = k * 0.2; pts.push( new THREE.Vector2( 0.25, y ), new THREE.Vector2( 0.31, y + 0.035 ), new THREE.Vector2( 0.325, y + 0.1 ), new THREE.Vector2( 0.31, y + 0.165 ), new THREE.Vector2( 0.25, y + 0.2 ) ); }
+		pts.push( new THREE.Vector2( 0.13, 0.6 ), new THREE.Vector2( 0, 0.6 ) );
+		const im = new THREE.InstancedMesh( new THREE.LatheGeometry( pts, 9 ), new THREE.MeshLambertMaterial( { color: 0xffffff } ), stacks.length );
+		const m4 = new THREE.Matrix4(), col = new THREE.Color();
+		stacks.forEach( ( s, k ) => {
+
+			const y = W.height( s[ 0 ], s[ 1 ] );
+			m4.makeTranslation( s[ 0 ], y, s[ 1 ] ); im.setMatrixAt( k, m4 );
+			im.setColorAt( k, Math.floor( k / 3 ) % 4 === 0 ? col.setHex( 0xd8d8d2 ) : col.copy( TYRE ) );
+			this.solidGeo.box( s[ 0 ], s[ 1 ], y, 1, 0, 0.62, 0.62, 0.6, TYRE );
+
+		} );
+		im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere();
+		this.group.add( im );
+
+	}
+
+	// Estonian and Tallinn flags in turn on the grass beside the start straight
+	buildFlags() {
+
+		const W = this.world, g0 = DATA.lap.gates[ 0 ], list = [];
+		for ( let k = - 5; k <= 5; k ++ ) {
+
+			const i = g0 + k * 3, e = this.edges( i )[ 1 ], p = lapAt( i, - e - 2.2 );
+			if ( PAVED( W.surface( p[ 0 ], p[ 1 ] ) % 7 ) || W.treesNear( p[ 0 ], p[ 1 ], 1.0 ).some( t => ! t.type ) ) continue;
+			list.push( { x: p[ 0 ], z: p[ 1 ], y: W.height( p[ 0 ], p[ 1 ] ), code: k % 2 ? 'tln' : 'ee', h: 8 } );
+
+		}
+
+		const f = list.length && buildFlags( list );
+		if ( f ) this.group.add( f.group );
 
 	}
 

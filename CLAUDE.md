@@ -739,10 +739,18 @@
   furniture inside them are cleared (`clearAt` as world.treeClear and roads.clearAt).
 - Collision: one BVH mesh (`solidGeo`: back wall, legs, low roof, rim near the ground, the first stand rows, towers, beam columns),
   hooked into world.closest / raycast like the shopping centres.
-- **Circuits use only roads that really exist on the map** (Martin, 6 Dec 2026). A first "Lauluväljaku ring" laid new asphalt over
-  the field and the squares behind the arch; he had it removed the same morning. Never lay a circuit over grass, paths or squares.
-  There is no closed loop of public car roads round the grounds: Narva mnt and Pirita tee meet only at Russalka, Mäe is a dead end,
-  so route.py finds only out-and-back laps there.
+- **Circuits use only roads and paths that really exist on the map** (Martin, 6 Dec 2026). A first "Lauluväljaku ring" laid new
+  asphalt over the field and the squares behind the arch; he had it removed the same morning. Never lay a circuit over grass. There is
+  no closed loop of public car roads round the grounds (Narva mnt and Pirita tee meet only at Russalka, Mäe is a dead end), so Martin
+  chose a lap on the grounds' own paths and squares.
+- "Lauluväljaku ring" (id `lauluvaljak`, 781 m, `by`): `python3 scripts/lauluvaljak/lap.py Tallinn.osm.gz` routes it on OSM's paved
+  footways / paths / service ways inside the grounds (gravel, wood, steps out; every node once) through `VIA` (north promenade start,
+  east curve, south edge, past the stage's south foot, the square behind the arch), rounds the corners (Chaikin x3, at most ~4 m off
+  a path's centre, only on squares) and writes `lap` into src/lauluvaljak-data.json (run it after build.py, which rewrites the file).
+  No ground or surface hooks: the paths keep their own surface and height. Added only: the start gantry and painted line / grid
+  (`edges( i )` reads the path's width from world.surface), tyre stacks on the grass outside tight corners, flags beside the start.
+  `python3 scripts/lauluvaljak/check.py` (vite on :5173): every 0.5 m on a path (no grass), widths (narrowest 3.8 m on the field's
+  south-west edge path, squares up to 24 m), steps, solids and trees on the line. 6 Dec: 0 grass, 0 solid, 0 trees, step 0.11 m.
 - route.py / build-tracks.mjs take `ONLY=id,id`: route and rebuild just those circuits, every other entry of tracks-data.json stays.
 - Pictures: view.py at "3775,-925,75,100,10,10" (the stage from the field) and "3755,-920,130,250,20,10" (from behind).
 ## Harbours: water at the quays, Vanasadam (6 Dec 2026)

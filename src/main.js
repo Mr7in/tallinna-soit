@@ -4056,6 +4056,7 @@ async function boot() {
 	if ( game.data ) {
 
 		// Tabasalu karting circuit: the circuit joins the list (with the other circuits, ahead of the gymkhana courses), the kerbs, cones and the paddock are built when you get near
+		game.data.tracks.push( lauluvaljak.track() ); // Lauluväljaku ring on the grounds' own paths: with the city circuits, ahead of the kart track
 		game.data.tracks.push( tabasalu.track() );
 		game.data.tracks.push( ...gymkhanaTracks( ( x, z ) => world.height( x, z ) ), ...sadamTracks( ( x, z ) => world.height( x, z ) ) );
 		game.data.zones.push( ...ZONES );
