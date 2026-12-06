@@ -247,12 +247,13 @@ export class Vehicle {
 				const n = c.clone().sub( cp ).divideScalar( hit.distance );
 				// a building is a wall: a hit low on its edge must not throw the car up into the air
 				wallNormal( n );
+				this._kind = 'wall';
 				this.resolve( c, n, 0.62 - hit.distance, 0.08, 0.06, true );
 
 			}
 
 			// bridge parapets and tunnel walls
-			if ( world.barrier ) { const pen = world.barrier( c, cp ); if ( pen > 0 ) { const n = wallNormal( cp.clone() ); this.resolve( c, n, pen, 0.08, 0.06, true ); } }
+			if ( world.barrier ) { const pen = world.barrier( c, cp ); if ( pen > 0 ) { const n = wallNormal( cp.clone() ); this._kind = 'rail'; this.resolve( c, n, pen, 0.08, 0.06, true ); } }
 
 			// trees: big enough hit knocks them over, otherwise they act like a post
 			for ( const tr of this.trees || [] ) {
@@ -262,12 +263,14 @@ export class Vehicle {
 				if ( d >= min || d < 1e-4 ) continue;
 				const n = new V3( dx / d, 0, dz / d );
 				const vn = this.vel.dot( n );
+				// what was hit, for the sound: a tree, a parked car, a bus shelter (glass), a bench or fence (wood), a trackside board (plastic), else a metal pole
+				this._kind = tr.c !== undefined ? 'tree' : tr.solid ? 'car' : tr.type === 3 ? 'glass' : tr.type === 5 || ( tr.type >= 7 && tr.type <= 11 ) ? 'wood' : tr.type === - 1 || tr.type === 6 ? 'plastic' : 'metal';
 				if ( ! tr.solid && ( - vn > 2.5 + tr.h * 0.25 || tr.r < 0.27 && - vn > 1.5 ) ) { // parked cars are solid: they never fall over
 
 					const sp = Math.hypot( this.vel.x, this.vel.z ) || 1;
 					world.fellTree( tr, this.vel.x / sp, this.vel.z / sp );
 					this.vel.multiplyScalar( 1 - ( tr.r < 0.27 ? 0.03 : 0.2 * Math.min( 1, tr.h / 20 ) ) );
-					this.impact = Math.max( this.impact, 0.35 );
+					this.impact = Math.max( this.impact, 0.35 ); this.hitKind = this._kind;
 
 				} else this.resolve( c, n, min - d, 0.2, 0.3 );
 
@@ -278,6 +281,7 @@ export class Vehicle {
 			if ( c.y - 0.32 < gy ) {
 
 				const n = world.groundNormal( c.x, c.z, c.y, new V3() );
+				this._kind = 'ground';
 				this.resolve( c, n, ( gy - ( c.y - 0.32 ) ) * n.y, 0.05, 0.6 );
 
 			}
@@ -314,7 +318,7 @@ export class Vehicle {
 		if ( vtl > 1e-3 ) J.addScaledVector( vt, - Math.min( fr * j, vtl * this.mass * 0.5 ) / vtl );
 		this.vel.addScaledVector( J, 1 / this.mass );
 		this.angVel.add( invI( new V3().crossVectors( r, J ) ) );
-		if ( - vn > 4 ) this.impact = Math.max( this.impact, Math.min( 1, - vn / 15 ) );
+		if ( - vn > 4 && Math.min( 1, - vn / 15 ) > this.impact ) { this.impact = Math.min( 1, - vn / 15 ); this.hitKind = this._kind || 'wall'; }
 
 	}
 

@@ -944,3 +944,23 @@
   roundabout disc at every roundabout entry 7 m before the ring). OSM give_way / stop nodes: the approach is towards the nearer end
   of the way (or `direction`); the sign stands on the right-hand verge of the game's carriageway (snapped, half width + 1 m), facing
   the cars that come. 1 422 signs. Knock-down posts like the circuits' boards.
+- Sound pass (7 Dec 2026, Martin: "real sounds, not synth; one loop on repeat is the worst; design it like a game sound designer"):
+  - Engine: the real recordings again (default), but read by public/grain-worklet.js (`tr-grain`): 85 ms Hann grains, two
+    overlapping, each new grain a random WHOLE number of firing cycles away from the other (the loops are pitch-flattened to a
+    whole number of cycles), so grains stay in phase and the material never repeats in order. main.js posts the loops in
+    setCar and `{ mix: [ weight, rate, ... ] }` every frame; without AudioWorklet the old looping buffers play.
+  - Effects are groups of takes (`bov0..`, `pop0..`, `bang0..`, `crash0..`, `bump0..`, `metal0..`, `glass0..`, `wood0..`,
+    `plastic0..`, `splash0..`, `gull0..`, `skid0..2`): `audio.vary( group, vol, spread, { pan, lp, delay, bus } )` never plays
+    the same take twice in a row and varies pitch and level. Blow-off = a Peugeot 406 Turbo's HKS valve (Wikimedia Commons,
+    CC BY), pops = real backfires and an anti-lag rally car, big bangs for cars with `als` in engine-voices.js, turbo whistle =
+    a recorded compressor whistle (`whistle`) pitched by boost. Every new slide picks another squeal recording.
+  - Hits say what was hit: vehicle.js `hitKind` (wall, rail, tree, car, glass = bus shelter, wood = bench / fences, plastic =
+    bins and trackside boards, metal = poles and signs, ground); `audio.bang( s, kind )` layers the crash body and the material.
+  - Space: the car bus (engine, tyres, pops, turbo) feeds two early reflections, one per side, from world.raycast every 0.15 s
+    (delay 2 d / 343, duller and quieter with distance) and a generated reverb under a tunnel or deck (roads.ceiling).
+  - Ambience (public/audio/amb.mp3, its own sprite, loaded after the start): sea, harbour, forest (a Tallinn forest recording),
+    birds, wind in trees, distant city, mixed twice a second from water around (roads.waterLevel on two rings) and trees within
+    45 m; gulls as single calls from random sides near water; a water spray loop while the car sinks.
+  - Build: `python3 scripts/audio/build_fx.py` (cuts the takes: onsets, tails, steadiest loop stretch; hand cuts in `CUTS`),
+    then `python3 scripts/audio/pack.py`. Sources in sources.json (Freesound CC0 / CC BY, Commons CC BY); Commons files are
+    fetched on Martin's PC (device shell) and put in .cache/audio as commons-<key>.<ext>.

@@ -1,18 +1,533 @@
 {
  "_note": "Game sound effects, packed by pack.py into public/audio/fx.mp3. Sources found through Openverse (Freesound), all CC0. t0/t1 = cut in seconds, loop = seamless loop, gain = level after normalising.",
- "skid": { "src": "freesound:76804", "t0": 7.8, "t1": 9.3, "loop": true, "gain": 0.8 },
- "gravel": { "src": "freesound:251661", "t0": 2.0, "t1": 9.0, "loop": true, "gain": 0.7 },
- "crash0": { "src": "freesound:592388", "t0": 0.0, "t1": 2.15, "fade": 0.4 },
- "crash1": { "src": "freesound:237375", "t0": 0.38, "t1": 2.9, "fade": 0.5 },
- "bump0": { "src": "freesound:151624", "t0": 0.0, "t1": 0.5, "fade": 0.12, "gain": 0.8 },
- "bump1": { "src": "freesound:332056", "t0": 0.0, "t1": 0.3, "fade": 0.1, "gain": 0.8 },
- "shift": { "src": "freesound:629324", "t0": 0.28, "t1": 0.62, "fade": 0.08, "gain": 0.7 },
- "treefall": { "src": "freesound:494071", "t0": 3.0, "t1": 6.8, "fade": 0.6 },
- "splash": { "src": "freesound:442773", "t0": 0.0, "t1": 2.2, "fade": 0.5 },
- "pop0": { "src": "master:pop0.wav" },
- "pop1": { "src": "master:pop1.wav" },
- "pop2": { "src": "master:pop2.wav" },
- "pop3": { "src": "master:pop3.wav" },
- "pop4": { "src": "master:pop4.wav" },
- "pop5": { "src": "master:pop5.wav" }
+ "gravel": {
+  "src": "freesound:251661",
+  "t0": 2.0,
+  "t1": 9.0,
+  "loop": true,
+  "gain": 0.7
+ },
+ "shift": {
+  "src": "freesound:629324",
+  "t0": 0.28,
+  "t1": 0.62,
+  "fade": 0.08,
+  "gain": 0.7
+ },
+ "treefall": {
+  "src": "freesound:494071",
+  "t0": 3.0,
+  "t1": 6.8,
+  "fade": 0.6
+ },
+ "crash0": {
+  "src": "freesound:592388",
+  "t0": 0.002,
+  "t1": 2.095,
+  "fade": 0.3,
+  "gain": 0.9
+ },
+ "crash1": {
+  "src": "freesound:237375",
+  "t0": 0.0,
+  "t1": 2.493,
+  "fade": 0.3,
+  "gain": 0.9
+ },
+ "crash2": {
+  "src": "freesound:807438",
+  "t0": 0.0,
+  "t1": 0.602,
+  "fade": 0.211,
+  "gain": 0.9
+ },
+ "crash3": {
+  "src": "freesound:332058",
+  "t0": 0.002,
+  "t1": 0.905,
+  "fade": 0.3,
+  "gain": 0.9
+ },
+ "bump0": {
+  "src": "freesound:151624",
+  "t0": 0.0,
+  "t1": 0.477,
+  "fade": 0.167,
+  "gain": 0.9
+ },
+ "bump1": {
+  "src": "freesound:332056",
+  "t0": 0.0,
+  "t1": 0.216,
+  "fade": 0.076,
+  "gain": 0.9
+ },
+ "bump2": {
+  "src": "freesound:726486",
+  "t0": 0.0,
+  "t1": 0.793,
+  "fade": 0.278,
+  "gain": 0.9
+ },
+ "metal0": {
+  "src": "freesound:531378",
+  "t0": 0.012,
+  "t1": 1.412,
+  "fade": 0.3,
+  "gain": 0.9
+ },
+ "metal1": {
+  "src": "freesound:667282",
+  "t0": 0.025,
+  "t1": 0.475,
+  "fade": 0.158,
+  "gain": 0.9
+ },
+ "metal2": {
+  "src": "freesound:617148",
+  "t0": 0.0,
+  "t1": 0.443,
+  "fade": 0.155,
+  "gain": 0.9
+ },
+ "metal3": {
+  "src": "freesound:336000",
+  "t0": 0.023,
+  "t1": 0.473,
+  "fade": 0.158,
+  "gain": 0.9
+ },
+ "metal4": {
+  "src": "freesound:9024",
+  "t0": 0.003,
+  "t1": 0.453,
+  "fade": 0.158,
+  "gain": 0.9
+ },
+ "metal5": {
+  "src": "freesound:9025",
+  "t0": 0.029,
+  "t1": 0.479,
+  "fade": 0.158,
+  "gain": 0.9
+ },
+ "metal6": {
+  "src": "freesound:9029",
+  "t0": 0.0,
+  "t1": 0.653,
+  "fade": 0.228,
+  "gain": 0.9
+ },
+ "glass0": {
+  "src": "freesound:861043",
+  "t0": 0.055,
+  "t1": 0.655,
+  "fade": 0.21,
+  "gain": 0.9
+ },
+ "glass1": {
+  "src": "freesound:465946",
+  "t0": 0.488,
+  "t1": 1.088,
+  "fade": 0.21,
+  "gain": 0.9
+ },
+ "glass2": {
+  "src": "freesound:204185",
+  "t0": 1.213,
+  "t1": 2.646,
+  "fade": 0.3,
+  "gain": 0.9
+ },
+ "glass3": {
+  "src": "freesound:369987",
+  "t0": 5.165,
+  "t1": 5.765,
+  "fade": 0.21,
+  "gain": 0.9
+ },
+ "glass4": {
+  "src": "freesound:369987",
+  "t0": 39.369,
+  "t1": 39.969,
+  "fade": 0.21,
+  "gain": 0.9
+ },
+ "wood0": {
+  "src": "freesound:669457",
+  "t0": 1.798,
+  "t1": 2.248,
+  "fade": 0.158,
+  "gain": 0.9
+ },
+ "wood1": {
+  "src": "freesound:109359",
+  "t0": 0.006,
+  "t1": 0.456,
+  "fade": 0.158,
+  "gain": 0.9
+ },
+ "wood2": {
+  "src": "freesound:109359",
+  "t0": 1.583,
+  "t1": 2.033,
+  "fade": 0.158,
+  "gain": 0.9
+ },
+ "wood3": {
+  "src": "freesound:518791",
+  "t0": 2.276,
+  "t1": 2.726,
+  "fade": 0.158,
+  "gain": 0.9
+ },
+ "wood4": {
+  "src": "freesound:518791",
+  "t0": 14.98,
+  "t1": 15.43,
+  "fade": 0.158,
+  "gain": 0.9
+ },
+ "plastic0": {
+  "src": "freesound:455196",
+  "t0": 0.002,
+  "t1": 0.252,
+  "fade": 0.087,
+  "gain": 0.9
+ },
+ "plastic1": {
+  "src": "freesound:446632",
+  "t0": 0.166,
+  "t1": 0.416,
+  "fade": 0.087,
+  "gain": 0.9
+ },
+ "plastic2": {
+  "src": "freesound:151466",
+  "t0": 0.01,
+  "t1": 0.26,
+  "fade": 0.087,
+  "gain": 0.9
+ },
+ "plastic3": {
+  "src": "freesound:866030",
+  "t0": 0.015,
+  "t1": 0.297,
+  "fade": 0.099,
+  "gain": 0.9
+ },
+ "splash0": {
+  "src": "freesound:442773",
+  "t0": 0.0,
+  "t1": 2.12,
+  "fade": 0.3,
+  "gain": 0.9
+ },
+ "splash1": {
+  "src": "freesound:563021",
+  "t0": 0.379,
+  "t1": 1.979,
+  "fade": 0.3,
+  "gain": 0.9
+ },
+ "splash2": {
+  "src": "freesound:563021",
+  "t0": 4.381,
+  "t1": 5.981,
+  "fade": 0.3,
+  "gain": 0.9
+ },
+ "pop0": {
+  "src": "freesound:351739",
+  "t0": 0.228,
+  "t1": 0.388,
+  "fade": 0.056,
+  "gain": 0.9
+ },
+ "pop1": {
+  "src": "freesound:351739",
+  "t0": 0.512,
+  "t1": 0.672,
+  "fade": 0.056,
+  "gain": 0.9
+ },
+ "pop2": {
+  "src": "freesound:351739",
+  "t0": 0.701,
+  "t1": 0.861,
+  "fade": 0.056,
+  "gain": 0.9
+ },
+ "pop3": {
+  "src": "freesound:351739",
+  "t0": 1.168,
+  "t1": 1.328,
+  "fade": 0.056,
+  "gain": 0.9
+ },
+ "pop4": {
+  "src": "freesound:351739",
+  "t0": 2.218,
+  "t1": 2.378,
+  "fade": 0.056,
+  "gain": 0.9
+ },
+ "pop5": {
+  "src": "freesound:351739",
+  "t0": 2.361,
+  "t1": 2.521,
+  "fade": 0.056,
+  "gain": 0.9
+ },
+ "pop6": {
+  "src": "freesound:797835",
+  "t0": 1.066,
+  "t1": 1.416,
+  "fade": 0.122,
+  "gain": 0.9
+ },
+ "pop7": {
+  "src": "freesound:797835",
+  "t0": 1.77,
+  "t1": 2.12,
+  "fade": 0.122,
+  "gain": 0.9
+ },
+ "pop8": {
+  "src": "freesound:797835",
+  "t0": 5.276,
+  "t1": 5.626,
+  "fade": 0.122,
+  "gain": 0.9
+ },
+ "pop9": {
+  "src": "freesound:797835",
+  "t0": 6.711,
+  "t1": 7.061,
+  "fade": 0.122,
+  "gain": 0.9
+ },
+ "bang0": {
+  "src": "freesound:675723",
+  "t0": 0.023,
+  "t1": 0.889,
+  "fade": 0.3,
+  "gain": 0.9
+ },
+ "bang1": {
+  "src": "freesound:675723",
+  "t0": 1.82,
+  "t1": 2.719,
+  "fade": 0.3,
+  "gain": 0.9
+ },
+ "bang2": {
+  "src": "freesound:675723",
+  "t0": 4.002,
+  "t1": 4.634,
+  "fade": 0.221,
+  "gain": 0.9
+ },
+ "bang3": {
+  "src": "freesound:675723",
+  "t0": 5.043,
+  "t1": 5.943,
+  "fade": 0.3,
+  "gain": 0.9
+ },
+ "bang4": {
+  "src": "freesound:105351",
+  "t0": 0.0,
+  "t1": 1.047,
+  "fade": 0.3,
+  "gain": 0.9
+ },
+ "bang5": {
+  "src": "freesound:446101",
+  "t0": 0.0,
+  "t1": 0.353,
+  "fade": 0.123,
+  "gain": 0.9
+ },
+ "bov0": {
+  "src": "commons:peugeot406",
+  "t0": 9.75,
+  "t1": 10.55,
+  "fade": 0.25,
+  "gain": 0.9
+ },
+ "bov1": {
+  "src": "commons:peugeot406",
+  "t0": 32.2,
+  "t1": 33.0,
+  "fade": 0.25,
+  "gain": 0.9
+ },
+ "bov2": {
+  "src": "commons:peugeot406",
+  "t0": 41.9,
+  "t1": 42.699999999999996,
+  "fade": 0.25,
+  "gain": 0.9
+ },
+ "bov3": {
+  "src": "commons:peugeot406",
+  "t0": 66.35,
+  "t1": 67.14999999999999,
+  "fade": 0.25,
+  "gain": 0.9
+ },
+ "bov4": {
+  "src": "commons:peugeot406",
+  "t0": 67.95,
+  "t1": 68.75,
+  "fade": 0.25,
+  "gain": 0.9
+ },
+ "gull0": {
+  "src": "freesound:263786",
+  "t0": 0.006,
+  "t1": 0.321,
+  "fade": 0.11,
+  "gain": 0.9
+ },
+ "gull1": {
+  "src": "freesound:507380",
+  "t0": 0.0,
+  "t1": 1.294,
+  "fade": 0.3,
+  "gain": 0.9
+ },
+ "gull2": {
+  "src": "freesound:507380",
+  "t0": 3.611,
+  "t1": 4.911,
+  "fade": 0.3,
+  "gain": 0.9
+ },
+ "gull3": {
+  "src": "freesound:507380",
+  "t0": 6.211,
+  "t1": 7.511,
+  "fade": 0.3,
+  "gain": 0.9
+ },
+ "gull4": {
+  "src": "freesound:507380",
+  "t0": 9.686,
+  "t1": 10.986,
+  "fade": 0.3,
+  "gain": 0.9
+ },
+ "gull5": {
+  "src": "freesound:510917",
+  "t0": 3.146,
+  "t1": 4.446,
+  "fade": 0.3,
+  "gain": 0.9
+ },
+ "gull6": {
+  "src": "freesound:510917",
+  "t0": 4.801,
+  "t1": 6.101,
+  "fade": 0.3,
+  "gain": 0.9
+ },
+ "gull7": {
+  "src": "freesound:510917",
+  "t0": 7.586,
+  "t1": 8.886,
+  "fade": 0.3,
+  "gain": 0.9
+ },
+ "gull8": {
+  "src": "freesound:510917",
+  "t0": 9.401,
+  "t1": 10.701,
+  "fade": 0.3,
+  "gain": 0.9
+ },
+ "skid0": {
+  "src": "freesound:76804",
+  "t0": 7.8,
+  "t1": 9.3,
+  "loop": true,
+  "gain": 0.85
+ },
+ "skid1": {
+  "src": "freesound:71739",
+  "t0": 11.0,
+  "t1": 13.5,
+  "loop": true,
+  "gain": 0.85
+ },
+ "skid2": {
+  "src": "freesound:850041",
+  "t0": 1.0,
+  "t1": 4.0,
+  "loop": true,
+  "gain": 0.85
+ },
+ "whistle": {
+  "src": "freesound:181165",
+  "t0": 10.2,
+  "t1": 11.8,
+  "loop": true,
+  "gain": 0.85
+ },
+ "spray": {
+  "src": "freesound:381698",
+  "t0": 5.0,
+  "t1": 8.0,
+  "loop": true,
+  "gain": 0.85
+ },
+ "amb_sea": {
+  "src": "freesound:824105",
+  "t0": 36.0,
+  "t1": 64.0,
+  "loop": true,
+  "gain": 0.8,
+  "sprite": "amb"
+ },
+ "amb_harbour": {
+  "src": "freesound:712282",
+  "t0": 117.0,
+  "t1": 145.0,
+  "loop": true,
+  "gain": 0.8,
+  "sprite": "amb"
+ },
+ "amb_forest": {
+  "src": "freesound:776136",
+  "t0": 0.0,
+  "t1": 20.0,
+  "loop": true,
+  "gain": 0.8,
+  "sprite": "amb"
+ },
+ "amb_birds": {
+  "src": "freesound:381543",
+  "t0": 12.0,
+  "t1": 40.0,
+  "loop": true,
+  "gain": 0.8,
+  "sprite": "amb"
+ },
+ "amb_wind": {
+  "src": "freesound:463551",
+  "t0": 21.0,
+  "t1": 49.0,
+  "loop": true,
+  "gain": 0.8,
+  "sprite": "amb"
+ },
+ "amb_city": {
+  "src": "freesound:631479",
+  "t0": 140.0,
+  "t1": 168.0,
+  "loop": true,
+  "gain": 0.8,
+  "sprite": "amb"
+ }
 }

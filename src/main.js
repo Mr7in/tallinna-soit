@@ -114,7 +114,7 @@ const S = {
 	rims: store.get( 'rims', {} ),
 	exhaust: store.get( 'exhaust', 0 ),
 	// engine sound (Dec 2026): 'synth' (the physical model, default) or 'rec' (the recorded loops)
-	engsnd: store.get( 'engsnd', 'synth' ),
+	engsnd: store.get( 'engsnd2', 'rec' ),
 	tacho: store.get( 'tacho', 0 ),
 	// phones are often 90 / 120 Hz screens that cannot hold that rate: 64 FPS there means frames of 8, 16 and 25 ms in
 	// turn, which reads as stutter. A steady 60 by default (fpsv: moved every phone onto it once).
@@ -383,7 +383,7 @@ const facades = new Facades( world );
 roads.names.renderer = renderer; // new street name plates are sent to the card piece by piece
 const STREAMED = [ world.group, roads.group, facades.group ]; // groups whose children come and go with the map
 roads.names.facades = facades;
-roads.onPropFall = p => { audio.bang( p.type === 3 ? 0.8 : 0.35 ); rumble( 0.6, 0.4, 120 ); };
+roads.onPropFall = p => { audio.bang( p.type === 3 ? 0.8 : 0.45, p.type === 3 ? 'glass' : p.type === 5 || ( p.type >= 7 && p.type <= 11 ) ? 'wood' : p.type === 6 ? 'plastic' : 'metal' ); rumble( 0.6, 0.4, 120 ); };
 const skids = new Skids( scene );
 // ruts: torn turf on grass (dark earth), lighter scuffs on gravel and sand
 const ruts = new Skids( scene, [ 0.07, 0.055, 0.035 ], 0.13 ), ruts2 = new Skids( scene, [ 0.25, 0.21, 0.16 ], 0.13 );
@@ -660,7 +660,7 @@ const OPTS = {
 	fps: { label: 'Kaadrilimiit', values: [ 0, 120, 60 ], names: [ 'Piiramata', '120', '60' ], get: () => S.fps, set: v => { S.fps = v; store.set( 'fps', v ); } },
 	// Auto: the governor (quality.js) moves the tier to hold 60 FPS; the row shows the tier in use ("Auto · Madal")
 	detail: { label: 'Graafika', values: [ 'auto', 0, 1, 2, 3, 4 ], get names() { return [ t( 'Auto' ) + ' · ' + t( TIER_NAMES[ S.detail ] ), ...TIER_NAMES ]; }, get: () => S.gfx, set: v => { S.gfx = v; store.set( 'gfx', v ); governor.cap = 0; governor.trial = null; if ( v !== 'auto' ) setTier( v, 'hand' ); else { const k = store.get( 'gfxtier', null ); setTier( TIERS[ k ] ? k : guessTier( GPU, isTouch ), 'hand' ); governor.settle( 2 ); } } },
-	engsnd: { label: 'Mootorihääl', values: [ 'synth', 'rec' ], names: [ 'Süntees', 'Salvestis' ], get: () => S.engsnd, set: v => { S.engsnd = v; store.set( 'engsnd', v ); } },
+	engsnd: { label: 'Mootorihääl', values: [ 'rec', 'synth' ], names: [ 'Salvestis', 'Süntees' ], get: () => S.engsnd, set: v => { S.engsnd = v; store.set( 'engsnd2', v ); } },
 	sfx: { label: 'Mänguheli', values: [ 0, 0.25, 0.5, 0.75, 1 ], names: [ 'Väljas', '25%', '50%', '75%', '100%' ], get: () => S.sfx, set: v => { S.sfx = v; store.set( 'sfx', v ); audio.unlock(); audio.sfxLevel(); } },
 	music: { label: 'Muusika', values: [ 0, 0.25, 0.5, 0.75, 1 ], names: [ 'Väljas', '25%', '50%', '75%', '100%' ], get: () => S.music, set: v => { S.music = v; store.set( 'music', v ); audio.unlock(); audio.musicLevel(); } },
 };
@@ -2398,7 +2398,12 @@ const audio = {
 			this.lp = ctx.createBiquadFilter();
 			this.lp.type = 'lowpass';
 			this.lp.frequency.value = 4000;
-			this.lp.connect( this.master );
+			// the car's own sounds (engine, tyres, pops, turbo) share one bus: it feeds the master and the wall reflections
+			this.carBus = ctx.createGain();
+			this.lp.connect( this.carBus ); this.carBus.connect( this.master );
+			this.space( ctx );
+			// ambience has its own level under the effects (sea, harbour, forest, birds, wind, city; gulls as one-shots)
+			this.ambG = ctx.createGain(); this.ambG.gain.value = 0; this.ambG.connect( this.master );
 			this.o1 = ctx.createOscillator(); this.o1.type = 'sawtooth';
 			this.syn = ctx.createGain(); this.syn.gain.value = 0;
 			const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700;
@@ -2416,12 +2421,20 @@ const audio = {
 			// tyre roar and wind: they grow with speed and give the sense of going fast; a rumble on cobbles and gravel
 			const mk = ( type, f, q ) => { const src = ctx.createBufferSource(); src.buffer = nb; src.loop = true; const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = ctx.createGain(); g.gain.value = 0; src.connect( fl ).connect( g ).connect( this.master ); src.start( 0, Math.random() ); return { fl, g }; };
 			this.roar = mk( 'lowpass', 220, 0.6 ); this.rough = mk( 'lowpass', 120, 1.2 );
+			// the recorded engine, read in phase-locked grains (public/grain-worklet.js): no audible loop
+			if ( ctx.audioWorklet && typeof AudioWorkletNode === 'function' ) ctx.audioWorklet.addModule( './grain-worklet.js' ).then( () => {
+
+				this.grain = new AudioWorkletNode( ctx, 'tr-grain', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [ 1 ] } );
+				this.grain.connect( this.lp );
+				if ( this.car ) { const id = this.car.id; this.car = null; this.setCar( id ); }
+
+			} ).catch( () => {} );
 			// the engine voice: a physical model in an AudioWorklet (public/engine-worklet.js, voices in src/engine-voices.js)
 			if ( ctx.audioWorklet && typeof AudioWorkletNode === 'function' ) ctx.audioWorklet.addModule( './engine-worklet.js' ).then( () => {
 
 				this.voice = new AudioWorkletNode( ctx, 'tr-engine', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [ 1 ] } );
 				this.voiceG = ctx.createGain(); this.voiceG.gain.value = 0;
-				this.voice.connect( this.voiceG ).connect( this.master );
+				this.voice.connect( this.voiceG ).connect( this.carBus );
 				this.voiceCar = null; this.voiceCfg( S.car );
 
 			} ).catch( () => {} );
@@ -2594,7 +2607,13 @@ const audio = {
 
 		this.setCar( S.car );
 		const loop = ( n, g ) => { const src = this.ctx.createBufferSource(); src.buffer = this.bufs[ n ]; src.loop = true; src.connect( g ).connect( this.master ); src.start( 0, Math.random() * src.buffer.duration ); return src; };
-		if ( this.bufs.skid ) { this.skid = this.ctx.createGain(); this.skid.gain.value = 0; this.skidSrc = loop( 'skid', this.skid ); }
+		// tyres: three squeal recordings; each new slide picks another one and starts it somewhere else
+		this.skid = this.ctx.createGain(); this.skid.gain.value = 0; this.skid.connect( this.carBus );
+		this.skidOn = false; this.skidSrc = null;
+		// turbo: a recorded compressor whistle, pitched with the boost
+		if ( this.bufs.whistle ) { this.whG = this.ctx.createGain(); this.whG.gain.value = 0; const s = this.ctx.createBufferSource(); s.buffer = this.bufs.whistle; s.loop = true; s.connect( this.whG ).connect( this.carBus ); s.start(); this.whSrc = s; }
+		if ( this.bufs.spray ) { this.spray = this.ctx.createGain(); this.spray.gain.value = 0; loop( 'spray', this.spray ); }
+		this.loadAmb();
 		if ( this.bufs.gravel ) { this.gravel = this.ctx.createGain(); this.gravel.gain.value = 0; this.gravelSrc = loop( 'gravel', this.gravel ); }
 
 	},
@@ -2608,15 +2627,20 @@ const audio = {
 		if ( ! e.bufs ) { try { const buf = await this.sprite( e.file ); e.bufs = e.loops.map( m => this.slice( buf, m, e.sr ) ); } catch { return; } }
 		if ( this.want !== id ) return; // the player picked another car while this one loaded
 		const t = this.ctx.currentTime;
-		if ( this.car ) for ( const l of this.car.loops ) { l.g.gain.setTargetAtTime( 0, t, 0.05 ); l.src.stop( t + 0.4 ); }
+		if ( this.car ) for ( const l of this.car.loops ) if ( l.src ) { l.g.gain.setTargetAtTime( 0, t, 0.05 ); l.src.stop( t + 0.4 ); }
+		// with the grain player (public/grain-worklet.js) the loops are read in phase-locked grains, never in the same order;
+		// without it (old browsers) each loop plays as a plain looping buffer
+		const grain = !! this.grain;
 		const loops = e.loops.map( ( m, i ) => {
 
+			if ( grain ) return { ...m, i, w: 0 };
 			const src = this.ctx.createBufferSource(); src.buffer = e.bufs[ i ]; src.loop = true;
 			const g = this.ctx.createGain(); g.gain.value = 0;
 			src.connect( g ).connect( this.lp ); src.start( t, Math.random() * src.buffer.duration );
-			return { ...m, src, g, w: 0 };
+			return { ...m, i, src, g, w: 0 };
 
 		} );
+		if ( grain ) this.grain.port.postMessage( { loops: e.loops.map( ( m, i ) => ( { f: m.f, data: e.bufs[ i ].getChannelData( 0 ).slice() } ) ) } );
 		const set = k => loops.filter( l => l.kind === k || l.kind === 'idle' ).sort( ( a, b ) => a.f - b.f );
 		const on = set( 'on' ), off = set( 'off' );
 		this.car = { id, e, loops, on, off, offTop: off[ off.length - 1 ].f };
@@ -2672,10 +2696,16 @@ const audio = {
 			// load: an engine pulling hard sounds fuller and brighter than one revving free with the clutch in
 			const ld = Math.max( 0, Math.min( 1, vehicle.load ?? m ) );
 			const vol = ( 0.3 + m * 0.3 + ld * 0.14 ) * mute * ( this.exhaust ? 1.3 : 1 ) * ( this.synthOn() ? 0 : 1 );
-			for ( const l of c.loops ) {
+			if ( c.loops[ 0 ].src ) for ( const l of c.loops ) {
 
 				l.g.gain.setTargetAtTime( l.w * vol, t, 0.035 );
 				l.src.playbackRate.setTargetAtTime( Math.max( 0.4, Math.min( 2.6, fT / l.f ) ), t, 0.025 );
+
+			} else if ( this.grain ) {
+
+				const mix = this.mixBuf || ( this.mixBuf = [] ); mix.length = c.loops.length * 2;
+				for ( const l of c.loops ) { mix[ l.i * 2 ] = l.w * vol; mix[ l.i * 2 + 1 ] = Math.max( 0.4, Math.min( 2.6, fT / l.f ) ); }
+				this.grain.port.postMessage( { mix } );
 
 			}
 
@@ -2689,17 +2719,180 @@ const audio = {
 		}
 
 		if ( this.voice ) this.voiceSet( rpm, throttle, mute );
-		if ( this.skid ) this.skid.gain.setTargetAtTime( Math.min( 0.5, slide * Math.min( 1, speed / 5 ) * 0.55 ) * mute, t, 0.06 );
-		if ( this.skidSrc ) this.skidSrc.playbackRate.setTargetAtTime( 0.85 + Math.min( 1, slide ) * 0.2 + Math.min( 1, speed / 40 ) * 0.1, t, 0.1 );
+		if ( this.skid ) {
+
+			const sk = Math.min( 0.5, slide * Math.min( 1, speed / 5 ) * 0.55 ) * mute, on = sk > 0.04;
+			if ( on && ! this.skidOn ) {
+
+				// a new slide: another squeal recording, from another place in it
+				const k = this.take( 'skid' );
+				if ( k ) {
+
+					if ( this.skidSrc ) { const old = this.skidSrc; old.g.gain.setTargetAtTime( 0, t, 0.08 ); old.stop( t + 0.5 ); }
+					const src = this.ctx.createBufferSource(), g = this.ctx.createGain(); src.buffer = this.bufs[ k ]; src.loop = true; g.gain.value = 1;
+					src.connect( g ).connect( this.skid ); src.start( t, Math.random() * src.buffer.duration ); src.g = g; src.base = 0.92 + Math.random() * 0.16;
+					this.skidSrc = src;
+
+				}
+
+			}
+			this.skidOn = sk > 0.02 ? true : sk < 0.01 ? false : this.skidOn;
+			this.skid.gain.setTargetAtTime( sk, t, 0.06 );
+			if ( this.skidSrc ) this.skidSrc.playbackRate.setTargetAtTime( this.skidSrc.base * ( 0.88 + Math.min( 1, slide ) * 0.2 + Math.min( 1, speed / 40 ) * 0.1 ), t, 0.1 );
+
+		}
+		if ( this.whG ) {
+
+			const b = vehicle.spec && vehicle.spec.turbo && ! this.synthOn() ? Math.max( 0, Math.min( 1, boost ) ) : 0;
+			this.whG.gain.setTargetAtTime( b * b * ( 0.25 + 0.75 * Math.min( 1, throttle ) ) * 0.16 * mute, t, 0.08 );
+			this.whSrc.playbackRate.setTargetAtTime( 0.55 + 0.6 * b + rpm / 40000, t, 0.12 );
+
+		}
 		if ( this.tw ) {
 
-			const b = boost * mute * ( this.synthOn() ? 0 : 1 );
+			const b = boost * mute * 0; // the old sine whistle stays silent: a recorded whistle (whG) or the engine voice does it
 			this.tw.frequency.setTargetAtTime( 1700 + b * 4200 + rpm * 0.15, t, 0.08 );
 			this.twG.gain.setTargetAtTime( b * b * 0.035 * ( 0.3 + throttle * 0.7 ), t, 0.08 );
 			this.twBp.frequency.setTargetAtTime( 2200 + b * 3000, t, 0.1 );
 			this.twN.gain.setTargetAtTime( b * 0.05 * throttle, t, 0.08 );
 
 		}
+
+	},
+	// ---- variation: every effect has several takes (name0, name1, ...); never the same take twice in a row, and each
+	// play a little higher or lower and louder or softer, as a real event never repeats exactly ----
+	takes( g ) { const c = this.takeC || ( this.takeC = {} ); return c[ g ] || ( c[ g ] = Object.keys( this.bufs ).filter( k => k.startsWith( g ) && /^\d+$/.test( k.slice( g.length ) ) ) ); },
+	take( g ) {
+
+		const L = this.takes( g ); if ( ! L.length ) return null;
+		const last = ( this.lastTake || ( this.lastTake = {} ) )[ g ];
+		let k; do k = L[ Math.floor( Math.random() * L.length ) ]; while ( L.length > 1 && k === last );
+		this.lastTake[ g ] = k; return k;
+
+	},
+	// play one take of a group: vol, pitch spread (+-), pan (-1..1), the bus (car sounds go through the reflections)
+	vary( g, vol = 1, spread = 0.06, o = {} ) {
+
+		if ( ! this.ctx || this.muted ) return null;
+		const k = this.take( g ); if ( ! k ) return null;
+		const c = this.ctx, src = c.createBufferSource(); src.buffer = this.bufs[ k ];
+		src.playbackRate.value = ( o.rate || 1 ) * ( 1 + ( Math.random() * 2 - 1 ) * spread );
+		const gn = c.createGain(); gn.gain.value = vol * ( 0.85 + Math.random() * 0.3 );
+		let n = src.connect( gn );
+		if ( o.lp ) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.lp; n = n.connect( f ); }
+		if ( o.pan && c.createStereoPanner ) { const p = c.createStereoPanner(); p.pan.value = o.pan; n = n.connect( p ); }
+		n.connect( o.bus || this.carBus || this.master ); src.start( c.currentTime + ( o.delay || 0 ) );
+		return src;
+
+	},
+	// ---- space: what the car's sound does around it. Walls beside the car send it back (one early reflection a side,
+	// delayed by the distance there and back, duller and quieter the further away), a tunnel or a deck overhead rings
+	// (a short reverb), a street between buildings a little ----
+	space( ctx ) {
+
+		const side = pan => { const d = ctx.createDelay( 0.3 ), g = ctx.createGain(), f = ctx.createBiquadFilter(); g.gain.value = 0; f.type = 'lowpass'; f.frequency.value = 3200;
+			let n = this.carBus.connect( d ).connect( f ).connect( g );
+			if ( ctx.createStereoPanner ) { const p = ctx.createStereoPanner(); p.pan.value = pan; n = n.connect( p ); }
+			n.connect( this.master ); return { d, g, f }; };
+		this.refl = [ side( - 0.85 ), side( 0.85 ) ];
+		// a reverb made on the spot: decaying noise, a little different each side
+		const len = Math.floor( ctx.sampleRate * 1.8 ), ir = ctx.createBuffer( 2, len, ctx.sampleRate );
+		for ( let ch = 0; ch < 2; ch ++ ) { const d = ir.getChannelData( ch ); for ( let i = 0; i < len; i ++ ) d[ i ] = ( Math.random() * 2 - 1 ) * Math.pow( 1 - i / len, 3.2 ) * ( i < 200 ? i / 200 : 1 ); }
+		this.verb = ctx.createConvolver(); this.verb.buffer = ir;
+		this.verbG = ctx.createGain(); this.verbG.gain.value = 0;
+		this.carBus.connect( this.verbG ).connect( this.verb ).connect( this.master );
+		this.spaceT = 0; this.envT = 0; this.env = { sea: 0, forest: 0, built: 0, open: 1 };
+
+	},
+	// called every frame from the loop with the car's place: the reflections, the reverb and the ambience follow it
+	around( dt, p, yaw, speed, quiet ) {
+
+		if ( ! this.ctx || ! this.refl ) return;
+		const t = this.ctx.currentTime;
+		this.spaceT -= dt;
+		if ( this.spaceT <= 0 && world.ready ) {
+
+			this.spaceT = 0.15;
+			const rx = Math.cos( yaw ), rz = - Math.sin( yaw ), o = new THREE.Vector3( p.x, p.y + 1.2, p.z ), dir = new THREE.Vector3();
+			let walls = 0;
+			[ - 1, 1 ].forEach( ( sd, i ) => {
+
+				dir.set( rx * sd, 0, rz * sd );
+				const h = world.raycast( o, dir, 28 ), R = this.refl[ i ];
+				if ( h ) {
+
+					const d = Math.max( 1.5, h.distance ); walls ++;
+					R.d.delayTime.setTargetAtTime( 2 * d / 343, t, 0.08 );
+					R.g.gain.setTargetAtTime( quiet ? 0 : 0.42 * Math.pow( 1 - d / 28, 1.5 ), t, 0.1 );
+					R.f.frequency.setTargetAtTime( 4500 - d * 90, t, 0.1 );
+
+				} else R.g.gain.setTargetAtTime( 0, t, 0.2 );
+
+			} );
+			const ceil = roads.ceiling( p.x, p.z, p.y ) < p.y + 12;
+			this.verbG.gain.setTargetAtTime( quiet ? 0 : ceil ? 0.55 : walls === 2 ? 0.1 : 0.02, t, 0.25 );
+			this.env.built += ( walls / 2 - this.env.built ) * 0.15;
+			this.inTunnel = ceil;
+
+		}
+		this.ambience( dt, p, speed, quiet );
+		if ( this.spray ) this.spray.gain.setTargetAtTime( sink.on && ! quiet ? 0.55 * Math.max( 0, 1 - sink.t / 2.5 ) : 0, t, 0.1 );
+
+	},
+	// ---- ambience: sampled from where the car is twice a second: water around (sea, harbour), trees around (forest,
+	// birds, wind in the leaves), buildings around (the city's distant hum). Gulls are single calls from random sides ----
+	ambience( dt, p, speed, quiet ) {
+
+		const A = this.amb; if ( ! A ) return;
+		const t = this.ctx.currentTime, E = this.env;
+		this.envT -= dt;
+		if ( this.envT <= 0 ) {
+
+			this.envT = 0.5;
+			let w = 0, n = 0;
+			for ( const r of [ 50, 140 ] ) for ( let k = 0; k < 12; k ++ ) { const a = k / 12 * 6.2832; n ++; if ( roads.waterLevel( p.x + Math.cos( a ) * r, p.z + Math.sin( a ) * r ) !== null ) w ++; }
+			let tr = 0; for ( const o of world.treesNear( p.x, p.z, 45 ) ) if ( o.c !== undefined ) tr ++;
+			E.sea += ( w / n - E.sea ) * 0.4; E.forest += ( Math.min( 1, tr / 35 ) - E.forest ) * 0.4;
+
+		}
+		const on = quiet || this.inTunnel ? 0 : 1, sea = Math.min( 1, E.sea * 2.2 ), fo = E.forest, city = Math.max( 0, 1 - sea - fo ) * ( 0.4 + 0.6 * E.built );
+		const lv = { amb_sea: sea * 0.55, amb_harbour: sea * E.built * 0.6, amb_forest: fo * 0.6, amb_birds: ( 0.12 + 0.5 * fo ) * ( 1 - sea * 0.5 ), amb_wind: 0.12 + 0.35 * fo + 0.15 * sea, amb_city: city * 0.4 };
+		for ( const k in A ) A[ k ].g.gain.setTargetAtTime( ( lv[ k ] || 0 ) * on, t, 1.2 );
+		this.ambG.gain.setTargetAtTime( 0.8 * S.sfx * ( 1 - Math.min( 0.5, speed / 80 ) ), t, 0.5 );
+		// gulls by the water, from a random side and distance, never on a beat
+		this.gullT = ( this.gullT ?? 3 ) - dt;
+		if ( this.gullT <= 0 ) {
+
+			this.gullT = 2.5 + Math.random() * 7;
+			if ( on && sea > 0.15 && Math.random() < 0.3 + sea * 0.6 ) {
+
+				const far = Math.random();
+				this.vary( 'gull', ( 0.35 + 0.5 * sea ) * ( 1 - 0.7 * far ), 0.1, { pan: Math.random() * 1.6 - 0.8, lp: 9000 - 6500 * far, bus: this.ambG } );
+				if ( Math.random() < 0.35 ) this.vary( 'gull', 0.25 * sea * ( 1 - far ), 0.1, { pan: Math.random() * 1.6 - 0.8, lp: 7000, bus: this.ambG, delay: 0.25 + Math.random() * 0.6 } );
+
+			}
+
+		}
+
+	},
+	async loadAmb() {
+
+		if ( this.amb || this.ambLoading || ! this.am || ! this.am.amb ) return;
+		this.ambLoading = true;
+		try {
+
+			const a = this.am.amb, buf = await this.sprite( a.file ), out = {};
+			for ( const [ n, m ] of Object.entries( a.seg ) ) {
+
+				const b = this.slice( buf, m, a.sr ), src = this.ctx.createBufferSource(), g = this.ctx.createGain();
+				src.buffer = b; src.loop = true; g.gain.value = 0;
+				src.connect( g ).connect( this.ambG ); src.start( 0, Math.random() * b.duration );
+				out[ n ] = { src, g };
+
+			}
+			this.amb = out;
+
+		} catch { this.ambLoading = false; }
 
 	},
 	// the synthesised engine (default) or the recorded loops (S.engsnd = 'rec')
@@ -2737,16 +2930,18 @@ const audio = {
 		src.start( t, Math.random() * 0.5 ); src.stop( t + dur + 0.05 );
 
 	},
-	splash() { if ( this.bufs.splash ) return this.play( 'splash', 0.8 ); this.noise( 0.9, 'lowpass', 1800, 300, 0.7, 0.5 ); this.noise( 0.5, 'bandpass', 900, 250, 1.0, 0.35, 0.12 ); },
+	splash() { if ( this.vary( 'splash', 0.85, 0.08 ) ) return; this.noise( 0.9, 'lowpass', 1800, 300, 0.7, 0.5 ); this.noise( 0.5, 'bandpass', 900, 250, 1.0, 0.35, 0.12 ); },
 	shift( k ) { if ( this.bufs.shift ) return this.play( 'shift', 0.35 * k, 0.9 + Math.random() * 0.2 ); this.clack( k ); },
 	clack( k ) { this.noise( 0.07, 'bandpass', 900, 400, 1.6, 0.22 * k ); },
-	bov( k ) { if ( this.voiceEv( 'bov', k ) ) return; this.noise( 0.35 + k * 0.25, 'bandpass', 4200, 1400, 1.2, 0.22 * k ); this.noise( 0.12, 'highpass', 6000, 3000, 0.7, 0.08 * k ); },
+	bov( k ) { if ( this.voiceEv( 'bov', k ) ) return; if ( this.vary( 'bov', 0.35 + 0.45 * k, 0.07 ) ) return; this.noise( 0.35 + k * 0.25, 'bandpass', 4200, 1400, 1.2, 0.22 * k ); this.noise( 0.12, 'highpass', 6000, 3000, 0.7, 0.08 * k ); },
 	pop( k ) {
 
 		if ( ! this.ctx || this.muted ) return;
 		if ( this.voiceEv( 'pop', k ) ) return;
-		const pops = this.am ? this.am.pops.filter( n => this.bufs[ n ] ) : [];
-		if ( pops.length ) return this.play( pops[ Math.floor( Math.random() * pops.length ) ], 0.25 + k * 0.35, 0.85 + Math.random() * 0.35 );
+		// a rally car with anti-lag now and then bangs; everything else pops and crackles
+		const v = voiceFor( S.car, vehicle.spec || {} );
+		if ( v.als && Math.random() < 0.25 * v.als && this.vary( 'bang', 0.35 + 0.35 * k, 0.1 ) ) return;
+		if ( this.vary( 'pop', 0.3 + k * 0.4, 0.12 ) ) return;
 		const c = this.ctx, t = c.currentTime;
 		const o = c.createOscillator(); o.type = 'triangle';
 		o.frequency.setValueAtTime( 110 + Math.random() * 40, t ); o.frequency.exponentialRampToValueAtTime( 45, t + 0.09 );
@@ -2764,9 +2959,15 @@ const audio = {
 		src.connect( g ).connect( this.master ); src.start();
 
 	},
-	bang( s ) {
+	// a hit: the body of the crash by its strength, and on top what was hit (metal pole, glass, wood, plastic)
+	bang( s, kind = 'wall' ) {
 
 		if ( ! this.ctx || this.muted ) return;
+		const mat = { metal: 'metal', rail: 'metal', glass: 'glass', wood: 'wood', tree: 'wood', plastic: 'plastic' }[ kind ];
+		const body = s < 0.45 ? 'bump' : 'crash';
+		const a = kind === 'plastic' && s < 0.5 ? null : this.vary( body, Math.min( 1, 0.3 + s * 0.8 ), 0.08 );
+		const b = mat ? this.vary( mat, Math.min( 1, 0.35 + s * 0.7 ) * ( kind === 'tree' ? 0.7 : 1 ), 0.08, { delay: 0.01 } ) : null;
+		if ( a || b ) return;
 		const have = [ 0, 1 ].map( i => ( s < 0.45 ? 'bump' : 'crash' ) + i ).filter( n => this.bufs[ n ] );
 		const real = have[ Math.floor( Math.random() * have.length ) ];
 		if ( real ) return this.play( real, Math.min( 1, 0.35 + s * 0.8 ), 0.92 + Math.random() * 0.16 );
@@ -4394,12 +4595,13 @@ function loop( now ) {
 	car.shadow.rotation.z = vehicle.yaw;
 	car.shadow.material.opacity = 0.7 * Math.max( 0, 1 - ( vehicle.pos.y - gy - 0.6 ) / 6 );
 
-	if ( vehicle.impact > 0.15 && ! lastBang ) { audio.bang( vehicle.impact ); rumble( vehicle.impact, vehicle.impact, 160 ); }
+	if ( vehicle.impact > 0.15 && ! lastBang ) { audio.bang( vehicle.impact, vehicle.hitKind ); rumble( vehicle.impact, vehicle.impact, 160 ); }
 	lastBang = vehicle.impact > 0.15;
 	vehicle.impact *= Math.exp( - dt * 6 );
 	// what the tyres sound like: wheelspin and lock-up, and the slide angle of a drift
 	const slide = Math.max( Math.min( 1, Math.abs( vehicle.slide ) * 2 ) * ( vehicle.wheels.some( w => w.contact ) ? 1 : 0 ), ...vehicle.wheels.map( w => w.contact ? w.slide : 0 ) );
 	audio.update( vehicle.rpm, vehicle.throttle, slide, Math.abs( vehicle.speed ), vehicle.boost, inMenu || !! game.cine, vehicle.wheels[ 2 ].contact ? vehicle.wheels[ 2 ].surf : 1 );
+	audio.around( dt, vehicle.pos, vehicle.yaw, Math.abs( vehicle.speed ), inMenu || paused || audio.muted );
 	{ const rev = vehicle.gear === - 1; car.setBrake( inMenu ? 0 : rev ? ctl.throttle : ctl.brake ); car.setReverse( ! inMenu && rev ? 1 : 0 ); }
 	for ( const [ kind, k ] of vehicle.events ) {
 

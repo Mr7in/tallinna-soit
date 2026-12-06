@@ -21,11 +21,12 @@ def source(key, sources):
     return load(fetch(s['url'], os.path.join(CACHE, key.replace(':', '-') + ext)))
 
 
-def fx_segments(sources):
+def fx_segments(sources, sprite='fx'):
     spec = {k: v for k, v in jload(os.path.join(HERE, 'fx.json')).items() if not k.startswith('_')}
     segs = []
     X = int(XFADE * SR)
     for name, c in spec.items():
+        if c.get('sprite', 'fx') != sprite: continue
         x = source(c['src'], sources)
         a = int(c.get('t0', 0) * SR); b = int(c['t1'] * SR) if 't1' in c else len(x)
         if c.get('loop'):
@@ -51,7 +52,7 @@ def engine_segments(cid, e):
 
 def credits(sources, used):
     lines = ['<!-- sounds:start (written by scripts/audio/pack.py) -->',
-             '- Sound effects and engines found through Openverse (https://openverse.org):']
+             '- Sound effects and engines found through Openverse (https://openverse.org), Freesound and Wikimedia Commons:']
     for k in sorted(used):
         s = sources.get(k)
         if s: lines.append(f"  - \"{s['title']}\" by {s['creator']} ({s['license']}), {s['page']}")
@@ -71,7 +72,8 @@ if __name__ == '__main__':
         if not old.endswith('.json'): os.remove(old)
     used = {c['src'] for k, c in jload(os.path.join(HERE, 'fx.json')).items() if not k.startswith('_') and c['src'] in sources}
     fx = write_sprite('fx', fx_segments(sources), 96)
-    out = dict(fx=dict(file='fx.mp3', sr=SR, seg=fx), pops=[k for k in fx if k.startswith('pop')], engines={})
+    amb = write_sprite('amb', fx_segments(sources, 'amb'), 64)  # ambience: long loops, its own file, loaded after the start
+    out = dict(fx=dict(file='fx.mp3', sr=SR, seg=fx), amb=dict(file='amb.mp3', sr=SR, seg=amb), pops=[k for k in fx if k.startswith('pop')], engines={})
     for cid, e in engines.items():
         if 'like' in e: continue
         idx = write_sprite('engine-' + cid, engine_segments(cid, e), 112)
