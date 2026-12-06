@@ -392,8 +392,8 @@ roads.parked.skip = isMeetLot;
 const warmUp = root => { renderer.setRenderTarget( lite ? null : lookRT ); let p; try { p = renderer.compileAsync( root, camera, scene ); } catch { p = Promise.resolve(); } renderer.setRenderTarget( null ); return p; };
 const cityCars = new CityCars( roads.parked, scene, c => setEnv( c, envTex, 0.9 ), c => warmUp( c.root ) ); // the game's own cars among the parked ones
 const tabasalu = new Tabasalu( world, scene, c => setEnv( c, envTex, 0.9 ) );
-const lauluvaljak = new Lauluvaljak( world, scene ); // the song stage, its arch and tower, and the circuit round them
-world.treeClear = songGroundsClear; roads.clearAt = songGroundsClear; // no trees or street furniture on that circuit's asphalt
+const lauluvaljak = new Lauluvaljak( world, scene ); // the song stage, its arch and the fire tower
+world.treeClear = songGroundsClear; roads.clearAt = songGroundsClear; // no trees or street furniture inside the stage and the towers
 const raceway = new Raceway( world, scene, c => setEnv( c, envTex, 0.9 ), c => warmUp( c.root ) ); // the street circuits dressed as race tracks
 airport.vehicle = vehicle;
 vanasadam.vehicle = vehicle;
@@ -4056,7 +4056,6 @@ async function boot() {
 	if ( game.data ) {
 
 		// Tabasalu karting circuit: the circuit joins the list (with the other circuits, ahead of the gymkhana courses), the kerbs, cones and the paddock are built when you get near
-		game.data.tracks.push( lauluvaljak.track() ); // Lauluväljaku ring: with the city circuits, ahead of the kart track
 		game.data.tracks.push( tabasalu.track() );
 		game.data.tracks.push( ...gymkhanaTracks( ( x, z ) => world.height( x, z ) ), ...sadamTracks( ( x, z ) => world.height( x, z ) ) );
 		game.data.zones.push( ...ZONES );

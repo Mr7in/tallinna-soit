@@ -137,5 +137,7 @@ for ( const T of R ) {
 // circuits laid by hand (`by`: linnaring.py) are not ours to rebuild: they stay, run their own script after a new map
 const OUT = new URL( '../../src/tracks-data.json', import.meta.url );
 let kept = [];
-try { kept = JSON.parse( readFileSync( OUT, 'utf8' ) ).filter( t => t.by && ! res.some( x => x.id === t.id ) ); } catch {}
+// ONLY=id,id (as route.py): only those were routed now, every other entry stays as it is
+const ONLY = process.env.ONLY;
+try { kept = JSON.parse( readFileSync( OUT, 'utf8' ) ).filter( t => ( t.by || ONLY ) && ! res.some( x => x.id === t.id ) ); } catch {}
 writeFileSync( OUT, JSON.stringify( [ ...kept, ...res ] ) );

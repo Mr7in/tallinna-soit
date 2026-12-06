@@ -1,8 +1,7 @@
-# Tallinna lauluväljak (Song Festival Grounds): the song stage, its arch and legs, the fire tower and the circuit around them.
+# Tallinna lauluväljak (Song Festival Grounds): the song stage, its arch and legs, the fire tower.
 # Measured, not guessed: the shell's top is the 1 m lidar surface model (Maa- ja Ruumiamet geoportal `ndsm_abs_1m_geotiff`,
-# sheets 589545, 590545, 589546, 590546), the outlines are OpenStreetMap's (stage way 779419887, tower 551329613), the lap is laid
-# by hand over the 2023 10 cm orthophoto (sheets 589545, 590545, 589546) and the lidar's tall objects (trees, the stage, the
-# tower, the stair tower at the south foot of the arch).
+# sheets 589545, 590545, 589546, 590546), the outlines are OpenStreetMap's (stage way 779419887, tower 551329613).
+# (The hand-laid circuit round the field was removed on 6 Dec 2026: circuits use only roads that really exist.)
 #   python3 scripts/lauluvaljak/build.py <folder with the four DSM sheets as NNNEEE.tif>
 # Writes src/lauluvaljak-data.json. Heights are stored above the ground under them (the ground filled in under the stage from
 # the open ground around it), so the game lays them on its own terrain: world.height( x, z ) + rel.
@@ -151,46 +150,6 @@ print( 'tower top', round( th, 1 ) )
 gal = [ relAt( x, -960.5 ) for x in range( 3772, 3812 ) ]
 print( 'gallery', [ round( g, 1 ) for g in gal ] )
 
-# ---------- the lap ----------
-LAPC = [ ( 3880, -953 ), ( 3920, -951 ), ( 3945, -946 ), ( 3962, -934 ), ( 3971, -912 ), ( 3973, -880 ), ( 3967, -850 ), ( 3955, -820 ), ( 3938, -801 ), ( 3917, -794 ),
-	( 3895, -793 ), ( 3872, -801 ), ( 3846, -818 ), ( 3818, -834 ), ( 3795, -840 ), ( 3772, -839 ), ( 3750, -844 ), ( 3729, -858 ), ( 3713, -882 ), ( 3708, -912 ),
-	( 3710, -940 ), ( 3722, -964 ), ( 3745, -980 ), ( 3775, -985 ), ( 3805, -986 ), ( 3826, -982 ), ( 3843, -969 ), ( 3858, -957 ) ]
-def catmull( P, step ):
-	P = np.array( P, float ); n = len( P ); out = []
-	for i in range( n ):
-		p0, p1, p2, p3 = P[ i - 1 ], P[ i ], P[ ( i + 1 ) % n ], P[ ( i + 2 ) % n ]
-		for t in np.linspace( 0, 1, 60, endpoint = False ):
-			out.append( 0.5 * ( 2 * p1 + ( - p0 + p2 ) * t + ( 2 * p0 - 5 * p1 + 4 * p2 - p3 ) * t * t + ( - p0 + 3 * p1 - 3 * p2 + p3 ) * t ** 3 ) )
-	out = np.array( out ); seg = np.r_[ 0, np.cumsum( np.hypot( *np.diff( np.r_[ out, out[ : 1 ] ], axis = 0 ).T ) ) ]
-	L = seg[ - 1 ]; s = np.arange( 0, L - step / 2, step ) if True else None
-	s = np.linspace( 0, L, int( round( L / step ) ), endpoint = False )
-	return np.c_[ np.interp( s, seg, np.r_[ out[ :, 0 ], out[ 0, 0 ] ] ), np.interp( s, seg, np.r_[ out[ :, 1 ], out[ 0, 1 ] ] ) ], L
-LAP, LEN = catmull( LAPC, 2.0 )
-n = len( LAP )
-# turn per metre at each point (signed): kerbs and tyre walls go where the lap bends
-hd = np.unwrap( np.arctan2( np.roll( LAP[ :, 1 ], - 1 ) - LAP[ :, 1 ], np.roll( LAP[ :, 0 ], - 1 ) - LAP[ :, 0 ] ) )
-turn = ( np.roll( hd, - 3 ) - np.roll( hd, 3 ) ) / 12.0
-turn = np.where( np.abs( turn ) > 3, 0, turn )
-# gates: the start where the north straight begins, then one on every straight stretch about every 110 m
-straight = np.array( [ max( abs( hd[ ( k + d ) % n ] - hd[ k ] ) for d in range( - 8, 9 ) ) < np.radians( 8 ) for k in range( n ) ] )
-start = min( ( k for k in range( 0, 40 ) if straight[ k ] ), key = lambda k: abs( k - 10 ) )
-gates = [ start ]
-k = start
-while True:
-	k2 = k + 50
-	while k2 < start + n - 25 and not straight[ k2 % n ]: k2 += 1
-	if k2 >= start + n - 25: break
-	gates.append( k2 % n ); k = k2
-print( 'lap', round( LEN ), 'm', n, 'points, gates', gates, 'straight at gates', [ bool( straight[ g ] ) for g in gates ] )
-# the stage's clearance from the lap (centre 4 m from the edge of the track at least 1.5 m)
-for name, poly in ( ( 'shell', SHELL ), ( 'leg S', LEG_S ), ( 'leg N', LEG_N ), ( 'tower', TOWER ) ):
-	pp = np.array( dens( poly + [ poly[ 0 ] ], 0.5 ) )
-	dmin = min( np.hypot( pp[ :, 0 ] - x, pp[ :, 1 ] - z ).min() for x, z in LAP )
-	print( 'lap to', name, round( dmin, 1 ), 'm' )
-sc = np.array( STAIR[ 'c' ] ); su = np.array( STAIR[ 'u' ] ); sv = np.array( [ - su[ 1 ], su[ 0 ] ] )
-dS = min( max( abs( ( np.array( p ) - sc ) @ su ) - STAIR[ 'l' ] / 2, abs( ( np.array( p ) - sc ) @ sv ) - STAIR[ 'w' ] / 2, 0 ) if True else 0 for p in LAP )
-print( 'lap to stair tower (box, outside part)', round( float( min( np.hypot( max( abs( ( np.array( p ) - sc ) @ su ) - STAIR[ 'l' ] / 2, 0 ), max( abs( ( np.array( p ) - sc ) @ sv ) - STAIR[ 'w' ] / 2, 0 ) ) for p in LAP ) ), 1 ), 'm' )
-
 r = lambda v, d = 2: round( float( v ), d )
 data = {
 	'src': 'lidar DSM 1 m (Maa- ja Ruumiamet), OSM ways 779419887 / 551329613, orthophoto 2023; scripts/lauluvaljak/build.py',
@@ -204,7 +163,6 @@ data = {
 	'tower': { 'p': [ [ r( x ), r( z ) ] for x, z in TOWER ], 'h': r( th, 1 ) },
 	'stair': STAIR,
 	'gallery': { 'a': [ 3770.0, -960.2 ], 'b': [ 3813.0, -961.0 ], 'top': r( float( np.median( [ g for g in gal if g > 5 ] ) ), 1 ) },
-	'lap': { 'c': LAPC, 'p': [ [ r( x ), r( z ) ] for x, z in LAP ], 'len': r( LEN, 0 ), 'gates': gates, 'turn': [ r( t, 4 ) for t in turn ] },
 }
 json.dump( data, open( OUT, 'w' ), separators = ( ',', ':' ) )
 print( 'wrote', OUT )

@@ -94,8 +94,11 @@ def lap( via, prefer ):
 	# the lap must also continue legally from its end into its start: check the closing turn
 	return out[ :-1 ], [ W[ s[ 1 ] ][ 'name' ] for s in [] ]
 
+import os
+ONLY = os.environ.get( 'ONLY' ) # ONLY=id,id routes just those circuits (build-tracks.mjs with the same ONLY keeps the rest)
 res = []
 for C in CIRCUITS:
+	if ONLY and C[ 'id' ] not in ONLY.split( ',' ): continue
 	OTHER = C.get( 'k', 2.5 )
 	f, _ = lap( C[ 'via' ], C[ 'prefer' ] )
 	r, _ = lap( C.get( 'rvia' ) or C[ 'via' ][ :1 ] + C[ 'via' ][ 1: ][ ::-1 ], C[ 'prefer' ] )
