@@ -67,11 +67,24 @@ export class Raceway {
 		const by = new Map();
 		const C = ( x, z ) => { const k = Math.floor( x / CELL ) + '_' + Math.floor( z / CELL ); let c = by.get( k ); if ( ! c ) { by.set( k, c = { id, R, x: ( Math.floor( x / CELL ) + 0.5 ) * CELL, z: ( Math.floor( z / CELL ) + 0.5 ) * CELL, state: 0, group: null, at: [ x, z ], it: {} } ); this.clusters.push( c ); } return c; };
 		const put = ( key, x, z, v ) => { const c = C( x, z ); ( c.it[ key ] || ( c.it[ key ] = [] ) ).push( v ); };
-		for ( const k of R.kerbs ) put( 'kerbs', k.p[ 0 ], k.p[ 1 ], k );
-		for ( const key of [ 'tyres', 'fences' ] ) for ( const l of R[ key ] ) put( key, l[ 0 ], l[ 1 ], l );
-		for ( const key of [ 'boards', 'brake', 'posts', 'flags', 'grid', 'tents', 'cars', 'lorries', 'stands' ] ) for ( const v of R[ key ] ) put( key, v[ 0 ], v[ 1 ], v );
-		for ( const p of R.pads ) put( 'pads', p[ 0 ][ 0 ], p[ 0 ][ 1 ], p );
-		if ( R.gantry ) put( 'gantry', R.gantry[ 0 ], R.gantry[ 1 ], R.gantry ); put( 'line', R.line[ 0 ], R.line[ 1 ], R.line );
+		for ( const k of R.kerbs || [] ) put( 'kerbs', k.p[ 0 ], k.p[ 1 ], k );
+		for ( const key of [ 'tyres', 'fences', 'rails', 'tape' ] ) for ( const l of R[ key ] || [] ) {
+
+			// long runs (a forest stage's tape) are cut into the pieces they pass through, sharing the cut point
+			let cur = null, run = null;
+			for ( let i = 0; i < l.length; i += 2 ) {
+
+				const c = C( l[ i ], l[ i + 1 ] );
+				if ( c !== cur ) { if ( run ) run.push( l[ i ], l[ i + 1 ] ); run = [ l[ i ], l[ i + 1 ] ]; ( c.it[ key ] || ( c.it[ key ] = [] ) ).push( run ); cur = c; } else run.push( l[ i ], l[ i + 1 ] );
+
+			}
+
+		}
+
+		for ( const v of R.chev || [] ) put( 'chev', v[ 0 ], v[ 1 ], v );
+		for ( const key of [ 'boards', 'brake', 'posts', 'flags', 'grid', 'tents', 'cars', 'lorries', 'stands' ] ) for ( const v of R[ key ] || [] ) put( key, v[ 0 ], v[ 1 ], v );
+		for ( const p of R.pads || [] ) put( 'pads', p[ 0 ][ 0 ], p[ 0 ][ 1 ], p );
+		if ( R.gantry ) put( 'gantry', R.gantry[ 0 ], R.gantry[ 1 ], R.gantry ); if ( R.line ) put( 'line', R.line[ 0 ], R.line[ 1 ], R.line );
 		// the rubber on the racing line, cut where it passes from one piece to the next (the pieces share that point)
 		const L = R.rubber || []; let run = null, cur = null;
 		for ( let i = 0; i < L.length; i += 4 ) {
@@ -147,6 +160,13 @@ export class Raceway {
 
 				x.fillStyle = t.a; x.fillRect( 0, i * 64, w, 64 ); teamMark( x, t, 44, i * 64 + 32, 50 ); teamMark( x, t, w - 44, i * 64 + 32, 50 );
 				x.fillStyle = t.b; x.font = 'bold 42px Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText( t.name, w / 2, i * 64 + 34, w - 190 );
+
+			} ) ), side: THREE.DoubleSide } ),
+			// curve chevron: white arrows on red, one board per row (0: pointing left, 1: right)
+			chev: new THREE.MeshLambertMaterial( { map: canvasTex( 256, 256, ( x, w ) => [ - 1, 1 ].forEach( ( d, r ) => {
+
+				x.fillStyle = '#c8102e'; x.fillRect( 0, r * 128, w, 128 ); x.fillStyle = '#f6f6f2'; x.fillRect( 0, r * 128, w, 6 ); x.fillRect( 0, r * 128 + 122, w, 6 );
+				for ( const cx of [ 64, 128, 192 ] ) { x.beginPath(); x.moveTo( cx + d * 26, r * 128 + 64 ); x.lineTo( cx - d * 18, r * 128 + 20 ); x.lineTo( cx - d * 34, r * 128 + 20 ); x.lineTo( cx + d * 10, r * 128 + 64 ); x.lineTo( cx - d * 34, r * 128 + 108 ); x.lineTo( cx - d * 18, r * 128 + 108 ); x.closePath(); x.fill(); }
 
 			} ) ), side: THREE.DoubleSide } ),
 			pad: new THREE.MeshLambertMaterial( { map: canvasTex( 256, 256, ( x, s ) => { x.fillStyle = '#8f8a7d'; x.fillRect( 0, 0, s, s ); for ( let i = 0; i < 9000; i ++ ) { const v = ( Math.random() - 0.5 ) * 70; x.fillStyle = v > 0 ? `rgba(255,255,255,${ v / 255 })` : `rgba(0,0,0,${ - v / 255 })`; const r = Math.random() * 2.4 + 0.6; x.fillRect( Math.random() * s, Math.random() * s, r, r ); } }, true ), polygonOffset: true, polygonOffsetFactor: - 1, polygonOffsetUnits: - 4 } ),
@@ -230,6 +250,62 @@ export class Raceway {
 
 		if ( wire.length ) this.mesh( c, mergeGeometries( wire ), M.fence, false );
 		await idle();
+
+		// ---- forest stage: crash barrier, tape on posts, curve chevrons, pads round the trees by the road ----
+		// galvanised W-beam on posts every 2 m, solid (a car slides along it)
+		for ( const l of I.rails || [] ) for ( let i = 0; i + 3 < l.length; i += 2 ) {
+
+			const ax = l[ i ], az = l[ i + 1 ], bx = l[ i + 2 ], bz = l[ i + 3 ], ya = this.ground( ax, az ), yb = this.ground( bx, bz ), d = Math.hypot( bx - ax, bz - az );
+			if ( d < 0.05 ) continue;
+			const yaw = Math.atan2( bx - ax, bz - az ), mx = ( ax + bx ) / 2, mz = ( az + bz ) / 2, my = ( ya + yb ) / 2;
+			const beam = box( 0.06, 0.31, d + 0.04, 0, 0, 0, 0xb6bbc1 ); beam.rotateX( Math.atan2( ya - yb, d ) ); beam.rotateY( yaw ); beam.translate( mx, my + 0.6, mz ); solid.push( beam );
+			solid.push( box( 0.12, 0.75, 0.1, ax, ya + 0.37, az, 0x8d9197 ) ); if ( i + 4 >= l.length ) solid.push( box( 0.12, 0.75, 0.1, bx, yb + 0.37, bz, 0x8d9197 ) );
+			const m = Math.max( 1, Math.ceil( d ) );
+			for ( let q = 0; q <= m; q ++ ) this.post( ax + ( bx - ax ) * q / m, az + ( bz - az ) * q / m, ya, 0.8, 0.12 );
+
+		}
+
+		// red and white plastic tape between thin posts: each post is knocked flat on its own and takes the tape after it down
+		for ( const l of I.tape || [] ) {
+
+			let k = 0;
+			for ( let i = 0; i + 3 < l.length; i += 2, k ++ ) {
+
+				const ax = l[ i ], az = l[ i + 1 ], bx = l[ i + 2 ], bz = l[ i + 3 ], ya = this.ground( ax, az ), yb = this.ground( bx, bz ), it = item( ax, ya, az );
+				soft.add( box( 0.035, 1.05, 0.035, ax, ya + 0.52, az, k % 2 ? 0xf3f3ef : 0xd8281e ), it );
+				// the tape: thin bands, red and white every half metre, a little sag in the middle
+				const d = Math.hypot( bx - ax, bz - az ), m = Math.max( 2, Math.round( d / 0.5 ) ), nx = ( bz - az ) / ( d || 1 ) * 0.004, nz = - ( bx - ax ) / ( d || 1 ) * 0.004;
+				for ( let q = 0; q < m; q ++ ) {
+
+					const t0 = q / m, t1 = ( q + 1 ) / m, sag = t => 0.06 * 4 * t * ( 1 - t );
+					const P = t => [ ax + ( bx - ax ) * t, ya + ( yb - ya ) * t + 0.88 - sag( t ), az + ( bz - az ) * t ];
+					const A = P( t0 ), B = P( t1 ), g = new THREE.BufferGeometry();
+					g.setAttribute( 'position', new THREE.Float32BufferAttribute( [ A[ 0 ] + nx, A[ 1 ] - 0.035, A[ 2 ] + nz, B[ 0 ] + nx, B[ 1 ] - 0.035, B[ 2 ] + nz, B[ 0 ] + nx, B[ 1 ] + 0.035, B[ 2 ] + nz, A[ 0 ] + nx, A[ 1 ] + 0.035, A[ 2 ] + nz ], 3 ) );
+					g.setIndex( [ 0, 1, 2, 0, 2, 3 ] ); const ng = g.toNonIndexed(); ng.computeVertexNormals(); soft.add( paint( ng, q % 2 ? 0xf3f3ef : 0xd8281e ), it );
+
+				}
+
+				this.soft( ax, az, ya, 1.05, 0.08, it );
+
+			}
+
+		}
+
+		const chev = new Batch();
+		for ( const v of I.chev || [] ) {
+
+			const [ x, z, hd, dir ] = v, y = this.ground( x, z ), yaw = Math.PI / 2 - hd + Math.PI, r = dir > 0 ? 1 : 0, it = item( x, y, z ); // facing the cars that come; the arrows point the way the road turns
+			const f = new THREE.PlaneGeometry( 1.2, 0.6 ), uv = f.attributes.uv;
+			for ( let q = 0; q < 4; q ++ ) uv.setY( q, q < 2 ? 1 - r / 2 : 1 - ( r + 1 ) / 2 );
+			f.rotateY( yaw ); f.translate( x, y + 1.0, z ); chev.add( f, it );
+			soft.add( box( 0.06, 1.3, 0.06, x, y + 0.65, z, 0x8d9197 ), it ); this.soft( x, z, y, 1.3, 0.1, it );
+
+		}
+
+		{ const m = chev.mesh( M.chev ); if ( m ) { m.userData.sh = 1; c.group.add( m ); } }
+		if ( c.R.style === 'forest' ) this.treePads( c, solid );
+		await idle();
+
 
 		// ---- advertising boards ----
 		const faces = new Batch(), ads = ADS( c.id );
@@ -365,6 +441,27 @@ export class Raceway {
 
 		this.scene.add( c.group ); c.state = 2;
 		this.cars( c ); // on their own: the next piece of the circuit does not wait for car models
+
+	}
+
+	// foam pads round the trees standing within 7.5 m of a forest stage's racing line (red and white, 2 m high), solid like the tree
+	treePads( c, solid ) {
+
+		const L = ( c.it.rubber || [] ).flat(), seen = new Set(), W = this.world, out = [];
+		for ( const p of L ) {
+
+			W.treesNear( p[ 0 ], p[ 1 ], 9, out );
+			for ( const t of out ) {
+
+				if ( t.type === - 1 || t.c === undefined || seen.has( t.x + ',' + t.z ) ) continue;
+				if ( Math.hypot( t.x - p[ 0 ], t.z - p[ 1 ] ) > 7.5 ) continue;
+				const rr = Math.max( 0.3, t.r ) + 0.16;
+				seen.add( t.x + ',' + t.z );
+				for ( let b = 0; b < 3; b ++ ) { const g = new THREE.CylinderGeometry( rr, rr, 0.62, 12, 1, false ).toNonIndexed(); g.deleteAttribute( 'uv' ); g.translate( t.x, t.y + 0.33 + b * 0.66, t.z ); solid.push( paint( g, b % 2 ? 0xf3f3ef : 0xd8281e ) ); }
+
+			}
+
+		}
 
 	}
 

@@ -13,6 +13,11 @@ sys.path.insert( 0, os.path.join( ROOT, 'scripts', 'paint' ) )
 import citydata
 CITY = os.path.join( ROOT, 'public', 'city' ); OE, ON = 542000, 6589000
 TRACKS = { t[ 'id' ]: t for t in json.load( open( os.path.join( ROOT, 'src', 'tracks-data.json' ) ) ) }
+# the map's own circuits too (Kloostrimetsa ring lives in public/city/game.json)
+try:
+	for t in json.load( open( os.path.join( ROOT, 'public', 'city', 'game.json' ) ) ).get( 'tracks', [] ):
+		if t.get( 'id' ) and t[ 'id' ] not in TRACKS: TRACKS[ t[ 'id' ] ] = t
+except Exception as e: print( 'game.json tracks:', e )
 CUTS = json.load( open( os.path.join( ROOT, 'src', 'cuttings-data.json' ) ) )
 # what only a person can decide: where the paddock and the stands go (metres along the lap from the start line, side of travel,
 # metres beyond the asphalt edge), read off the orthophoto
@@ -30,6 +35,11 @@ SITES = {
 			island = ( 1138, 1168 ), # kerb along the island's edge, left of travel, up to its tip
 			apex = ( ( 1156, 1168 ), ( 1186, 1200 ), 2.5, 1196 ), # Narva side, Smuuli side, tip radius, lap metre where it starts on Smuuli
 			line = ( - 1, 1206, 1240, ( 4492.0, - 1105.0 ), 1230 ) ) ] ), # side, fit range, first point near, last lap metre
+	# Kloostrimetsa ring (Martin, 6 Dec 2026: "a forest road should look like a rally stage"): a forest stage, not a street
+	# circuit. No kerbs, tyre walls or catch fences; instead plastic tape on thin posts along the verges (knocked flat by a car,
+	# the tape goes down with its post), galvanised crash barrier on the outside of the corners, red and white curve chevrons
+	# where the road turns, and foam pads round the trees standing close to the road (raceway.js, from the map's trees).
+	'kloostrimetsa3': dict( name = 'KLOOSTRIMETSA RING', side = 1, tents = ( 0, 0, 0 ), lorries = [], stands = [], pad = None, flagrow = ( - 30, 10, 2.6 ), style = 'forest', gantry = 'if-free' ),
 	# Õismäe ring: no paddock (the oval runs between blocks of flats), only what every circuit gets; flags beside the start
 	'oismae': dict( name = 'ÕISMÄE RING', side = 1, tents = ( 0, 0, 0 ), lorries = [], stands = [], pad = None, flagrow = ( - 30, 10, 2.6 ) ),
 	# Tondiringid (Martin, 6 Dec 2026): start on the Selver car park's road by Tammsaare tee; the paddock on the sand field beside
@@ -240,7 +250,9 @@ for tid, S in SITES.items():
 		ang = sum( wrap( hd[ ( i + 1 ) % n ] - hd[ i % n ] ) for i in range( a - 8, b + 8 ) )
 		if abs( ang ) > math.radians( 22 ): corners.append( ( a - 6, b + 6, 1 if ang > 0 else - 1, abs( math.degrees( ang ) ) ) )
 	inCorner = lambda i: any( ( a - 14 ) <= ( i % n ) <= ( b + 14 ) or ( a - 14 ) <= ( i % n ) - n <= ( b + 14 ) or ( a - 14 ) <= ( i % n ) + n <= ( b + 14 ) for a, b, _, _ in corners )
-	R = dict( name = S[ 'name' ], len = round( LEN ), kerbs = [], tyres = [], fences = [], boards = [], brake = [], posts = [], flags = [], grid = [], tents = [], cars = [], lorries = [], stands = [], pads = [], cones = [] )
+	R = dict( name = S[ 'name' ], len = round( LEN ), kerbs = [], tyres = [], fences = [], boards = [], brake = [], posts = [], flags = [], grid = [], tents = [], cars = [], lorries = [], stands = [], pads = [], cones = [], rails = [], tape = [], chev = [] )
+	forest = S.get( 'style' ) == 'forest'
+	if forest: R[ 'style' ] = 'forest'
 	r2 = lambda v: round( v, 2 )
 	# Kerbs. Every corner asks for stretches of kerb (inside, turn-in, exit); the asks are joined per side first, so no two
 	# strips ever lie on top of each other, and each run becomes ONE smooth line: the edge points eased, laid out again at
@@ -289,7 +301,30 @@ for tid, S in SITES.items():
 				cur = []; continue
 			cur += [ r2( p[ 0 ] ), r2( p[ 1 ] ) ]
 		if len( cur ) >= 6: R[ key ].append( cur )
-	for a, b, sd, ang in corners:
+	for a, b, sd, ang in ( corners if forest else [] ):
+		# forest stage: crash barrier on the outside, chevrons facing the cars that come, braking boards as on any circuit
+		if ang > 30: line( a - 18, b + 22, - sd, 0.9, 'rails', 2 )
+		if ang > 35:
+			for i in range( a, b + 1, max( 6, ( b - a ) // 3 ) ):
+				p = at( i, - sd, 1.9 )
+				if p and free( p[ 0 ], p[ 1 ], p[ 2 ], 0.3 ): R[ 'chev' ].append( [ r2( p[ 0 ] ), r2( p[ 1 ] ), round( hd[ i % n ], 3 ), sd ] )
+		if ang > 45:
+			for q, m in enumerate( ( 150, 100, 50 ) ):
+				p = at( a + 6 - m, sd, 1.1 )
+				if p and free( p[ 0 ], p[ 1 ], p[ 2 ] ) and not inCorner( a + 6 - m ): R[ 'brake' ].append( [ r2( p[ 0 ] ), r2( p[ 1 ] ), round( hd[ ( a + 6 - m ) % n ], 3 ), m ] )
+	if forest:
+		# tape along both verges wherever no barrier stands: runs of posts every 4 m, 2.4 m beyond the asphalt
+		railNear = lambda x, z: any( abs( l[ q ] - x ) < 3 and abs( l[ q + 1 ] - z ) < 3 for l in R[ 'rails' ] for q in range( 0, len( l ), 2 ) )
+		for sd in ( 1, - 1 ):
+			cur = []
+			for i in range( 0, n, 4 ):
+				p = at( i, sd, 2.4 )
+				if p is None or not free( p[ 0 ], p[ 1 ], p[ 2 ], 0.4 ) or railNear( p[ 0 ], p[ 1 ] ):
+					if len( cur ) >= 8: R[ 'tape' ].append( cur )
+					cur = []; continue
+				cur += [ r2( p[ 0 ] ), r2( p[ 1 ] ) ]
+			if len( cur ) >= 8: R[ 'tape' ].append( cur )
+	for a, b, sd, ang in ( [] if forest else corners ):
 		strip( a, b, sd, - 0.35, 0.85 ) # inside, apex kerb
 		strip( b - 4, b + ( 26 if ang > 45 else 14 ), - sd, - 0.35, 0.85 ) # exit kerb on the outside
 		if ang > 45: strip( a - 16, a + 4, - sd, - 0.35, 0.85 ) # and the turn-in
@@ -325,9 +360,10 @@ for tid, S in SITES.items():
 	for i in list( range( 0, n, 2 ) ) + [ 0 ]:
 		c = max( cv[ ( i + q ) % n ] for q in range( - 4, 5 ) ); br = max( cv[ ( i + q ) % n ] * ( 1 - q / 70.0 ) for q in range( 1, 70 ) )
 		R[ 'rubber' ] += [ r2( RL[ i ][ 0 ] ), r2( RL[ i ][ 1 ] ), r2( RL[ i ][ 2 ] ), round( min( 1, 0.3 + min( 1, c / 0.03 ) * 0.7 + min( 1, br / 0.03 ) * 0.5 ), 2 ) ]
-	# boards along the straights, both sides, 26 m apart
+	# boards along the straights, both sides, 26 m apart (a forest stage: only near the start)
 	nb = 0
 	for i in range( 0, n, 26 ):
+		if forest and min( abs( i - ( int( round( L[ T[ 'gates' ][ 0 ] ] / step ) ) % n ) ), n - abs( i - ( int( round( L[ T[ 'gates' ][ 0 ] ] / step ) ) % n ) ) ) > 160: continue
 		if inCorner( i ): continue
 		for sd in ( 1, - 1 ):
 			p = at( i + ( 13 if sd < 0 else 0 ), sd, 1.5 ); q = at( i + ( 13 if sd < 0 else 0 ), sd, 2.6 )
