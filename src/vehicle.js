@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 // The car's state, the cars' factory data, the driver aids and the collision with buildings, trees and walls.
-// What moves the car is wreck.js (Wreckfest-style tyres, driveline and steering) on the Jolt body of jolt-vehicle.js.
+// What moves the car is drive.js (the driving model: tyres, driveline and steering) on the Jolt body of jolt-vehicle.js.
 // Local frame: +Z forward, +Y up, +X left. Origin = centre of mass.
 const V3 = THREE.Vector3;
 export const IDLE = 850; // engine idle, rpm
@@ -90,7 +90,7 @@ export const CAR_SPECS = [
 	{ id: 'fiesta', name: 'Ford Fiesta WRC (Tänak)', drive: 'awd', split: 0.42, mass: 1190, axle: [ 1.05, - 1.44 ], track: 0.8, r: 0.318, turbo: true, redline: 8000, limit: 8500, final: 4.6, gears: [ 2.8, 2.05, 1.6, 1.32, 1.12, 0.96 ],
 		curve: [ [ 800, 200 ], [ 2000, 350 ], [ 3000, 440 ], [ 4500, 450 ], [ 5500, 440 ], [ 6500, 410 ], [ 7500, 360 ], [ 8500, 300 ] ], hp: 380, grip: 1.08, lsd: 0.55, cda: 0.47, arb: [ 15000, 18500 ], arc: { aGrip: 17.2, aDrift: 11.5, b0: 20, b1: 14, power: 1.25, powerDrift: 0 } },
 ];
-// The driver aids, each one separate (the handling itself is wreck.js):
+// The driver aids, each one separate (the handling itself is drive.js):
 //   abs    - the brakes never lock
 //   tc     - traction control: the driven wheels never spin up far past peak
 //   esc    - stability: 0 off, 1 sport (lets you slide, stops a spin), 2 full (keeps the car straight-ish)
@@ -220,7 +220,7 @@ export class Vehicle {
 
 	setAuto( on ) { this.setAssist( { box: on === true ? 'auto' : on === false ? 'manual' : on } ); }
 
-	// The car is driven by the Wreckfest model (wreck.js, on the Jolt body and suspension of jolt-vehicle.js): `sim` is
+	// The car is driven by the driving model (drive.js, on the Jolt body and suspension of jolt-vehicle.js): `sim` is
 	// set once Jolt's WASM has loaded. Until then the car stands where it was placed.
 	update( dt, input ) {
 

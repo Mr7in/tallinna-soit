@@ -668,7 +668,7 @@ function setAid( a ) {
 
 }
 
-// The car's physics (the Wreckfest model on a Jolt body, jolt-vehicle.js + wreck.js) needs Jolt's WASM: it is fetched as
+// The car's physics (the driving model on a Jolt body, jolt-vehicle.js + drive.js) needs Jolt's WASM: it is fetched as
 // the page starts and the loading screen waits for it (`physReady`). Until `vehicle.sim` is set the car stands still.
 function startPhysics( tries = 3 ) {
 
@@ -2852,7 +2852,7 @@ function trackStart() {
 	const day = new Date().toISOString().slice( 0, 10 );
 	if ( store.get( 'evday', '' ) === day ) return;
 	store.set( 'evday', day );
-	const snap = { car: S.car, phys: 'wreck', aid: presetOf( S.aid ), box: S.aid.box, cam: S.cam, tacho: S.tacho, fps: S.fps, detail: S.detail, gfx: S.gfx, gpu: GPU.replace( /^ANGLE \(|, D3D.*$|Direct3D.*$/g, '' ).slice( 0, 60 ), sfx: S.sfx, music: S.music, shuffle: audio.shuffle, exhaust: S.exhaust, height: S.height, signedin: !! account.user };
+	const snap = { car: S.car, phys: 'drive', aid: presetOf( S.aid ), box: S.aid.box, cam: S.cam, tacho: S.tacho, fps: S.fps, detail: S.detail, gfx: S.gfx, gpu: GPU.replace( /^ANGLE \(|, D3D.*$|Direct3D.*$/g, '' ).slice( 0, 60 ), sfx: S.sfx, music: S.music, shuffle: audio.shuffle, exhaust: S.exhaust, height: S.height, signedin: !! account.user };
 	for ( const k in snap ) track( 'daily', k, snap[ k ] );
 
 }

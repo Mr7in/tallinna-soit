@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { IDLE } from './vehicle.js';
 import { setupOf } from './carsetup.js';
-import { wreckSetup, wreckReset, wreckStep } from './wreck.js';
+import { driveSetup, driveReset, driveStep } from './drive.js';
 
 // The car's body and suspension on Jolt Physics (WASM, MIT): a rigid body with a wheeled-vehicle constraint used for
 // its suspension springs, dampers and wheel rays only. Tyres, engine, clutch, gearbox, differentials, brakes, steering
-// and driver aids are the Wreckfest model's own (wreck.js): Jolt's tyres give no force, its engine idles in neutral.
+// and driver aids are the driving model's own (drive.js): Jolt's tyres give no force, its engine idles in neutral.
 // It writes the Vehicle object (pos, quat, vel, wheels, rpm, gear ...) that the rest of the game reads.
 //
 // The streets are not Jolt bodies: under each wheel a small box is laid on world.ground() every step (bridges and kerbs
@@ -76,7 +76,7 @@ export class JoltSim {
 		const v = this.v, spec = v.spec, S = this.setup = setupOf( spec, v.tune || {} );
 		this.built = { spec, rest: v.rest, tune: JSON.stringify( v.tune || {} ) };
 		this.dispose();
-		const P = this.ws = wreckSetup( spec, S ); // the car's Wreckfest setup (springs, differentials, tyres)
+		const P = this.ws = driveSetup( spec, S ); // the car's driving-model setup (springs, differentials, tyres)
 		this.droop = DROOP;
 
 		const zc = ( spec.axle[ 0 ] + spec.axle[ 1 ] ) / 2, l = spec.axle[ 0 ] - spec.axle[ 1 ] + 1.8;
@@ -119,12 +119,12 @@ export class JoltSim {
 			w.mWidth = 0.22;
 			w.mInertia = 1.0; w.mAngularDamping = 0.2;
 			w.mMaxSteerAngle = front ? lock : 0;
-			w.mMaxBrakeTorque = 0; w.mMaxHandBrakeTorque = 0; // brakes are wreck.js's
+			w.mMaxBrakeTorque = 0; w.mMaxHandBrakeTorque = 0; // brakes are drive.js's
 			vs.mWheels.push_back( w );
 
 		}
 
-		// anti-roll bars are ours (wreck.js), not Jolt's: Jolt's bar keeps pulling when one wheel of the pair hangs in the
+		// anti-roll bars are ours (drive.js), not Jolt's: Jolt's bar keeps pulling when one wheel of the pair hangs in the
 		// air (a wheel off the road edge), and that yanked the body over; ours works only with both wheels on the ground
 		vs.mAntiRollBars.clear();
 
@@ -148,7 +148,7 @@ export class JoltSim {
 		this.listener = new J.VehicleConstraintStepListener( this.con );
 		this.ps.AddStepListener( this.listener );
 		this.ctl = J.castObject( this.con.GetController(), J.WheeledVehicleController );
-		// Jolt's tyres give no force: the tyre model is wreck.js
+		// Jolt's tyres give no force: the tyre model is drive.js
 		const tc = this.tcb = new J.WheeledVehicleControllerCallbacksJS();
 		tc.OnTireMaxImpulseCallback = ( i, res ) => {
 
@@ -164,7 +164,7 @@ export class JoltSim {
 		// rebuilt while driving (another car, a ride height change): the wheels already roll at road speed
 		const roll = v.vel.dot( new V3( 0, 0, 1 ).applyQuaternion( v.quat ) ) / ( spec.r || 0.31 );
 		for ( const w of this.jw ) w.SetAngularVelocity( roll );
-		wreckReset( this, roll );
+		driveReset( this, roll );
 		this.write();
 
 	}
@@ -194,7 +194,7 @@ export class JoltSim {
 		this.write();
 		for ( const w of this.jw ) w.SetAngularVelocity( 0 );
 		this.acc = 0;
-		wreckReset( this );
+		driveReset( this );
 
 	}
 
@@ -258,7 +258,7 @@ export class JoltSim {
 
 	}
 
-	step( dt, inp ) { wreckStep( this, J, dt, inp ); }
+	step( dt, inp ) { driveStep( this, J, dt, inp ); }
 
 	// The ground a tyre stands on, smoothed the way a tyre and its suspension bushes smooth it: the highest point near
 	// the tyre, each point lowered with its distance along the tyre's path (a ramp of RAMP_K). A kerb, the edge of the

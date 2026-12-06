@@ -1,38 +1,36 @@
 import { IDLE, GRIP, DRAG } from './vehicle.js';
 
-// "Wreckfest" handling (Dec 2026; since 5 Dec 2026 the game's only handling model): the car's body and suspension are Jolt's, but the tyres,
-// the driveline, the steering and the driver aids are ours, built from the numbers of Wreckfest's own data files
-// (Martin's installed game and the unpacked vehicle settings; see the project doc "wreckfest-juhitavus-andmed").
-// The game's physics code itself is not in those files, so this is the same kind of model (a brush tyre with a static
-// and a sliding friction value) fed with the game's parameters, not a copy of its code.
+// The driving model (Dec 2026; since 5 Dec 2026 the game's only handling model): the car's body and suspension are Jolt's, but the tyres,
+// the driveline, the steering and the driver aids are ours: a brush tyre with a static and a sliding friction value,
+// a driveline with limited-slip differentials, speed-sensitive steering and the driver aids.
 //
-// What makes it feel like Wreckfest:
+// What gives it its feel:
 //  - the tyre barely loses grip when it lets go (asphalt 1.46 static, 1.38 sliding: 5 %), so a slide is soft and long
 //  - the peak comes late and later under load (4 deg + 0.5 deg per kN), the force builds up over a short distance
 //  - a locked or spinning wheel has no side grip left (one friction budget for both directions): the handbrake turns the car
 //  - limited-slip differentials with preload; brakes sized right at the tyres' limit
 //  - the steering turns less with speed (1 / 0.65 / 0.45 / 0.1 at 30 / 60 / 90 / 200 km/h) and never much further than
 //    the front tyres can use, measured from where the front axle is actually going
-export const WF = {
+export const DM = {
 	// sliding / static by the game's surface code (0 lawn, 1 asphalt, 2 paving, 3 gravel, 4 setts, 5 sand, 6 grass track, 7 hard ground)
 	loadPow: - 0.05, loadOff: 10300, // load sensitivity: ( ( Fz + offset ) / offset ) ^ power
 	slipA: 4, slipK: 0.5, // optimal slip angle, deg, + per kN of load
 	relax: 0.2, // m of rolling until the side force has built up
 	rr: 0.013, // rolling resistance
-	steerKmh: [ 0, 30, 60, 90, 200 ], steerK: [ 1, 1, 0.65, 0.45, 0.1 ], // default_*.vpst
+	steerKmh: [ 0, 30, 60, 90, 200 ], steerK: [ 1, 1, 0.65, 0.45, 0.1 ], // steering profile
 	// without traction control wheelspin is still held: near the tyre's peak while the car is driven straight (spinCalm),
 	// up to `spin` while the driver asks for a slide (steering held or the handbrake just used)
 	spin: 0.4, spinCalm: 0.1,
 	abs: [ 0.15, 0.35 ], tc: [ 0.12, 0.2 ], // slip where ABS / TC step in: arcade, plain
 	damp: 0.5, arb: 12000,
 	brakeF: 1.5, brakeR: 0.64, // brake torque per wheel, Nm per kg of car (front axle 3 x mass, rear 43 % of that)
-	// The three kinds of car in Wreckfest, from the unpacked vehicle settings (transmission .vetr: rear torque share 1 = rear
-	// drive, 0 = front drive, 0.75 .. 0.8 = four-wheel drive) and the tyre profile each kind runs on (tarmac / gravel .vpdp):
-	//   rwd: nearly every car. Tyre freckwest2, limited-slip rear differential.
-	//   fwd: 17_asian, 20_european, 43_european. Tyre freckwest4: the same side grip, a little less along the tyre and
+	// The three kinds of car, by drive layout (rear torque share 1 = rear drive, 0 = front drive, 0.75 .. 0.8 = four-wheel
+	// drive), each with its own tyre profile on hard and loose surfaces:
+	//   rwd: limited-slip rear differential.
+	//   fwd: the same side grip, a little less along the tyre and
 	//        stiffer along it (15 000 against 10 000); a strong limited-slip at the front, the rear open; front springs
 	//        harder and rear softer than a rear-drive car's.
-	//   awd: 47_american, 48_asian, buggy. Three quarters of the torque to the rear; tyres freckwest4x4front / rear: the
+	//   awd: three quarters of the torque to the rear; front and rear tyres differ: the
 	//        rear pair has less grip than the front pair, so the tail moves first; a stiff rear differential; harder springs.
 	// mu / loose: [ static, sliding ] friction on hard and on loose surfaces, front and rear pair; lon: grip along / across;
 	// freq: ride frequency front, rear (Hz, from spring rate and axle load, the class average); lsd: preload Nm, lock on
@@ -46,7 +44,7 @@ export const WF = {
 			freq: [ 1.96, 1.79 ], lsdF: [ 75, 0.35, 0.25 ], lsdR: [ 75, 0.675, 0.625 ], share: 0.22 },
 	},
 	hard: [ 0, 1, 1, 0, 1, 0, 0, 0 ], // surface codes with the hard-surface friction pair (asphalt, paving, setts)
-	mud: 1.0 / 1.15, // sliding / static on grass (mud.vpdp)
+	mud: 1.0 / 1.15, // sliding / static on grass
 	engineI: 0.15, wheelI: 1.0,
 };
 
@@ -70,23 +68,23 @@ function curveTorque( C, rpm ) {
 
 }
 
-// the car's Wreckfest setup, from its factory data and the Jolt setup (power, final drive, torque split, steering lock)
-export function wreckSetup( spec, S ) {
+// the car's setup for the driving model, from its factory data and the Jolt setup (power, final drive, torque split, steering lock)
+export function driveSetup( spec, S ) {
 
 	const front = - spec.axle[ 1 ] / ( spec.axle[ 0 ] - spec.axle[ 1 ] );
-	const K = WF.cls[ spec.drive ] || WF.cls.rwd;
+	const K = DM.cls[ spec.drive ] || DM.cls.rwd;
 	return {
 		front,
 		cls: K, grip: spec.grip || 1,
-		freqF: K.freq[ 0 ], freqR: K.freq[ 1 ], damp: WF.damp, arbF: WF.arb, arbR: WF.arb,
-		brakeF: WF.brakeF * spec.mass, brakeR: WF.brakeR * spec.mass * Math.min( 1, ( 1 - front ) / 0.46 ) * Math.pow( K.mu[ 1 ][ 0 ] / K.mu[ 0 ][ 0 ], 3 ), /* the game's cars carry 46 % on the rear axle; less where the rear tyres have less grip than the front ones (four-wheel drive), or braking into a corner turns the car round */ hand: Math.max( 2400, 2.2 * spec.mass ),
+		freqF: K.freq[ 0 ], freqR: K.freq[ 1 ], damp: DM.damp, arbF: DM.arb, arbR: DM.arb,
+		brakeF: DM.brakeF * spec.mass, brakeR: DM.brakeR * spec.mass * Math.min( 1, ( 1 - front ) / 0.46 ) * Math.pow( K.mu[ 1 ][ 0 ] / K.mu[ 0 ][ 0 ], 3 ), /* the reference cars carry 46 % on the rear axle; less where the rear tyres have less grip than the front ones (four-wheel drive), or braking into a corner turns the car round */ hand: Math.max( 2400, 2.2 * spec.mass ),
 		lsdF: K.lsdF, lsdR: K.lsdR, share: K.share,
 		peak: Math.max( ...spec.curve.map( p => p[ 1 ] ) ),
 	};
 
 }
 
-export function wreckReset( sim, roll = 0 ) {
+export function driveReset( sim, roll = 0 ) {
 
 	const k = sim.wk || ( sim.wk = {} );
 	k.om = [ roll, roll, roll, roll ]; k.al = [ 0, 0, 0, 0 ]; k.absK = [ 1, 1, 1, 1 ];
@@ -95,7 +93,7 @@ export function wreckReset( sim, roll = 0 ) {
 
 }
 
-export function wreckStep( sim, J, dt, inp ) {
+export function driveStep( sim, J, dt, inp ) {
 
 	const v = sim.v, t = sim._t, spec = v.spec, AS = v.assist, world = v.world, S = sim.setup, P = sim.ws, k = sim.wk;
 	const id = sim.body.GetID(), bi = sim.bi;
@@ -185,17 +183,17 @@ export function wreckStep( sim, J, dt, inp ) {
 
 	// ---------- driver aids ----------
 	// traction control: ease the throttle while a driven tyre is past its peak slip
-	const tcAt = WF.tc[ AS.tc ? 0 : 1 ];
+	const tcAt = DM.tc[ AS.tc ? 0 : 1 ];
 	const spin = Math.max( 0, ...driven.map( i => W[ i ].contact ? k.kap[ i ] : 0 ) );
 	// (without it a soft limit still keeps the wheels from spinning far past the road speed once the car is moving: a
 	// tyre spinning three times too fast has no side grip left and the car just turns round; this way the throttle
-	// sets how far the tail steps out, like the game's own "arcade" antispin)
+	// sets how far the tail steps out, like an arcade antispin)
 	// A tyre spinning far past its peak has almost no side grip left, so with the throttle held flat (a key is all or
 	// nothing) the tail stayed out for good and the car could not be driven straight. So how much spin is allowed follows
 	// what the driver asks for: steering held = a power slide, steering let go = the tyres bite again and the car straightens.
 	const ask = Math.max( Math.abs( inp.steer ), v.handT );
 	k.ask += clamp( ask - k.ask, - dt / 0.35, dt / 0.12 );
-	const spinAt = ( WF.spinCalm + ( WF.spin - WF.spinCalm ) * k.ask ) * Math.min( ...driven.map( i => W[ i ].mu || 1 ) ); // earlier on a slippery surface
+	const spinAt = ( DM.spinCalm + ( DM.spin - DM.spinCalm ) * k.ask ) * Math.min( ...driven.map( i => W[ i ].mu || 1 ) ); // earlier on a slippery surface
 	const tcT = v.gear > 0 && AS.tc && spin > tcAt ? clamp( 1 - ( spin - tcAt ) * 6, 0.15, 1 )
 		: v.gear > 0 && ! AS.tc && spin > spinAt && vF > 4 ? clamp( 1 - ( spin / spinAt - 1 ) * 0.9, 0.08, 1 ) : 1;
 	k.tcK += clamp( tcT - k.tcK, - dt * 20, dt * 5 );
@@ -205,7 +203,7 @@ export function wreckStep( sim, J, dt, inp ) {
 	if ( AS.box !== 'manual' && throttle < 0.05 && Math.abs( vF ) < 0.4 && v.gear !== 0 ) brakeIn = Math.max( brakeIn, 0.25 );
 	v.throttle = throttle;
 
-	// ---------- steering (Wreckfest's steering profile) ----------
+	// ---------- steering (speed-sensitive steering profile) ----------
 	{
 
 		const s = clamp( inp.steer, - 1, 1 );
@@ -213,7 +211,7 @@ export function wreckStep( sim, J, dt, inp ) {
 		const ra = t.a.copy( fwd ).multiplyScalar( spec.axle[ 0 ] );
 		const vf = t.b.crossVectors( v.angVel, ra ).add( v.vel );
 		const thF = Math.atan2( vf.dot( left ), Math.max( vf.dot( fwd ), 3 ) );
-		let delta = s * sim.lock * lerpTable( WF.steerKmh, WF.steerK, Math.abs( vF ) * 3.6 );
+		let delta = s * sim.lock * lerpTable( DM.steerKmh, DM.steerK, Math.abs( vF ) * 3.6 );
 		// caster: with the wheel let go the front wheels turn to where the car is actually going, as a real car's do. In a
 		// slide that is the counter-steer; without it a car sliding with the wheels held straight kept pulling into the turn
 		// for as long as the throttle was down (keyboard: it could not be driven straight again). Not in plain cornering
@@ -223,7 +221,7 @@ export function wreckStep( sim, J, dt, inp ) {
 		// the slip-angle limit: the wheels never turn much past what the front tyres can use, either side of where the
 		// axle is going. In a slide that is the counter-steer: stick centred, the wheels follow the road by themselves.
 		const fz = ( W[ 0 ].Fz + W[ 1 ].Fz ) / 2 || spec.mass * 9.81 * P.front / 2;
-		const peak = ( WF.slipA + WF.slipK * fz / 1000 ) * Math.PI / 180;
+		const peak = ( DM.slipA + DM.slipK * fz / 1000 ) * Math.PI / 180;
 		const win = peak * 1.5 + ( AS.steer ? 0.03 : 0.07 );
 		const kk = clamp( ( vF - 4 ) / 5, 0, 1 );
 		if ( kk > 0 ) delta += ( clamp( delta, thF - win, thF + win ) - delta ) * kk;
@@ -292,20 +290,20 @@ export function wreckStep( sim, J, dt, inp ) {
 		const cx = v.vel.x + o.y * rz - o.z * ry, cy = v.vel.y + o.z * rx - o.x * rz, cz = v.vel.z + o.x * ry - o.y * rx;
 		c.vx = cx * c.lx + cy * c.ly + cz * c.lz; c.vy = cx * c.sx + cy * c.sy + cz * c.sz;
 		c.Fz = w.Fz = Math.max( 0, j.GetSuspensionLambda() / dt );
-		const load = Math.pow( ( c.Fz + WF.loadOff ) / WF.loadOff, WF.loadPow );
-		const pair = ( WF.hard[ w.surf ] ? P.cls.mu : P.cls.loose )[ i < 2 ? 0 : 1 ];
+		const load = Math.pow( ( c.Fz + DM.loadOff ) / DM.loadOff, DM.loadPow );
+		const pair = ( DM.hard[ w.surf ] ? P.cls.mu : P.cls.loose )[ i < 2 ? 0 : 1 ];
 		c.mus = P.cls.mu[ i < 2 ? 0 : 1 ][ 0 ] * P.grip * w.mu * load;
-		c.muk = c.mus * ( w.surf % 6 === 0 ? WF.mud : pair[ 1 ] / pair[ 0 ] );
-		c.sys = Math.tan( ( WF.slipA + WF.slipK * c.Fz / 1000 ) * 1.5 * Math.PI / 180 );
+		c.muk = c.mus * ( w.surf % 6 === 0 ? DM.mud : pair[ 1 ] / pair[ 0 ] );
+		c.sys = Math.tan( ( DM.slipA + DM.slipK * c.Fz / 1000 ) * 1.5 * Math.PI / 180 );
 		c.sxs = c.sys / P.cls.lonStiff;
 		// the side slip builds up over a short rolling distance (relaxation)
 		const ta = c.vy / Math.max( Math.abs( c.vx ), 1.5 );
-		k.al[ i ] += ( ta - k.al[ i ] ) * Math.min( 1, ( Math.abs( c.vx ) + 2 ) * dt / WF.relax );
+		k.al[ i ] += ( ta - k.al[ i ] ) * Math.min( 1, ( Math.abs( c.vx ) + 2 ) * dt / DM.relax );
 
 	}
 
-	const h = dt / SUB, Ie = WF.engineI, Iw = WF.wheelI;
-	const absAt = WF.abs[ AS.abs ? 0 : 1 ];
+	const h = dt / SUB, Ie = DM.engineI, Iw = DM.wheelI;
+	const absAt = DM.abs[ AS.abs ? 0 : 1 ];
 	const lonK = P.cls.lon;
 	const idleW = IDLE / RPM, limW = spec.limit / RPM;
 	const Td = [ 0, 0, 0, 0 ];
@@ -414,7 +412,7 @@ export function wreckStep( sim, J, dt, inp ) {
 		// never more than would stop the slip within two steps (a parked car stays parked, nothing rings)
 		const m = c.Fz / 9.81, capY = 0.5 * m * Math.abs( c.vy ) / dt, capX = 0.5 * m * Math.abs( k.om[ i ] * R - c.vx ) / dt + Math.abs( Td[ i ] ) / R;
 		const Fx = clamp( c.Fx, - capX, capX ), Fy = clamp( c.Fy, - capY, capY );
-		const roll = - WF.rr * c.Fz * clamp( c.vx / 0.5, - 1, 1 );
+		const roll = - DM.rr * c.Fz * clamp( c.vx / 0.5, - 1, 1 );
 		const pt = t.a.set( w.local.x, - 0.25, w.local.z ).applyQuaternion( v.quat ).add( v.pos );
 		sim.tv.Set( c.lx * ( Fx + roll ) + c.sx * Fy, c.ly * ( Fx + roll ) + c.sy * Fy, c.lz * ( Fx + roll ) + c.sz * Fy );
 		sim.tr.Set( pt.x, pt.y, pt.z );

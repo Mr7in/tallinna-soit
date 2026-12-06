@@ -1,4 +1,4 @@
-// Handling check (the Wreckfest model on the Jolt body): every car on a flat asphalt plane. node scripts/wreck-test.mjs [carId]  (exits 1 on a miss)
+// Handling check (the driving model on the Jolt body): every car on a flat asphalt plane. node scripts/drive-test.mjs [carId]  (exits 1 on a miss)
 import { Vehicle, CAR_SPECS, ASSIST_PRESETS } from '../src/vehicle.js';
 import { loadJolt, JoltSim } from '../src/jolt-vehicle.js';
 await loadJolt();

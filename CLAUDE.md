@@ -17,13 +17,13 @@
 - At most 20 000 files per deploy (about 4 000 used since the map is packed) and 25 MiB per file. Pack, don't add files.
 - Deploy: push to `main`; Cloudflare Workers Builds deploys tallinn.racing. Never deploy to Vercel.
 
-## Handling: the Wreckfest model, the only one (5 Dec 2026)
-- Martin, 5 Dec 2026 evening: Wreckfest handling for every player, the other two models removed. The classic model (vehicle.js
+## Handling: the driving model, the only one (5 Dec 2026)
+- Martin, 5 Dec 2026 evening: one driving model for every player, the other two models removed. The classic model (vehicle.js
   `step` / `steering` / `stability`, DiRT 2/3 style) and the Jolt-tyre model with the classic layer on top are gone, with their
-  tests (handling-test.mjs, jolt-test.mjs) and the Füüsika option. Do not bring a switch back; tune `WF` in src/wreck.js.
+  tests (handling-test.mjs, jolt-test.mjs) and the Füüsika option. Do not bring a switch back; tune `DM` in src/drive.js.
 - Files: src/vehicle.js = the car's state, `CAR_SPECS`, `ASSIST_PRESETS`, `GRIP` / `DRAG` by surface, the sphere collision
-  (`collide`). src/jolt-vehicle.js `JoltSim` = body, suspension rays and wheel pads on Jolt Physics (WASM, MIT). src/wreck.js =
-  engine, clutch, gearbox logic, differentials, brakes, tyres, steering, aids (`wreckStep`, called by `JoltSim.step` at 120 Hz).
+  (`collide`). src/jolt-vehicle.js `JoltSim` = body, suspension rays and wheel pads on Jolt Physics (WASM, MIT). src/drive.js =
+  engine, clutch, gearbox logic, differentials, brakes, tyres, steering, aids (`driveStep`, called by `JoltSim.step` at 120 Hz).
   src/carsetup.js = per-car setup (power, final drive, steering lock, ride) with the player's tune laid over it.
 - Jolt loads as the page starts (main.js `startPhysics`, three tries) and the loading screen waits for it (`physReady`). Until
   `vehicle.sim` is set `vehicle.update` does nothing: there is no fallback model. Leaderboard times set before 5 Dec were driven
@@ -31,7 +31,7 @@
 - Driver aids (`vehicle.assist`; presets easy / medium / pro, pro = no aids + automatic box is everyone's default): abs, tc, esc
   (0/1/2: damps the turn of a slide), steer (0/1/2: 1 and 2 keep the wheels closer to the tyres' peak angle), brake (25 % less
   rear brake while steering), box (auto / semi / manual). Leaderboard rows carry the preset (`assist` column), shown as a badge.
-  The HUD's aid lamps (`v.aids`) fade in wreckStep.
+  The HUD's aid lamps (`v.aids`) fade in driveStep.
 - Keys and pad drive the same model now (`ctl.analog` is no longer read by the physics); the steering rate (2.6 rad/s) is what
   makes a key press progressive.
 - Exhaust flames: one per tailpipe, positions in `CARS[id].exhaust` (src/car.js), measured on each model (+x = left).
@@ -49,30 +49,27 @@
   world.ground() along a line in the browser and drive the profile in Node (a 4 m embankment at 60 km/h is a real jump).
 - Anti-roll bars are ours, not Jolt's (forces only while both wheels of the axle touch): Jolt's bar kept pulling with one wheel
   hanging off a road edge and rocked the car over the roof at 90 km/h.
-- Jolt gives no tyre force (the callback returns zero), its engine sits in neutral and its brakes are zero. wreck.js: a brush tyre
-  with a static and a sliding friction value, relaxation, load sensitivity; the numbers are Wreckfest's own (`WF`), read from
-  Martin's installed game and the unpacked vehicle settings from Nexus Mods (project docs `claude/wreckfest-juhitavus-andmed.md`,
-  `wreckfest-mudel-ehituse-seis.md`, `wreckfest-veoskeemid.md`). The game's physics code is not in those files: the same kind of
-  model with the game's parameters, not its code. The tyre temperature model is left out.
-- Without traction control a soft limit keeps wheelspin around slip 0.4 x surface grip once the car moves (`WF.spin`): otherwise a
+- Jolt gives no tyre force (the callback returns zero), its engine sits in neutral and its brakes are zero. drive.js: a brush tyre
+  with a static and a sliding friction value, relaxation, load sensitivity; the numbers are in `DM`. Never name another
+  game in the code: the handling is called "the driving model" (Martin, 6 Dec 2026). The tyre temperature model is left out.
+- Without traction control a soft limit keeps wheelspin around slip 0.4 x surface grip once the car moves (`DM.spin`): otherwise a
   rear-drive car on full throttle just turns round. The steering never goes further than 1.5 x the tyres' peak angle + a margin
   either side of where the front axle is going (that is also the automatic counter-steer), and turns less with speed
   (1 / 0.65 / 0.45 / 0.1 at 30 / 60 / 90 / 200 km/h).
 - Keyboard, throttle always flat (Martin, 5 Dec night: "the car cannot be got straight, it always pulls somewhere"). Two causes,
-  both fixed in wreck.js: (1) caster: with the steering let go the front wheels turn to where the car is going (body slip beyond
+  both fixed in drive.js: (1) caster: with the steering let go the front wheels turn to where the car is going (body slip beyond
   2 deg, weight 1 - |steer input|); with the wheels held straight a sliding car kept turning for as long as the throttle was down.
-  (2) the wheelspin limit follows what the driver asks for (`k.ask`: steering held or handbrake): slip 0.1 (`WF.spinCalm`, near
-  the tyre's peak) driven straight, up to 0.4 while steering. wreck-test.mjs has the two checks ("keys, flat out"); keep them.
+  (2) the wheelspin limit follows what the driver asks for (`k.ask`: steering held or handbrake): slip 0.1 (`DM.spinCalm`, near
+  the tyre's peak) driven straight, up to 0.4 while steering. drive-test.mjs has the two checks ("keys, flat out"); keep them.
 - The wheel is integrated implicitly against the tyre (4 substeps a step); tyre forces on the body are capped at what would stop the
   slip in two steps. Do not make either explicit: the tyre is far stiffer than a 120 Hz step can take.
-- Three kinds of car (`WF.cls`, picked by `spec.drive`), from the transmission and tyre files of the game's own cars: rwd = tyre
-  freckwest2, rear LSD 75 Nm / 0.35 / 0.25; fwd (17_asian, 20_european, 43_european) = tyre freckwest4 (less grip along the tyre,
-  stiffer along it), front LSD 0.65 / 0.35, rear open, springs 1.87 / 1.59 Hz; awd (47_american, 48_asian, buggy) = 22 % of the
+- Three kinds of car (`DM.cls`, picked by `spec.drive`), by drive layout: rwd = rear LSD 75 Nm / 0.35 / 0.25; fwd = less grip along the tyre,
+  stiffer along it, front LSD 0.65 / 0.35, rear open, springs 1.87 / 1.59 Hz; awd = 22 % of the
   torque to the front, rear tyres with less grip than the front ones (1.31 against 1.38), stiff rear differential, springs
   1.96 / 1.79 Hz. `spec.split`, `spec.arb`, `spec.lsd` and the setup's grip / spring / differential values are not used any more
-  (left in the data). Ours, not the game's: on the overrun a four-wheel-drive car shares engine braking evenly, and the rear
+  (left in the data). Also: on the overrun a four-wheel-drive car shares engine braking evenly, and the rear
   brakes are cut by ( rear grip / front grip ) ^ 3, or braking into a corner turned it round (Quattro: 42 deg, now 23).
-- `node scripts/wreck-test.mjs [carId]` (in npm test and the build): every car, 0-100, top speed, braking, cornering, handbrake
+- `node scripts/drive-test.mjs [carId]` (in npm test and the build): every car, 0-100, top speed, braking, cornering, handbrake
   turn (AWD needs 14 deg: the front wheels keep driving), reverse, full lock across a 4.5 cm kerb and off a 15 cm road edge at
   50 / 90 / 130 km/h without going over, two wheels off a 14 cm road edge at 90 km/h without rocking.
 - Real-road check: `python3 scripts/jolt-route/sample-band.py 2000` (vite preview on :4173 and the city in public/city) samples
@@ -702,7 +699,7 @@
 - Looking for such things: in the page, set a street material's colour (`__game.roads.mats.<name>.color`) to something loud, put
   the camera above (`scripts/bridges/view.py "top:x,z,size"`), compare. `gl.readPixels` on the canvas gives numbers.
 - Tyre marks (src/skids.js, laid in main.js with the wheels): a tyre lays rubber on asphalt, paving and setts when its whole
-  print slides (`w.rho` from wreck.js over 1.05: locked under braking, spinning, sideways), the rear tyres also whenever the
+  print slides (`w.rho` from drive.js over 1.05: locked under braking, spinning, sideways), the rear tyres also whenever the
   car drifts, the driven tyres on a full-throttle start up to 50 km/h (the model holds wheelspin near the peak on a straight, so
   `rho` alone gave a 1 m start line). Strength 0.5 .. 1 from the first metre, less for a tyre with little load; pieces of 0.35 m, square to the print's
   path, soft edges, first piece fades in, last fades out. They stay for the whole session: `skids.lift()` (respawn, teleport,
@@ -792,7 +789,7 @@
 ## The crosskart (6 Dec 2026)
 - `crosskart` (CAR_SPECS): Crosskart Xtreme, the top class of the Estonian crosskart rally sprint (Cross Car 2026 rules:
   425 kg with the driver, 2.6 x 1.6 m, 10-inch wheels; Yamaha MT-09 890 cc triple, six-speed bike box, chain to a solid
-  rear axle). Open from the start. wreck-test has `VMAX` per car: it is geared for about 148 km/h, not 180.
+  rear axle). Open from the start. drive-test has `VMAX` per car: it is geared for about 148 km/h, not 180.
 - No downloadable crosskart model exists (Sketchfab Dec 2026: two bare chassis, CC BY-NC): the model is our own,
   `node scripts/models/build-crosskart.mjs` writes public/models/crosskart.glb from primitives (tub, cage, nets, wing,
   open wishbones, cycle wings, driver). Colour 0..4 repaint the material `paint`; the white swoosh stays.
