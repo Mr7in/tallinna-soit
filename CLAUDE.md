@@ -28,7 +28,7 @@
 - Jolt loads as the page starts (main.js `startPhysics`, three tries) and the loading screen waits for it (`physReady`). Until
   `vehicle.sim` is set `vehicle.update` does nothing: there is no fallback model. Leaderboard times set before 5 Dec were driven
   on the old models.
-- Driver aids (`vehicle.assist`; presets easy / medium / pro, pro = no aids + automatic box is everyone's default): abs, tc, esc
+- Driver aids (`vehicle.assist`; presets easy / medium / pro; everyone's default is `DEFAULT_AID` in vehicle.js since 6 Dec 2026: ABS on, steer 1, the rest off, automatic box, shown as Kohandatud; `aidv` 3 moved every player onto it once): abs, tc, esc
   (0/1/2: damps the turn of a slide), steer (0/1/2: 1 and 2 keep the wheels closer to the tyres' peak angle), brake (25 % less
   rear brake while steering), box (auto / semi / manual). Leaderboard rows carry the preset (`assist` column), shown as a badge.
   The HUD's aid lamps (`v.aids`) fade in driveStep.

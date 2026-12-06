@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { computeBoundsTree, disposeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { World, toWorld } from './world.js';
-import { Vehicle, CAR_SPECS, IDLE, ASSIST_PRESETS, presetOf } from './vehicle.js';
+import { Vehicle, CAR_SPECS, IDLE, ASSIST_PRESETS, DEFAULT_AID, presetOf } from './vehicle.js';
 import { loadJolt, JoltSim } from './jolt-vehicle.js';
 import { buildCar, rumble, carModelsReady, carColors, carFixed, carModel, hasCarModel } from './car.js';
 import { UNLOCKS, XP_UNLOCKS, levelFor, needFor, isOpen, nextUnlock, DISTRICTS } from './badges.js';
@@ -93,9 +93,9 @@ const placeVec = p => { const { E, N } = toLest( p.lat, p.lon ); return toWorld(
 const isTouch = matchMedia( '(pointer: coarse)' ).matches;
 const S = {
 	car: store.get( 'car', 'rally' ),
-	// driver aids (DiRT 3 style). Default everywhere: Pro (no aids) with the automatic gearbox. Version 2 of the
-	// setting moved everyone onto that default once.
-	aid: store.get( 'aidv', 0 ) >= 2 ? store.get( 'aid', { ...ASSIST_PRESETS.pro } ) : { ...ASSIST_PRESETS.pro },
+	// driver aids. Default everywhere (6 Dec 2026): DEFAULT_AID (ABS on, partial steering help, the rest off, automatic box).
+	// Version 3 of the setting moved everyone onto that default once (version 2 had moved everyone onto Pro).
+	aid: store.get( 'aidv', 0 ) >= 3 ? store.get( 'aid', { ...DEFAULT_AID } ) : { ...DEFAULT_AID },
 	place: 0, // the game always opens at Kristiine
 	// graphics: 'auto' (the governor picks and moves the tier, quality.js) or a tier 0..4 fixed by hand
 	gfx: store.get( 'gfx', 'auto' ),
@@ -143,8 +143,8 @@ if ( ! carOpen( S.car ) ) S.car = 'rally';
 // the garage can show a locked car (look, don't drive): gview is that car, otherwise the garage shows the car you drive
 let gview = null;
 const viewId = () => gview || S.car;
-if ( ! S.aid || typeof S.aid !== 'object' || ! [ 'auto', 'semi', 'manual' ].includes( S.aid.box ) ) S.aid = { ...ASSIST_PRESETS.pro };
-store.set( 'aidv', 2 ); store.set( 'aid', S.aid );
+if ( ! S.aid || typeof S.aid !== 'object' || ! [ 'auto', 'semi', 'manual' ].includes( S.aid.box ) ) S.aid = { ...DEFAULT_AID };
+store.set( 'aidv', 3 ); store.set( 'aid', S.aid );
 const specOf = id => CAR_SPECS.find( c => c.id === id );
 
 // the menus are sized in rem: the root font follows the window, so one layout fits a phone, a monitor and an ultrawide
