@@ -6,3 +6,4 @@ public/city
 __pycache__/
 scripts/models/raw/
 scripts/models/out/
+vite.proxy.config.mjs

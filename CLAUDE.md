@@ -749,3 +749,23 @@
   and roads.clearAt (prop placement). Never route the lap closer than about 2.5 m to the stair tower box.
 - Look at it: `python3 scripts/tracks/drive-view.py lauluvaljak PREFIX 62` (contact sheets round the lap), view.py orbit pictures at
   "3775,-925,75,100,10,10" (the stage from the field) and "3755,-920,130,250,20,10" (from behind).
+## Harbours: water at the quays, Vanasadam (6 Dec 2026)
+- Martin: grass where the quays meet the water at Muuga (Maardu) and Vanasadam. The 5 m terrain model is older than the quays: it
+  filled Muuga's whole basin as land (drawn as lawn) and missed newer quays. `python3 scripts/harbour/build-harbour.py <10 cm sheets>
+  [debug folder]` (sheets from scripts/paint/fetch-ortho.sh, E 542..545 N 6589..6591 and E 552..557 N 6594..6598) reads the 2023
+  orthophoto inside the zones (`ZONES`): water = dark and smooth (or a smooth grey with a green-blue cast, sunlit canals) joined to
+  the sea the terrain knows; a quay = bright grey. Ferries at a berth read as quay: `FORCE_SHIP` footprints are water.
+  Writes public/harbour.json: terrain nodes to overwrite (world.js `loadHarbour`, also the 50 m far terrain), a 1 m water raster per
+  street chunk (roads.js `buildWater`; the ground is masked over it, the base map's surfaces are not laid over it, street cells
+  there are not street), a paved plane (lawn on a quay becomes concrete, `harbourPave`), the quay edges (src/harbour.js: a 6 m
+  concrete deck on the ground's height, the quay wall into the water, bollards; a sliver of land between berths gets nothing).
+- Do not use the 1 m mosaics in R2 (ortho/2026-z12) for anything that must sit on true coordinates: here they were 25 to 35 m off.
+- src/vanasadam.js: Admirali sild (white swing footbridge, mast over the pivot, drivable deck, solid parapets; the span is fitted
+  quay to quay on the water raster and meets the map's own footbridge deck at its ends), "Sadama gymkhana" on the D-terminal yard
+  (track id `sadam`, joins the gymkhana list like the airport's), the ferries Silja Europa (Tallink livery) at the D-terminal east
+  berth and Isabella (Viking Line) at the A-terminal, four Scania Touring coaches on the coach lanes (instanced, solid boxes,
+  drawn within 420 m). Models: `node scripts/models/build-harbour.mjs` from Martin's Downloads (tr-silja_europa.glb,
+  tr-isabella.glb, tr-scania_touring.glb in scripts/models/raw): bow +x, keel at -draft, the Silja's spec-gloss material turned
+  metal-rough (three.js no longer reads spec-gloss), the coach's inside dropped.
+- Terminals drawn (malls pipeline, `SITES` in build-malls.py): D-terminal with its car park, A-terminal (its main block is not in
+  OSM: `poly`, traced off the lidar), Kruiisiterminal. `ONLY=d-terminal,a-terminal,kruiisiterminal`, lidar sheets 589542..590544.

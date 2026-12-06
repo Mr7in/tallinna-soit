@@ -180,6 +180,15 @@ SITES = [
 		style = dict( wall = '#d9dad8', band = '#5d6268', accent = '#e2001a', glass = '#56748c', sign = '#e2001a' ) ),
 	dict( id = 'tondi-krauta', name = 'K-Rauta Tondi', rels = [ 1214786 ], sign = 'K-RAUTA', auto = True, holes = True,
 		style = dict( wall = '#e4e5e3', band = '#12357a', accent = '#f39200', glass = '#56748c', sign = '#12357a' ) ),
+	# Vanasadam (Martin, 6 Dec 2026: the port's terminals drawn, not photo walls). The A-terminal's main block is not in OSM
+	# (only its small west wing is): its outline is traced off the lidar surface model (`poly`, game x / z).
+	dict( id = 'd-terminal', name = 'D-terminal', ids = [ 26886044, 978710326 ], sign = 'D-TERMINAL', auto = True, names = [ ( 1470, -712 ), ( 1560, -800 ) ],
+		style = dict( wall = '#d6dadd', band = '#2c3e55', accent = '#0b5ea8', glass = '#4a6a86', sign = '#0b5ea8' ) ),
+	dict( id = 'a-terminal', name = 'A-terminal', ids = [ 26904872 ], sign = 'A-TERMINAL', auto = True, names = [ ( 1196, -925 ) ],
+		poly = [ ( 1225, - 860.5 ), ( 1199.5, - 907 ), ( 1184.5, - 938 ), ( 1208, - 949.5 ), ( 1221, - 952 ), ( 1225.5, - 939 ), ( 1242.5, - 906 ), ( 1254, - 881.5 ) ],
+		style = dict( wall = '#e3e1da', band = '#3a4654', accent = '#0b5ea8', glass = '#4f6f8a', sign = '#0b5ea8' ) ),
+	dict( id = 'kruiisiterminal', name = 'Kruiisiterminal', ids = [ 1044490747 ], sign = 'KRUIISITERMINAL', auto = True, names = [ ( 1395, -1215 ) ],
+		style = dict( wall = '#cfd3d4', band = '#33414f', accent = '#0b5ea8', glass = '#4a6c88', sign = '#0b5ea8' ) ),
 ]
 
 # the other big shops of the play area: hypermarkets, DIY and furniture stores, the smaller centres. Built the same way
@@ -227,6 +236,7 @@ ONLY = [ v for v in os.environ.get( 'ONLY', '' ).split( ',' ) if v ]
 out = []
 for S in SITES:
 	F = outline( D, S.get( 'ids', [] ), S.get( 'rels', [] ) )
+	if S.get( 'poly' ): F = F.union( Polygon( S[ 'poly' ] ).buffer( 0 ) ).buffer( 0.7, join_style = 2 )  # a narrow gap between the two outlines is closed
 	if F.geom_type == 'MultiPolygon': F = max( F.geoms, key = lambda g: g.area )
 	if ONLY and S[ 'id' ] not in ONLY: continue
 	F = Polygon( F.exterior ).buffer( 0 ) if S[ 'id' ] != 'ulemiste' and not S.get( 'holes' ) else F

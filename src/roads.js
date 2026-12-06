@@ -282,6 +282,8 @@ export class Builder {
 		for ( let k = 0; k < flat.length; k += 2 ) pts.push( new THREE.Vector2( flat[ k ], flat[ k + 1 ] ) );
 		if ( pts.length < 3 ) return;
 		const tris = THREE.ShapeUtils.triangulateShape( pts, [] );
+		// in a harbour zone nothing is laid over the water (the base map's quays reach over the berths)
+		const W = this.w, wet = W && W.harbour && W.harbourWater( pts[ 0 ].x, pts[ 0 ].y ) !== null ? ( x, z ) => W.harbourWater( x, z ) === true : null;
 		// split big triangles so the area follows the terrain instead of floating over it
 		const P = pts.map( p => [ p.x, p.y ] ), key = new Map(), idx = [];
 		const vid = ( a ) => {
@@ -301,6 +303,7 @@ export class Builder {
 			if ( m < 36 || depth > 9 || idx.length > 60000 ) {
 
 				if ( side ) { const sa = side( a[ 0 ], a[ 1 ] ), sb = side( b[ 0 ], b[ 1 ] ), sc = side( c[ 0 ], c[ 1 ] ); if ( Math.min( sa, sb, sc ) < 0 && Math.max( sa, sb, sc ) > 0 ) return; }
+				if ( wet && wet( ( a[ 0 ] + b[ 0 ] + c[ 0 ] ) / 3, ( a[ 1 ] + b[ 1 ] + c[ 1 ] ) / 3 ) ) return;
 				idx.push( vid( a ), vid( c ), vid( b ) ); return;
 
 			}
@@ -676,6 +679,7 @@ export class Roads {
 			if ( d.gc ) decodeClass( d.gc ).then( arr => {
 
 				if ( ! c.alive || ! arr ) return;
+				this.world.harbourPave( key, arr );
 				const tex = new THREE.DataTexture( arr.rgba, arr.size, arr.size, THREE.RGBAFormat );
 				tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.needsUpdate = true;
 				c.gcTex = tex; c.gcls = arr;
@@ -1137,6 +1141,23 @@ export class Roads {
 			}
 
 			if ( any ) { c.mask = new THREE.DataTexture( data, N, N ); c.mask.needsUpdate = true; W.setMask( key, c.mask ); }
+
+		}
+
+		// harbours: the ground is not drawn over the water (world.js loadHarbour). The ground mesh is a 5 m grid and would slope
+		// from the quay down into the water past the quay's edge; src/harbour.js draws the quay's deck and wall instead.
+		const hbm = W.harbourBits( key );
+		if ( hbm ) {
+
+			const data = c.mask ? c.mask.image.data : new Uint8Array( N * N * 4 ), off = Math.ceil( N * N / 8 );
+			let any = false;
+			for ( let k = 0; k < N * N; k ++ ) if ( ( hbm[ off + ( k >> 3 ) ] & ( 128 >> ( k & 7 ) ) ) && ( hbm[ k >> 3 ] & ( 128 >> ( k & 7 ) ) ) ) { data[ k * 4 ] = 255; any = true; }
+			if ( any ) {
+
+				if ( ! c.mask ) c.mask = new THREE.DataTexture( data, N, N );
+				c.mask.needsUpdate = true; W.setMask( key, c.mask );
+
+			}
 
 		}
 
@@ -2118,6 +2139,22 @@ export class Roads {
 
 		}
 
+		// harbour zones: the orthophoto's quay edges win over the terrain model (world.js loadHarbour)
+		const hb = W.harbourBits( c.key || ( Math.round( ( c.e0 - this.world.manifest.gridE ) / this.world.manifest.chunk ) + '_' + Math.round( ( c.n0 - this.world.manifest.gridN ) / this.world.manifest.chunk ) ) );
+		if ( hb ) {
+
+			const off = Math.ceil( N * N / 8 ); // each bit plane is padded to whole bytes
+			for ( let k = 0; k < N * N; k ++ ) {
+
+				if ( ! ( hb[ off + ( k >> 3 ) ] & ( 128 >> ( k & 7 ) ) ) ) continue;
+				const wet = hb[ k >> 3 ] & ( 128 >> ( k & 7 ) );
+				water[ k ] = wet ? 1 : 0;
+				if ( wet ) sea = true;
+
+			}
+
+		}
+
 		if ( sea ) levels.push( SEA_LEVEL );
 		for ( const [ level, ...rings ] of polys ) {
 
@@ -2148,7 +2185,9 @@ export class Roads {
 		}
 
 		if ( ! levels.length ) return;
-		// streets and paths stay dry (bridge decks are drawn over the water)
+		// streets and paths stay dry (bridge decks are drawn over the water). In a harbour zone the photo wins: the base map's
+		// yards and quays reach over berths where ferries lie, and those cells are water, not street (a deck still carries the car)
+		if ( hb ) { const off = Math.ceil( N * N / 8 ); for ( let k = 0; k < N * N; k ++ ) if ( ras[ k ] && ( hb[ off + ( k >> 3 ) ] & ( 128 >> ( k & 7 ) ) ) && ( hb[ k >> 3 ] & ( 128 >> ( k & 7 ) ) ) ) ras[ k ] = 0; }
 		for ( let k = 0; k < N * N; k ++ ) if ( ras[ k ] ) water[ k ] = 0;
 		c.water = water; c.levels = levels;
 		levels.forEach( ( level, li ) => {
@@ -2175,6 +2214,8 @@ export class Roads {
 		const r = this.rasterAt( x, z );
 		const v = r && r[ 0 ].water ? r[ 0 ].water[ r[ 1 ] ] : 0;
 		if ( v ) return r[ 0 ].levels[ v - 1 ];
+		const hw = this.world.harbourWater( x, z );
+		if ( hw !== null ) return hw ? SEA_LEVEL - 0.14 : null;
 		// the open sea has no raster of its own: the terrain marks it (-0.6 m)
 		return this.world.heightRaw( x, z ) < - 0.35 ? SEA_LEVEL - 0.14 : null;
 

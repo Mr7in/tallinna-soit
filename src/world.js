@@ -380,6 +380,7 @@ export class World {
 		this.foliage = new Foliage( this );
 		this.masks = new Map();
 		this.gclass = new Map(); // chunk key -> { tex, arr } the drawn ground's class map (from the road chunk)
+		this.harbourMasks = new Map(); // chunk key -> the ground mask over a harbour's water (loadHarbour)
 
 	}
 
@@ -389,12 +390,100 @@ export class World {
 		const t = this.manifest.terrain;
 		this.t = t;
 		this.coarse = new Int16Array( await ( await fetch( './city/coarse.bin' ) ).arrayBuffer() );
+		await this.loadHarbour();
 		this.hasBuildings = new Set( this.manifest.chunks.map( c => c[ 0 ] + '_' + c[ 1 ] ) );
 		this.hasTrees = new Set( this.manifest.treeChunks.map( c => c[ 0 ] + '_' + c[ 1 ] ) );
 		try { Object.assign( this.manifest, await ( await fetch( './city/extra.json' ) ).json() ); } catch { /* optional */ }
 		this.manifest.passages = ( this.manifest.passages || [] ).concat( [ KRISTIINE_CUT ], STATION_CUTS, MALL_CUTS, LV_CUTS ); // the song stage and its tower (src/lauluvaljak.js), the shop of the hand-built fuel station, roofs the map drew into a building, the hand-built shopping centres
 		this.ready = true;
 		this.foliage.load().catch( e => console.warn( 'tree models', e ) );
+
+	}
+
+	// harbours (public/harbour.json, scripts/harbour/build-harbour.py): the terrain model is older than the quays, so in the
+	// harbour zones the orthophoto says where the water is. Terrain nodes are overwritten as the tiles load, the street
+	// chunks take their 1 m water raster from here (roads.js buildWater) and src/harbour.js draws the quay edges.
+	async loadHarbour() {
+
+		this.harbour = null;
+		try {
+
+			const d = await ( await fetch( './harbour.json' ) ).json();
+			const un = async b64 => {
+
+				const bin = Uint8Array.from( atob( b64 ), ch => ch.charCodeAt( 0 ) );
+				const st = new Blob( [ bin ] ).stream().pipeThrough( new DecompressionStream( 'deflate' ) );
+				return new Uint8Array( await new Response( st ).arrayBuffer() );
+
+			};
+			const chunks = new Map();
+			await Promise.all( Object.entries( d.chunks ).map( async ( [ k, v ] ) => chunks.set( k, await un( v ) ) ) );
+			this.harbour = { nodes: d.nodes, chunks, edges: d.edges };
+			// the ground is not drawn over the water: also where no street chunk will ever load (open basins, piers)
+			const N = 250, off = Math.ceil( N * N / 8 ); // bit planes padded to whole bytes
+			for ( const [ key, hb ] of chunks ) {
+
+				const data = new Uint8Array( N * N * 4 );
+				let any = false;
+				for ( let k = 0; k < N * N; k ++ ) if ( ( hb[ off + ( k >> 3 ) ] & ( 128 >> ( k & 7 ) ) ) && ( hb[ k >> 3 ] & ( 128 >> ( k & 7 ) ) ) ) { data[ k * 4 ] = 255; any = true; }
+				if ( ! any ) continue;
+				const tex = new THREE.DataTexture( data, N, N ); tex.needsUpdate = true;
+				this.harbourMasks.set( key, tex ); this.masks.set( key, tex );
+
+			}
+			// the far terrain (50 m) takes every tenth node
+			const t = this.t, S = t.tile + 1, step = t.coarse / t.cell, per = t.tile / step;
+			for ( const [ k, l ] of Object.entries( d.nodes ) ) {
+
+				const [ tx, ty ] = k.split( '_' ).map( Number );
+				for ( let i = 0; i < l.length; i += 3 ) {
+
+					if ( l[ i + 1 ] === - 9999 ) continue;
+					const gy = Math.floor( l[ i ] / S ), gx = l[ i ] % S;
+					if ( gx % step || gy % step ) continue;
+					this.coarse[ ( ty * per + gy / step ) * t.coarseW + tx * per + gx / step ] = l[ i + 1 ];
+
+				}
+
+			}
+
+		} catch ( e ) { console.warn( 'harbour', e ); }
+
+	}
+
+	// water bits of a street chunk inside a harbour zone: null outside; else [ water bits, zone bits ] (250 x 250, row 0 south)
+	harbourBits( key ) { return this.harbour ? this.harbour.chunks.get( key ) || null : null; }
+
+	// water at a point by the harbour rasters: true / false inside a harbour zone, null elsewhere
+	harbourWater( x, z ) {
+
+		if ( ! this.harbour || ! this.manifest ) return null;
+		const { gridE, gridN, chunk } = this.manifest;
+		const fe = x + ORIGIN_E - gridE, fn = - z + ORIGIN_N - gridN, cx = Math.floor( fe / chunk ), cy = Math.floor( fn / chunk );
+		const hb = this.harbour.chunks.get( cx + '_' + cy );
+		if ( ! hb ) return null;
+		const k = Math.floor( fn - cy * chunk ) * 250 + Math.floor( fe - cx * chunk );
+		if ( ! ( hb[ 7813 + ( k >> 3 ) ] & ( 128 >> ( k & 7 ) ) ) ) return null;
+		return !! ( hb[ k >> 3 ] & ( 128 >> ( k & 7 ) ) );
+
+	}
+
+	// a chunk's ground classes (row 0 south, size x size) before they are drawn: lawn the map guessed on a paved quay or pier
+	// becomes concrete (class 12), so a quay does not read as a park
+	harbourPave( key, arr ) {
+
+		const hb = this.harbourBits( key );
+		if ( ! hb || ! arr ) return;
+		const S = arr.size, N = 250, off = 2 * Math.ceil( N * N / 8 ), f = N / S;
+		for ( let b = 0; b < S; b ++ ) for ( let a = 0; a < S; a ++ ) {
+
+			const k = Math.floor( b * f ) * N + Math.floor( a * f );
+			if ( ! ( hb[ off + ( k >> 3 ) ] & ( 128 >> ( k & 7 ) ) ) ) continue;
+			const q = b * S + a;
+			if ( arr[ q ] !== 0 && arr[ q ] !== 1 ) continue;
+			arr[ q ] = 12; arr.rgba[ q * 4 ] = 12; arr.rgba[ q * 4 + 1 ] = 12; arr.rgba[ q * 4 + 2 ] = 255;
+
+		}
 
 	}
 
@@ -422,6 +511,8 @@ export class World {
 					// smoothed heights come from the build (blurred across tile borders, 5 cm steps); stored here in decimetres
 					if ( sb ) { const q = new Int16Array( sb ), f = new Float32Array( q.length ); for ( let i = 0; i < q.length; i ++ ) f[ i ] = q[ i ] / 2; e.smooth = f; } else e.smooth = blur( data, t.tile + 1 );
 					e.data = data;
+					const hl = this.harbour && this.harbour.nodes[ key ];
+					if ( hl ) for ( let i = 0; i < hl.length; i += 3 ) { if ( hl[ i + 1 ] !== - 9999 ) data[ hl[ i ] ] = hl[ i + 1 ]; e.smooth[ hl[ i ] ] = hl[ i + 2 ]; }
 
 				} ).catch( () => {} );
 			this.tiles.set( key, e );
@@ -457,6 +548,7 @@ export class World {
 
 	setMask( key, tex ) {
 
+		tex = tex || this.harbourMasks.get( key ) || null; // the streets give their mask back: the harbour's stays
 		if ( tex ) this.masks.set( key, tex ); else this.masks.delete( key );
 		const c = this.chunks.get( key );
 		if ( c ) c.material.userData.mask.value = tex || NOMASK;

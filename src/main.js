@@ -26,6 +26,8 @@ import { Structures } from './structures.js';
 import { Fuel } from './fuel.js';
 import { Malls } from './malls.js';
 import { Signs } from './signs.js';
+import { Harbour } from './harbour.js';
+import { Vanasadam, sadamTracks } from './vanasadam.js';
 import { CarMeet, MEET_ZONE, isMeetLot } from './carmeet.js';
 import { CityCars } from './citycars.js';
 import { STATIONS, CHAIN_TOTAL, nearestStation } from './fuel-stations.js';
@@ -380,6 +382,8 @@ const structures = new Structures( world, scene );
 const fuel = new Fuel( world, scene ); // fuel station canopies you can drive under
 const malls = new Malls( world, scene ); // the big shopping centres, their roof decks, garages and underground car parks
 const signs = new Signs( world, scene ); // town signs and distance boards at the city limit
+const harbour = new Harbour( world, scene ); // quay decks and walls in the harbours
+const vanasadam = new Vanasadam( world, scene ); // Admirali sild and the gymkhana on the D-terminal yard
 const carMeet = new CarMeet( world, scene, c => setEnv( c, envTex, 0.9 ) );
 roads.parked.skip = isMeetLot;
 // Shaders of something about to appear while driving are compiled ahead, off the frame (a new kind of material used to stop
@@ -392,6 +396,7 @@ const lauluvaljak = new Lauluvaljak( world, scene ); // the song stage, its arch
 world.treeClear = songGroundsClear; roads.clearAt = songGroundsClear; // no trees or street furniture on that circuit's asphalt
 const raceway = new Raceway( world, scene, c => setEnv( c, envTex, 0.9 ), c => warmUp( c.root ) ); // the street circuits dressed as race tracks
 airport.vehicle = vehicle;
+vanasadam.vehicle = vehicle;
 tabasalu.vehicle = vehicle;
 roads.bare = ( x, z ) => tabasalu.site( x, z ); // ... and lays its own aprons: the map's pavements along the raceway road are left out
 roads.hidden = ( x, z ) => tabasalu.covers( x, z ); // the kart track draws its own surface over the map's raceway road
@@ -2720,6 +2725,8 @@ function trySpawn( dt ) {
 	fuel.update( spawning.at.x, spawning.at.z );
 	malls.update( spawning.at.x, spawning.at.z );
 	signs.update( spawning.at.x, spawning.at.z );
+	harbour.update( spawning.at.x, spawning.at.z );
+	vanasadam.update( 0, spawning.at.x, spawning.at.z );
 	carMeet.update( spawning.at.x, spawning.at.z );
 	cityCars.update( spawning.at.x, spawning.at.z );
 	tabasalu.update( 0, spawning.at.x, spawning.at.z );
@@ -4051,7 +4058,7 @@ async function boot() {
 		// Tabasalu karting circuit: the circuit joins the list (with the other circuits, ahead of the gymkhana courses), the kerbs, cones and the paddock are built when you get near
 		game.data.tracks.push( lauluvaljak.track() ); // Lauluväljaku ring: with the city circuits, ahead of the kart track
 		game.data.tracks.push( tabasalu.track() );
-		game.data.tracks.push( ...gymkhanaTracks( ( x, z ) => world.height( x, z ) ) );
+		game.data.tracks.push( ...gymkhanaTracks( ( x, z ) => world.height( x, z ) ), ...sadamTracks( ( x, z ) => world.height( x, z ) ) );
 		game.data.zones.push( ...ZONES );
 		// the Ülemiste car meet: the drift zone covers the whole lot
 		game.data.zones = game.data.zones.filter( z => z[ 0 ] !== MEET_ZONE[ 0 ] ).concat( [ MEET_ZONE ] );
@@ -4063,7 +4070,8 @@ async function boot() {
 	}
 
 	airport.onCone = () => { const r = game.run; if ( r && r.T && r.T.gym && r.state === 'run' ) { r.t += 1; r.cones = ( r.cones || 0 ) + 1; game.pop( t( 'KOONUS' ) + ' +1 s', 'bad', 1.1 ); } };
-	game.onGymStart = () => airport.resetCones();
+	vanasadam.onCone = airport.onCone;
+	game.onGymStart = () => { airport.resetCones(); vanasadam.resetCones(); };
 	syncRecords();
 	started = true;
 	if ( inMenu && menuView === 'home' ) hub.home(); // the tiles need the tracks, which have just arrived
@@ -4213,6 +4221,8 @@ function loop( now ) {
 	fuel.update( vehicle.pos.x, vehicle.pos.z );
 	malls.update( vehicle.pos.x, vehicle.pos.z );
 	signs.update( vehicle.pos.x, vehicle.pos.z );
+	harbour.update( vehicle.pos.x, vehicle.pos.z );
+	vanasadam.update( dt, vehicle.pos.x, vehicle.pos.z );
 	carMeet.update( vehicle.pos.x, vehicle.pos.z );
 	cityCars.update( vehicle.pos.x, vehicle.pos.z );
 	tabasalu.update( dt, vehicle.pos.x, vehicle.pos.z );
@@ -4304,7 +4314,7 @@ selectCar( S.car );
 carModelsReady.then( n => { if ( ! n ) return; makeCar( S.car ); if ( showCar ) makeShowCar(); } );
 openMenu();
 requestAnimationFrame( loop );
-if ( import.meta.env.DEV ) window.__tr = { lauluvaljak, game, vehicle, airport, structures, carMeet, cityCars, tabasalu, raceway, tickKnock, world, startGame, camera, S };
+if ( import.meta.env.DEV ) window.__tr = { lauluvaljak, game, vehicle, airport, vanasadam, harbour, structures, carMeet, cityCars, tabasalu, raceway, tickKnock, world, startGame, camera, S };
 boot();
 
 // test hooks
