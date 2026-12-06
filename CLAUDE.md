@@ -766,6 +766,8 @@
   berth and Isabella (Viking Line) at the A-terminal, four Scania Touring coaches on the coach lanes (instanced, solid boxes,
   drawn within 420 m). Models: `node scripts/models/build-harbour.mjs` from Martin's Downloads (tr-silja_europa.glb,
   tr-isabella.glb, tr-scania_touring.glb in scripts/models/raw): bow +x, keel at -draft, the Silja's spec-gloss material turned
-  metal-rough (three.js no longer reads spec-gloss), the coach's inside dropped.
+  metal-rough (three.js no longer reads spec-gloss). The coach is a light stand-in (Martin: placeholders): its inside dropped,
+  everything baked into one mesh with the colours in the vertices and thinned with the sloppy simplifier to ~6 000 triangles
+  (20 kB; it was 147 000 triangles and 2.7 MB), drawn flat-shaded.
 - Terminals drawn (malls pipeline, `SITES` in build-malls.py): D-terminal with its car park, A-terminal (its main block is not in
   OSM: `poly`, traced off the lidar), Kruiisiterminal. `ONLY=d-terminal,a-terminal,kruiisiterminal`, lidar sheets 589542..590544.

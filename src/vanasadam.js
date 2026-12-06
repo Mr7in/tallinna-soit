@@ -14,7 +14,8 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 //   - two ferries at their berths: Silja Europa (Tallink livery) at the D-terminal's east berth where Tallink's Helsinki
 //     ships lie, Isabella (Viking Line) at the A-terminal's Viking berth; positions and headings read off the 2023 orthophoto
 //     (public/models/ship_*.glb from scripts/models/build-harbour.mjs: bow +x, keel at -draft, so y = sea level)
-//   - Scania Touring coaches on the yard's coach lanes north of the check-in booths (public/models/bus_touring.glb)
+//   - Scania Touring coaches on the yard's coach lanes north of the check-in booths (public/models/bus_touring.glb: a light
+//     stand-in, ~9 000 triangles in one mesh)
 //   - "Sadama gymkhana": a cone course with painted lines on the D-terminal's marshalling yard (the queue lanes of the
 //     Helsinki ferries), laid along the lanes.
 // Physics hooks wrap world.ground / treesNear / closest like airport.js does.
@@ -271,7 +272,9 @@ export class Vanasadam {
 			o.traverse( m => {
 
 				if ( ! m.isMesh ) return;
-				const im = new THREE.InstancedMesh( m.geometry, m.material, place.length );
+				// a light stand-in: one mesh, colours in the vertices, flat-shaded (scripts/models/build-harbour.mjs bake)
+				const mat = new THREE.MeshLambertMaterial( { vertexColors: true, flatShading: true, side: THREE.DoubleSide } );
+				const im = new THREE.InstancedMesh( m.geometry, mat, place.length );
 				place.forEach( ( P, i ) => im.setMatrixAt( i, m4.multiplyMatrices( P, m.matrixWorld ) ) );
 				im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere();
 				g.add( im );
