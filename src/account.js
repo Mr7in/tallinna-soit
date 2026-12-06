@@ -149,6 +149,19 @@ export const account = {
 		try { const r = add > 0 ? await call( 'xp', { method: 'POST', auth: true, body: { add: Math.round( add ) } } ) : await call( 'xp', { auth: true } ); if ( r && session.username ) levels.set( session.username, levelOf( r.total ) ); return { total: r.total, added: r.added || 0 }; } catch { return null; }
 
 	},
+	// the account's driving settings { model, aid }: null when it has none yet, undefined when they cannot be read
+	async prefs() {
+
+		if ( ! session ) return undefined;
+		try { const r = await call( 'prefs', { auth: true } ); return r ? r.prefs || null : undefined; } catch { return undefined; }
+
+	},
+	async putPrefs( prefs ) {
+
+		if ( ! session ) return false;
+		try { await call( 'prefs', { method: 'POST', auth: true, body: { prefs } } ); return true; } catch { return false; }
+
+	},
 	// the fastest ghost on a board: { username, ms, car, data (base64 Float32: x, y, z, quaternion every 0.1 s) }, or null
 	async ghost( track ) { try { const r = await call( 'ghost?track=' + encodeURIComponent( track ) ); return r && r.data ? r : null; } catch { return null; } },
 	// a new personal best's recording; the server keeps it when it is the player's best on that board

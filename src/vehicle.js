@@ -107,8 +107,8 @@ export const ASSIST_PRESETS = {
 	medium: { abs: true, tc: true, esc: 1, steer: 1, brake: false, box: 'auto' },
 	pro: { abs: false, tc: false, esc: 0, steer: 0, brake: false, box: 'auto' },
 };
-// what every player starts with (Martin, 6 Dec 2026): ABS on, partial steering help, everything else off, automatic box
-export const DEFAULT_AID = { abs: true, tc: false, esc: 0, steer: 1, brake: false, box: 'auto' };
+// what every player starts with (Martin, 6 Dec 2026, late): ABS on, every other aid off, automatic box (with the arcade model)
+export const DEFAULT_AID = { abs: true, tc: false, esc: 0, steer: 0, brake: false, box: 'auto' };
 export const presetOf = a => Object.keys( ASSIST_PRESETS ).find( k => [ 'abs', 'tc', 'esc', 'steer', 'brake', 'box' ].every( f => ASSIST_PRESETS[ k ][ f ] === a[ f ] ) ) || 'custom';
 const clamp = ( v, a, b ) => Math.max( a, Math.min( b, v ) );
 // a wall or parapet pushes the car sideways, never up into the air: a hit low on its edge gets a normal that is at

@@ -218,6 +218,15 @@ async function has( env, name ) {
 
 }
 
+let prefsMade = false;
+async function prefsTable( env ) {
+
+	if ( prefsMade ) return;
+	await env.DB.prepare( 'create table if not exists prefs (user_id text primary key, data text not null, updated_at integer not null)' ).run();
+	prefsMade = true;
+
+}
+
 // the level column of a board query, or a zero when there is no xp table
 const xpCols = ( on, alias ) => on ? [ ', coalesce(x.total, 0) as xp', ` left join xp x on x.user_id = ${alias}.user_id` ] : [ ', 0 as xp', '' ];
 
@@ -588,6 +597,32 @@ const routes = {
 		if ( ! await has( env, 'xp' ) ) throw new ApiError( 'not_found', 404 );
 		const row = await env.DB.prepare( 'select total from xp where user_id = ?' ).bind( user.id ).first();
 		return board( { total: row ? row.total : 0, added: 0 }, true );
+
+	},
+
+	// a player's settings (src/main.js prefsSync: driving model + driver aids), one small JSON per account.
+	// The table is made on first use (also in migrations/0007_prefs.sql).
+	async 'GET /api/prefs'( request, env ) {
+
+		const user = await signedIn( env, request );
+		await prefsTable( env );
+		const row = await env.DB.prepare( 'select data from prefs where user_id = ?' ).bind( user.id ).first();
+		let prefs = null;
+		try { prefs = row ? JSON.parse( row.data ) : null; } catch { prefs = null; }
+		return board( { prefs }, true );
+
+	},
+
+	async 'POST /api/prefs'( request, env ) {
+
+		const user = await signedIn( env, request );
+		const j = await body( request );
+		const data = JSON.stringify( j.prefs ?? null );
+		if ( ! j.prefs || typeof j.prefs !== 'object' || Array.isArray( j.prefs ) || data.length > 2000 ) throw new ApiError( 'bad_request' );
+		await rateLimit( env, 'prefs:' + user.id, 120, 3600000 );
+		await prefsTable( env );
+		await env.DB.prepare( 'insert into prefs (user_id, data, updated_at) values (?1, ?2, ?3) on conflict (user_id) do update set data = excluded.data, updated_at = excluded.updated_at' ).bind( user.id, data, Date.now() ).run();
+		return json( { ok: true } );
 
 	},
 

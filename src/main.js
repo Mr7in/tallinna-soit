@@ -93,11 +93,12 @@ const placeVec = p => { const { E, N } = toLest( p.lat, p.lon ); return toWorld(
 const isTouch = matchMedia( '(pointer: coarse)' ).matches;
 const S = {
 	car: store.get( 'car', 'rally' ),
-	// driver aids. Default everywhere (6 Dec 2026): DEFAULT_AID (ABS on, partial steering help, the rest off, automatic box).
-	// Version 3 of the setting moved everyone onto that default once (version 2 had moved everyone onto Pro).
-	aid: store.get( 'aidv', 0 ) >= 3 ? store.get( 'aid', { ...DEFAULT_AID } ) : { ...DEFAULT_AID },
+	// driver aids. Default everywhere (6 Dec 2026, late): DEFAULT_AID (ABS on, the rest off, automatic box) with the arcade model.
+	// Version 4 of the setting moved everyone onto that default once (3: steering help partial, 2: Pro). A signed-in player's own
+	// choice is kept on the account (prefsSync) and comes back on every device.
+	aid: store.get( 'aidv', 0 ) >= 4 ? store.get( 'aid', { ...DEFAULT_AID } ) : { ...DEFAULT_AID },
 	// driving model (Dec 2026, Martin: a switch to compare): 'arcade' (the new drift-friendly model, the default) or 'drive'
-	model: store.get( 'model', 'arcade' ),
+	model: store.get( 'aidv', 0 ) >= 4 ? store.get( 'model', 'arcade' ) : 'arcade',
 	place: 0, // the game always opens at Kristiine
 	// graphics: 'auto' (the governor picks and moves the tier, quality.js) or a tier 0..4 fixed by hand
 	gfx: store.get( 'gfx', 'auto' ),
@@ -146,7 +147,8 @@ if ( ! carOpen( S.car ) ) S.car = 'rally';
 let gview = null;
 const viewId = () => gview || S.car;
 if ( ! S.aid || typeof S.aid !== 'object' || ! [ 'auto', 'semi', 'manual' ].includes( S.aid.box ) ) S.aid = { ...DEFAULT_AID };
-store.set( 'aidv', 3 ); store.set( 'aid', S.aid );
+if ( S.model !== 'arcade' && S.model !== 'drive' ) S.model = 'arcade';
+store.set( 'aidv', 4 ); store.set( 'aid', S.aid ); store.set( 'model', S.model );
 const specOf = id => CAR_SPECS.find( c => c.id === id );
 
 // the menus are sized in rem: the root font follows the window, so one layout fits a phone, a monitor and an ultrawide
@@ -633,7 +635,7 @@ const CAMS = [
 
 // ---------- options (shared by the main menu and the pause menu) ----------
 const OPTS = {
-	model: { label: 'Sõidumudel', values: [ 'arcade', 'drive' ], names: [ 'Arkaad', 'Simulatsioon' ], get: () => S.model, set: v => { S.model = v; store.set( 'model', v ); vehicle.model = v; track( 'set', 'model', v ); } },
+	model: { label: 'Sõidumudel', values: [ 'arcade', 'drive' ], names: [ 'Arkaad', 'Simulatsioon' ], get: () => S.model, set: v => { S.model = v; store.set( 'model', v ); vehicle.model = v; track( 'set', 'model', v ); prefsChanged(); } },
 	aid: { label: 'Juhiabid', values: [ 'easy', 'medium', 'pro', 'custom' ], cycle: [ 'easy', 'medium', 'pro' ], names: [ 'Algaja', 'Keskmine', 'Pro', 'Kohandatud' ], get: () => presetOf( S.aid ), set: v => setAid( ASSIST_PRESETS[ v ] ) },
 	abs: { label: 'ABS', values: [ true, false ], names: [ 'Sees', 'Väljas' ], get: () => S.aid.abs, set: v => setAid( { abs: v } ) },
 	tc: { label: 'Veojõukontroll', values: [ true, false ], names: [ 'Sees', 'Väljas' ], get: () => S.aid.tc, set: v => setAid( { tc: v } ) },
@@ -669,6 +671,7 @@ function setAid( a ) {
 
 	S.aid = { ...S.aid, ...a };
 	store.set( 'aid', S.aid );
+	prefsChanged();
 	track( 'set', 'aid', presetOf( S.aid ) );
 	const ks = Object.keys( a ); if ( ks.length === 1 ) track( 'set', 'aid.' + ks[ 0 ], a[ ks[ 0 ] ] ); // one aid switched by hand
 	vehicle.setAssist( S.aid );
@@ -1689,8 +1692,41 @@ account.fromLink().then( r => {
 
 } );
 
+// The driving settings (model + driver aids) are kept per account: on sign-in and at start the account's choice comes down;
+// an account that has none yet gets this device's. A change goes up a moment later. Guests keep them in the browser only.
+var prefsT = 0, prefsReady = false; // var: setAid may run before this line
+function prefsNow() { return { model: S.model, aid: S.aid }; }
+function prefsChanged() {
+
+	if ( ! account.user || ! prefsReady ) return;
+	clearTimeout( prefsT );
+	prefsT = setTimeout( () => account.putPrefs( prefsNow() ), 1500 );
+
+}
+async function prefsSync() {
+
+	if ( ! account.user ) return;
+	const p = await account.prefs();
+	if ( p === undefined ) return; // could not be read: keep what this device has, try again next time
+	prefsReady = true;
+	if ( ! p ) { account.putPrefs( prefsNow() ); return; }
+	if ( p.model === 'arcade' || p.model === 'drive' ) { S.model = p.model; store.set( 'model', S.model ); vehicle.model = S.model; }
+	const a = p.aid;
+	if ( a && typeof a === 'object' && [ 'auto', 'semi', 'manual' ].includes( a.box ) ) {
+
+		S.aid = { abs: !! a.abs, tc: !! a.tc, esc: [ 0, 1, 2 ].includes( a.esc ) ? a.esc : 0, steer: [ 0, 1, 2 ].includes( a.steer ) ? a.steer : 0, brake: !! a.brake, box: a.box };
+		store.set( 'aid', S.aid ); vehicle.setAssist( S.aid );
+
+	}
+
+	refreshUI();
+
+}
+
 // records set on this device go up to the boards (the server keeps only what beats the player's best there)
 function syncRecords() {
+
+	prefsSync();
 
 	const d = game.data;
 	if ( ! account.user || ! d ) return;
