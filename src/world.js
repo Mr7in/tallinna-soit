@@ -3,7 +3,7 @@ import { stagger } from './reveal.js';
 import { Pools, View } from './pool.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GenerateMeshBVHWorker } from 'three-mesh-bvh/worker';
-import { Foliage, patchHide, hiddenDepth } from './foliage.js';
+import { Foliage, patchHide, hiddenDepth, patchWind, windTick } from './foliage.js';
 import { cutMesh, boxBounds, passageCaps } from './passages.js';
 import { CUT as KRISTIINE_CUT } from './fuel-kristiine.js';
 import { CUTS as MALL_CUTS } from './malls.js';
@@ -328,10 +328,14 @@ const treeMats = {
 	trunk: new THREE.MeshStandardMaterial( { color: 0x5a4636, roughness: 1, flatShading: true } ),
 	crown: new THREE.MeshStandardMaterial( { color: 0xffffff, roughness: 0.95, flatShading: true, vertexColors: true } ),
 };
-patchHide( treeMats.trunk ); patchHide( treeMats.crown );
+patchHide( treeMats.trunk ); patchHide( treeMats.crown ); patchWind( treeMats.crown, 0.06 );
 // summer crown colours of the far trees, per species picked for the near model (linear RGB, before the per-tree jitter)
-const SUMMER = { birch: [ 0.36, 0.55, 0.17 ], hornbeam: [ 0.25, 0.45, 0.15 ], plane: [ 0.28, 0.47, 0.16 ], oak: [ 0.21, 0.38, 0.13 ], poplar: [ 0.22, 0.41, 0.16 ], hazel: [ 0.27, 0.45, 0.15 ], bush: [ 0.24, 0.42, 0.14 ], thicket: [ 0.22, 0.38, 0.13 ] };
+const SUMMER = { pine: [ 0.12, 0.25, 0.1 ], pine2: [ 0.13, 0.27, 0.11 ], birch: [ 0.36, 0.55, 0.17 ], hornbeam: [ 0.25, 0.45, 0.15 ], plane: [ 0.28, 0.47, 0.16 ], oak: [ 0.21, 0.38, 0.13 ], poplar: [ 0.22, 0.41, 0.16 ], hazel: [ 0.27, 0.45, 0.15 ], bush: [ 0.24, 0.42, 0.14 ], thicket: [ 0.22, 0.38, 0.13 ] };
 const BUSH = 3.5;
+// Far conifers (Dec 2026): most of the tall ones are drawn as Scots pines (a long bare trunk, a rounded crown in the top
+// quarter, as in Kloostrimets and Nõmme), the rest as spruce cones. The near models are pines too (foliage.js).
+const pineAt = ( T, i ) => { if ( ! T.conif[ i ] || T.h[ i ] < 10 ) return false; const s = Math.sin( i * 12.9898 + T.x[ i ] * 0.731 ) * 43758.5453; return s - Math.floor( s ) < 0.75; };
+const coneAt = ( T, i ) => T.conif[ i ] && T.h[ i ] >= BUSH && ! pineAt( T, i );
 // lidar heights are real (median ~17 m); scaled a little so the street reads better next to the car
 const TREE_SCALE = 0.8;
 // the ground photo sits a little below the true surface so the vector streets always draw on top of it
@@ -1043,7 +1047,13 @@ export class World {
 		if ( part === 'trunk' ) {
 
 			const r = bush ? 0 : Math.min( 0.45, 0.12 + h * 0.012 );
-			local.compose( new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3( r * 2, bush ? 0.001 : h * ( T.conif[ i ] ? 0.35 : 0.55 ), r * 2 ) );
+			const pine = pineAt( T, i );
+			local.compose( new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3( r * ( pine ? 1.6 : 2 ), bush ? 0.001 : h * ( pine ? 0.82 : T.conif[ i ] ? 0.35 : 0.55 ), r * ( pine ? 1.6 : 2 ) ) );
+
+		} else if ( pineAt( T, i ) ) {
+
+			const r = Math.max( 1.2, Math.min( cr * 0.45, h * 0.2 ) ), ry = Math.max( 1.4, h * 0.17 );
+			local.compose( new THREE.Vector3( 0, h - ry * 1.15, 0 ), new THREE.Quaternion(), new THREE.Vector3( r, ry, r ) );
 
 		} else if ( T.conif[ i ] && ! bush ) {
 
@@ -1077,7 +1087,7 @@ export class World {
 		}
 
 		const decid = [], conif = [];
-		for ( let i = 0; i < T.n; i ++ ) ( T.conif[ i ] && T.h[ i ] >= BUSH ? conif : decid ).push( i );
+		for ( let i = 0; i < T.n; i ++ ) ( coneAt( T, i ) ? conif : decid ).push( i );
 		// the block's pools, keyed by a point of the chunk (its first tree, or the middle of its trees)
 		let ax = 0, az = 0, ay = 0;
 		for ( let i = 0; i < T.n; i ++ ) { ax += T.x[ i ]; az += T.z[ i ]; ay += T.y[ i ]; }
@@ -1145,7 +1155,7 @@ export class World {
 		c.treesLod = lod;
 		const g = new THREE.Group();
 		const decid = [], conif = [];
-		for ( let i = 0; i < T.n; i ++ ) ( T.conif[ i ] && T.h[ i ] >= BUSH ? conif : decid ).push( i );
+		for ( let i = 0; i < T.n; i ++ ) ( coneAt( T, i ) ? conif : decid ).push( i );
 		const crownD = new THREE.InstancedMesh( lod ? crownDecid : crownDecid, treeMats.crown, Math.max( 1, decid.length ) );
 		const crownC = new THREE.InstancedMesh( crownConif, treeMats.crown, Math.max( 1, conif.length ) );
 		const trunks = new THREE.InstancedMesh( trunkGeo, treeMats.trunk, Math.max( 1, T.n ) );
@@ -1265,6 +1275,7 @@ export class World {
 
 	animate( dt ) {
 
+		windTick( dt );
 		if ( this.treePools ) { this.treePools.flush(); if ( ( this._sw = ( this._sw || 0 ) + dt ) > 5 ) { this._sw = 0; this.treePools.sweep(); } }
 		if ( this.falling.length ) this.foliage.write();
 		const m = new THREE.Matrix4();
@@ -1277,7 +1288,7 @@ export class World {
 			const T = f.T, M = T.meshes;
 			if ( M ) {
 
-				const crown = T.conif[ f.i ] && T.h[ f.i ] >= BUSH ? M.crownC : M.crownD;
+				const crown = coneAt( T, f.i ) ? M.crownC : M.crownD;
 				crown.setMatrixAt( T.slot[ f.i ], this.treeMatrices( T, f.i, m, 'crown', st ) );
 				M.trunks.setMatrixAt( f.i, this.treeMatrices( T, f.i, m, 'trunk', st ) );
 				crown.instanceMatrix.needsUpdate = true;

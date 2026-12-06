@@ -39,6 +39,41 @@ export function patchHide( mat ) {
 
 }
 
+// Wind (Dec 2026): every tree sways a little, the top more than the foot (bend ~ height^2), each tree on its own phase
+// from where it stands, in slow gusts; leaves and needles also flutter. `k` scales the bend for the geometry's units
+// (near models are in metres, the far crowns are unit shapes scaled by their instance).
+export const wind = { value: 0 };
+export function windTick( dt ) { wind.value += dt; }
+export function patchWind( mat, k = 0.0007, flutter = 0 ) {
+
+	const prev = mat.onBeforeCompile, key0 = mat.customProgramCacheKey;
+	mat.onBeforeCompile = ( sh, r ) => {
+
+		if ( prev ) prev.call( mat, sh, r );
+		sh.uniforms.uWind = wind;
+		sh.vertexShader = sh.vertexShader.replace( '#include <common>', '#include <common>\nuniform float uWind;' ).replace( '#include <begin_vertex>', `#include <begin_vertex>
+{
+#ifdef USE_INSTANCING
+	vec3 wp = vec3( instanceMatrix[ 3 ][ 0 ], instanceMatrix[ 3 ][ 1 ], instanceMatrix[ 3 ][ 2 ] );
+#else
+	vec3 wp = vec3( modelMatrix[ 3 ][ 0 ], modelMatrix[ 3 ][ 1 ], modelMatrix[ 3 ][ 2 ] );
+#endif
+	float ph = uWind * 1.3 + wp.x * 0.071 + wp.z * 0.053;
+	float gust = 0.65 + 0.35 * sin( uWind * 0.31 + wp.x * 0.004 + wp.z * 0.003 );
+	float y = max( 0.0, transformed.y ), b = ${ k.toFixed( 6 ) } * y * y * gust;
+	transformed.x += ( sin( ph ) + 0.35 * sin( ph * 2.3 ) ) * b;
+	transformed.z += ( cos( ph * 0.83 ) * 0.7 ) * b;
+	${ flutter ? `transformed += normal * ( ${ flutter.toFixed( 4 ) } * sin( uWind * 7.0 + dot( transformed, vec3( 3.1, 2.3, 2.7 ) ) ) * gust );` : '' }
+}` );
+
+	};
+	const k0 = key0 ? key0.call( mat ) : '';
+	mat.customProgramCacheKey = () => k0 + '|wind' + k + '|' + flutter;
+	mat.needsUpdate = true;
+	return mat;
+
+}
+
 // shadow-map version of the same, so hidden crowns cast no shadow either
 export const hiddenDepth = patchHide( new THREE.MeshDepthMaterial( { depthPacking: THREE.RGBADepthPacking } ) );
 
@@ -91,6 +126,8 @@ export class Foliage {
 
 				g.applyMatrix4( m.matrixWorld ); // every species stands at the origin of the file
 				g.computeBoundingSphere();
+				// leaves and needles flutter on top of the sway
+				if ( ! mat.userData.wind ) { mat.userData.wind = 1; patchWind( mat, 0.0007, /leaf|leaves|needle|foli|branch/i.test( mat.name || '' ) ? 0.025 : 0 ); }
 				const im = new THREE.InstancedMesh( g, mat, this.max );
 				im.count = 0; im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true;
 				im.userData.sh = 1;
