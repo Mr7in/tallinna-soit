@@ -10,7 +10,8 @@ const ctl = () => ( { throttle: 0, brake: 0, steer: 0, handbrake: false, analog:
 const kmh = v => v.speed * 3.6, sig = v => Math.abs( v.slide ) * 180 / Math.PI, yawd = v => v.angVel.y * 180 / Math.PI;
 const finite = v => [ v.pos.x, v.pos.y, v.pos.z, v.vel.x, v.angVel.y ].every( Number.isFinite );
 const upTo = ( v, c, k ) => { let t = 0; c.throttle = 1; while ( kmh( v ) < k && t < 40 ) { v.update( DT, c ); t += DT; } c.throttle = 0; return t; };
-const REAL = { rally: 4.7, touring: 6.9, coupe: 6.7, sierra: 6.2, porsche: 5.5, evo: 4.7, zx: 5.6, celica: 4.6, r34: 4.9, gryaris: 3.6, f40: 4.4, golf2: 8.3, m3e36: 6.0, evo190: 7.1, rs2: 4.8, m5e39: 5.3, supra: 5.1, delta: 4.8, quattro: 3.6, pikes: 3.0, fiesta: 3.8 };
+const REAL = { rally: 4.7, touring: 6.9, coupe: 6.7, sierra: 6.2, porsche: 5.5, evo: 4.7, zx: 5.6, celica: 4.6, r34: 4.9, gryaris: 3.6, f40: 4.4, golf2: 8.3, m3e36: 6.0, evo190: 7.1, rs2: 4.8, m5e39: 5.3, supra: 5.1, delta: 4.8, quattro: 3.6, pikes: 3.0, fiesta: 3.8, crosskart: 3.8 };
+const VMAX = { crosskart: 135 }; // geared short: a crosskart tops out near 150 km/h
 let fail = 0;
 const check = ( ok, msg ) => { console.log( ( ok ? '  ok   ' : '  FAIL ' ) + msg ); if ( ! ok ) fail ++; };
 const only = process.argv[ 2 ];
@@ -27,7 +28,7 @@ for ( const spec of CAR_SPECS ) {
 	const t100 = upTo( v, c, 100 );
 	check( t100 < REAL[ id ] + 2.5, `pro (no aids, flat out from a standstill, wheelspin): 0-100 km/h ${t100.toFixed( 1 )} s` );
 	c.throttle = 1; let tt = 0; while ( tt < 25 ) { v.update( DT, c ); tt += DT; } c.throttle = 0;
-	check( kmh( v ) > 180, `  after 25 s flat out: ${kmh( v ).toFixed( 0 )} km/h in gear ${v.gear}, ${v.rpm.toFixed( 0 )} rpm` );
+	check( kmh( v ) > ( VMAX[ id ] || 180 ), `  after 25 s flat out: ${kmh( v ).toFixed( 0 )} km/h in gear ${v.gear}, ${v.rpm.toFixed( 0 )} rpm` );
 	v = mk( id, M ); c = ctl(); upTo( v, c, 100 );
 	const p0 = v.pos.clone(); let tb = 0; c.brake = 1; while ( v.speed > 0.3 && tb < 10 ) { v.update( DT, c ); tb += DT; } c.brake = 0;
 	check( v.pos.distanceTo( p0 ) < 45 && v.pos.distanceTo( p0 ) > 25, `medium (ABS): 100-0 in ${v.pos.distanceTo( p0 ).toFixed( 0 )} m` );

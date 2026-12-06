@@ -775,3 +775,14 @@
   (20 kB; it was 147 000 triangles and 2.7 MB), drawn flat-shaded.
 - Terminals drawn (malls pipeline, `SITES` in build-malls.py): D-terminal with its car park, A-terminal (its main block is not in
   OSM: `poly`, traced off the lidar), Kruiisiterminal. `ONLY=d-terminal,a-terminal,kruiisiterminal`, lidar sheets 589542..590544.
+
+## The crosskart (6 Dec 2026)
+- `crosskart` (CAR_SPECS): Crosskart Xtreme, the top class of the Estonian crosskart rally sprint (Cross Car 2026 rules:
+  425 kg with the driver, 2.6 x 1.6 m, 10-inch wheels; Yamaha MT-09 890 cc triple, six-speed bike box, chain to a solid
+  rear axle). Open from the start. wreck-test has `VMAX` per car: it is geared for about 148 km/h, not 180.
+- No downloadable crosskart model exists (Sketchfab Dec 2026: two bare chassis, CC BY-NC): the model is our own,
+  `node scripts/models/build-crosskart.mjs` writes public/models/crosskart.glb from primitives (tub, cage, nets, wing,
+  open wishbones, cycle wings, driver). Colour 0..4 repaint the material `paint`; the white swoosh stays.
+- `python3 scripts/icons/views.py <id> out.jpg [colour]` (vite on :5199): six views of a car in one sheet. Look before shipping.
+- Sounds: cars.json `bike: true` lets motorcycle recordings through, `top` (rpm) and `conf` set engine.py's range
+  for that car. The crosskart: a kartcross race (BY) and two CC0 motorbike recordings.

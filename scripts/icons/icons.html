@@ -1,4 +1,4 @@
-<!doctype html><meta charset="utf-8"><base href="/"><title>car icons</title><body style="margin:0;background:#12151a">
+<!doctype html><meta charset="utf-8"><base href="/"><title>car views</title><body style="margin:0;background:#12151a">
 <script type="module">
 // Garage thumbnails (public/cars/<id>.webp, 355 x 198, transparent): a 3/4 view from the front right, as the icons of the unlock cars.
 // Run: npx vite --port 5199, then python3 scripts/icons/render.py [id ...]
@@ -38,6 +38,35 @@ window.shoot = async id => {
 	const url = renderer.domElement.toDataURL( 'image/png' );
 	scene.remove( car.root );
 	return url;
+
+};
+
+// views( id ): front, side, back, top and 3/4 in one sheet (checking a model before it ships). Used by scripts/icons/views.py
+window.views = async ( id, color ) => {
+
+	await carModel( id );
+	const car = buildCar( id, color || 0 );
+	scene.add( car.root ); car.root.updateMatrixWorld( true );
+	const box = new THREE.Box3().setFromObject( car.root ), c = box.getCenter( new THREE.Vector3() );
+	const dirs = [ [ - 0.62, 0.24, 0.75 ], [ 0, 0.05, 1 ], [ 1, 0.05, 0 ], [ 0, 0.05, - 1 ], [ 0.001, 1, 0 ], [ 0.6, 0.35, - 0.7 ] ];
+	const sheet = document.createElement( 'canvas' ); sheet.width = 3 * 710; sheet.height = 2 * 396; const g = sheet.getContext( '2d' );
+	for ( const [ k, dv ] of dirs.entries() ) {
+
+		const dir = new THREE.Vector3( ...dv ).normalize(); let d = 12;
+		for ( let q = 0; q < 6; q ++ ) {
+
+			cam.position.copy( c ).addScaledVector( dir, d ); cam.lookAt( c ); cam.updateMatrixWorld( true ); cam.updateProjectionMatrix();
+			let m = 0;
+			for ( let i = 0; i < 8; i ++ ) { const p = new THREE.Vector3( i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z ).project( cam ); m = Math.max( m, Math.abs( p.x ), Math.abs( p.y ) ); }
+			d *= m / 0.93;
+
+		}
+		renderer.setClearColor( 0x9aa3ad, 1 ); renderer.render( scene, cam ); renderer.setClearColor( 0, 0 );
+		g.drawImage( renderer.domElement, ( k % 3 ) * 710, Math.floor( k / 3 ) * 396, 710, 396 );
+
+	}
+	scene.remove( car.root );
+	return sheet.toDataURL( 'image/jpeg', 0.85 );
 
 };
 window.ready = true;

@@ -169,6 +169,8 @@ Object.assign( DEFS, {
 	quattro: stand( 'rally', { name: 'Sport Quattro S1 E2', fixed: true, colors: [ 0xf2f2f0 ], accent: 0xf2a400, zR: - 2.05, zF: 2.2, axle: [ 1.11, - 1.114 ], track: 0.75, tyreR: 0.32, archR: 0.42, sill: 0.17, rim: 0xe8e8e8, spokes: 8, exhaust: [ [ - 0.15, 0.22 ], [ - 0.25, 0.22 ] ] } ),
 	pikes: stand( 'rally', { name: '205 T16 Pikes Peak', fixed: true, colors: [ 0xf2c200 ], accent: 0x111111, zR: - 1.73, zF: 2.42, axle: [ 1.4, - 1.14 ], track: 0.75, tyreR: 0.32, archR: 0.42, sill: 0.17, rim: 0xe8e8e8, spokes: 8, exhaust: [ [ 0, 0.3 ] ] } ),
 	fiesta: stand( 'rally', { name: 'Fiesta WRC', livery: 'tanak', colors: [ 0xf1f1ee, 0x111214, 0x0a2f6b, 0xc8102e, 0x6f7377 ], accent: 0xc8102e, zR: - 2.19, zF: 1.91, axle: [ 1.05, - 1.44 ], track: 0.8, tyreR: 0.32, archR: 0.42, sill: 0.17, rim: 0x151517, spokes: 8, exhaust: [ [ 0.008, 0.37 ] ] } ),
+	// built from primitives (scripts/models/build-crosskart.mjs): no model of one could be had
+	crosskart: stand( 'rally', { name: 'Crosskart Xtreme', colors: [ 0x1f4fd0, 0xc8102e, 0xf2c200, 0x111214, 0x2b8a4c ], accent: 0x111111, zR: - 1.13, zF: 1.47, axle: [ 1.18, - 0.86 ], track: 0.66, tyreR: 0.27, archR: 0.34, sill: 0.13, rim: 0xe4e4e0, spokes: 6, exhaust: [ [ - 0.28, 0.6 ] ] } ),
 } );
 
 export const CAR_IDS = Object.keys( DEFS );
@@ -192,6 +194,7 @@ export const carFixed = id => !! ( DEFS[ id ] && DEFS[ id ].fixed ); // livery a
 //   evo190 "1990 Mercedes-Benz 190E 2.5-16 Evolution II", rs2 "1995 Audi RS2 Avant", m5e39 "2003 BMW M5 E39",
 //   supra "Toyota Supra MK4", delta "Lancia Delta HF Integrale Martini 1992", quattro "Audi Sport Quattro S1 Group B",
 //   pikes "peugeot_205_pikes_peak", fiesta "Ford Fiesta WRC" (see CREDITS.md)
+//   crosskart - our own, built from primitives (scripts/models/build-crosskart.mjs)
 const MODELS = {};
 
 // Painted liveries for models that came without one, drawn in the paint shader from the body-frame position
@@ -797,7 +800,8 @@ export function buildCar( id = 'rally', colorIndex = 0, opt = {} ) {
 		celica: [ 0.525, 0.76, 0.43, 0.15 ], r34: [ 0.57, 0.84, 0.35, 0.18 ], gryaris: [ 0.61, 1.04, 0.2, 0.2 ], f40: [ 0.546, 0.642, 0.14, 0.14 ],
 		// the XP cars (MEASURE on the red lens of each model)
 		golf2: [ 0.58, 0.78, 0.3, 0.09 ], m3e36: [ 0.53, 0.74, 0.42, 0.1 ], evo190: [ 0.5, 0.66, 0.44, 0.11 ], rs2: [ 0.65, 0.685, 0.2, 0.17 ], m5e39: [ 0.597, 0.712, 0.34, 0.13 ],
-		supra: [ 0.6, 0.78, 0.36, 0.1 ], delta: [ 0.665, 0.775, 0.18, 0.26 ], quattro: [ 0.6, 0.7, 0.26, 0.1 ], pikes: [ 0.55, 0.78, 0.3, 0.14 ], fiesta: [ 0.54, 0.84, 0.36, 0.13 ] }[ id ] || [ 0.56, 0.9, 0.46, 0.26 ];
+		supra: [ 0.6, 0.78, 0.36, 0.1 ], delta: [ 0.665, 0.775, 0.18, 0.26 ], quattro: [ 0.6, 0.7, 0.26, 0.1 ], pikes: [ 0.55, 0.78, 0.3, 0.14 ], fiesta: [ 0.54, 0.84, 0.36, 0.13 ],
+		crosskart: [ 0.04, 1.5, 0.08, 0.05 ] }[ id ] || [ 0.56, 0.9, 0.46, 0.26 ];
 	// Each glow is a small grid that follows the lamp: a ray from behind finds the body under every point of the
 	// grid, so the glow wraps round the corner with the lens and floats 3 cm clear of it, never inside the body.
 	body.updateMatrixWorld( true );
@@ -867,7 +871,7 @@ export function buildCar( id = 'rally', colorIndex = 0, opt = {} ) {
 		b.userData.sh = 1; b.renderOrder = 8; body.add( b );
 
 	} };
-	if ( ! opt.still ) { glow( LAMPS, brakeMat ); glow( REV, revMat ); }
+	if ( ! opt.still ) { glow( LAMPS, brakeMat ); if ( id !== 'crosskart' ) glow( REV, revMat ); } // a crosskart has only its rain light
 
 	// ---- Martin's 850 (from his photos): what the model file cannot carry ----
 	if ( id === 'touring' && model ) {

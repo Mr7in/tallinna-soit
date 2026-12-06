@@ -70,12 +70,15 @@ The models in public/models were prepared with scripts/models/build-cars.mjs, bu
   - "Fast Collision" by qubodup (Creative Commons 0), https://freesound.org/people/qubodup/sounds/332056/
   - "idle_mitsubishi_lancer_exhaust_rear_side.wav" by gladkiy (Creative Commons 0), https://freesound.org/people/gladkiy/sounds/332387/
   - "Rally Car Pulls away comes back.wav" by luminadii (Attribution), https://freesound.org/people/luminadii/sounds/336797/
+  - "motorcycle real throaty revs pull up idle pull away slow Saravena, Colombia 2016.flac" by kyles (Creative Commons 0), https://freesound.org/people/kyles/sounds/405016/
   - "MitsubishiLancer_servicearea.wav" by jaromarsalek (Creative Commons 0), https://freesound.org/people/jaromarsalek/sounds/414250/
   - "BMWM3_02.wav" by ikbenraar (Attribution), https://freesound.org/people/ikbenraar/sounds/415275/
   - "BMWM3_01.wav" by ikbenraar (Attribution), https://freesound.org/people/ikbenraar/sounds/415276/
   - "Big Water Splash" by qubodup (Creative Commons 0), https://freesound.org/people/qubodup/sounds/442773/
+  - "motorcycle dirt bike motocross start idle, rev, stop, kick start, false start, drive off pull away pull up stop.wav" by kyles (Creative Commons 0), https://freesound.org/people/kyles/sounds/450034/
   - "Big Tree Fall in Forest" by Kinoton (Creative Commons 0), https://freesound.org/people/Kinoton/sounds/494071/
   - "Rally_Bohemia_V2_Sportcar_Passby_Opel_Ascona_A_Distant.wav" by eklensounds (Creative Commons 0), https://freesound.org/people/eklensounds/sounds/536281/
+  - "KartCross race - Alto do Roçario.m4a" by lmartins (BY 4.0), https://freesound.org/people/lmartins/sounds/543985
   - "Porsche 911 GT3 Cup Car Engine Ticking Over" by FritzSounds (Attribution NonCommercial), https://freesound.org/people/FritzSounds/sounds/570258/
   - "Car Crash (with Glass)" by magnuswaker (Creative Commons 0), https://freesound.org/people/magnuswaker/sounds/592388/
   - "gear select.wav" by greatsoundstube (Creative Commons 0), https://freesound.org/people/greatsoundstube/sounds/629324/

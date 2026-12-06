@@ -80,6 +80,11 @@ export const CAR_SPECS = [
 	// Peugeot 205 T16 Pikes Peak (1988, Vatanen's car): 1.9 turbo, mid engine, about 600 hp
 	{ id: 'pikes', name: 'Peugeot 205 T16 Pikes Peak', drive: 'awd', split: 0.35, mass: 1000, axle: [ 1.4, - 1.14 ], track: 0.75, r: 0.319, turbo: true, redline: 7500, limit: 8000, final: 4.4, gears: [ 2.8, 1.9, 1.45, 1.15, 0.95 ],
 		curve: [ [ 800, 200 ], [ 2500, 400 ], [ 4000, 580 ], [ 5000, 600 ], [ 6000, 580 ], [ 7000, 520 ], [ 8000, 430 ] ], hp: 600, grip: 1.1, lsd: 0.6, cda: 0.5, arb: [ 17000, 15000 ], arc: { aGrip: 17.4, aDrift: 12, b0: 20, b1: 14, power: 1.05, powerDrift: 0 } },
+	// Crosskart Xtreme, the top class of the Estonian crosskart rally sprint (Cross Car 2026 rules): tube frame, driver in
+	// the middle, Yamaha MT-09 890 cc triple from a road bike behind the seat, six-speed sequential bike box, chain to a
+	// solid rear axle, 10-inch wheels. 425 kg with the driver (the rules' minimum), 2.6 m long, 1.6 m wide.
+	{ id: 'crosskart', name: 'Crosskart Xtreme', drive: 'rwd', split: 0, mass: 425, axle: [ 1.18, - 0.86 ], track: 0.66, r: 0.27, turbo: false, redline: 10500, limit: 11000, final: 7.2, gears: [ 2.571, 1.947, 1.619, 1.381, 1.19, 1.037 ],
+		curve: [ [ 1500, 50 ], [ 3000, 68 ], [ 5000, 82 ], [ 7000, 93 ], [ 8500, 91 ], [ 10000, 84 ], [ 11000, 72 ] ], hp: 119, grip: 1.1, lsd: 1, cda: 0.55, arb: [ 6000, 5000 ], arc: { aGrip: 17.4, aDrift: 11.5, b0: 25, b1: 20, power: 1.4, powerDrift: 1 } },
 	// Ford Fiesta WRC (M-Sport, 2017 to 2019): 1.6 turbo on a 36 mm restrictor, 380 hp, six-speed sequential.
 	// Ott Tänak won his first world championship rallies in one (Sardinia and Germany 2017).
 	{ id: 'fiesta', name: 'Ford Fiesta WRC (Tänak)', drive: 'awd', split: 0.42, mass: 1190, axle: [ 1.05, - 1.44 ], track: 0.8, r: 0.318, turbo: true, redline: 8000, limit: 8500, final: 4.6, gears: [ 2.8, 2.05, 1.6, 1.32, 1.12, 0.96 ],

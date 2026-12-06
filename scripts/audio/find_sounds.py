@@ -19,6 +19,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 MASTERS = os.path.join(HERE, 'masters')
 UA = 'TallinnRacingSounds/1.0 (https://tallinn.racing)'
 BAD = re.compile(r'electric|tesla|truck|bus|motorcycle|motorbike|scooter|boat|plane|train|lawn|trimmer|toy|synth|music|song|loop kit|interior radio', re.I)
+# cars with a motorbike engine ("bike": true in cars.json, the crosskart) may use motorcycle recordings
+BAD_BIKE = re.compile(r'electric|tesla|truck|bus|scooter|boat|plane|train|lawn|trimmer|toy|synth|music|song|loop kit|interior radio', re.I)
 
 
 def curl(url, headers=()):
@@ -74,9 +76,9 @@ def search(queries):
     return out
 
 
-def relevance(r, queries):
+def relevance(r, queries, bike=False):
     text = (r['title'] + ' ' + r['tags']).lower()
-    if BAD.search(text) or not (4 <= r['dur'] <= 400): return -1
+    if (BAD_BIKE if bike else BAD).search(text) or not (4 <= r['dur'] <= 400): return -1
     best = 0
     for i, q in enumerate(queries):
         words = [w for w in q.lower().split() if len(w) > 1]
@@ -118,8 +120,10 @@ def qa_plot(cid, recs, cyl):
 
 def do_car(cid, name, cfg, engines, sources, list_only=False):
     cyl = cfg.get('cyl', 4)
+    engine.TOP_RPM = cfg.get('top', 7200)  # a motorbike engine revs past 10 000 ("top" in cars.json)
+    engine.CONF = cfg.get('conf', 5)
     print(f'{cid} ({name}, {cyl} cyl): searching', ', '.join(cfg['q']))
-    found = sorted(((relevance(r, cfg['q']), r) for r in search(cfg['q'])), key=lambda t: -t[0])
+    found = sorted(((relevance(r, cfg['q'], cfg.get('bike')), r) for r in search(cfg['q'])), key=lambda t: -t[0])
     found = [(s, r) for s, r in found if s > 0.3 and r['key'] not in cfg.get('skip', ())][:8]  # skip: recordings judged wrong by ear
     for s, r in found: print(f"  {s:.2f} {r['dur']:6.1f}s {r['license'][:22]:22} {r['key']:18} {r['title'][:60]}")
     if list_only: return
