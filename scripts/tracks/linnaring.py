@@ -193,7 +193,7 @@ t07 = lap( loop, [
 
 # the text of the race screen (src/main.js shows T.intro; the English is in src/i18n.js under the same words)
 I06 = 'Linnaringi 2006. aasta rada Smuuli teel. Start on sirgel, sealt alla Laagna tee ristmikuni, tagasipööre ümber eraldusriba tipu ja mööda vana Smuuli tee kurvi üles Narva maanteele. Sõidetakse nagu võistlusel, päripäeva. Tagasipöörde värav seisab täpselt pöörde peal: sealt tuleb läbi sõita, lõigata ei saa.'
-I07 = 'Linnaringi 2007. aasta rada Laagna teel, kanali põhjas. Kaks pikka sirget ja kaks tagasipööret läbi eraldusriba: üks Pae pargi kohal, teine Võidujooksu sillast kesklinna pool. Tagasipöörete väravad seisavad täpselt pöörde peal: sealt tuleb läbi sõita, lõigata ei saa.'
+I07 = 'Linnaringi 2007. aasta rada Laagna teel, kanali põhjas. Kaks pikka sirget ja kaks tagasipööret läbi eraldusriba: üks Pae pargi kohal, teine kanali alguses Kumu pool. Start on Pallasti silla juures: 2007. aastal suleti võistluseks Laagna tee Gonsiori ja Smuuli vahel ning Pallasti sild. Tagasipöörete väravad seisavad täpselt pöörde peal: sealt tuleb läbi sõita, lõigata ei saa.'
 new = [ { 'id': 'linnaring2006', 'name': 'Linnaring 2006', 'by': 'linnaring.py', 'intro': I06, **t06 }, { 'id': 'linnaring2007', 'name': 'Linnaring 2007', 'by': 'linnaring.py', 'intro': I07, **t07 } ]
 old = [ t for t in json.load( open( OUT ) ) if not t[ 'id' ].startswith( 'linnaring' ) ]
 json.dump( new + old, open( OUT, 'w' ), ensure_ascii = False, separators = ( ',', ':' ) )
