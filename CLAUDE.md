@@ -133,6 +133,8 @@
   (cars and tree crowns are above, the bank beside the road below).
 - Big roads (kind 1) get a last pass that rounds every corner in the surface to 1.5 % per stretch. `BRIDGE_REPORT=file` lists
   every road bridge with its worst corner (`kink`, with the place), grade, headroom, piers and a height profile (`prof`).
+- roads.js `deckX`: a slab edge more than 4 m beyond the carriageway on a side that is not joined is a misreading (the twin
+  bridge, trees, a ramp; 9 m "footways" at Haabersti): the game draws a 0.9 m concrete edge there instead (7 Dec 2026).
 - Deck width: `r.ext` = [ left, right, joined left, joined right ] of the way direction, the slab edge found on the DSM (two
   ways on one slab meet in the middle, no parapet there). It is piece[ 13 ] of a deck piece; roads.js draws the slab, a footway
   on a kerb where the slab is over 1.1 m wider than the carriageway, the parapets, and makes the whole slab driveable.
@@ -248,6 +250,16 @@
 - Arrows: the map's turn-lane arrows (`ar`) moved to the middle between the planned lines (or line and kerb) and turned along the
   axis; dropped when no lane fits, on a line, on a zebra or within 4 m of another (about 1 500 kept).
 - Wheel tracks beside the lines (`wear`) are gone since 5 Dec 2026 night, see "Asphalt patches and tyre marks".
+- Clear photo, no paint = no paint (Martin, 7 Dec 2026): computed lanes only where the photo cannot tell (tree crowns, deep shadow,
+  car queues, a deck or tunnel above, no sheet). Per 10 cm column the share of grey asphalt pixels (sat < 60, grey > 45, no car)
+  over 10 m decides `clr`; a clear stretch where the detector found no lines is left bare, unless a 20 m row profile still shows
+  faint worn paint (peak / median >= 3.3 and peak >= 0.02, `FAINT`): then the lanes are computed as before. Computed bits under
+  40 m with no photo lines beside them (a lone car on a bare road) are dropped. `COMPUTE_ALL=1` restores the old behaviour.
+- Bridge decks are never read from the photo: it is not a true orthophoto, a deck 8..12 m up leans 1..3 m off its place with the
+  parapets' shadows on it, and lines read off it came out skewed and broken (Ülemiste). On a deck the lanes are computed along
+  the deck's own axis. Computed deck / tunnel lines carry flag 16 / 32; roads.js draws them on that level first (`ORD`).
+- roads.js paint heights: every piece (dash, line, zebra stripe, stall line, arrow) keeps to one level (`yAtL`, `reset()` per
+  piece): a stripe at a deck's edge used to take one corner from the deck and three from the street below and hung as a blade.
 - Not planned yet: paint on streets OSM calls unmarked.
 - Parked cars traced in the Dec pilot (Mustamäe tee box) live in scripts/paint/cars/p_*.json and are copied into the packs (`c`).
 - Since map 2026-12-05a every car piece carries its way id (index 12); in the maps before it was null.

@@ -859,6 +859,18 @@ export class Roads {
 
 		};
 
+		// The slab width read off the lidar (w[13]) runs into whatever stands beside a bridge: the twin bridge, trees, a ramp.
+		// 9 m of "footway" on the Haabersti viaduct came from that. Beyond 4 m on a side (no footway on a Tallinn road bridge
+		// is wider) it is a misreading: a 0.9 m concrete edge to the parapet instead (7 Dec 2026).
+		const deckX = w => {
+
+			const X = w[ 13 ];
+			if ( ! X ) return X;
+			const hw = w[ 1 ] / 2, Y = X.slice();
+			for ( const s of [ 0, 1 ] ) if ( ! Y[ 2 + s ] && Y[ s ] - hw > 4.0 ) Y[ s ] = hw + 0.9;
+			return Y;
+
+		};
 		// 1 m rasters of this chunk: surface type (grip), and the height of the driving surface on three levels:
 		// streets on the ground, bridge decks, tunnels. Where roads overlap, the one whose centre line is nearest wins.
 		const N = 250, ras = new Uint8Array( N * N ), ox = c.e0 - ORIGIN_E, oz = - ( c.n0 - ORIGIN_N );
@@ -947,7 +959,7 @@ export class Roads {
 
 					// a deck is driveable from parapet to parapet: its slab reaches w[13] = [ left, right ] of the centre line
 					// (the footways beside the carriageway, the shared middle of a viaduct mapped as two ways)
-					const X = w[ 13 ], l = Math.hypot( flat[ k + 2 ] - flat[ k ], flat[ k + 3 ] - flat[ k + 1 ] ) || 1, o = ( X[ 0 ] - X[ 1 ] ) / 2;
+					const X = deckX( w ), l = Math.hypot( flat[ k + 2 ] - flat[ k ], flat[ k + 3 ] - flat[ k + 1 ] ) || 1, o = ( X[ 0 ] - X[ 1 ] ) / 2;
 					const sx = ( flat[ k + 3 ] - flat[ k + 1 ] ) / l * o, sz = - ( flat[ k + 2 ] - flat[ k ] ) / l * o, hs = ( X[ 0 ] + X[ 1 ] ) / 2 - ( X[ 2 ] && X[ 3 ] ? 0 : 0.3 );
 					fillSeg( flat[ k ] + sx, flat[ k + 1 ] + sz, flat[ k + 2 ] + sx, flat[ k + 3 ] + sz, hs + 0.05, code, 1, ys[ q ], ys[ q + 1 ] );
 					walls.push( flat[ k ] + sx, flat[ k + 1 ] + sz, ys[ q ], flat[ k + 2 ] + sx, flat[ k + 3 ] + sz, ys[ q + 1 ], hs, 1 );
@@ -1424,7 +1436,9 @@ export class Roads {
 
 				const isJoined = joined > ( pts.length - 1 ) * 0.5, room = e - hw - ( isJoined ? 0 : 0.35 );
 				// what the slab carries beside the carriageway: a footway on a kerb when there is room for one, else plain concrete
-				if ( room > 1.1 && ! isJoined ) {
+				// (a one-lane way of 3.4 m on a slab measured 6 m wide is a two-lane bridge mapped narrow, Haabersti: the rest of
+				// the slab is road shoulder, not a footway)
+				if ( room > 1.1 && ! isJoined && width >= 6 && room < 3.4 ) {
 
 					const a = side * ( hw + 0.02 ), b = side * ( e - 0.3 );
 					B.paving.strip( pts, Math.min( a, b ), Math.max( a, b ), 0.2, 4, ys );
@@ -1580,7 +1594,7 @@ export class Roads {
 			const HW = wAt ? p => wAt( p.s ) / 2 : hw;
 			const add = ( f, a, sg = 1 ) => typeof f === 'function' ? p => sg * ( f( p ) + a ) : sg * ( f + a );
 			( [ B.asphalt, B.cobble, B.gravel, B.sand, B.turf ][ surf ] || B.asphalt ).strip( pts, add( HW, 0, - 1 ), HW, 0.07, 4 );
-			if ( type === 1 ) deckBody( pts, ys, hw, width, w[ 13 ] );
+			if ( type === 1 ) deckBody( pts, ys, hw, width, deckX( w ) );
 			if ( type === 2 ) {
 
 				// tunnel: walls and a ceiling; near the mouths the box stands out of the ground as the portal
@@ -1774,27 +1788,64 @@ export class Roads {
 			const RY = LV[ 0 ], DY = LV[ 1 ], TY = LV[ 2 ];
 			// the street's own height under the paint (1 m raster of the drawn carriageway), the ground where there is none
 			// (a line along a tunnel is on the tunnel's floor, not on the ground above it)
-			const yAt = ( x, z ) => {
+			// a line planned on a deck (flag 16) or in a tunnel (32) takes that level first: a deck's lines used to be laid on
+			// the street under it wherever one passes below
+			const ORD = { 0: [ RY, DY, TY ], 16: [ DY, RY, TY ], 32: [ TY, RY, DY ] };
+			const lvAt = ( V, x, z ) => {
 
 				const fi = x - ox - 0.5, fj = oz - z - 0.5, i = Math.max( 0, Math.min( N - 2, Math.floor( fi ) ) ), j = Math.max( 0, Math.min( N - 2, Math.floor( fj ) ) );
-				for ( const V of [ RY, DY, TY ] ) {
+				const a = V[ j * N + i ], b = V[ j * N + i + 1 ], c2 = V[ ( j + 1 ) * N + i ], e = V[ ( j + 1 ) * N + i + 1 ];
+				if ( a === a && b === b && c2 === c2 && e === e ) { const u = Math.min( 1, Math.max( 0, fi - i ) ), v = Math.min( 1, Math.max( 0, fj - j ) ); return ( a * ( 1 - u ) + b * u ) * ( 1 - v ) + ( c2 * ( 1 - u ) + e * u ) * v; }
+				const ri = Math.round( fi ), rj = Math.round( fj );
+				for ( let r = 0; r <= 2; r ++ ) for ( let dj = - r; dj <= r; dj ++ ) for ( let di = - r; di <= r; di ++ ) {
 
-					if ( ! V ) continue;
-					const a = V[ j * N + i ], b = V[ j * N + i + 1 ], c2 = V[ ( j + 1 ) * N + i ], e = V[ ( j + 1 ) * N + i + 1 ];
-					if ( a === a && b === b && c2 === c2 && e === e ) { const u = Math.min( 1, Math.max( 0, fi - i ) ), v = Math.min( 1, Math.max( 0, fj - j ) ); return ( a * ( 1 - u ) + b * u ) * ( 1 - v ) + ( c2 * ( 1 - u ) + e * u ) * v; }
-					const k = Math.round( fj ) * N + Math.round( fi ), w = V[ Math.max( 0, Math.min( N * N - 1, k ) ) ];
+					if ( Math.max( Math.abs( di ), Math.abs( dj ) ) !== r ) continue;
+					const ii = ri + di, jj = rj + dj;
+					if ( ii < 0 || jj < 0 || ii >= N || jj >= N ) continue;
+					const w = V[ jj * N + ii ];
 					if ( w === w ) return w;
 
 				}
 
-				return W.heightSmooth( x, z );
+				return NaN;
 
 			};
+			// One piece of paint (a dash, a line, a zebra stripe) stays on one level: it used to take each corner from whichever
+			// raster had a value there, so a stripe at a deck's edge had one corner up on the deck and three on the street
+			// below and hung down as a green blade (Ülemiste, 7 Dec 2026). The first corner picks the level by the line's
+			// order, every further corner keeps to the height it is near (`last`), `yAt.reset()` starts a new piece.
+			const yAtL = ord => {
+
+				let last = NaN;
+				const f = ( x, z ) => {
+
+					let best = NaN, first = NaN;
+					for ( const V of ORD[ ord ] ) {
+
+						if ( ! V ) continue;
+						const y = lvAt( V, x, z );
+						if ( y !== y ) continue;
+						if ( first !== first ) first = y;
+						if ( last !== last || Math.abs( y - last ) < 1.0 ) { best = y; break; }
+
+					}
+
+					if ( best !== best ) best = first === first ? first : W.heightSmooth( x, z );
+					last = best;
+					return best;
+
+				};
+				f.reset = () => { last = NaN; };
+				return f;
+
+			};
+			const yAt = yAtL( 0 ), yAtD = yAtL( 16 ), yAtT = yAtL( 32 );
 			const poly = ( Bd, F, lift ) => {
 
 				const pts = [];
 				for ( let k = 0; k + 1 < F.length; k += 2 ) pts.push( new THREE.Vector2( F[ k ] / 100, F[ k + 1 ] / 100 ) );
 				if ( pts.length < 3 ) return;
+				yAt.reset();
 				const id = pts.map( p => Bd.v( p.x, p.y, lift, yAt ) );
 				for ( const t of THREE.ShapeUtils.triangulateShape( pts, [] ) ) Bd.i.push( id[ t[ 0 ] ], id[ t[ 2 ] ], id[ t[ 1 ] ] );
 
@@ -1806,7 +1857,8 @@ export class Roads {
 				if ( tick() ) { yield; if ( ! c.alive ) return; }
 				const hw = L[ 0 ] / 200, on = L[ 1 ] / 100, per = L[ 2 ] / 100, ph = L[ 3 ] / 100, pts = [];
 				for ( let k = 5; k + 1 < L.length; k += 2 ) pts.push( [ L[ k ] / 100, L[ k + 1 ] / 100 ] );
-				const put = P => { if ( L[ 4 ] & 1 ) { B.mark.strip( P, - 0.11 - hw, - 0.11 + hw, 0.078, 1.5, yAt ); B.mark.strip( P, 0.11 - hw, 0.11 + hw, 0.078, 1.5, yAt ); } else B.mark.strip( P, - hw, hw, 0.078, 1.5, yAt ); };
+				const yL = L[ 4 ] & 16 ? yAtD : L[ 4 ] & 32 ? yAtT : yAt;
+				const put = P => { yL.reset(); if ( L[ 4 ] & 1 ) { B.mark.strip( P, - 0.11 - hw, - 0.11 + hw, 0.078, 1.5, yL ); yL.reset(); B.mark.strip( P, 0.11 - hw, 0.11 + hw, 0.078, 1.5, yL ); } else B.mark.strip( P, - hw, hw, 0.078, 1.5, yL ); };
 				// (no dark wheel-track bands beside the lines any more: they ended square with every line and read as dark
 				// grey rectangles lying on the asphalt, Martin, 5 Dec 2026. The rubber on the street is what the player lays.)
 				if ( ! per ) { put( pts ); continue; }
@@ -1846,6 +1898,7 @@ export class Roads {
 				const bar = ( ax, az, bx, bz, hw ) => {
 
 					const l = Math.hypot( bx - ax, bz - az ) || 1, nx = ( bz - az ) / l * hw, nz = - ( bx - ax ) / l * hw;
+					yAt.reset();
 					B.mark.quad( B.mark.v( ax + nx, az + nz, 0.079, yAt ), B.mark.v( bx + nx, bz + nz, 0.079, yAt ), B.mark.v( bx - nx, bz - nz, 0.079, yAt ), B.mark.v( ax - nx, az - nz, 0.079, yAt ) );
 
 				};
@@ -1862,6 +1915,7 @@ export class Roads {
 				const x = A[ k ] / 100, z = A[ k + 1 ] / 100, yw = A[ k + 2 ] / 1000, ax = Math.sin( yw ), az = Math.cos( yw );
 				for ( const pl of arrowShape( A[ k + 3 ] ) ) {
 
+					yAt.reset();
 					const id = pl.map( ( [ u, v ] ) => B.mark.v( x + ax * u + az * v, z + az * u - ax * v, 0.079, yAt ) );
 					for ( let i = 1; i + 1 < id.length; i ++ ) B.mark.i.push( id[ 0 ], id[ i ], id[ i + 1 ] );
 

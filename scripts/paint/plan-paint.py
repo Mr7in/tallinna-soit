@@ -21,7 +21,7 @@ import citydata as C, axes as A, strip as ST, detect as D
 OF = os.environ.get( 'OF', '.cache/of' )
 CH = 250; GE, GN = 40500, 5993000
 args = [ float( a ) for a in sys.argv[ 1: ] ]
-DEBUG = os.environ.get( 'DEBUG' )
+DEBUG = os.environ.get( 'DEBUG' ); PROBE = os.environ.get( 'PROBE' ); FAINT = float( os.environ.get( 'FAINT', 3.3 ) )
 if DEBUG: E_, N_, S_ = args; BOX = ( E_ - S_ / 2 - 150, N_ - S_ / 2 - 150, E_ + S_ / 2 + 150, N_ + S_ / 2 + 150 ); LOAD = ( BOX[ 0 ] - 1200, BOX[ 1 ] - 1200, BOX[ 2 ] + 1200, BOX[ 3 ] + 1200 )
 elif len( args ) == 4: BOX = tuple( args ); LOAD = ( BOX[ 0 ] - 1500, BOX[ 1 ] - 1500, BOX[ 2 ] + 1500, BOX[ 3 ] + 1500 )
 else: BOX = None; LOAD = None
@@ -62,7 +62,10 @@ def hidden( ax, ch ):
 	for k, ( pi, rev ) in enumerate( ch ):
 		m = np.flatnonzero( ax[ 'piece' ] == k ); p = P[ pi ]
 		if not len( m ): continue
-		if p[ 'type' ] == 2: out[ m ] = True
+		# a tunnel, and a bridge deck itself: the orthophoto is not a true orthophoto, a deck 8 .. 12 m up is drawn leaning
+		# 1 .. 3 m off its place with its parapets' shadows on it, and lines read off it came out skewed and broken
+		# (Ülemiste, 7 Dec 2026). On a deck the lanes are computed, straight and parallel to the deck's own axis
+		if p[ 'type' ] in ( 1, 2 ): out[ m ] = True
 		if p[ 'ys' ] is not None and len( p[ 'ys' ] ) == len( p[ 'pts' ] ):
 			j = cKDTree( p[ 'pts' ] ).query( q[ m ] )[ 1 ]; y[ m ] = p[ 'ys' ][ j ]
 	if DECKS is not None:
@@ -150,7 +153,7 @@ def do_chain( ci ):
 	kind = min( P[ i ][ 'kind' ] for i, r in ch ); hwm = float( ax[ 'hw' ].max() )
 	# long chains (a motorway runs for 30 km) are read in sections of 1.2 km that overlap by 40 m: the strips stay small, and
 	# what both sections find in the overlap is one line after the tidying
-	full = ax; cov = np.zeros( n ); seen_n = 0; hid = hidden( full, ch )
+	full = ax; cov = np.zeros( n ); clr = np.zeros( n ); seen_n = 0; hid = hidden( full, ch )
 	for a0 in ( range( 0, max( 1, L - 80 ), 1200 ) if have_photo( q ) else [] ):
 		b0 = min( n, a0 + 1241 )
 		if n - b0 < 120: b0 = n
@@ -162,6 +165,29 @@ def do_chain( ci ):
 		if K.any():
 			hwc = np.interp( np.arange( G.shape[ 1 ] ) * ST.PX, np.arange( ns ), ax[ 'hw' ] )
 			thin, broad, cross, valid, v, edge, car = D.response( G, K, M, hwc )
+			# where the photo shows the carriageway clearly (grey asphalt, not tree crowns, deep shadow or cars), what it shows
+			# is the truth: no lines seen there means none are painted, and none are computed (Martin, 7 Dec 2026)
+			nv = valid.sum( 0 ).astype( np.float32 )
+			grey = valid & ( S < 60 ) & ( G > 45 ) & ~car
+			cl = np.where( nv >= 20, grey.sum( 0 ) / np.maximum( nv, 1 ), 0 )
+			kw = max( 1, min( 100, len( cl ) ) ); cl = np.convolve( cl, np.ones( kw ) / kw, 'same' ) >= 0.75
+			# ... and only where the photo shows no faint paint either: worn lines too weak for the detector still make a row
+			# that stands out of the asphalt over 20 m (a light, sun-bleached carriageway kept its lanes that way)
+			rr = np.where( edge, np.minimum( thin, 0.6 ), 0 ).astype( np.float32 ); okm = edge.astype( np.float32 )
+			cs_ = np.cumsum( np.pad( rr, ( ( 0, 0 ), ( 1, 0 ) ) ), 1, dtype = np.float64 ); cn_ = np.cumsum( np.pad( okm, ( ( 0, 0 ), ( 1, 0 ) ) ), 1 )
+			Wc = rr.shape[ 1 ]; faint = np.zeros( Wc, bool )
+			for a1 in range( 0, max( 1, Wc - 100 ), 100 ):
+				b1 = min( Wc, a1 + 200 ); nn_ = cn_[ :, b1 ] - cn_[ :, a1 ]
+				Pr = np.where( nn_ > 0.3 * ( b1 - a1 ), ( cs_[ :, b1 ] - cs_[ :, a1 ] ) / np.maximum( nn_, 1 ), np.nan )
+				if np.isfinite( Pr ).sum() < 20: continue
+				Ps_ = np.convolve( np.nan_to_num( Pr ), [ 0.25, 0.5, 0.25 ], 'same' ); base_ = np.nanmedian( Pr ) + 0.004
+				m_ = np.isfinite( Pr ); sc = float( ( Ps_[ m_ ] / base_ ).max() )
+				if PROBE: qq = q[ min( len( q ) - 1, ( a1 + 100 ) // 10 ) ]; print( 'PROBE', ci, round( float( qq[ 0 ] ) ), round( float( qq[ 1 ] ) ), round( sc, 2 ), round( float( np.nanmax( Ps_ ) ), 4 ), round( float( base_ ), 4 ), flush = True )
+				if sc >= FAINT and float( np.nanmax( Ps_ ) ) >= 0.02: faint[ a1:b1 ] = True
+			cl &= ~faint
+			for uu in range( ns ):
+				c0, c1 = int( uu / ST.PX ), min( G.shape[ 1 ], int( ( uu + 1 ) / ST.PX ) )
+				if c1 > c0 and cl[ c0:c1 ].all() and not hid[ a0 + uu ]: clr[ a0 + uu ] = 1
 			zb = D.zebras( broad, thin, valid, v ); sl = D.stoplines( cross, valid, v, zb )
 			unseen = lambda u: bool( hid[ a0 + min( ns - 1, max( 0, int( round( u ) ) ) ) ] )
 			zb = [ z for z in zb if not unseen( ( z[ 0 ] + z[ 1 ] ) / 2 ) ]; sl = [ z for z in sl if not unseen( z[ 0 ] ) ]
@@ -218,6 +244,18 @@ def do_chain( ci ):
 		if b0 >= n: break
 	ax = full; q = ax[ 'q' ]
 	use_photo = np.convolve( np.pad( cov, 30, 'edge' ), np.ones( 61 ) / 61, 'valid' ) >= 0.3
+	use_photo &= ~hid # under a deck and on it the photo's lines stop 3 m short: the lanes are computed across (7 Dec 2026)
+	# computed lines only where the photo cannot tell: trees, cars, a deck or tunnel above, no sheet. A clear, bare road stays bare.
+	if not os.environ.get( 'COMPUTE_ALL' ):
+		clear = np.convolve( np.pad( clr, 10, 'edge' ), np.ones( 21 ) / 21, 'valid' ) >= 0.6
+		use_photo = use_photo | clear
+		# a car or two on a bare road: a short gap in the clear photo is not a reason to paint 10 m of lanes round them.
+		# Short computed stretches only where the photo has lines next to them (or a deck / tunnel needs them)
+		lined = np.convolve( np.pad( cov, 12, 'edge' ), np.ones( 25 ), 'valid' ) > 0
+		for a_, b_ in D.runs( ~use_photo ):
+			if b_ - a_ >= 40 or hid[ a_:b_ ].any(): continue
+			if not ( ( a_ > 0 and lined[ a_ - 1 ] ) or ( b_ < n and lined[ b_ ] ) ): use_photo[ a_:b_ ] = True
+	res[ 'clear' ] = float( clr.sum() )
 	# ---- computed lines where the photo gave none ----
 	if not use_photo.all():
 		u = np.arange( n, dtype = float )
@@ -229,7 +267,7 @@ def do_chain( ci ):
 				ii = idx[ a:b ]
 				for off, t in lane_lines( p ):
 					o = -off if rev else off
-					res[ 'lines' ].append( dict( pts = at( ax, ii.astype( float ), np.full( len( ii ), o ) ), w = 0.15 if p[ 'mark' ] == 2 else 0.12, on = 0 if t >= 2 else ( 3.0 if p[ 'mark' ] == 2 else 1.0 ), per = 12.0 if p[ 'mark' ] == 2 else 4.0, ph = float( ii[ 0 ] ), dbl = t == 3, src = 1, kind = kind, len = float( len( ii ) ), t = t, ci = ci ) )
+					res[ 'lines' ].append( dict( pts = at( ax, ii.astype( float ), np.full( len( ii ), o ) ), w = 0.15 if p[ 'mark' ] == 2 else 0.12, on = 0 if t >= 2 else ( 3.0 if p[ 'mark' ] == 2 else 1.0 ), per = 12.0 if p[ 'mark' ] == 2 else 4.0, ph = float( ii[ 0 ] ), dbl = t == 3, src = 1, kind = kind, len = float( len( ii ) ), t = t, ci = ci, lvl = p[ 'type' ] if p[ 'type' ] in ( 1, 2 ) else 0 ) )
 	return res
 
 # ---------------- everything, then tidy ----------------
@@ -317,7 +355,7 @@ def main():
 			if not oth.any(): continue
 			ro = float( ( dd[ own ] / SH[ nb ][ own ] ).min() ) if own.any() else 9.0
 			cut[ i ] = float( ( dd[ oth ] / SH[ nb ][ oth ] ).min() ) < ro - 0.05
-		cut |= in_junction( sp, tg )
+		if l.get( 'lvl' ) != 1: cut |= in_junction( sp, tg ) # the junction boxes are on the ground: a deck over one keeps its lanes
 		if not cut.any(): owned.append( l ); continue
 		for a, b in D.runs( ~cut ):
 			if s[ b - 1 ] - s[ a ] < 3: continue
@@ -474,7 +512,7 @@ def write( final, quads, arrows ):
 			if not inbox( key ) or len( pts ) < 2: continue
 			per = l[ 'per' ] if l[ 'on' ] else 0
 			ph = ( ( l[ 'ph' ] + s0 ) % per ) if per else 0
-			chunk( key )[ 'l' ].append( [ int( round( l[ 'w' ] * 100 ) ), int( round( l[ 'on' ] * 100 ) ), int( round( per * 100 ) ), int( round( ph * 100 ) ), ( 1 if l[ 'dbl' ] else 0 ) | l.get( 'side', 0 ) ] + cm( pts ) ); nl += 1
+			chunk( key )[ 'l' ].append( [ int( round( l[ 'w' ] * 100 ) ), int( round( l[ 'on' ] * 100 ) ), int( round( per * 100 ) ), int( round( ph * 100 ) ), ( 1 if l[ 'dbl' ] else 0 ) | l.get( 'side', 0 ) | ( 16 if l.get( 'lvl' ) == 1 else 32 if l.get( 'lvl' ) == 2 else 0 ) ] + cm( pts ) ); nl += 1
 	for qd in quads:
 		m = qd.mean( 0 ); key = ( int( ( m[ 0 ] + C.OE - GE ) // CH ), int( ( C.ON - m[ 1 ] - GN ) // CH ) )
 		if inbox( key ): chunk( key )[ 'q' ].append( cm( qd ) )
