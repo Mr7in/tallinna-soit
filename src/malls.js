@@ -562,7 +562,35 @@ export class Malls {
 
 		}
 
+		if ( this.extra ) this.markCells( this.extra );
 		for ( const key of this.masks.keys() ) this.applyMask( key );
+
+	}
+
+	// other places that lay their own ground (Vabaduse väljak's terrace and trench): 1 m cells, [ x, z ] of their centres
+	addMask( cells ) {
+
+		this.extra = ( this.extra || [] ).concat( cells );
+		if ( ! this.masked ) return;
+		for ( const key of this.markCells( cells ) ) this.applyMask( key );
+
+	}
+
+	markCells( cells ) {
+
+		const m = this.world.manifest, keys = new Set();
+		for ( const [ x, z ] of cells ) {
+
+			const E = x + 542000, N = 6589000 - z;
+			const cx = Math.floor( ( E - m.gridE ) / m.chunk ), cy = Math.floor( ( N - m.gridN ) / m.chunk ), key = cx + '_' + cy;
+			const i = Math.floor( E - ( m.gridE + cx * m.chunk ) ), j = Math.floor( N - ( m.gridN + cy * m.chunk ) );
+			let A = this.masks.get( key ); if ( ! A ) this.masks.set( key, A = new Uint8Array( 250 * 250 ) );
+			if ( i >= 0 && j >= 0 && i < 250 && j < 250 ) A[ j * 250 + i ] = 1;
+			keys.add( key );
+
+		}
+
+		return keys;
 
 	}
 

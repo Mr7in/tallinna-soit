@@ -1,3 +1,4 @@
+import { ownAt } from './vabaduse.js';
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -20,7 +21,8 @@ export class Structures {
 		this.group = new THREE.Group();
 		scene.add( this.group );
 		// (g: the map build measured this one lying on the ground, nothing to build)
-		this.items = DATA.b.filter( b => ! b.g ).map( b => {
+		// (the stair from Vabaduse väljak up to the Victory Column's terrace, mapped as a bridge, is built by src/vabaduse.js)
+		this.items = DATA.b.filter( b => ! b.g && ! ownAt( b.o.reduce( ( a, p ) => a + p[ 0 ], 0 ) / b.o.length, b.o.reduce( ( a, p ) => a + p[ 1 ], 0 ) / b.o.length ) ).map( b => {
 
 			const cx = b.o.reduce( ( a, p ) => a + p[ 0 ], 0 ) / b.o.length, cz = b.o.reduce( ( a, p ) => a + p[ 1 ], 0 ) / b.o.length;
 			const r = Math.max( ...b.o.map( p => Math.hypot( p[ 0 ] - cx, p[ 1 ] - cz ) ) );

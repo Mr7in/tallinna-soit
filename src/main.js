@@ -36,6 +36,7 @@ import { CityCars } from './citycars.js';
 import { STATIONS, CHAIN_TOTAL, nearestStation } from './fuel-stations.js';
 import { Tabasalu } from './tabasalu.js';
 import { Lauluvaljak, clearAt as songGroundsClear, asphaltAt as songGroundsAsphalt } from './lauluvaljak.js';
+import { Vabaduse, clearAt as freedomClear, ownAt as freedomOwn } from './vabaduse.js';
 import { Raceway } from './raceway.js';
 import { tickKnock } from './knock.js';
 import { applyPoi } from './poi.js';
@@ -412,7 +413,11 @@ setWarm( o => { const v = o.layers.mask; o.layers.mask = o.userData.rv; const p 
 const cityCars = new CityCars( roads.parked, scene, c => setEnv( c, envTex, 0.9 ), c => warmUp( c.root ) ); // the game's own cars among the parked ones
 const tabasalu = new Tabasalu( world, scene, c => setEnv( c, envTex, 0.9 ) );
 const lauluvaljak = new Lauluvaljak( world, scene ); // the song stage, its arch and the fire tower
-world.treeClear = songGroundsClear; roads.clearAt = songGroundsClear; roads.asphaltAt = songGroundsAsphalt; // no trees or street furniture inside the stage and the towers
+const vabaduse = new Vabaduse( world, scene ); // Vabaduse väljak: the Victory Column, the square, Jaani kirik, the flags on Vabaduse väljak 10
+malls.addMask( vabaduse.maskCells( false ) ); vabaduse.onMask = c => malls.addMask( c ); // the world's ground goes where the terrace, the stairs and the car park's ramp lay their own
+const placeClear = ( x, z ) => songGroundsClear( x, z ) || freedomClear( x, z );
+world.treeClear = placeClear; roads.clearAt = placeClear; roads.asphaltAt = songGroundsAsphalt; // no trees or street furniture inside the stage and the towers, on the terrace, under the masts
+roads.own = freedomOwn;
 const raceway = new Raceway( world, scene, c => setEnv( c, envTex, 0.9 ), c => warmUp( c.root ) ); // the street circuits dressed as race tracks
 const shopSigns = new ShopSigns( world, scene ); // name boards over the shops, cafes and banks OSM knows (shopsigns.js)
 airport.vehicle = vehicle;
@@ -3059,8 +3064,9 @@ function trySpawn( dt ) {
 	cityCars.update( spawning.at.x, spawning.at.z );
 	tabasalu.update( 0, spawning.at.x, spawning.at.z );
 	lauluvaljak.update( 0, spawning.at.x, spawning.at.z );
+	vabaduse.update( 0, spawning.at.x, spawning.at.z );
 	raceway.update( 0, spawning.at.x, spawning.at.z );
-	const raster = roads.rasterAt( spawning.at.x, spawning.at.z ), places = ! airport.pending( spawning.at.x, spawning.at.z ) && ! tabasalu.pending( spawning.at.x, spawning.at.z ) && ! lauluvaljak.pending( spawning.at.x, spawning.at.z );
+	const raster = roads.rasterAt( spawning.at.x, spawning.at.z ), places = ! airport.pending( spawning.at.x, spawning.at.z ) && ! tabasalu.pending( spawning.at.x, spawning.at.z ) && ! lauluvaljak.pending( spawning.at.x, spawning.at.z ) && ! vabaduse.pending( spawning.at.x, spawning.at.z );
 	if ( booted ) travelProgress( ready, raster, places );
 	if ( ( ready < 1 || ! raster || ! places ) && spawning.t < 20 ) return;
 
@@ -3946,7 +3952,7 @@ function renderMinimap( dt ) {
 	{ const nx = - Math.sin( h ), ny = - Math.cos( h ), R = miniFW / 2 - 12, k = R / Math.max( Math.abs( nx ), Math.abs( ny ), 1e-3 ); miniN_el.style.transform = `translate(${ ( nx * k ).toFixed( 1 )}px,${ ( ny * k ).toFixed( 1 )}px)`; }
 	// mission arrow (career.js missionTarget): a pulsing yellow arrow on the edge of the minimap pointing at the target, or a
 	// marker on the target itself once it is on the map
-	if ( ! miniG_el ) { miniG_el = document.createElement( 'div' ); miniG_el.id = 'mm-goal'; miniG_el.innerHTML = '<svg viewBox="0 0 34 34"><path d="M17 2 L31 30 L17 23 L3 30 Z" fill="#ffd400" stroke="#111" stroke-width="2.5" stroke-linejoin="round"/></svg><em></em>'; $( 'mapframe' ).appendChild( miniG_el ); }
+	if ( ! miniG_el ) { miniG_el = document.createElement( 'div' ); miniG_el.id = 'mm-goal'; miniG_el.innerHTML = '<svg viewBox="0 0 34 34"><path d="M17 2 L30.5 16 L21.5 16 L21.5 31 L12.5 31 L12.5 16 L3.5 16 Z" fill="#ffd400" stroke="#111" stroke-width="2.5" stroke-linejoin="round"/></svg><em></em>'; $( 'mapframe' ).appendChild( miniG_el ); }
 	const MT = started && ! inMenu ? career.missionTarget() : null;
 	miniG_el.classList.toggle( 'on', !! MT );
 	if ( MT ) {
@@ -4613,6 +4619,7 @@ function loop( now ) {
 	cityCars.update( vehicle.pos.x, vehicle.pos.z );
 	tabasalu.update( dt, vehicle.pos.x, vehicle.pos.z );
 	lauluvaljak.update( dt, vehicle.pos.x, vehicle.pos.z );
+	vabaduse.update( dt, vehicle.pos.x, vehicle.pos.z );
 	raceway.update( dt, vehicle.pos.x, vehicle.pos.z ); shopSigns.update( dt, vehicle.pos.x, vehicle.pos.z );
 	tickKnock( dt );
 	roads.names.update( dt, vehicle.pos.x, vehicle.pos.z );
@@ -4735,7 +4742,7 @@ selectCar( S.car );
 carModelsReady.then( n => { if ( ! n ) return; makeCar( S.car ); if ( showCar ) makeShowCar(); } );
 openMenu();
 requestAnimationFrame( loop );
-if ( import.meta.env.DEV ) window.__tr = { lauluvaljak, game, vehicle, airport, vanasadam, harbour, structures, carMeet, cityCars, tabasalu, raceway, tickKnock, world, startGame, camera, S };
+if ( import.meta.env.DEV ) window.__tr = { lauluvaljak, vabaduse, game, vehicle, airport, vanasadam, harbour, structures, carMeet, cityCars, tabasalu, raceway, tickKnock, world, startGame, camera, S };
 boot();
 
 // test hooks

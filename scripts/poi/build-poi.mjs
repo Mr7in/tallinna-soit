@@ -118,6 +118,7 @@ const VIEWS = [
 	[ 'Jõgisoo ringtee', 59.313205189135665, 24.57520534635317 ],
 	[ 'Kadriorg', 59.43791295270653, 24.794522612416987 ],
 	[ 'Väike-Õismäe', 59.414859445308785, 24.64787557870851 ],
+	[ 'Vabaduse väljak', 59.43375729862993, 24.74405917094321 ], // Martin, 7 Dec 2026: the middle of the square (src/poi-data.json looks at the Victory Column)
 ];
 const OLD = ll( 59.437393539937275, 24.74515876895357 ); // the Old Town: the default view out of town
 for ( const [ name, la, lo ] of VIEWS ) {
@@ -126,7 +127,7 @@ for ( const [ name, la, lo ] of VIEWS ) {
 	const ins = inside( x, z );
 	// the view the camera starts on: towards the Old Town, or from the coast towards the open sea when it is close to it
 	const far = Math.hypot( OLD[ 0 ] - x, OLD[ 1 ] - z ) > 1500;
-	const look = far ? OLD : [ x, z - 2000 ];
+	const look = name === 'Vabaduse väljak' ? [ 168, 299 ] : far ? OLD : [ x, z - 2000 ]; // the square's view looks at the Victory Column
 	out.views.push( [ name, r2( x ), r2( z ), r2( n && n.d < 12 ? n.y : terrain( x, z ) ?? ( n ? n.y : 0 ) ), Math.round( look[ 0 ] ), Math.round( look[ 1 ] ) ] );
 	console.log( 'view', name.padEnd( 20 ), 'y', out.views[ out.views.length - 1 ][ 3 ], 'road', n ? n.d.toFixed( 1 ) + ' m kind ' + n.p.k : 'none within 120 m', ins ? '' : ' OUTSIDE THE PLAY AREA' );
 

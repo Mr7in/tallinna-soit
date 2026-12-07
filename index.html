@@ -68,7 +68,7 @@
   body.touch #tacho, body.touch #mapframe { cursor:default; }
   #mapframe { position:absolute; left:14px; bottom:14px; width:200px; height:200px; border:1px solid rgba(255,255,255,.25); border-radius:6px; overflow:hidden; box-shadow:0 0 0 3px rgba(13,16,22,.6); pointer-events:auto; cursor:grab; background:#5d6a52; touch-action:none; }
   #mapframe canvas { position:absolute; left:-35%; top:-35%; width:170%; height:170%; display:block; will-change:transform; }
-  #mapframe .car { position:absolute; left:50%; top:50%; width:20px; height:23px; margin:-12px 0 0 -10px; will-change:transform; }
+  #mapframe .car { position:absolute; left:50%; top:50%; width:24px; height:29px; margin:-15px 0 0 -12px; will-change:transform; }
   #mapframe .key { position:absolute; right:5px; top:5px; font:600 11px 'Barlow Condensed',sans-serif; letter-spacing:.1em; background:rgba(13,16,22,.7); border:1px solid var(--line); padding:1px 5px; color:#c9cdd3; }
   #mapgrip { position:absolute; right:0; bottom:0; width:22px; height:22px; cursor:nwse-resize; background:linear-gradient(135deg, transparent 50%, rgba(13,16,22,.8) 50%); }
   #mapgrip::after { content:''; position:absolute; right:3px; bottom:3px; width:9px; height:9px; border-right:2px solid #fff; border-bottom:2px solid #fff; opacity:.85; }
@@ -592,15 +592,15 @@
   <div id="pop"></div>
   <div id="count"></div>
   <div id="xpchip"><span class="lv" id="xp-lv">1</span><div class="bx"><div class="tr"><i id="xp-fill"></i></div><small id="xp-tot">0 XP</small><b id="xp-boost"></b></div></div>
-  <div id="goal"><small id="goal-l"></small><b id="goal-t"></b><span id="goal-s"></span><div class="dir"><i id="goal-a">▲</i><em id="goal-d"></em></div></div>
+  <div id="goal"><small id="goal-l"></small><b id="goal-t"></b><span id="goal-s"></span><div class="dir"><i id="goal-a"><svg viewBox="-12 -15 24 29" width="1em" height="1.2em" style="display:block"><path d="M0-13L10-1.5L3.6-1.5L3.6 12L-3.6 12L-3.6-1.5L-10-1.5Z" fill="currentColor" stroke="#111" stroke-width="2" stroke-linejoin="round"/></svg></i><em id="goal-d"></em></div></div>
   <div id="cprompt" role="status" aria-live="polite"><div class="tx"><b id="cp-t"></b><p id="cp-d"></p></div><button id="cp-go" type="button"><kbd id="cp-k"></kbd><span id="cp-s"></span></button></div>
   <div id="ctask" role="status"></div>
-  <div id="fuelchip"><span>Kütus</span><div class="tr"><i id="fuel-fill"></i></div><small id="fuel-tip"></small><b id="fuel-arrow">▲</b></div>
+  <div id="fuelchip"><span>Kütus</span><div class="tr"><i id="fuel-fill"></i></div><small id="fuel-tip"></small><b id="fuel-arrow"><svg viewBox="-12 -15 24 29" width="1em" height="1.2em" style="display:block"><path d="M0-13L10-1.5L3.6-1.5L3.6 12L-3.6 12L-3.6-1.5L-10-1.5Z" fill="currentColor" stroke="#111" stroke-width="2" stroke-linejoin="round"/></svg></b></div>
   <div id="xpfeed"></div>
   <div id="lvlup"><small>Uus tase</small><b id="lu-n">2</b><p id="lu-sub"></p></div>
   <div id="card"></div>
   <div id="tlnbar"><div class="hd"><b>Tallinna märgid</b><em id="tb-n">0 / 100</em></div><div class="trk"><i id="tb-fill"></i><span data-c="celica" style="left:25%"><img src="/cars/celica.webp" alt=""></span><span data-c="r34" style="left:50%"><img src="/cars/r34.webp" alt=""></span><span data-c="gryaris" style="left:75%"><img src="/cars/gryaris.webp" alt=""></span><span data-c="f40" style="left:100%"><img src="/cars/f40.webp" alt=""></span></div><small id="tb-next"></small></div>
-  <div id="mapframe"><canvas id="mini"></canvas><svg class="car" id="minicar" viewBox="-10 -12.5 20 23"><path d="M0-11L8 8L0 3L-8 8Z" fill="#ffb400" stroke="#111" stroke-width="2" stroke-linejoin="round"/></svg><span class="key">M</span><i id="mapgrip"></i></div>
+  <div id="mapframe"><canvas id="mini"></canvas><svg class="car" id="minicar" viewBox="-12 -15 24 29"><path d="M0-13L10-1.5L3.6-1.5L3.6 12L-3.6 12L-3.6-1.5L-10-1.5Z" fill="#ffb400" stroke="#111" stroke-width="2.2" stroke-linejoin="round"/></svg><span class="key">M</span><i id="mapgrip"></i></div>
   <div id="mp" data-mp="hud"></div>
   <div id="fps">-- FPS</div>
   <canvas id="tacho" width="500" height="500"></canvas>

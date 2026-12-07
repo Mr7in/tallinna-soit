@@ -282,14 +282,14 @@ export class TileMap {
 
 		}
 
-		// the car: an arrow along its heading
+		// the car: an arrow with a short tail along its heading (Martin, 7 Dec 2026: the plain triangle did not say which way was forward)
 		if ( this.car ) {
 
 			const x = ( this.car.E - this.E ) * k, y = ( this.N - this.car.N ) * k;
 			ctx.save(); ctx.translate( x, y ); ctx.rotate( Math.PI - this.car.yaw );
 			const sc = this.rotate ? 1 : 1.25;
 			ctx.scale( sc, sc );
-			ctx.beginPath(); ctx.moveTo( 0, - 11 ); ctx.lineTo( 8, 8 ); ctx.lineTo( 0, 3 ); ctx.lineTo( - 8, 8 ); ctx.closePath();
+			ctx.beginPath(); ctx.moveTo( 0, - 13 ); ctx.lineTo( 10, - 1.5 ); ctx.lineTo( 3.6, - 1.5 ); ctx.lineTo( 3.6, 12 ); ctx.lineTo( - 3.6, 12 ); ctx.lineTo( - 3.6, - 1.5 ); ctx.lineTo( - 10, - 1.5 ); ctx.closePath(); // a real arrow with a tail: which end is the nose is clear
 			ctx.fillStyle = '#ffb400'; ctx.strokeStyle = '#111'; ctx.lineWidth = 2; ctx.fill(); ctx.stroke();
 			ctx.restore();
 
