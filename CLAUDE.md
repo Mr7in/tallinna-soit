@@ -746,6 +746,16 @@
   path, soft edges, first piece fades in, last fades out. They stay for the whole session: `skids.lift()` (respawn, teleport,
   restart) only ends the running trails, nothing clears. Ring of 28 blocks x 2 048 pieces (about 20 km of line), each block its
   own mesh with bounds so far marks are culled; blocks are made when first used.
+- Tyre marks with a gradient and tyre smoke (7 Dec 2026, Martin: one even black line was too plain; smoke must look real
+  and cost nothing). main.js works out the rubbing speed per tyre (along: |omega x 0.31 - speed|, across: speed x |sin slip
+  angle|): strength = slide + rubbing speed x load x tyre heat, so a mark darkens and fades along its length; width = tread
+  0.23 m going straight, tread x cos + print length 0.17 m x sin when sideways, a bit wider when loaded and slid hard.
+  skids.js `mark` is vec4 (strength, across, sideways share, metres along): a locked / spinning print shows tread streaks, a
+  sideways one an even smear with a darker leading edge, plus a slow blotchy wander along the trail.
+  src/smoke.js: one instanced mesh, one draw call, a ring of puffs written once at birth and moved by the vertex shader from
+  the clock (no CPU per puff per frame), hidden when none is alive. Smoke only at fast rubbing (over ~4 m/s, rho over 1) and
+  more from a hot tyre. Puffs fade into the street (no hard ground line) and near the camera. Tier knob `smoke` in TIERS
+  (60 Mini .. 320 Täis puffs; fewer are drawn bigger). Test without the map: a small page with Skids + Smoke on a plane.
 - Loading on a weak chip (5 Dec, night; the laptop held 60 on Mini but dipped while driving): once the triangles were gone the
   frame was bound by the CPU side of the draw calls (505 a frame at Kristiine, render JS 10 ms) and by uploads: a chunk entering
   the scene uploaded all its buffers on one frame (43 geometries + 5 textures = a 36 ms stall there). src/reveal.js:

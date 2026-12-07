@@ -16,6 +16,7 @@ import { toLest } from './lest.js';
 import { Roads } from './roads.js';
 import { Facades } from './facades.js';
 import { Skids } from './skids.js';
+import { Smoke } from './smoke.js';
 import { ShopSigns } from './shopsigns.js';
 import { TileMap, worldToEN, enToWorld, tileGen, warmOverview } from './map.js';
 import { StreetFinder } from './streetfinder.js';
@@ -385,6 +386,7 @@ const STREAMED = [ world.group, roads.group, facades.group ]; // groups whose ch
 roads.names.facades = facades;
 roads.onPropFall = p => { audio.bang( p.type === 3 ? 0.8 : 0.45, p.type === 3 ? 'glass' : p.type === 5 || ( p.type >= 7 && p.type <= 11 ) ? 'wood' : p.type === 6 ? 'plastic' : 'metal' ); rumble( 0.6, 0.4, 120 ); };
 const skids = new Skids( scene );
+const smoke = new Smoke( scene ); // white tyre smoke from hard slides (smoke.js)
 // ruts: torn turf on grass (dark earth), lighter scuffs on gravel and sand
 const ruts = new Skids( scene, [ 0.07, 0.055, 0.035 ], 0.13 ), ruts2 = new Skids( scene, [ 0.25, 0.21, 0.16 ], 0.13 );
 const liftMarks = skids.lift.bind( skids );
@@ -4293,6 +4295,7 @@ function applyDetail() {
 	roads.fence = q.fence; roads.propRing = q.propRing; roads.propLod();
 	roads.parked.phone = q.parked;
 	cityCars.max = q.cityCars;
+	smoke.setMax( q.smoke );
 	roads.parked.clear = vehicle.pos;
 	facades.radius = q.facR; // photos stay on the walls further out, so the change to drawn walls happens in the distance (below zero: no photos)
 	facades.sharp = ! light; // the sharpening costs four extra texture reads: the full look only
@@ -4560,7 +4563,7 @@ function loop( now ) {
 		// must show clearly); a tyre carrying little weight (the inside ones in a corner) draws fainter. The rear tyres
 		// also draw whenever the car is in a drift, the driven ones on a hard launch. A standing car draws only with a
 		// spinning or locked wheel.
-		let mark = 0;
+		let mark = 0, half = 0.115, lat = 0, smokeK = 0;
 		if ( ! spawning && w.contact && hard && w.cp ) {
 
 			const moving = Math.abs( vehicle.speed ) > 1.5 || Math.abs( w.kappa ) > 0.3;
@@ -4571,11 +4574,32 @@ function loop( now ) {
 			const sp = Math.abs( vehicle.speed );
 			const launch = ctl.throttle > 0.9 && vehicle.gear > 0 && w.kappa > 0.015 && sp < 14 ? 0.14 + 0.5 * ( 1 - sp / 14 ) : 0;
 			const m = Math.max( slip, drift, launch );
-			if ( m > 0.12 ) mark = ( 0.5 + 0.5 * m ) * Math.min( 1, 0.45 + ( w.Fz || 0 ) / 4500 );
+			// how fast the rubber rubs over the street: along the tyre (locked: the car's speed; spinning: the tread's
+			// speed less the car's) and across it (the slide). Slow rubbing leaves a grey trace, fast a black band.
+			const lonV = Math.abs( Math.abs( w.omega ) * 0.31 - sp ), latV = sp * Math.abs( Math.sin( w.alpha || 0 ) );
+			const slipV = Math.hypot( lonV, latV );
+			lat = latV / ( latV + lonV + 0.01 );
+			const hot = Math.min( 1, Math.max( 0, ( ( w.temp || 60 ) - 60 ) / 70 ) ); // a hot tyre lays more rubber and smokes
+			const load = Math.min( 1.15, 0.4 + ( w.Fz || 0 ) / 4500 );
+			if ( m > 0.12 ) {
+
+				const rub = Math.min( 1, Math.max( 0, ( slipV - 1.5 ) / 11 ) );
+				mark = ( 0.2 + 0.45 * m + 0.45 * rub ) * load * ( 0.92 + 0.16 * hot );
+				// the width: a tyre going along its own line prints its tread width; sideways the print is its width seen
+				// across the slide plus its length (about 17 cm), and a heavily loaded, hard slid tyre smears wider still
+				const ang = Math.atan2( latV, lonV + 0.01 );
+				half = 0.5 * ( 0.23 * Math.abs( Math.cos( ang ) ) + 0.17 * Math.abs( Math.sin( ang ) ) ) * ( 0.85 + 0.2 * Math.min( 1, m + rub * 0.5 ) ) * Math.min( 1.1, 0.8 + ( w.Fz || 0 ) / 15000 );
+
+			}
+
+			// smoke: only when the rubber really rubs fast (a burnout, a long drift, a hard lock-up), more from a hot tyre
+			const fume = Math.min( 1, Math.max( 0, ( slipV - 4 ) / 12 ) ) * Math.min( 1, Math.max( 0, ( ( w.rho || 0 ) - 1 ) / 0.6 ) ) * ( 0.65 + 0.5 * hot ) * Math.min( 1, load );
+			if ( fume > 0.03 ) smokeK = fume;
 
 		}
 
-		skids.add( i, mark > 0 ? w.cp : null, _side, mark, mark > 0 ? w.cp.y + 0.02 : 0 );
+		skids.add( i, mark > 0 ? w.cp : null, _side, mark, mark > 0 ? w.cp.y + 0.02 : 0, half, lat );
+		smoke.emit( i, smokeK, w.cp, vehicle.vel, dt );
 		// soft ground (lawn, grass track, gravel, sand, earth): every rolling tyre leaves a rut, a sliding one tears the turf
 		let rut = 0;
 		if ( ! spawning && w.contact && ! hard && w.cp && Math.abs( vehicle.speed ) > 2 ) {
@@ -4590,6 +4614,7 @@ function loop( now ) {
 		soft.add( i, rut > 0 ? w.cp : null, _side, rut, rut > 0 ? w.cp.y + 0.025 : 0 );
 
 	} );
+	smoke.update( dt );
 	const gy = world.ready ? world.ground( vehicle.pos.x, vehicle.pos.z, vehicle.pos.y ) : 0;
 	car.shadow.position.set( vehicle.vpos.x, gy + 0.1, vehicle.vpos.z );
 	car.shadow.rotation.z = vehicle.yaw;
@@ -4638,4 +4663,4 @@ if ( import.meta.env.DEV ) window.__tr = { lauluvaljak, game, vehicle, airport, 
 boot();
 
 // test hooks
-window.__game = { shopSigns, setTier: ( v, w ) => setTier( v, w ), openResults, malls, fuel, get hub() { return hub; }, showView, xp, structures, streets, layout, placeWidgets, game, startGame, get inMenu() { return inMenu; }, audio, renderer, scene, camera, sun, openMap, closeMap, teleport, big, mini, orbit, get mapOpen() { return mapOpen; }, vehicle, world, roads, facades, ctl, keys, skids, CAR_SPECS, S, selectCar, setPaused, cycle, get car() { return car; }, get spawning() { return spawning; }, get paused() { return paused; } };
+window.__game = { smoke, shopSigns, setTier: ( v, w ) => setTier( v, w ), openResults, malls, fuel, get hub() { return hub; }, showView, xp, structures, streets, layout, placeWidgets, game, startGame, get inMenu() { return inMenu; }, audio, renderer, scene, camera, sun, openMap, closeMap, teleport, big, mini, orbit, get mapOpen() { return mapOpen; }, vehicle, world, roads, facades, ctl, keys, skids, CAR_SPECS, S, selectCar, setPaused, cycle, get car() { return car; }, get spawning() { return spawning; }, get paused() { return paused; } };
