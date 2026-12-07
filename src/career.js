@@ -49,6 +49,14 @@ const seedOf = s => { let h = 2166136261; for ( const ch of s ) { h ^= ch.charCo
 const fmtD = d => d < 1000 ? Math.max( 10, Math.round( d / 10 ) * 10 ) + ' m' : ( d / 1000 ).toFixed( 1 ).replace( '.', ',' ) + ' km';
 const slug = s => s.normalize( 'NFD' ).replace( /[̀-ͯ]/g, '' ).toLowerCase().replace( /[^a-z0-9]+/g, '-' ).replace( /^-|-$/g, '' ).slice( 0, 28 );
 
+// what an event is, said on the start prompt (Martin: at the start he had no idea what to do)
+const EV_HELP = {
+	sprint: 'Sõida siit finišisse nii kiiresti kui saad. Kollane nool minikaardil näitab finiši suunda.',
+	circuit: 'Sõida ringe läbi kõigi väravate. Iga ring on uus katse, parim aeg läheb tabelisse.',
+	gym: 'Sõida koonuste vahelt rada läbi nii kiiresti kui saad. Koonuseid ära maha sõida.',
+	drift: 'Sul on 4 minutit, et alas võimalikult palju driftipunkte koguda. Alast välja minnes katkeb kombo.',
+};
+
 // the cars a new player starts with; the other open cars come in the first levels (badges.js EARLY)
 export const STARTERS = [ 'touring', 'coupe', 'rally', 'sierra' ];
 
@@ -381,9 +389,28 @@ export class Career {
 
 	}
 
+	// Where the player has to drive right now, for the arrow on the minimap (Martin, 7 Dec 2026: "every mission that sends
+	// you somewhere shows an eye-catching arrow on the minimap towards the target"): a sprint's finish, the courier's
+	// customer, the daily drive, an onboarding step. Not on circuits, not in drift sessions, not in plain free roam.
+	missionTarget() {
+
+		const g = this.c.game, r = g.run;
+		if ( r ) return r.type === 'sprint' && r.state !== 'done' ? { x: r.S.b[ 0 ], z: r.S.b[ 1 ], kind: 'sprint' } : null;
+		if ( this.courier ) return { x: this.courier.x, z: this.courier.z, kind: 'courier' };
+		const G = this.goal;
+		if ( G && G.step ) return { x: G.x, z: G.z, kind: 'step' };
+		return null;
+
+	}
+
 	paintGoal( p, kmh ) {
 
-		const G = this.goal, E = this.el, c = this.c;
+		const G = this.goal, E = this.el, c = this.c, g = c.game;
+		// the yellow pillar: onboarding steps, the courier's customer, an event's start (viewpoints and badges have their own)
+		const pill = G && ( G.step || G.kind === 'courier' || [ 'sprint', 'circuit', 'gym', 'drift', 'fuel', 'food' ].includes( G.kind ) ) && G.kind !== 'view' && G.kind !== 'token';
+		g.goalPillar( pill && ! g.run ? G.x : null, G ? G.z : 0 );
+		// a sprint just started: say what to do, once per run
+		if ( g.run && g.run.type === 'sprint' && g.run !== this.hinted ) { this.hinted = g.run; setTimeout( () => { if ( g.run === this.hinted ) g.pop( t( 'SÕIDA FINIŠISSE' ), '', 4, t( 'Kollane nool minikaardil näitab finiši suunda. Väljas teelt jookseb aeg kiiremini.' ) ); }, 3800 ); }
 		E.goal.classList.toggle( 'on', !! G );
 		if ( ! G ) return;
 		const d = Math.hypot( G.x - p.x, G.z - p.z );
@@ -395,17 +422,18 @@ export class Career {
 		E.goal.classList.toggle( 'near', d < 60 );
 		// at the start of an event: the offer to start it
 		const ev = [ 'sprint', 'circuit', 'gym', 'drift' ].includes( G.kind );
-		if ( ev && d < 45 && kmh < 40 && ! this.offer && ! c.game.run ) this.showOffer( { kind: 'event', q: G, t: 6 }, G.label, t( 'Alusta' ) );
+		if ( ev && d < 50 && kmh < 70 && ! this.offer && ! c.game.run ) this.showOffer( { kind: 'event', q: G, t: 12 }, G.label, t( 'Alusta' ), EV_HELP[ G.kind ] ? t( EV_HELP[ G.kind ] ) : '' );
 		if ( this.offer && this.offer.kind === 'event' && ( d > 70 || this.offer.q.id !== G.id ) ) this.hidePrompt();
 
 	}
 
 	// ---------- the prompt (one action at a time: start an event, take a delivery, the daily drive) ----------
-	showOffer( o, text, sub ) {
+	showOffer( o, text, sub, help = '' ) {
 
 		const E = this.el;
 		this.offer = o;
 		E.pt.textContent = text; E.ps.textContent = sub;
+		this.c.$( 'cp-d' ).textContent = help;
 		E.pk.textContent = this.c.padSeen() ? '▼' : this.c.isTouch ? '' : 'Enter';
 		E.prompt.style.top = this.c.hudSlot() + 'px';
 		E.prompt.classList.add( 'on' );
@@ -458,7 +486,7 @@ export class Career {
 		} else if ( ( this.foodCool[ f.k ] || 0 ) < performance.now() ) { this.foodCool[ f.k ] = performance.now() + 600000; g.pop( t( 'TELLIMUS VÕETUD' ), '', 2, f.name ); }
 
 		// and a delivery to take, if none runs
-		if ( ! this.courier ) this.showOffer( { kind: 'courier', f, t: 9 }, t( 'Kuller: vii tellimus kliendile' ), t( 'Võta tellimus' ) );
+		if ( ! this.courier ) this.showOffer( { kind: 'courier', f, t: 10 }, t( 'Kuller: vii tellimus kliendile' ), t( 'Võta tellimus' ), t( 'Vii toit kliendile enne, kui see jahtub. Kollane nool minikaardil näitab suunda, hüpped loksutavad toitu.' ) );
 
 	}
 

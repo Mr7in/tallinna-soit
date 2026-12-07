@@ -226,9 +226,16 @@
   #cprompt { position:absolute; left:50%; top:12px; transform:translate(-50%,-8px); display:flex; align-items:center; gap:12px; padding:8px 10px 8px 14px; background:rgba(13,16,22,.9); border:1px solid #ffd400; border-radius:6px; opacity:0; pointer-events:none; transition:opacity .25s, transform .25s; z-index:5; }
   #cprompt.on { opacity:1; transform:translate(-50%,0); pointer-events:auto; }
   #cprompt .tx b { display:block; font:600 16px 'Barlow Condensed',sans-serif; color:#fff; }
-  #cprompt .tx small { display:block; font:600 11px 'Barlow Condensed',sans-serif; letter-spacing:.12em; text-transform:uppercase; color:#c9cdd3; }
+  #cprompt .tx p { margin:3px 0 0; max-width:420px; font:500 14px/1.3 'Barlow Condensed',sans-serif; color:#c9cdd3; }
+  #cprompt .tx p:empty { display:none; }
+  /* the mission arrow on the minimap (main.js renderMinimap): where to drive in a sprint, a delivery, an onboarding step */
+  #mm-goal { position:absolute; left:50%; top:50%; width:34px; height:34px; margin:-17px 0 0 -17px; pointer-events:none; display:none; will-change:transform; z-index:3; }
+  #mm-goal.on { display:block; }
+  #mm-goal svg { width:100%; height:100%; filter:drop-shadow(0 0 3px rgba(0,0,0,.8)); animation:mmg 1s ease-in-out infinite; }
+  @keyframes mmg { 50% { transform:scale(1.18); } }
+  #mm-goal em { position:absolute; left:50%; top:100%; transform:translateX(-50%); font:700 11px 'Barlow Condensed',sans-serif; font-style:normal; color:#ffd400; text-shadow:0 0 3px #000,0 0 3px #000; white-space:nowrap; }
   #cprompt button { display:flex; align-items:center; gap:8px; min-height:40px; padding:6px 14px; background:#ffd400; color:#111; border:0; border-radius:4px; font:700 15px 'Barlow Condensed',sans-serif; letter-spacing:.08em; text-transform:uppercase; cursor:pointer; }
-  #cprompt kbd { font:700 12px 'Barlow Condensed',sans-serif; padding:1px 6px; border:1px solid rgba(0,0,0,.5); border-radius:3px; }
+  #cprompt kbd { font:700 12px 'Barlow Condensed',sans-serif; padding:1px 6px; border:1px solid #111; border-radius:3px; color:#111; background:rgba(0,0,0,.08); }
   #cprompt kbd:empty { display:none; }
   #ctask { position:absolute; left:50%; bottom:118px; transform:translateX(-50%); width:320px; display:none; padding:8px 12px 9px; background:rgba(13,16,22,.84); border:1px solid rgba(255,255,255,.18); border-radius:6px; pointer-events:none; text-align:center; box-sizing:border-box; }
   #ctask.on { display:block; }
@@ -586,7 +593,7 @@
   <div id="count"></div>
   <div id="xpchip"><span class="lv" id="xp-lv">1</span><div class="bx"><div class="tr"><i id="xp-fill"></i></div><small id="xp-tot">0 XP</small><b id="xp-boost"></b></div></div>
   <div id="goal"><small id="goal-l"></small><b id="goal-t"></b><span id="goal-s"></span><div class="dir"><i id="goal-a">▲</i><em id="goal-d"></em></div></div>
-  <div id="cprompt" role="status" aria-live="polite"><div class="tx"><b id="cp-t"></b><small>Tallinn Racing</small></div><button id="cp-go" type="button"><kbd id="cp-k"></kbd><span id="cp-s"></span></button></div>
+  <div id="cprompt" role="status" aria-live="polite"><div class="tx"><b id="cp-t"></b><p id="cp-d"></p></div><button id="cp-go" type="button"><kbd id="cp-k"></kbd><span id="cp-s"></span></button></div>
   <div id="ctask" role="status"></div>
   <div id="fuelchip"><span>Kütus</span><div class="tr"><i id="fuel-fill"></i></div><small id="fuel-tip"></small><b id="fuel-arrow">▲</b></div>
   <div id="xpfeed"></div>

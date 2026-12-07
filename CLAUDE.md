@@ -1062,6 +1062,12 @@
   progress. The worker mails the old holder (email.js 'beaten', at most one a day, rate key `beaten:<user>`).
 - Daily drive: sprint and car (one of STARTERS) from a hash of the date, 3 tries, board `daily.<yyyymmdd>`; the player's own car
   comes back when the run is over. Thursday 18..23 local: XP x 2 around the Ülemiste drift area (`xp.mult`).
+- Mission arrow and goal pillar (Martin, 7 Dec 2026: at the onboarding sprint he had no idea what to do): `missionTarget()` = a
+  sprint's finish (during the run), the courier's customer, an onboarding step; never circuits, drift sessions or plain free roam.
+  main.js renderMinimap draws #mm-goal: a pulsing yellow arrow on the minimap's edge pointing at it with the distance, standing over
+  the target once it is on the map. Game.goalPillar (modes.js, yellow viewpoint pillar) stands at onboarding steps, event starts,
+  fuel / food goals and the courier's customer. The start prompt carries what the event is (`EV_HELP`), a sprint says once at
+  its start that the arrow shows the finish.
 - Account card (#acprompt): once per reason (time, car, district, session 3), never in a race or a menu.
 - Progress reset by hand (Martin's account, 7 Dec 2026): insert into `resets` (user_id, at = ms) and delete the user's `xp` and
   `found` rows; GET /api/me answers `reset`, main.js `checkReset` wipes the device's progress keys (PROGRESS, best.*, ghost.*)

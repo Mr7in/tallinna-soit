@@ -136,7 +136,8 @@ export class Game {
 			} );
 			const flat = col => new THREE.MeshBasicMaterial( { color: col, transparent: true, opacity: 0.35, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 2 } );
 			const edge = col => new THREE.MeshBasicMaterial( { color: col, transparent: true, opacity: 0.95, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 2 } );
-			this.vm = { blue: { beam: mat( 0x2c9bff ), disc: flat( 0x2c9bff ), ring: edge( 0xcfeaff ) }, green: { beam: mat( 0x34d36b ), disc: flat( 0x34d36b ), ring: edge( 0xd6ffe2 ) } };
+			this.vm = { blue: { beam: mat( 0x2c9bff ), disc: flat( 0x2c9bff ), ring: edge( 0xcfeaff ) }, green: { beam: mat( 0x34d36b ), disc: flat( 0x34d36b ), ring: edge( 0xd6ffe2 ) },
+				yellow: { beam: mat( 0xffc400 ), disc: flat( 0xffd400 ), ring: edge( 0xfff3b0 ) } }; // the career's goal (career.js)
 			this.vGeo = { beam: new THREE.CylinderGeometry( 4.6, 4.6, 320, 28, 1, true ).translate( 0, 160, 0 ), disc: new THREE.CircleGeometry( 6.6, 40 ).rotateX( - Math.PI / 2 ), ring: new THREE.RingGeometry( 6.3, 6.9, 48 ).rotateX( - Math.PI / 2 ) };
 
 		}
@@ -152,6 +153,36 @@ export class Game {
 
 		} );
 		this.paintViews();
+
+	}
+
+	// The career's goal (career.js): a yellow pillar of light where the next thing to do is (an onboarding step, an event's
+	// start, a courier's customer). null hides it. One pillar, moved; built on first use from the viewpoints' pieces.
+	goalPillar( x, z ) {
+
+		if ( ! this.vGeo ) return;
+		if ( ! this.goalG ) {
+
+			const g = new THREE.Group(), m = this.vm.yellow;
+			const disc = new THREE.Mesh( this.vGeo.disc, m.disc ), ring = new THREE.Mesh( this.vGeo.ring, m.ring );
+			disc.position.y = 0.2; ring.position.y = 0.22;
+			g.add( new THREE.Mesh( this.vGeo.beam, m.beam ), disc, ring );
+			g.traverse( o => { o.userData.sh = 1; o.renderOrder = 9; o.frustumCulled = false; } );
+			g.scale.set( 0.8, 1, 0.8 );
+			this.group.add( g ); this.goalG = g;
+
+		}
+
+		const G = this.goalG;
+		if ( x === null || x === undefined ) { G.visible = false; return; }
+		if ( ! G.visible || Math.abs( G.position.x - x ) > 0.5 || Math.abs( G.position.z - z ) > 0.5 || ( this.t - ( G.userData.t || 0 ) ) > 2 ) {
+
+			G.userData.t = this.t;
+			G.position.set( x, this.world.ground( x, z, this.world.height( x, z ) + 30 ), z );
+
+		}
+
+		G.visible = true;
 
 	}
 
@@ -506,7 +537,7 @@ export class Game {
 		// spin the tokens, pulse the gates
 		logoTime( this.t );
 		for ( const m of this.near.tokens.values() ) { const h = m.userData.holo; h.rotation.y += dt * 1.5; h.position.y = 2.2 + Math.sin( this.t * 1.6 + m.userData.ph ) * 0.12; }
-		if ( this.vm ) { this.vm.blue.beam.uniforms.uTime.value = this.vm.green.beam.uniforms.uTime.value = this.t; }
+		if ( this.vm ) { this.vm.blue.beam.uniforms.uTime.value = this.vm.green.beam.uniforms.uTime.value = this.vm.yellow.beam.uniforms.uTime.value = this.t; }
 		// a viewpoint's pillar is drawn only within 2.5 km: all 15 of them cost 45 draw calls a frame wherever the car was
 		{ const p = this.vehicle.pos; for ( const v of this.views ) v.g.visible = Math.hypot( v.g.position.x - p.x, v.g.position.z - p.z ) < 2500; }
 		this.mats.gate.opacity = 0.7 + 0.25 * Math.sin( this.t * 6 );

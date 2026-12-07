@@ -3913,13 +3913,16 @@ function districtBadges() {
 // arrived; every frame just shifts and rotates that canvas with a CSS transform (compositor only, no repaint).
 const miniCar = $( 'minicar' );
 let miniE = 0, miniN = 0, miniGen = - 1, miniDrawT = 0, miniFW = 0;
-let miniN_el = null;
+let miniN_el = null, miniG_el = null, miniGoalKey = '';
 function renderMinimap( dt ) {
 
 	const { E, N } = worldToEN( vehicle.pos.x, vehicle.pos.z );
 	miniDrawT -= dt;
 	const dx = ( E - miniE ) / mini.mpp, dy = ( miniN - N ) / mini.mpp;
-	if ( Math.hypot( dx, dy ) > miniFW * 0.12 || ( miniDrawT <= 0 && miniGen !== tileGen() ) || miniFW === 0 ) {
+	const goalKey = career.goal ? Math.round( career.goal.x ) + ',' + Math.round( career.goal.z ) : '';
+	if ( Math.hypot( dx, dy ) > miniFW * 0.12 || ( miniDrawT <= 0 && ( miniGen !== tileGen() || goalKey !== miniGoalKey ) ) || miniFW === 0 ) {
+
+		miniGoalKey = goalKey;
 
 		miniFW = $( 'mapframe' ).offsetWidth;
 		mini.mpp = 340 / Math.max( 60, Math.min( 200, miniFW ) ); // up to 200 px the frame shows the same streets; a bigger frame shows more of them
@@ -3941,6 +3944,22 @@ function renderMinimap( dt ) {
 	// compass: an N that rides the edge of the frame on the side where north is
 	if ( ! miniN_el ) { miniN_el = document.createElement( 'div' ); miniN_el.textContent = 'N'; miniN_el.style.cssText = 'position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:rgba(13,16,22,.82);border:1px solid rgba(255,255,255,.35);color:#ff5a48;font:700 12px/17px "Barlow Condensed",sans-serif;text-align:center;pointer-events:none;will-change:transform'; $( 'mapframe' ).appendChild( miniN_el ); }
 	{ const nx = - Math.sin( h ), ny = - Math.cos( h ), R = miniFW / 2 - 12, k = R / Math.max( Math.abs( nx ), Math.abs( ny ), 1e-3 ); miniN_el.style.transform = `translate(${ ( nx * k ).toFixed( 1 )}px,${ ( ny * k ).toFixed( 1 )}px)`; }
+	// mission arrow (career.js missionTarget): a pulsing yellow arrow on the edge of the minimap pointing at the target, or a
+	// marker on the target itself once it is on the map
+	if ( ! miniG_el ) { miniG_el = document.createElement( 'div' ); miniG_el.id = 'mm-goal'; miniG_el.innerHTML = '<svg viewBox="0 0 34 34"><path d="M17 2 L31 30 L17 23 L3 30 Z" fill="#ffd400" stroke="#111" stroke-width="2.5" stroke-linejoin="round"/></svg><em></em>'; $( 'mapframe' ).appendChild( miniG_el ); }
+	const MT = started && ! inMenu ? career.missionTarget() : null;
+	miniG_el.classList.toggle( 'on', !! MT );
+	if ( MT ) {
+
+		const T = worldToEN( MT.x, MT.z ), a = - h, dx = ( T.E - E ) / mini.mpp, dy = ( N - T.N ) / mini.mpp;
+		const x = dx * Math.cos( a ) - dy * Math.sin( a ), y = dx * Math.sin( a ) + dy * Math.cos( a );
+		const R = miniFW / 2 - 18, m = Math.max( Math.abs( x ), Math.abs( y ) ), k = m > R ? R / m : 1;
+		const rot = Math.atan2( x, - y ) * 180 / Math.PI, d = Math.hypot( MT.x - vehicle.pos.x, MT.z - vehicle.pos.z );
+		miniG_el.style.transform = `translate(${ ( x * k ).toFixed( 1 )}px,${ ( y * k - ( k < 1 ? 0 : 16 ) ).toFixed( 1 )}px)`; // on the map: the arrow stands over the target, tip down
+		miniG_el.firstChild.style.rotate = ( k < 1 ? rot : 180 ) + 'deg';
+		miniG_el.lastChild.textContent = d < 1000 ? Math.round( d / 10 ) * 10 + ' m' : ( d / 1000 ).toFixed( 1 ).replace( '.', ',' ) + ' km';
+
+	}
 
 }
 
