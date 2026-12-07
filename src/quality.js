@@ -8,7 +8,7 @@
 //
 // The governor (frame( dt ) once a frame while driving) judges the median frame of 1.5 s windows, like the scaler:
 //   - down: the resolution is already at the tier's floor and the typical frame is still under 54 FPS for two
-//     windows (or under 36 for one, at any resolution): one tier down.
+//     windows (or under 36 for two, at any resolution): one tier down.
 //   - up: a screen held at 60 by v-sync shows no headroom, so the upper tier is tried: after 30 steady seconds at
 //     the tier's full resolution (12 s when the screen runs well over 60), outside races. If it cannot hold 60 the
 //     game steps back and keeps that as this device's ceiling for a week (stored), so the try is not repeated.
@@ -78,7 +78,8 @@ export function guessTier( gpu, isTouch ) {
 export class Governor {
 
 	// o: { get(): tier, set( tier, why ), pr(): { pr, min, max }, auto(): bool, calm(): bool (no race running),
-	//      top: highest tier this kind of device may reach by itself, store: { get, set }, onCap( fps ) }
+	//      top: highest tier this kind of device may reach by itself, floor: lowest it may fall to by itself,
+	//      store: { get, set }, onCap( fps ) }
 	constructor( o ) {
 
 		this.o = o;
@@ -129,11 +130,17 @@ export class Governor {
 
 		// down: far too slow at any resolution, or too slow with the resolution already at the tier's floor
 		if ( f < 36 || ( f < 54 && atFloor ) ) this.lowN ++; else this.lowN = 0;
-		if ( this.lowN >= ( f < 36 ? 1 : 2 ) ) {
+		// two windows in a row either way (7 Dec 2026): one window under 36 used to be enough, and one window is what a
+		// loading hitch after a trip across the map looks like; a chip that really cannot do the tier fails the next one too
+		if ( this.lowN >= 2 ) {
 
 			this.lowN = 0; this.steady = 0;
 			// a tier that just proved too heavy is not tried again from below: it is this device's ceiling for the week
 			// (without this a laptop stepped Madal -> Mini, held 60 for 30 s, tried Madal again and fell to 40)
+			// never by itself more than one tier under what the chip's name stands for (o.floor): a real graphics card that
+			// is slow somewhere is slow because of what stands there (48 full cars at Ülemiste), not because of its tier, and
+			// the step from Kõrge down to Kerge compiles some 60 shader programs in one frame
+			if ( tier > 0 && tier <= ( this.o.floor || 0 ) ) return;
 			if ( tier > 0 ) { this.ceil = tier - 1; this.o.store.set( 'gfxceil', { c: this.ceil, t: Date.now() } ); this.o.set( tier - 1, 'down' ); this.settle(); return; }
 			// the lowest tier at its lowest resolution and still far from 60: an even 30
 			if ( atFloor && f < 42 && ! this.cap && ++ this.capN >= 3 ) { this.cap = 30; if ( this.o.onCap ) this.o.onCap( 30 ); }

@@ -1132,7 +1132,25 @@ export function rumble( strong, weak, ms ) {
 	try {
 
 		const pad = navigator.getGamepads ? [ ...navigator.getGamepads() ].find( g => g && g.vibrationActuator ) : null;
-		if ( pad ) pad.vibrationActuator.playEffect( 'dual-rumble', { duration: ms, strongMagnitude: Math.min( 1, strong ), weakMagnitude: Math.min( 1, weak ) } );
+		if ( pad && ms > 0 && strong === strong && weak === weak ) pad.vibrationActuator.playEffect( 'dual-rumble', { duration: Math.min( 400, ms ), strongMagnitude: Math.max( 0, Math.min( 1, strong ) ), weakMagnitude: Math.max( 0, Math.min( 1, weak ) ) } );
+
+	} catch { /* no rumble */ }
+
+}
+
+// Every motor off, now (7 Dec 2026: the pad stayed shaking when the game stalled right after a knock). Called when the
+// car is taken somewhere else, when the game is paused or the map opened, and when the page is hidden or loses focus.
+export function rumbleStop() {
+
+	try {
+
+		for ( const pad of navigator.getGamepads ? navigator.getGamepads() : [] ) {
+
+			const v = pad && pad.vibrationActuator;
+			if ( ! v ) continue;
+			if ( v.reset ) v.reset(); else v.playEffect( 'dual-rumble', { duration: 1, strongMagnitude: 0, weakMagnitude: 0 } );
+
+		}
 
 	} catch { /* no rumble */ }
 

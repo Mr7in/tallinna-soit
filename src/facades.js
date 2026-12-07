@@ -223,7 +223,7 @@ export class Facades {
 				mesh.geometry.dispose();
 				if ( mesh.material.map.image && mesh.material.map.image.close ) mesh.material.map.image.close();
 				mesh.material.map.dispose();
-				mesh.material.dispose();
+				this.world.disposeLater( mesh.material ); // the program outlives a trip across the map (world.js disposeLater)
 
 			} );
 

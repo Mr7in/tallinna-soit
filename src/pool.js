@@ -11,6 +11,25 @@ import * as THREE from 'three';
 // bin keeps working unchanged.
 
 const ZERO = new THREE.Matrix4().makeScale( 0, 0, 0 );
+
+// The range of an attribute to send to the graphics card. A page that is not drawn (behind the camera, behind the trip
+// screen) keeps the range it was given until it is drawn; the next one is joined to it. (It used to replace it: slots
+// freed or filled while the page was out of sight never reached the card, and trees stood where a chunk had gone.)
+function span( a, start, count ) {
+
+	const r = a.updateRanges;
+	if ( r.length ) {
+
+		let lo = start, hi = start + count;
+		for ( const q of r ) { if ( q.start < lo ) lo = q.start; if ( q.start + q.count > hi ) hi = q.start + q.count; }
+		a.clearUpdateRanges(); start = lo; count = hi - lo;
+
+	}
+
+	a.addUpdateRange( start, count );
+	a.needsUpdate = true;
+
+}
 const _m = new THREE.Matrix4(), _c = new THREE.Color();
 
 class Page {
@@ -85,8 +104,8 @@ export class Pool {
 
 		for ( const p of this.pages ) {
 
-			if ( p.hi >= 0 ) { const a = p.mesh.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange( p.lo * 16, ( p.hi - p.lo + 1 ) * 16 ); a.needsUpdate = true; p.lo = Infinity; p.hi = - 1; }
-			if ( p.chi >= 0 && p.mesh.instanceColor ) { const a = p.mesh.instanceColor; a.clearUpdateRanges(); a.addUpdateRange( p.clo * 3, ( p.chi - p.clo + 1 ) * 3 ); a.needsUpdate = true; p.clo = Infinity; p.chi = - 1; }
+			if ( p.hi >= 0 ) { span( p.mesh.instanceMatrix, p.lo * 16, ( p.hi - p.lo + 1 ) * 16 ); p.lo = Infinity; p.hi = - 1; }
+			if ( p.chi >= 0 && p.mesh.instanceColor ) { span( p.mesh.instanceColor, p.clo * 3, ( p.chi - p.clo + 1 ) * 3 ); p.clo = Infinity; p.chi = - 1; }
 
 		}
 

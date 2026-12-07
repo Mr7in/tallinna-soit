@@ -838,18 +838,71 @@ export class World {
 
 	defer( fn ) { return new Promise( ( done, fail ) => this.jobs.push( { fn, done, fail } ) ); }
 
-	// the collision tree of a building chunk is built in a worker (one at a time); on any trouble, here
-	bvh( g ) {
+	// The collision tree of a building chunk is built in a worker, one at a time, the chunk nearest to the car first.
+	// (Until 7 Dec 2026 this was a promise chain in the order the chunks were asked for: after a trip across the map the
+	// new place waited behind every chunk of the old one, also the ones already unloaded; and after one failure of the
+	// worker every tree still in the chain was built on the main thread in one go, with no frame in between.)
+	// A chunk unloaded while it waited is dropped. A worker that fails or does not answer in 6 s is replaced, and that
+	// tree is built here through the job queue (a building chunk is 20 000 triangles at most: a few milliseconds);
+	// after three such failures the worker is given up for the session. Resolves true when the tree is on the geometry.
+	bvh( g, c ) {
 
-		const run = () => {
+		return new Promise( done => { ( this.bvhQ || ( this.bvhQ = [] ) ).push( { g, c, done } ); this.bvhPump(); } );
 
-			if ( this.bvhOff ) { g.computeBoundsTree(); return; }
-			this.bvhWorker = this.bvhWorker || new GenerateMeshBVHWorker();
-			return this.bvhWorker.generate( g ).then( b => { g.boundsTree = b; }, () => { this.bvhOff = true; g.computeBoundsTree(); } );
+	}
+
+	bvhPump() {
+
+		const Q = this.bvhQ;
+		if ( this.bvhBusy || ! Q || ! Q.length ) return;
+		let best = - 1, bd = Infinity;
+		for ( let i = Q.length - 1; i >= 0; i -- ) {
+
+			const q = Q[ i ];
+			if ( q.c && ! q.c.alive ) { Q.splice( i, 1 ); if ( i < best ) best --; q.done( false ); continue; }
+			const d = q.c && this.ccx !== undefined ? ( q.c.cx - this.ccx ) ** 2 + ( q.c.cy - this.ccy ) ** 2 : 0;
+			if ( d <= bd ) { bd = d; best = i; }
+
+		}
+
+		if ( best < 0 ) return;
+		const q = Q.splice( best, 1 )[ 0 ];
+		this.bvhBusy = true;
+		let over = false;
+		const finish = ok => { this.bvhBusy = false; q.done( ok ); this.bvhPump(); };
+		const here = () => this.defer( () => { if ( q.c && ! q.c.alive ) return false; q.g.computeBoundsTree(); return true; } ).then( finish, () => finish( false ) );
+		if ( this.bvhOff ) { here(); return; }
+		const failed = () => {
+
+			if ( over ) return;
+			over = true; clearTimeout( timer );
+			try { if ( this.bvhWorker ) this.bvhWorker.dispose(); } catch { /* already gone */ }
+			this.bvhWorker = null;
+			if ( ( this.bvhFails = ( this.bvhFails || 0 ) + 1 ) >= 3 ) this.bvhOff = true;
+			here();
 
 		};
 
-		return ( this.bvhChain = ( this.bvhChain || Promise.resolve() ).then( run, run ) );
+		const timer = setTimeout( failed, 6000 );
+		let p;
+		try { this.bvhWorker = this.bvhWorker || new GenerateMeshBVHWorker(); p = this.bvhWorker.generate( q.g ); } catch ( e ) { p = Promise.reject( e ); }
+		p.then( b => { if ( over ) return; over = true; clearTimeout( timer ); q.g.boundsTree = b; finish( true ); }, failed );
+
+	}
+
+	// A material of something that was unloaded is disposed a little later, not at once (7 Dec 2026). three.js deletes a
+	// shader program when the last material using it goes; after a trip across the map every chunk of the old place is
+	// gone before the first chunk of the new place is drawn, so the ground, building and facade programs were deleted
+	// and compiled again on every trip (on Windows 60 .. 200 ms each, in the first frames of the new place).
+	// Kept for 20 s they are still there when the new place's materials ask for the same programs.
+	disposeLater( m ) { ( this.matBin || ( this.matBin = [] ) ).push( { m, t: performance.now() + 20000 } ); }
+
+	sweepMaterials() {
+
+		const B = this.matBin, now = performance.now();
+		if ( ! B || ! B.length || B[ 0 ].t > now ) return;
+		// a few a frame: the last one out of a program deletes it
+		for ( let n = 0; n < 4 && B.length && B[ 0 ].t <= now; n ++ ) B.shift().m.dispose();
 
 	}
 
@@ -888,7 +941,7 @@ export class World {
 
 		if ( this.hasBuildings.has( key ) ) {
 
-			jobs.push( chunkBin( 'c', cx, cy ).then( buf => this.defer( () => c.alive ? this.makeBuildings( buf, c ) : null ) ).then( mesh => mesh && this.bvh( mesh.geometry ).then( () => {
+			jobs.push( chunkBin( 'c', cx, cy ).then( buf => this.defer( () => c.alive ? this.makeBuildings( buf, c ) : null ) ).then( mesh => mesh && this.bvh( mesh.geometry, c ).then( () => {
 
 				if ( ! c.alive ) { mesh.geometry.disposeBoundsTree(); mesh.geometry.dispose(); return; }
 				c.bld = mesh;
@@ -1329,6 +1382,7 @@ export class World {
 	animate( dt ) {
 
 		windTick( dt );
+		this.sweepMaterials();
 		if ( this.treePools ) { this.treePools.flush(); if ( ( this._sw = ( this._sw || 0 ) + dt ) > 5 ) { this._sw = 0; this.treePools.sweep(); } }
 		if ( this.falling.length ) this.foliage.write();
 		const m = new THREE.Matrix4();
@@ -1416,8 +1470,8 @@ export class World {
 		if ( c.ground ) this.group.remove( c.ground );
 		if ( c.bld ) this.group.remove( c.bld );
 		this.dropTrees( c );
-		this.defer( () => { if ( c.ground ) c.ground.geometry.dispose(); if ( c.bmat.map && c.bmat.map !== PLACEHOLDER ) c.bmat.map.dispose(); c.material.dispose(); } );
-		this.defer( () => { if ( c.bld ) { c.bld.geometry.disposeBoundsTree(); c.bld.geometry.dispose(); } c.bmat.dispose(); } );
+		this.defer( () => { if ( c.ground ) c.ground.geometry.dispose(); if ( c.bmat.map && c.bmat.map !== PLACEHOLDER ) c.bmat.map.dispose(); this.disposeLater( c.material ); } );
+		this.defer( () => { if ( c.bld ) { c.bld.geometry.disposeBoundsTree(); c.bld.geometry.dispose(); } this.disposeLater( c.bmat ); } );
 
 	}
 

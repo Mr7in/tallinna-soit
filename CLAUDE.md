@@ -1090,3 +1090,40 @@
 - The square's cover is one canvas texture over the whole place (16 px a metre: slabs, the dark band of the old bastion's outline, the strip of
   setts, the steps down to the glass hall) on a 1 m grid laid on the street surface. The banner is a texture too (Ukraine 10.2 m, Estonia
   15.3 m, 12.6 m high, 0.7 m in front of the facade so the photo facade's own blurry banner stays behind it).
+
+## Trips across the map, stalls, the tier governor (7 Dec 2026, evening)
+- Martin: after a long drive, a trip from the big map to another place dropped to ~30 FPS, then the game stood still for about
+  three minutes, sometimes came back; the pad kept shaking. NOT reproduced as a minutes-long stall on a visible page: a
+  software-rendered 43 km drive and 30 trips ran clean. What was found on the way and fixed is below; the `stall` event will
+  say where the time goes if it happens again.
+- During a trip (`spawning`) the scenery is asked for at the destination only (trySpawn). The loop used to ask for it again
+  at the place the car left, every frame (fuel, malls, viaducts, city cars, raceway, shop signs ...).
+- Shader programs outlive a trip: world.js `disposeLater( material )` (20 s, then `sweepMaterials` a few a frame). The chunks'
+  ground / building materials and the facade materials used to be disposed at once; with every chunk of the old place gone the
+  programs were deleted and compiled again at the new place (7..8 programs a trip, 60..200 ms each on Windows).
+- Collision trees: world.js `bvh( g, c )` is a queue, nearest chunk first, chunks unloaded while waiting are dropped; a worker
+  that fails or is silent for 6 s is replaced and that tree is built through the job queue. Never chain synchronous
+  `computeBoundsTree()` calls: the old chain built every waiting tree in one go once the worker had failed.
+- A paused frame returns before trySpawn. A trip that starts under the pause menu takes the pause off (spawnAt); under a
+  results screen (it sets `paused` itself) the trip goes on (the paused branch of the loop calls trySpawn).
+- A drift session ends when the car is taken away from the map (`teleport`): it used to run on, count 20 s "out of the area"
+  and stop the game with its results screen at the new place. Stopping for a second in any drift area starts one.
+- The pad: car.js `rumbleStop()` on spawnAt, pause, the map, the results screen, blur and a hidden page; `rumble()` caps an
+  effect at 400 ms and drops NaN.
+- Governor (quality.js): two slow windows before a tier goes down (one under 36 FPS used to be enough: a loading hitch);
+  `settle( 6 )` and the resolution scaler held 4 s after every trip; `floor` = one tier under the chip's guess, never lower by
+  itself (Martin's RTX 4060 had settled on Kerge; Kõrge -> Kerge compiles ~56 programs in one frame). `gfxv` 1 made every
+  device forget its stored tier and ceiling once.
+- pool.js `flush()` joins the new range to one not uploaded yet (it replaced it: instances changed while a page was not drawn
+  never reached the card). skids.js never lets the update range list pass 256.
+- `stall` event (main.js `stage()` / `stallReport`): a frame over 1.5 s or such a gap between frames while the page is
+  visible. a = slowest stage and ms (input, spawn, physics, world, game, stream, car, audio, render, hud) or `gap` (between
+  frames: the job queue, promises, the browser), b = "<s since the last trip>s t<tier> g<geometries> x<textures> p<programs>
+  j<jobs> h<heap MB>", n = ms, v = minutes driven. Eight a session at most. Look there first when Martin reports a freeze.
+- Measuring: the Claude app's browser pane misleads when hidden: its Web Workers ran ~100 x slower (the collision trees never
+  came, every trip waited out its 20 s), timers are throttled (three's compileAsync polls with one) and GL calls blocked for
+  minutes. Numbers from it are only good for single synchronous calls. Headless here: `npx vite preview --config <proxy config>`,
+  Chrome with swiftshader, `__game.loadBudget = 400`, `__game.teleport( E, N )`; a no-op `renderer.render` on 59 of 60 frames
+  makes a 43 km drive (vehicle.place every few frames) take four minutes.
+- Left as it is: fuel stations, malls, viaducts, signs and raceway pieces are built once and only hidden when far (about 150 MB
+  after 43 km); the Ülemiste car meet is 48 full cars = 2 257 meshes, built in one frame when the car comes within 700 m.

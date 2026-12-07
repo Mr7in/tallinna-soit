@@ -102,6 +102,8 @@ export class Skids {
 		M[ m + 2 ] = M[ m + 6 ] = L.la; M[ m + 10 ] = M[ m + 14 ] = la;
 		M[ m + 3 ] = M[ m + 7 ] = u0; M[ m + 11 ] = M[ m + 15 ] = u1;
 		const pa = B.g.attributes.position, ma = B.g.attributes.mark;
+		// (a block that is not drawn keeps its ranges until it is: never let the list grow without end)
+		if ( pa.updateRanges.length > 256 ) { pa.clearUpdateRanges(); ma.clearUpdateRanges(); pa.addUpdateRange( 0, pa.array.length ); ma.addUpdateRange( 0, ma.array.length ); }
 		pa.addUpdateRange( o, 12 ); ma.addUpdateRange( m, 16 );
 		pa.needsUpdate = true; ma.needsUpdate = true;
 		B.used = q + 1;

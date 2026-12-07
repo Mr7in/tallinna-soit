@@ -5,7 +5,7 @@ import { World, toWorld } from './world.js';
 import { Vehicle, CAR_SPECS, IDLE, ASSIST_PRESETS, DEFAULT_AID, presetOf } from './vehicle.js';
 import { loadJolt, JoltSim } from './jolt-vehicle.js';
 import { voiceFor } from './engine-voices.js';
-import { buildCar, rumble, carModelsReady, carColors, carFixed, carModel, hasCarModel } from './car.js';
+import { buildCar, rumble, rumbleStop, carModelsReady, carColors, carFixed, carModel, hasCarModel } from './car.js';
 import { UNLOCKS, XP_UNLOCKS, levelFor, needFor, isOpen, nextUnlock, DISTRICTS, setNewPlayer, isNewPlayer } from './badges.js';
 import { Ledger, levelFrac, xpFor, titleOf, titleAt, MAX_LEVEL } from './xp.js';
 import './menu.css';
@@ -127,6 +127,10 @@ const S = {
 // Where this device starts: the tier it settled on last time, else a guess from the graphics chip's name.
 const GPU = gpuName();
 if ( S.gfx !== 'auto' && ! TIERS[ S.gfx ] ) S.gfx = 'auto';
+// (gfxv 1, 7 Dec 2026: every device forgets the tier and the ceiling it had settled on, once. Until then one slow
+// 1.5 s window, e.g. the loading after a trip across the map, was enough to step a tier down and to keep the tier
+// above as out of reach for a week: a desktop with a real graphics card had ended up on Kerge.)
+if ( store.get( 'gfxv', 0 ) < 1 ) { store.set( 'gfxtier', null ); store.set( 'gfxceil', null ); store.set( 'gfxv', 1 ); }
 { const kept = store.get( 'gfxtier', null ); S.detail = S.gfx !== 'auto' ? S.gfx : TIERS[ kept ] ? kept : guessTier( GPU, isTouch ); }
 // the old on/off sound switch became two levels (game sound, music): "off" there means both at zero
 if ( store.get( 'muted', false ) ) { S.sfx = 0; S.music = 0; store.set( 'sfx', 0 ); store.set( 'music', 0 ); store.set( 'muted', false ); }
@@ -1170,6 +1174,7 @@ function setPaused( on ) {
 	if ( hub && hub.open ) { if ( ! on ) resultsEnd(); return; } // the results screen holds the game; leaving it is free roam
 	if ( ! started || inMenu || spawning && on ) return;
 	paused = on;
+	if ( on ) rumbleStop();
 	if ( on && document.pointerLockElement ) document.exitPointerLock();
 	$( 'pause' ).style.display = on ? 'block' : 'none';
 	if ( on ) { clearTimeout( npT ); $( 'np' ).classList.remove( 'on' ); updateMiniPlayer(); }
@@ -1227,7 +1232,7 @@ function openResults( o ) {
 
 	if ( ! started || inMenu || ( hub && hub.open ) ) return;
 	if ( paused ) setPaused( false );
-	paused = true; keys.clear();
+	paused = true; keys.clear(); rumbleStop();
 	if ( document.pointerLockElement ) document.exitPointerLock();
 	track( 'results', o.id, o.car, o.t );
 	document.body.classList.add( 'rs-open' );
@@ -2139,7 +2144,7 @@ addEventListener( 'keydown', e => {
 
 } );
 addEventListener( 'keyup', e => keys.delete( e.code ) );
-addEventListener( 'blur', () => { keys.clear(); if ( started && ! inMenu && ! paused && ! mapOpen && ! photo ) setPaused( true ); } );
+addEventListener( 'blur', () => { keys.clear(); rumbleStop(); if ( started && ! inMenu && ! paused && ! mapOpen && ! photo ) setPaused( true ); } );
 
 const padPrev = {};
 let padNavT = 0, padHeld = 0, padSeen = false;
@@ -3042,7 +3047,12 @@ const audio = {
 function spawnAt( v ) {
 
 	spawning = { at: v.clone(), t: 0, p: 0 };
+	// a trip never starts under the pause menu: a paused frame returns before trySpawn, so the trip screen stood at 0 %
+	// until the player found the pause key (the results screen holds the game on purpose and starts no trips)
+	if ( paused && ! ( hub && hub.open ) ) { paused = false; $( 'pause' ).style.display = 'none'; last = performance.now(); }
 	skids.lift();
+	rumbleStop(); // the pad must not keep shaking through the trip screen
+	teleT = performance.now();
 	if ( booted ) travelShow(); else showStatus( t( 'Laen linna' ), t( 'Maa-ameti 3D-majad ja ortofoto' ) );
 
 }
@@ -3125,6 +3135,11 @@ function trySpawn( dt ) {
 	hideStatus();
 	travelHide();
 	hist.length = 0;
+	vehicle.impact = 0; lastBang = false;
+	// the seconds after a trip are loading, not the graphics card: neither the tier governor nor the resolution scaler
+	// may judge them (a few slow windows there took a real graphics card down tier by tier)
+	governor.settle( 6 ); adaptT = - 4; adaptDt.length = 0;
+	chunkT = 0;
 	if ( ! booted ) { booted = true; finishLoading(); }
 
 }
@@ -3756,7 +3771,7 @@ async function xpSync() {
 }
 
 setInterval( xpSync, 120000 );
-addEventListener( 'visibilitychange', () => { if ( document.visibilityState === 'hidden' ) xpSync(); } );
+addEventListener( 'visibilitychange', () => { if ( document.visibilityState === 'hidden' ) { xpSync(); rumbleStop(); } } );
 xpChanged();
 
 // ---------- Tallinn badges: the bar after a claim, the unlock card, hints on the minimap and the big map ----------
@@ -3973,6 +3988,7 @@ function openMap() {
 
 	if ( ! started || inMenu || spawning || paused ) return;
 	mapOpen = true;
+	rumbleStop();
 	keys.clear();
 	if ( document.pointerLockElement ) document.exitPointerLock();
 	$( 'bigmap' ).style.display = 'block';
@@ -4010,6 +4026,9 @@ function teleport( E, N ) {
 	if ( a.d < 60 ) { x += a.nx * ( 60 - a.d ); z += a.nz * ( 60 - a.d ); }
 	closeMap();
 	keepYaw = null;
+	// a drift session does not travel: it used to run on at the new place, count 20 s "out of the area" and then stop the
+	// game there with its results screen, in the middle of whatever the player was doing by then
+	if ( game.run && game.run.type === 'drift' ) game.stop();
 	spawnAt( new THREE.Vector3( x, 0, z ) );
 	toast( t( 'Teleport' ) );
 
@@ -4240,7 +4259,9 @@ function frameStats( dt, playing ) {
 
 	governor.frame( dt, playing );
 	if ( ! playing ) { adaptT = 0; adaptDt.length = 0; return; }
-	adaptT += dt; adaptDt.push( dt );
+	adaptT += dt;
+	if ( adaptT < 0 ) return; // held back after a trip (trySpawn): those frames are loading
+	adaptDt.push( dt );
 	if ( adaptT < 1.5 ) return;
 	// Judge the GPU by the typical frame (the median), not the average: a loading hitch of 200 ms pulled the average under
 	// 52 and the resolution came down, although drawing was never the slow part.
@@ -4427,6 +4448,7 @@ const governor = new Governor( {
 	auto: () => S.gfx === 'auto',
 	calm: () => ! game.run,
 	top: isTouch ? 2 : 4,
+	floor: isTouch ? 0 : Math.max( 0, guessTier( GPU, isTouch ) - 1 ),
 	onCap: f => track( 'tier', 'cap' + f, GPU.slice( 0, 60 ), Math.round( fpsAvg ), 0 ),
 } );
 
@@ -4499,14 +4521,59 @@ $( 'go' ).onclick = startGame;
 
 // ---------- loop ----------
 let last = performance.now();
-let chunkT = 0, shadowT = 0, lastBang = false;
+let chunkT = 0, shadowT = 0, lastBang = false, teleT = - 1e9;
 const EDGE = {}; // where the car stands against the border of the play area
 let chunkPhase = 0, fastMs = 8; // which streamer updates this frame; the shortest recent frame (about the screen's refresh)
 const _side = new THREE.Vector3();
 const IDLE_IN = { throttle: 0, brake: 0, steer: 0, handbrake: true, park: true }; // parked in the menu: all four wheels held
+// Where a long frame went (7 Dec 2026: Martin's game stood still for minutes after a trip across the map and nothing in
+// the telemetry said where). The loop marks its stages; a frame over 1.5 s, or a gap that long between two frames,
+// sends one `stall` event: a = the slowest stage and its ms (or `gap`), b = seconds since the last trip, the graphics
+// tier, geometries / textures / programs on the card, jobs waiting, JS heap in MB; n = the ms, v = minutes driven.
+// At most eight a session. Nothing is sent for time the page was hidden.
+const stall = { at: 0, name: '', worst: '', ms: 0, n: 0, end: 0, hid: false };
+addEventListener( 'visibilitychange', () => { stall.hid = true; } );
+function stage( name ) {
+
+	const now = performance.now();
+	if ( stall.name && now - stall.at > stall.ms ) { stall.ms = now - stall.at; stall.worst = stall.name; }
+	stall.name = name; stall.at = now;
+
+}
+
+function stallReport( kind, ms ) {
+
+	if ( stall.n ++ >= 8 ) return;
+	const m = renderer.info.memory, heap = performance.memory ? Math.round( performance.memory.usedJSHeapSize / 1e6 ) : 0;
+	const ctx = `${Math.min( 9999, Math.round( ( performance.now() - teleT ) / 1000 ) )}s t${S.detail} g${m.geometries} x${m.textures} p${renderer.info.programs ? renderer.info.programs.length : 0} j${world.jobs.length} h${heap}`;
+	track( 'stall', kind, ctx, Math.round( ms ), Math.round( telemetry.drive.secs / 60 ) );
+	console.warn( 'stall', kind, Math.round( ms ) + ' ms', ctx );
+
+}
+
 function loop( now ) {
 
 	requestAnimationFrame( loop );
+	{
+
+		const t = performance.now();
+		if ( started && ! stall.hid && document.visibilityState === 'visible' ) {
+
+			if ( stall.end && stall.ms > 1500 ) stallReport( stall.worst + ':' + Math.round( stall.ms ), stall.ms );
+			else if ( stall.end && t - stall.end > 1500 ) stallReport( 'gap', t - stall.end );
+
+		}
+
+		stall.hid = false; stall.ms = 0; stall.worst = ''; stall.name = ''; stall.end = 0;
+
+	}
+
+	try { frame( now ); } finally { stage( '' ); stall.end = performance.now(); }
+
+}
+
+function frame( now ) {
+
 	if ( window.__game.freeze ) { last = now; return; }
 	// frame limit: on a fast screen a steady 120 looks smoother than a frame rate that swings while the city loads
 	// (and an even 30 when the governor found that the lowest graphics tier cannot hold 60 on this device)
@@ -4542,6 +4609,7 @@ function loop( now ) {
 
 	if ( photo ) { if ( audio.ctx ) audio.update( vehicle.rpm, 0, 0, 0, 0, true ); photoFrame( dt ); return; }
 
+	stage( 'input' );
 	let input = IDLE_IN;
 	if ( inMenu ) pollPad( dt ); else input = readInput( dt );
 	frameStats( dt, ! paused && ! spawning && ! inMenu );
@@ -4549,6 +4617,10 @@ function loop( now ) {
 	if ( paused ) {
 
 		if ( audio.ctx ) audio.update( vehicle.rpm, 0, 0, 0, 0, true );
+		// a trip that is under way goes on under a results screen that opened meanwhile (it holds the game without asking
+		// setPaused): a held trip left the trip screen standing for as long as the player did not find the way out
+		if ( spawning ) { stage( 'spawn' ); trySpawn( dt ); }
+		stage( 'render' );
 		present( scene, camera );
 		return;
 
@@ -4556,12 +4628,15 @@ function loop( now ) {
 
 	if ( spawning ) {
 
+		stage( 'spawn' );
 		trySpawn( dt );
 		if ( ! booted && spawning ) $( 'loadbar' ).style.width = Math.round( 45 + 50 * Math.min( 1, spawning.t / 6 ) ) + '%';
 
 	} else {
 
+		stage( 'physics' );
 		vehicle.update( dt, input );
+		stage( 'world' );
 		updateWater( dt );
 		trail( dt );
 		if ( vehicle.pos.y < world.ground( vehicle.pos.x, vehicle.pos.z, vehicle.pos.y + 3 ) - 8 && ! sink.on ) resetCar();
@@ -4590,7 +4665,9 @@ function loop( now ) {
 
 	}
 
+	stage( 'game' );
 	if ( ! inMenu ) { game.update( dt, !! spawning ); if ( started ) career.update( dt ); }
+	stage( 'stream' );
 	shadowT -= dt;
 	if ( shadowT <= 0 ) { tagShadows(); shadowT = 1; }
 	else tagNew();
@@ -4605,26 +4682,37 @@ function loop( now ) {
 	world.jobBudget = window.__game.loadBudget || ( spawning || inMenu ? 14 : share );
 	roads.budget = window.__game.loadBudget || ( spawning || inMenu ? 10 : share );
 	world.animate( dt );
-	world.treeFade( vehicle.pos.x, vehicle.pos.z, dt, scene.fog.far, !! spawning || inMenu );
+	// During a trip (spawning) everything streams round the destination, and only there: trySpawn has already asked the
+	// scenery for it this frame. Asking again here for the place the car left (7 Dec 2026) made every piece of scenery
+	// jump between the two places each frame: the parked game cars near the destination were hidden and others built
+	// near the old place, sixty times a second, for as long as the trip screen was up.
+	const at = spawning ? spawning.at : vehicle.pos;
+	world.treeFade( at.x, at.z, dt, scene.fog.far, !! spawning || inMenu );
 	roads.animate( dt );
-	roads.parked.update( dt, vehicle.pos.x, vehicle.pos.z );
-	airport.update( dt, vehicle.pos.x, vehicle.pos.z );
-	structures.update( vehicle.pos.x, vehicle.pos.z );
-	fuel.update( vehicle.pos.x, vehicle.pos.z );
-	malls.update( vehicle.pos.x, vehicle.pos.z );
-	signs.update( vehicle.pos.x, vehicle.pos.z );
-	harbour.update( vehicle.pos.x, vehicle.pos.z );
-	vanasadam.update( dt, vehicle.pos.x, vehicle.pos.z );
-	carMeet.update( vehicle.pos.x, vehicle.pos.z );
-	cityCars.update( vehicle.pos.x, vehicle.pos.z );
-	tabasalu.update( dt, vehicle.pos.x, vehicle.pos.z );
-	lauluvaljak.update( dt, vehicle.pos.x, vehicle.pos.z );
-	vabaduse.update( dt, vehicle.pos.x, vehicle.pos.z );
-	raceway.update( dt, vehicle.pos.x, vehicle.pos.z ); shopSigns.update( dt, vehicle.pos.x, vehicle.pos.z );
+	roads.parked.update( dt, at.x, at.z );
+	if ( ! spawning ) {
+
+		airport.update( dt, at.x, at.z );
+		structures.update( at.x, at.z );
+		fuel.update( at.x, at.z );
+		malls.update( at.x, at.z );
+		signs.update( at.x, at.z );
+		harbour.update( at.x, at.z );
+		vanasadam.update( dt, at.x, at.z );
+		carMeet.update( at.x, at.z );
+		cityCars.update( at.x, at.z );
+		tabasalu.update( dt, at.x, at.z );
+		lauluvaljak.update( dt, at.x, at.z );
+		vabaduse.update( dt, at.x, at.z );
+		raceway.update( dt, at.x, at.z ); shopSigns.update( dt, at.x, at.z );
+
+	}
+
 	tickKnock( dt );
-	roads.names.update( dt, vehicle.pos.x, vehicle.pos.z );
+	roads.names.update( dt, at.x, at.z );
 	wall.material.uniforms.uCar.value.copy( vehicle.pos );
 
+	stage( 'car' );
 	// car visuals
 	car.root.position.copy( vehicle.vpos );
 	car.root.quaternion.copy( vehicle.quat );
@@ -4703,6 +4791,7 @@ function loop( now ) {
 	car.shadow.rotation.z = vehicle.yaw;
 	car.shadow.material.opacity = 0.7 * Math.max( 0, 1 - ( vehicle.pos.y - gy - 0.6 ) / 6 );
 
+	stage( 'audio' );
 	if ( vehicle.impact > 0.15 && ! lastBang ) { audio.bang( vehicle.impact, vehicle.hitKind ); rumble( vehicle.impact, vehicle.impact, 160 ); }
 	lastBang = vehicle.impact > 0.15;
 	vehicle.impact *= Math.exp( - dt * 6 );
@@ -4729,7 +4818,9 @@ function loop( now ) {
 	placeSun();
 
 	// behind the trip screen: a frame every so often is enough to compile the new shaders, the rest of the time builds the city
+	stage( 'render' );
 	if ( ! ( spawning && booted && ( ++ travelFrame % 8 ) ) ) present( scene, camera );
+	stage( 'hud' );
 	if ( ! spawning && ! inMenu ) { renderMinimap( dt ); updateStreet( dt ); }
 	updateBadges( dt );
 	if ( ! inMenu || menuView === 'settings' ) drawTacho(); // settings: the rev counter shows as a live preview
