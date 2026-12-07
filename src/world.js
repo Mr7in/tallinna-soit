@@ -3,7 +3,7 @@ import { stagger } from './reveal.js';
 import { Pools, View } from './pool.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GenerateMeshBVHWorker } from 'three-mesh-bvh/worker';
-import { Foliage, patchHide, hiddenDepth, patchWind, windTick } from './foliage.js';
+import { Foliage, patchHide, hiddenDepth, patchWind, windTick, treeFade } from './foliage.js';
 import { cutMesh, boxBounds, passageCaps } from './passages.js';
 import { CUT as KRISTIINE_CUT } from './fuel-kristiine.js';
 import { CUTS as MALL_CUTS } from './malls.js';
@@ -301,11 +301,13 @@ const crownDecid = ( () => {
 	return g;
 
 } )();
-// the same crown from far away and on the low graphics tiers (quality.js): one blob of 20 triangles instead of 120,
-// same size, same shading; the instance matrices and colours are shared, only the geometry is swapped (treeLod)
+// the same crown from far away and on the low graphics tiers (quality.js): the same three lobes, each a plain 20-triangle
+// blob (60 triangles instead of 120). Same layout and silhouette as the near crown, so the swap at a chunk edge does not
+// show as a jump in shape (it used to be one round ball: Martin saw the forest turn from balls into crowns while driving).
+// The instance matrices and colours are shared, only the geometry is swapped (treeLod)
 const crownLow = ( () => {
 
-	const g = lumpy( 0.92, 0, - 0.04, 0, 0, 0 );
+	const g = mergeGeometries( [ lumpy( 0.82, 0, 0.12, 0, 0, 0 ), lumpy( 0.55, 0.42, - 0.3, 0.2, 1.7, 0 ), lumpy( 0.5, - 0.36, - 0.34, - 0.28, 3.1, 0 ) ] );
 	const p = g.attributes.position, c = new Float32Array( p.count * 3 );
 	for ( let i = 0; i < p.count; i ++ ) { const v = 0.62 + 0.38 * Math.min( 1, Math.max( 0, ( p.getY( i ) + 0.8 ) / 1.6 ) ); c[ i * 3 ] = c[ i * 3 + 1 ] = c[ i * 3 + 2 ] = v; }
 	g.setAttribute( 'color', new THREE.BufferAttribute( c, 3 ) );
@@ -819,6 +821,7 @@ export class World {
 		for ( const [ key, c ] of this.chunks ) if ( ! want.has( key ) ) this.unload( key, c );
 		this.updatePatches( x, z );
 		this.foliage.update( x, z );
+		this.treeFarTarget( x, z );
 
 		let ok = 0;
 		for ( let dy = - 1; dy <= 1; dy ++ ) for ( let dx = - 1; dx <= 1; dx ++ ) {
@@ -1126,6 +1129,7 @@ export class World {
 		for ( let i = 0; i < T.n; i ++ ) trunks.setMatrixAt( i, this.treeMatrices( T, i, m, 'trunk', T.fallen[ i ] ? T.fall?.[ i ] : null ) );
 		T.meshes = { crownD, crownC, trunks };
 		c.trees = T.meshes;
+		c.treesAt = c.treesAt || performance.now();
 
 	}
 
@@ -1190,6 +1194,7 @@ export class World {
 		for ( const im of [ crownD, crownC, trunks ] ) { im.computeBoundingSphere(); im.customDepthMaterial = hiddenDepth; g.add( im ); }
 		T.meshes = { crownD, crownC, trunks };
 		c.trees = g;
+		c.treesAt = c.treesAt || performance.now();
 		stagger( g ); this.group.add( g );
 		this.treeLod( c );
 
@@ -1270,6 +1275,53 @@ export class World {
 		T.fall[ i ] = { axis, angle: 0 };
 		this.falling.push( { T, i, c: tree.c, v: 0 } );
 		if ( this.onTreeFall ) this.onTreeFall( T.h[ i ] );
+
+	}
+
+	// How far trees may be drawn: up to the nearest chunk around whose trees are not built yet (or were built under a second
+	// ago: they still reach the graphics card a piece a frame, reveal.js), less a margin for the next quarter second of driving.
+	treeFarTarget( x, z ) {
+
+		const { gridE, gridN, chunk } = this.manifest, [ cx, cy ] = this.chunkOf( x, z ), R = this.radius + 1, now = performance.now();
+		let best = 1e5;
+		for ( let dy = - R; dy <= R; dy ++ ) for ( let dx = - R; dx <= R; dx ++ ) {
+
+			const key = ( cx + dx ) + '_' + ( cy + dy ), c = this.chunks.get( key );
+			if ( c && c.loaded && ( ! this.hasTrees.has( key ) || ( c.treeData && c.treeData.meshes && now - ( c.treesAt || 0 ) > 1000 ) ) ) continue;
+			const x0 = ( cx + dx ) * chunk - ORIGIN_E + gridE, z1 = - ( ( cy + dy ) * chunk + gridN - ORIGIN_N );
+			const ex = Math.max( x0 - x, 0, x - x0 - chunk ), ez = Math.max( z1 - chunk - z, 0, z - z1 );
+			best = Math.min( best, Math.hypot( ex, ez ) );
+
+		}
+
+		this.farT = best;
+
+	}
+
+	// every frame: the two dissolve bands round the car (foliage.js treeFade)
+	treeFade( x, z, dt, fogFar = 1e5, snap = false ) {
+
+		const F = this.foliage, near = treeFade.near, far = treeFade.far;
+		const jump = snap || this._tfx === undefined || Math.hypot( x - this._tfx, z - this._tfz ) > 60;
+		const v = jump ? 0 : Math.hypot( x - this._tfx, z - this._tfz ) / Math.max( 1e-3, dt );
+		this._tfx = x; this._tfz = z;
+		this._tfv = jump ? 0 : ( this._tfv || 0 ) + ( v - ( this._tfv || 0 ) ) * Math.min( 1, dt * 3 );
+		// near: the models stand for every tree within `reach` of where they were picked (4 times a second); keep the band
+		// inside that from wherever the car is now, and keep it steady (it moves out slowly, in only when it has to)
+		if ( F.lib && F.reach > 8 ) {
+
+			const hard = F.reach - Math.hypot( x - F.cx, z - F.cz ) - 1;
+			const aim = F.reach - this._tfv * 0.3 - 3;
+			this._tn = jump || this._tn === undefined ? aim : Math.min( aim, this._tn + 25 * dt, Math.max( this._tn - 40 * dt, aim ) );
+			const r1 = Math.max( 2, Math.min( hard, this._tn ) );
+			near.set( x, z, r1 - Math.max( 8, r1 * 0.3 ), r1 );
+
+		} else near.set( x, z, - 2, - 1 );
+		// far: grows out as chunks fill (a dissolve of ~1.5 s), pulls in at once when it must
+		const aimF = Math.min( fogFar, ( this.farT ?? 0 ) - this._tfv * 0.3 - 20 );
+		this._tf = jump || this._tf === undefined ? aimF : Math.min( aimF, this._tf + 110 * dt );
+		const f1 = Math.max( 30, this._tf );
+		far.set( f1 - Math.max( 50, f1 * 0.18 ), f1 );
 
 	}
 

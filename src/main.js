@@ -4524,6 +4524,7 @@ function loop( now ) {
 	world.jobBudget = window.__game.loadBudget || ( spawning || inMenu ? 14 : share );
 	roads.budget = window.__game.loadBudget || ( spawning || inMenu ? 10 : share );
 	world.animate( dt );
+	world.treeFade( vehicle.pos.x, vehicle.pos.z, dt, scene.fog.far, !! spawning || inMenu );
 	roads.animate( dt );
 	roads.parked.update( dt, vehicle.pos.x, vehicle.pos.z );
 	airport.update( dt, vehicle.pos.x, vehicle.pos.z );

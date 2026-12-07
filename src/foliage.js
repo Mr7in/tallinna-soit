@@ -16,24 +16,73 @@ const SPECIES = {
 };
 const BUSH = 3.5;
 
-// shared "hide the procedural trees inside this circle" uniform: x, z, radius^2, on
-const hide = { value: new THREE.Vector4( 0, 0, 0, 0 ) };
-const HIDE_GLSL = `#include <begin_vertex>
+// Smooth tree detail (Martin, 7 Dec 2026: at 200 km/h through a forest the trees flickered: empty horizon, then blobs, then
+// the detailed models popping in). Nothing is swapped in one frame any more; every change is a dissolve by distance:
+//  - near: inside r0 a tree is its real model, beyond r1 the simple crown, between them the two share the pixels by an
+//    ordered dither (the same screen pattern in both, one keeps what the other drops: never a hole, never both)
+//  - far: trees fade in between f0 and f1, and f1 stays inside the trees that are built, so a chunk whose trees arrive
+//    late is never seen appearing; it dissolves in as the edge moves out over it.
+// The centre is the car, set every frame (World.treeFade); per tree the distance of its instance origin decides.
+const fadeNear = { value: new THREE.Vector4( 0, 0, - 2, - 1 ) }; // x, z, r0, r1
+const fadeFar = { value: new THREE.Vector2( 1e6, 2e6 ) }; // f0, f1
+export const treeFade = { near: fadeNear.value, far: fadeFar.value };
+const ORIGIN_GLSL = `
+	vec4 tO = modelMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
+	float tD = length( tO.xz - uNear.xy );
+	vTreeSeed = fract( sin( dot( floor( tO.xz * 2.0 + 0.5 ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
+	vTreeNear = 1.0 - smoothstep( uNear.z, uNear.w, tD );`;
+const DITHER_GLSL = 'float tN = fract( fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) + vTreeSeed );';
+const DECL_V = '#include <common>\nuniform vec4 uNear; uniform vec2 uFar; varying float vTreeNear; varying float vTreeFar; varying float vTreeSeed;';
+const DECL_F = '#include <common>\nvarying float vTreeNear; varying float vTreeFar; varying float vTreeSeed;';
+// the simple trees (crowns, trunks): mode 'far'; their shadow: mode 'depth' (hidden inside the middle of the band, no dither)
+const HIDE_GLSL = mode => `#include <begin_vertex>
+vTreeNear = 0.0; vTreeFar = 1.0; vTreeSeed = 0.0;
 #ifdef USE_INSTANCING
-{ vec4 o = modelMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ); vec2 d = o.xz - uNear.xy; if ( uNear.w > 0.5 && dot( d, d ) < uNear.z ) transformed *= 0.0; }
+{${ ORIGIN_GLSL }
+	vTreeFar = 1.0 - smoothstep( uFar.x, uFar.y, tD );
+	${ mode === 'depth' ? 'if ( tD < 0.5 * ( uNear.z + uNear.w ) || vTreeFar <= 0.0 ) transformed *= 0.0;' : 'if ( vTreeNear >= 0.999 || vTreeFar <= 0.0 ) transformed *= 0.0;' }
+}
 #endif`;
 
-export function patchHide( mat ) {
+export function patchHide( mat, mode = 'far' ) {
 
 	const prev = mat.onBeforeCompile;
 	mat.onBeforeCompile = ( sh, r ) => {
 
 		if ( prev ) prev.call( mat, sh, r );
-		sh.uniforms.uNear = hide;
-		sh.vertexShader = sh.vertexShader.replace( '#include <common>', '#include <common>\nuniform vec4 uNear;' ).replace( '#include <begin_vertex>', HIDE_GLSL );
+		sh.uniforms.uNear = fadeNear; sh.uniforms.uFar = fadeFar;
+		sh.vertexShader = sh.vertexShader.replace( '#include <common>', DECL_V ).replace( '#include <begin_vertex>', HIDE_GLSL( mode ) );
+		if ( mode !== 'depth' ) sh.fragmentShader = sh.fragmentShader.replace( '#include <common>', DECL_F ).replace( '#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+{ ${ DITHER_GLSL } if ( tN < vTreeNear || tN >= vTreeFar ) discard; }` );
 
 	};
-	mat.customProgramCacheKey = () => 'nearhide';
+	mat.customProgramCacheKey = () => 'treefade-' + mode;
+	mat.needsUpdate = true;
+	return mat;
+
+}
+
+// the near models: drawn where the simple crown of the same tree is dropped
+export function patchNear( mat ) {
+
+	const prev = mat.onBeforeCompile, key0 = mat.customProgramCacheKey;
+	mat.onBeforeCompile = ( sh, r ) => {
+
+		if ( prev ) prev.call( mat, sh, r );
+		sh.uniforms.uNear = fadeNear; sh.uniforms.uFar = fadeFar;
+		sh.vertexShader = sh.vertexShader.replace( '#include <common>', DECL_V ).replace( '#include <begin_vertex>', `#include <begin_vertex>
+vTreeNear = 1.0; vTreeFar = 1.0; vTreeSeed = 0.0;
+#ifdef USE_INSTANCING
+{${ ORIGIN_GLSL }
+	if ( vTreeNear <= 0.0 ) transformed *= 0.0;
+}
+#endif` );
+		sh.fragmentShader = sh.fragmentShader.replace( '#include <common>', DECL_F ).replace( '#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+{ ${ DITHER_GLSL } if ( tN >= vTreeNear ) discard; }` );
+
+	};
+	const k0 = key0 ? key0.call( mat ) : '';
+	mat.customProgramCacheKey = () => k0 + '|treenear';
 	mat.needsUpdate = true;
 	return mat;
 
@@ -75,7 +124,7 @@ export function patchWind( mat, k = 0.0007, flutter = 0 ) {
 }
 
 // shadow-map version of the same, so hidden crowns cast no shadow either
-export const hiddenDepth = patchHide( new THREE.MeshDepthMaterial( { depthPacking: THREE.RGBADepthPacking } ) );
+export const hiddenDepth = patchHide( new THREE.MeshDepthMaterial( { depthPacking: THREE.RGBADepthPacking } ), 'depth' );
 
 const hash = i => { const s = Math.sin( i * 127.1 + 311.7 ) * 43758.5453; return s - Math.floor( s ); };
 
@@ -127,7 +176,7 @@ export class Foliage {
 				g.applyMatrix4( m.matrixWorld ); // every species stands at the origin of the file
 				g.computeBoundingSphere();
 				// leaves and needles flutter on top of the sway
-				if ( ! mat.userData.wind ) { mat.userData.wind = 1; patchWind( mat, 0.0007, /leaf|leaves|needle|foli|branch/i.test( mat.name || '' ) ? 0.025 : 0 ); }
+				if ( ! mat.userData.wind ) { mat.userData.wind = 1; patchNear( mat ); patchWind( mat, 0.0007, /leaf|leaves|needle|foli|branch/i.test( mat.name || '' ) ? 0.025 : 0 ); }
 				const im = new THREE.InstancedMesh( g, mat, this.max );
 				im.count = 0; im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true;
 				im.userData.sh = 1;
@@ -180,7 +229,7 @@ export class Foliage {
 		const cap = this.cap ?? this.max;
 		if ( cand.length > cap ) { cand.sort( ( a, b ) => a.d2 - b.d2 ); thr = cap ? cand[ cap ].d2 : 0; cand.length = cap; }
 		this.sel = cand;
-		hide.value.set( x, z, thr, 1 );
+		this.cx = x; this.cz = z; this.reach = Math.sqrt( thr ); // models stand for every tree within `reach` of ( cx, cz )
 		this.write();
 
 	}

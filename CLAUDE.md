@@ -777,6 +777,15 @@
   `python3 scripts/perf/drawcalls.py [start | x,z,yaw]` (vite preview on :4173, TIER=0..4) prints the draw calls of a frame by
   scene branch, main and shadow pass apart, and the triangles.
 - Viewpoint pillars are drawn within 2.5 km only (modes.js): all 15 were 45 draw calls everywhere.
+- Trees never pop (7 Dec 2026, Martin: at 200 km/h through a forest the horizon was empty, then balls, then detailed trees
+  popped in, the picture flickered). foliage.js `treeFade`: two dissolve bands round the car, set every frame by
+  world.js `treeFade` (main loop). Near (r0..r1): a tree's real model and its simple crown share the pixels by an ordered
+  dither (same screen pattern, one keeps what the other drops; per-tree offset from the instance origin), r1 kept inside the
+  models' pick radius (`Foliage.reach` round `cx, cz`) less the distance driven since the pick. Far (f0..f1): trees dissolve
+  in; f1 = the nearest chunk whose trees are not built or were built under 1 s ago (`treeFarTarget`, 4 x a second, less
+  speed x 0.3 s and 20 m), growing out at 110 m/s at most, never past the fog. The far crown (`crownLow`) is the same three
+  lobes at the lowest detail, so the chunk-ring swap does not change the shape. The crowns' shadow (`hiddenDepth`, mode
+  'depth') is cut in the middle of the near band, no dither. Any new tree mesh: `patchHide` (simple) or `patchNear` (model).
 - Measuring on Martin's laptop from a cloud session: the Claude app's browser pane runs the live site on the same Intel chip.
   While it is hidden its frame rate means nothing (30 with a scene, 1 idle); wrap `renderer.render` and time it with a
   `gl.readPixels` after the frame, and wrap requestAnimationFrame for the loop's JS time. Always bind (`R.render.bind( R )`),
