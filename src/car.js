@@ -202,14 +202,33 @@ const MODELS = {};
 // the blue facets of the 'disguise' test livery, thickest low down and towards the nose and tail.
 const LIVERY_GLSL = {
 	tanak: `
+	#define LIV_DZ - 0.12
+	#define LIV_DY 0.6
+	#define LIV_RZ - 0.45
 	vec3 livery( vec3 p, vec3 n ) {
 		bool top = abs( n.y ) > 0.7, end = ! top && abs( n.z ) > abs( n.x );
 		vec2 q = ( top ? vec2( p.z, abs( p.x ) ) : end ? vec2( abs( p.x ) + p.z, p.y ) : vec2( p.z, p.y ) ) * 3.0;
 		vec2 s = vec2( q.x + q.y * 0.57735, q.y * 1.1547 ), c = floor( s ), f = fract( s );
 		vec2 id = c * 2.0 + step( 1.0, f.x + f.y );
 		float h = fract( sin( dot( id, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ), h2 = fract( h * 17.31 + 0.13 );
+		// the race number (Martin, 7 Dec 2026: Tänak's number and nothing else, no sponsors, no lettering): a white
+		// panel with a black edge on both doors and across the roof, Tänak's 8 in black
+		bool side = ! top && abs( n.x ) > 0.6;
+		vec2 nc = side ? vec2( p.z - LIV_DZ, p.y - LIV_DY ) : top ? vec2( p.z - LIV_RZ, p.x ) : vec2( 9.0 );
+		vec2 hs = side ? vec2( 0.21, 0.16 ) : vec2( 0.24, 0.19 );
+		vec2 bq = abs( nc ) - hs + 0.03;
+		float box = length( max( bq, 0.0 ) ) + min( max( bq.x, bq.y ), 0.0 ) - 0.03;
+		if ( box < 0.0 ) {
+			if ( box > - 0.014 ) return vec3( 0.02 );
+			float k = side ? 1.0 : 1.15; // digit size
+			vec2 nq = side ? nc : vec2( nc.y, nc.x ); // on the roof it reads from the car's left
+			nq /= k;
+			vec2 d1 = ( nq - vec2( 0.0, 0.058 ) ) / vec2( 0.05, 0.052 ), d2 = ( nq - vec2( 0.0, - 0.06 ) ) / vec2( 0.058, 0.062 );
+			float r8 = min( abs( length( d1 ) - 1.0 ) * 0.05, abs( length( d2 ) - 1.0 ) * 0.058 );
+			return r8 < 0.017 ? vec3( 0.015 ) : vec3( 0.93, 0.93, 0.92 );
+		}
 		float d = top ? 0.08 + 0.35 * smoothstep( 1.1, 1.9, abs( p.z + 0.1 ) )
-			: 0.06 + 0.7 * smoothstep( 0.9, 0.3, p.y ) + 0.3 * smoothstep( 0.9, 1.9, abs( p.z + 0.1 ) );
+			: 0.1 + 0.75 * smoothstep( 0.95, 0.3, p.y ) + 0.35 * smoothstep( 0.8, 1.8, abs( p.z + 0.1 ) );
 		if ( h > d ) return vec3( 0.86, 0.87, 0.86 );
 		return h2 < 0.35 ? vec3( 0.0, 0.017, 0.12 ) : h2 < 0.7 ? vec3( 0.006, 0.07, 0.45 ) : h2 < 0.9 ? vec3( 0.07, 0.34, 0.74 ) : vec3( 0.36, 0.6, 0.85 );
 	}`,
@@ -661,7 +680,7 @@ export function buildCar( id = 'rally', colorIndex = 0, opt = {} ) {
 
 	// ---- the real car model replaces the procedural body and wheels when it has loaded ----
 	const model = MODELS[ id ];
-	const paints = [];
+	const paints = [], inners = [];
 	let shell = null;
 	const plates = []; // they are bolted to the shell: they drop with it in the garage
 	const rims = [];
@@ -683,6 +702,11 @@ export function buildCar( id = 'rally', colorIndex = 0, opt = {} ) {
 				paints.push( { m: o.material, color: o.material.color.clone(), map: o.material.map, tint: o.material.name === 'paint_tint', liv: o.material.userData.liv } );
 
 			}
+
+			// paint_inner (scripts/models/split-paint.mjs): the painted inside of the shell (door shuts, cabin, engine bay)
+			// follows the body colour a shade darker; the Fiesta's cage and cabin keep their own grey. Tailpipes, trim and
+			// tyres are other materials and never take the paint (Martin, 7 Dec 2026).
+			if ( o.material.name === 'paint_inner' && id !== 'fiesta' ) inners.push( { m: o.material, color: o.material.color.clone(), map: o.material.map } );
 
 			if ( o.material.transparent ) o.castShadow = false;
 			// the BMW's tailpipes came out pale grey
@@ -981,6 +1005,8 @@ export function buildCar( id = 'rally', colorIndex = 0, opt = {} ) {
 
 			}
 
+			for ( const p of inners ) { if ( ci === 0 ) { p.m.color.copy( p.color ); p.m.map = p.map; } else { p.m.color.setHex( D.colors[ ci ] ).multiplyScalar( 0.6 ); p.m.map = null; } p.m.needsUpdate = true; }
+
 			return ci;
 
 		},
@@ -995,6 +1021,7 @@ export function buildCar( id = 'rally', colorIndex = 0, opt = {} ) {
 
 			M.paint.color.set( hex );
 			for ( const p of paints ) { p.m.color.set( hex ); p.m.map = p.tint ? p.map : null; if ( p.liv ) p.liv.value = 0; p.m.needsUpdate = true; }
+			for ( const p of inners ) { p.m.color.set( hex ).multiplyScalar( 0.6 ); p.m.map = null; p.m.needsUpdate = true; }
 
 		},
 		nextColor() { return car.setColor( ci + 1 ); },

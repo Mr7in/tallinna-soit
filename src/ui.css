@@ -411,3 +411,13 @@ body.navkeys .nav.focus, body.navkeys .mplayer button.focus { outline:none; }
 body.navkeys .opt.focus { box-shadow:none; background:var(--ui-surface-2); }
 #ac-forgot.nav { cursor:pointer; }
 @media (prefers-reduced-motion:reduce) { #focusbox { transition:opacity 80ms linear; } }
+
+/* career.js: Tallinn district by district on the career page */
+.cr-dist .ds-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(19rem,1fr)); gap:var(--ui-s3) var(--ui-s4); margin-top:var(--ui-s3); }
+.cr-dist .ds-row .ds-h { display:flex; justify-content:space-between; align-items:baseline; }
+.cr-dist .ds-row b { font-size:1.15rem; }
+.cr-dist .ds-row em { font-style:normal; font-variant-numeric:tabular-nums; color:var(--ui-ink-2); }
+.cr-dist .ds-row.full em, .cr-dist .ds-row .ttl { color:var(--ui-focus); }
+.cr-dist .ds-row small { display:block; margin-top:.3rem; color:var(--ui-ink-2); font-size:.9rem; line-height:1.3; }
+.cr-dist .ds-more { display:flex; flex-wrap:wrap; gap:var(--ui-s3) var(--ui-s5); margin-top:var(--ui-s4); padding-top:var(--ui-s3); border-top:1px solid var(--ui-line); }
+.cr-dist .ds-more b { display:block; font-size:1.3rem; font-variant-numeric:tabular-nums; }

@@ -211,6 +211,44 @@
   #fuelchip.low .tr { flex:.6; }
   body.cine #fuelchip, body.rs-open #fuelchip { opacity:0 !important; }
   body.touch #fuelchip { top:106px; width:150px; }
+  /* career.js: the next goal, the action prompt, the running task (courier, street record), the account card */
+  #goal { position:absolute; left:14px; top:140px; width:262px; display:none; grid-template-columns:1fr auto; gap:2px 10px; padding:6px 10px 7px; background:rgba(13,16,22,.8); border:1px solid rgba(255,255,255,.18); border-left:3px solid #ffd400; border-radius:6px; pointer-events:none; box-sizing:border-box; }
+  #goal.on { display:grid; }
+  #goal small { grid-column:1; font:600 11px 'Barlow Condensed',sans-serif; letter-spacing:.14em; text-transform:uppercase; color:#ffd400; }
+  #goal b { grid-column:1; font:600 16px/1.15 'Barlow Condensed',sans-serif; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #goal span { grid-column:1; font:500 12px 'Barlow Condensed',sans-serif; color:#c9cdd3; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #goal .dir { grid-column:2; grid-row:1 / span 3; align-self:center; display:flex; flex-direction:column; align-items:center; gap:2px; }
+  #goal .dir i { font-style:normal; font:700 20px/1 'Barlow Condensed',sans-serif; color:#ffd400; transition:transform .25s; }
+  #goal .dir em { font:600 13px 'Barlow Condensed',sans-serif; font-style:normal; color:#fff; font-variant-numeric:tabular-nums; }
+  #goal.near { border-color:#ffd400; }
+  body.touch #goal { top:140px; width:190px; }
+  body.cine #goal, body.rs-open #goal { display:none !important; }
+  #cprompt { position:absolute; left:50%; top:12px; transform:translate(-50%,-8px); display:flex; align-items:center; gap:12px; padding:8px 10px 8px 14px; background:rgba(13,16,22,.9); border:1px solid #ffd400; border-radius:6px; opacity:0; pointer-events:none; transition:opacity .25s, transform .25s; z-index:5; }
+  #cprompt.on { opacity:1; transform:translate(-50%,0); pointer-events:auto; }
+  #cprompt .tx b { display:block; font:600 16px 'Barlow Condensed',sans-serif; color:#fff; }
+  #cprompt .tx small { display:block; font:600 11px 'Barlow Condensed',sans-serif; letter-spacing:.12em; text-transform:uppercase; color:#c9cdd3; }
+  #cprompt button { display:flex; align-items:center; gap:8px; min-height:40px; padding:6px 14px; background:#ffd400; color:#111; border:0; border-radius:4px; font:700 15px 'Barlow Condensed',sans-serif; letter-spacing:.08em; text-transform:uppercase; cursor:pointer; }
+  #cprompt kbd { font:700 12px 'Barlow Condensed',sans-serif; padding:1px 6px; border:1px solid rgba(0,0,0,.5); border-radius:3px; }
+  #cprompt kbd:empty { display:none; }
+  #ctask { position:absolute; left:50%; bottom:118px; transform:translateX(-50%); width:320px; display:none; padding:8px 12px 9px; background:rgba(13,16,22,.84); border:1px solid rgba(255,255,255,.18); border-radius:6px; pointer-events:none; text-align:center; box-sizing:border-box; }
+  #ctask.on { display:block; }
+  #ctask small, #ctask em { display:block; font:600 12px 'Barlow Condensed',sans-serif; letter-spacing:.1em; color:#c9cdd3; font-style:normal; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #ctask small { text-transform:uppercase; color:#ffd400; }
+  #ctask b { display:block; font:700 26px/1.1 'Barlow Condensed',sans-serif; color:#fff; font-variant-numeric:tabular-nums; }
+  #ctask .bars { display:block; height:5px; margin:4px 0; background:rgba(255,255,255,.14); border-radius:3px; overflow:hidden; }
+  #ctask .bars i { display:block; height:100%; background:#ffd400; transition:width .3s; }
+  body.touch #ctask { bottom:auto; top:190px; width:240px; }
+  body.cine #ctask, body.rs-open #ctask { display:none !important; }
+  #acprompt { position:fixed; left:50%; top:64px; transform:translateX(-50%); width:340px; pointer-events:auto; padding:14px 16px; background:#12151b; border:1px solid rgba(255,255,255,.2); border-radius:6px; display:none; z-index:6; box-sizing:border-box; }
+  #acprompt.on { display:block; }
+  #acprompt b { display:block; font:600 19px 'Barlow Condensed',sans-serif; color:#fff; padding-right:24px; }
+  #acprompt p { margin:6px 0 12px; font:500 14px/1.35 'Barlow Condensed',sans-serif; color:#c9cdd3; }
+  #acprompt .row { display:flex; gap:8px; flex-wrap:wrap; }
+  #acprompt .row button { min-height:40px; padding:6px 14px; border-radius:4px; font:700 14px 'Barlow Condensed',sans-serif; letter-spacing:.08em; text-transform:uppercase; cursor:pointer; border:1px solid rgba(255,255,255,.3); background:transparent; color:#fff; }
+  #acprompt .row button#acp-go { background:#ffd400; color:#111; border-color:#ffd400; }
+  #acprompt #acp-x { position:absolute; right:8px; top:6px; width:32px; height:32px; background:none; border:0; color:#c9cdd3; font-size:20px; cursor:pointer; }
+  body.touch #acprompt { top:70px; width:300px; }
+  body.cine #acprompt { display:none !important; }
   body.touch #fuelchip.low span { display:none; }
   #xpfeed { position:absolute; left:14px; top:134px; width:280px; display:flex; flex-direction:column; gap:3px; pointer-events:none; }
   #xpfeed div { display:flex; align-items:baseline; gap:8px; font:600 15px 'Barlow Condensed',sans-serif; letter-spacing:.06em; text-shadow:0 1px 3px rgba(0,0,0,.8); animation:xpin .35s ease-out; transition:opacity .5s, transform .5s; }
@@ -547,6 +585,9 @@
   <div id="pop"></div>
   <div id="count"></div>
   <div id="xpchip"><span class="lv" id="xp-lv">1</span><div class="bx"><div class="tr"><i id="xp-fill"></i></div><small id="xp-tot">0 XP</small><b id="xp-boost"></b></div></div>
+  <div id="goal"><small id="goal-l"></small><b id="goal-t"></b><span id="goal-s"></span><div class="dir"><i id="goal-a">▲</i><em id="goal-d"></em></div></div>
+  <div id="cprompt" role="status" aria-live="polite"><div class="tx"><b id="cp-t"></b><small>Tallinn Racing</small></div><button id="cp-go" type="button"><kbd id="cp-k"></kbd><span id="cp-s"></span></button></div>
+  <div id="ctask" role="status"></div>
   <div id="fuelchip"><span>Kütus</span><div class="tr"><i id="fuel-fill"></i></div><small id="fuel-tip"></small><b id="fuel-arrow">▲</b></div>
   <div id="xpfeed"></div>
   <div id="lvlup"><small>Uus tase</small><b id="lu-n">2</b><p id="lu-sub"></p></div>
@@ -558,6 +599,7 @@
   <canvas id="tacho" width="500" height="500"></canvas>
 </div>
 
+<div id="acprompt" role="dialog" aria-labelledby="acp-t"><button id="acp-x" type="button" aria-label="Sulge">×</button><b id="acp-t"></b><p id="acp-s"></p><div class="row"><button id="acp-go" type="button">Jätka Google'iga</button><button id="acp-mail" type="button">E-postiga</button></div></div>
 <div id="unlock" role="status" aria-live="polite"><img id="ul-img" alt=""><div class="tx"><small>Uus auto avatud</small><b id="ul-name"></b><span id="ul-sub">Ootab garaažis</span></div><button id="ul-try"><kbd id="ul-key"></kbd><span>Proovi kohe</span></button><i id="ul-bar"></i></div>
 <div id="flash"></div>
 <div id="photo"><span>Lohista hiirega · rullik suumib · <b>ENTER</b> salvestab · <b>ESC</b> sulgeb</span><button id="ph-save">Salvesta pilt</button><button id="ph-x">Sulge</button></div>

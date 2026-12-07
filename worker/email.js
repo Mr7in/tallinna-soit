@@ -9,6 +9,11 @@ const TEXT = {
 		et: { subject: 'Tallinn Racingu salasõna vahetamine', title: 'Vaheta salasõna', body: 'Keegi palus sinu Tallinn Racingu konto salasõna vahetada. Vajuta nuppu ja vali uus salasõna. Link kehtib ühe tunni.', button: 'VALI UUS SALASÕNA', foot: 'Kui see ei olnud sina, siis jäta see kiri tähelepanuta. Sinu salasõna jääb samaks.' },
 		en: { subject: 'Reset your Tallinn Racing password', title: 'Reset your password', body: 'Someone asked to reset the password of your Tallinn Racing account. Press the button and choose a new one. The link works for one hour.', button: 'CHOOSE A NEW PASSWORD', foot: 'If this was not you, ignore this email. Your password stays the same.' },
 	},
+	// a street record taken from its holder (Dec 2026, career.js "Tänavarekordid"); %street, %by and %time are filled in
+	beaten: {
+		et: { subject: 'Sinu rekord tänaval %street on läinud', title: '%by võttis su rekordi', body: '%by sõitis tänava %street läbi ajaga %time ja on nüüd sinust kiirem. Tänav ootab sind tagasi.', button: 'VÕTA REKORD TAGASI', foot: 'Sa said selle kirja, sest sinu nimi oli selle tänava rekordi juures. Kirju tuleb kõige rohkem üks päevas.' },
+		en: { subject: 'Your record on %street is gone', title: '%by took your record', body: '%by drove %street in %time and is now faster than you. The street is waiting for you.', button: 'TAKE IT BACK', foot: 'You got this email because your name was on this street record. At most one email a day.' },
+	},
 };
 
 const esc = s => String( s ).replace( /[&<>"]/g, c => ( { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' } )[ c ] );
@@ -63,10 +68,11 @@ function html( m, lang, link, origin ) {
 }
 
 // kind: 'confirm' or 'reset'. Returns true when Resend took the email.
-export async function sendMail( env, kind, lang, to, link, origin ) {
+export async function sendMail( env, kind, lang, to, link, origin, vars = null ) {
 
 	if ( ! env.RESEND_API_KEY ) return false;
-	const m = TEXT[ kind ][ lang === 'en' ? 'en' : 'et' ];
+	let m = TEXT[ kind ][ lang === 'en' ? 'en' : 'et' ];
+	if ( vars ) m = Object.fromEntries( Object.entries( m ).map( ( [ k, v ] ) => [ k, v.replace( /%(\w+)/g, ( a, n ) => vars[ n ] ?? a ) ] ) );
 	const r = await fetch( 'https://api.resend.com/emails', {
 		method: 'POST',
 		headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' },

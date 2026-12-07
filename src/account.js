@@ -107,10 +107,10 @@ export const account = {
 	// sends a link for choosing a new password
 	async forgot( email ) { await call( 'forgot', { method: 'POST', body: { email } } ); },
 	// a finished lap or sprint: the server keeps the best time per player, track and car
-	async submit( track, seconds, car, assist ) {
+	async submit( track, seconds, car, assist, street ) {
 
 		if ( ! session ) return false;
-		try { await call( 'times', { method: 'POST', auth: true, body: { track, ms: Math.round( seconds * 1000 ), car, assist } } ); return true; } catch { return false; }
+		try { await call( 'times', { method: 'POST', auth: true, body: { track, ms: Math.round( seconds * 1000 ), car, assist, street } } ); return true; } catch { return false; }
 
 	},
 	// a jump, drift combo or speed camera record (more is better); the server keeps the best per board and car
@@ -128,10 +128,11 @@ export const account = {
 
 	},
 	// viewpoints, TLN tokens and fuel stations found so far; both calls answer with the server's full lists, or null
-	async found( views, tokens, fuel ) {
+	// more: { food: [ keys ], photo: [ viewpoint indices ] } (career.js); the answer carries the same under `more`
+	async found( views, tokens, fuel, more ) {
 
 		if ( ! session ) return null;
-		try { return views || tokens || fuel ? await call( 'found', { method: 'POST', auth: true, body: { views: views || [], tokens: tokens || [], fuel: fuel || [] } } ) : await call( 'found', { auth: true } ); } catch { return null; }
+		try { return views || tokens || fuel || more ? await call( 'found', { method: 'POST', auth: true, body: { views: views || [], tokens: tokens || [], fuel: fuel || [], more: more || {} } } ) : await call( 'found', { auth: true } ); } catch { return null; }
 
 	},
 	// the leaderboards page: { boards, me, overall, myOverall }, or null

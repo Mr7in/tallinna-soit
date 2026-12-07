@@ -230,12 +230,34 @@ export class TileMap {
 
 		}
 
+		// food places (career.js "Kõht tühi"): an orange disc with a white bun, grey once ordered from
+		for ( const q of this.food || [] ) {
+
+			const x = ( q.E - this.E ) * k, y = ( this.N - q.N ) * k;
+			if ( Math.abs( x ) > this.w / 2 + 10 || Math.abs( y ) > this.h / 2 + 10 ) continue;
+			ctx.fillStyle = q.done ? '#8a8f98' : '#ff7a1a'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+			ctx.beginPath(); ctx.arc( x, y, 5.5, 0, 7 ); ctx.fill(); ctx.stroke();
+			ctx.fillStyle = '#fff'; ctx.fillRect( x - 3, y - 1.5, 6, 1.2 ); ctx.fillRect( x - 3, y + 0.6, 6, 1.2 );
+
+		}
+
+		// the career's next goal (minimap): a yellow diamond (the HUD arrow shows the way when it is off the map)
+		if ( this.goal ) {
+
+			const x = ( this.goal.E - this.E ) * k, y = ( this.N - this.goal.N ) * k;
+			ctx.save(); ctx.translate( x, y ); ctx.rotate( Math.PI / 4 );
+			ctx.fillStyle = '#ffd400'; ctx.strokeStyle = '#111'; ctx.lineWidth = 2.5;
+			ctx.fillRect( - 6, - 6, 12, 12 ); ctx.strokeRect( - 6, - 6, 12, 12 );
+			ctx.restore();
+
+		}
+
 		// badges still to find, district by district (big map)
 		for ( const q of this.districts || [] ) {
 
 			const x = ( q.E - this.E ) * k, y = ( this.N - q.N ) * k;
 			if ( Math.abs( x ) > this.w / 2 + 80 || Math.abs( y ) > this.h / 2 + 30 ) continue; // the canvas origin is the centre of the map
-			const txt = q.name.toUpperCase() + '  ' + ( q.left ? q.left : '✓' );
+			const txt = q.label || q.name.toUpperCase() + '  ' + ( q.left ? q.left : '✓' );
 			ctx.font = '600 14px "Barlow Condensed", sans-serif'; ctx.textAlign = 'center';
 			const w = ctx.measureText( txt ).width + 30;
 			ctx.fillStyle = q.left ? 'rgba(13,16,22,.82)' : 'rgba(20,60,32,.82)'; ctx.strokeStyle = q.left ? '#2c9bff' : '#3ecf6a'; ctx.lineWidth = 1.5;

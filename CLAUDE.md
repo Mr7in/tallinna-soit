@@ -1038,3 +1038,35 @@
   1.5 m/s across the rail dents a bell of stations (about 3 cm per m/s, at most 0.75 m, sigma 1.1 m), the vertices follow
   (`flush()` once a frame) and the car loses speed in proportion to the new dent. `node scripts/rail-test.mjs` (in npm test):
   square hits dent and stop without bouncing back, a 6 degree brush at 144 km/h keeps ~90 % of its speed.
+
+## The career: districts, next goal, onboarding and the new modes (7 Dec 2026)
+- From Martin's gamification audit ("too many mini challenges, the player is lost"; doc "Tallinn Racing: gamification audit"
+  in his Claude Docs). src/career.js `Career` (main.js `career`, `__game.career`). XP stays the one bar: nothing here is a new currency.
+- Districts: every collectible and event belongs to the nearest DISTRICTS centre (badges.js); `districts()` gives the checklist per
+  district (badges, viewpoints, fuel stations, food places, circuits, sprints, drift areas), 100 % = 500 XP + a title
+  (`titleOfDistrict`). Shown on the career page (hub.js, `.cr-dist`) and as "KRISTIINE 40 %" on the big map (map.js reads `label`).
+- Next goal (#goal, top left under the fuel chip): `pickGoal()` 3 x a second: courier delivery, else the onboarding step, else the
+  nearest open item weighted to the district the car is in and to quick finds. Minimap: a yellow diamond (`mini.goal`). Near an event
+  start the prompt (#cprompt) offers it: Enter, pad D-pad down (after the car unlock notice), or a tap.
+- Onboarding (`onb` 0..4, 99 done): a new player starts with the tank at 20 % at Kristiine: fill up, a badge, a viewpoint, a sprint,
+  food. Players from before (store `played`) skip it.
+- Cars for new players: badges.js `setNewPlayer` adds `EARLY` (porsche 2, evo 3, zx 4, crosskart 6) to XP_UNLOCKS; the starters are
+  career.js `STARTERS`. Decided once per device in store `starter` ('legacy' when the device had played before 7 Dec 2026).
+- Food ("Kõht tühi"): from public/shopsigns.json (chains by style 13 / 14 / 22 and names, kebab / döner / burger / grill, Staap,
+  Räägupesa), key = 10 m grid cell (`keyOf`, < 2^24). Stop (4 km/h) within 16 m for 1.4 s after driving 60 m (the start is beside
+  food places). Synced through /api/found `more.food` (kind 'food'), photos as `more.photo`.
+- Courier: offered after an order; a customer 0.8..2.6 km away among the shop fronts; time limit 1.45 x straight distance / 12 m/s
+  + 25 s; a jump over 0.45 s costs 25 % care; pays CAREER_XP.courier x care. Local count in store `cour`.
+- Street records: city/streets.json chains of one name joined end to end, 700 m .. 6 km, the 220 longest; boards `st.<slug>.a|b`
+  (both ways). Starts when the car passes an end heading along at 15 km/h; shown after 150 m; ends 3 s off the street, 25 s without
+  progress. The worker mails the old holder (email.js 'beaten', at most one a day, rate key `beaten:<user>`).
+- Daily drive: sprint and car (one of STARTERS) from a hash of the date, 3 tries, board `daily.<yyyymmdd>`; the player's own car
+  comes back when the run is over. Thursday 18..23 local: XP x 2 around the Ülemiste drift area (`xp.mult`).
+- Account card (#acprompt): once per reason (time, car, district, session 3), never in a race or a menu.
+- Progress reset by hand (Martin's account, 7 Dec 2026): insert into `resets` (user_id, at = ms) and delete the user's `xp` and
+  `found` rows; GET /api/me answers `reset`, main.js `checkReset` wipes the device's progress keys (PROGRESS, best.*, ghost.*)
+  once and reloads as a new player. Leaderboard times stay.
+- Paint: scripts/models/split-paint.mjs split every repaintable car's paint into `paint` (outer skin), `paint_inner` (seen from no
+  side: follows the body colour at 60 %, the Fiesta's stays dark grey) and `exhaust` (steel, near DEFS exhaust points). Run it after a
+  model is rebuilt, then `npm run cars:lod`. The Fiesta's livery shader draws Tänak's 8 on both doors and the roof (LIV_* defines).
+- Sponsor words off the Delta (Martini) and 205 T16 (Camel) textures: scripts/models/livery (README there).

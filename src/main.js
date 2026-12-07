@@ -6,7 +6,7 @@ import { Vehicle, CAR_SPECS, IDLE, ASSIST_PRESETS, DEFAULT_AID, presetOf } from 
 import { loadJolt, JoltSim } from './jolt-vehicle.js';
 import { voiceFor } from './engine-voices.js';
 import { buildCar, rumble, carModelsReady, carColors, carFixed, carModel, hasCarModel } from './car.js';
-import { UNLOCKS, XP_UNLOCKS, levelFor, needFor, isOpen, nextUnlock, DISTRICTS } from './badges.js';
+import { UNLOCKS, XP_UNLOCKS, levelFor, needFor, isOpen, nextUnlock, DISTRICTS, setNewPlayer, isNewPlayer } from './badges.js';
 import { Ledger, levelFrac, xpFor, titleOf, titleAt, MAX_LEVEL } from './xp.js';
 import './menu.css';
 import './ui.css';
@@ -42,6 +42,7 @@ import { applyPoi } from './poi.js';
 import { telemetry, track } from './telemetry.js';
 import { TIERS, TIER_NAMES, gpuName, guessTier, Governor } from './quality.js';
 import { tickReveal, setWarm } from './reveal.js';
+import { Career, STARTERS } from './career.js';
 
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
@@ -144,10 +145,13 @@ function paintPlayer() {
 
 }
 
+// A new player starts with four cars and the rest of the old garage comes in the first levels (badges.js EARLY); whoever
+// played before 7 Dec 2026 keeps everything (decided once per device; an account reset makes the device new again)
+{ let st = store.get( 'starter', null ); if ( st === null ) { st = store.get( 'played', false ) ? 'legacy' : 'new'; store.set( 'starter', st ); } setNewPlayer( st === 'new' ); }
 let hub = null; // src/hub.js: the home tiles, the career screen and the results screen (set once the Game exists)
 const xp = new Ledger( store, { gain: ( n, label, kind ) => { xpGain( n, label ); hub && hub.runGain( n, label, kind ); }, level: L => xpLevelUp( L ), changed: () => xpChanged() } );
 const carOpen = id => isOpen( id, tokensFound(), tokensAll(), xp.level );
-if ( ! carOpen( S.car ) ) S.car = 'rally';
+if ( ! carOpen( S.car ) ) S.car = isNewPlayer() ? STARTERS[ 0 ] : 'rally';
 // the garage can show a locked car (look, don't drive): gview is that car, otherwise the garage shows the car you drive
 let gview = null;
 const viewId = () => gview || S.car;
@@ -1668,10 +1672,10 @@ function setAcMode( m, focus ) {
 
 const acBusy = on => { for ( const id of [ 'ac-in', 'ac-up', 'ac-gok', 'ac-google' ] ) $( id ).disabled = on; };
 for ( const id of [ 'ac-user', 'ac-mail', 'ac-pass' ] ) $( id ).onkeydown = e => { if ( e.code === 'Enter' || e.code === 'NumpadEnter' ) { e.stopPropagation(); e.preventDefault(); $( acMode === 'name' ? 'ac-gok' : acMode === 'up' ? 'ac-up' : 'ac-in' ).click(); return; } fieldKey( e ); };
-$( 'ac-in' ).onclick = async () => { if ( ! account.enabled ) return refreshAccount(); if ( acMode !== 'in' ) { setAcMode( 'in', 'ac-mail' ); return refreshAccount(); } acBusy( true ); try { await account.signIn( $( 'ac-mail' ).value.trim(), $( 'ac-pass' ).value ); $( 'ac-pass' ).value = ''; refreshAccount(); syncRecords(); account.me().then( () => refreshAccount() ); } catch ( e ) { refreshAccount( e.message ); } acBusy( false ); };
+$( 'ac-in' ).onclick = async () => { if ( ! account.enabled ) return refreshAccount(); if ( acMode !== 'in' ) { setAcMode( 'in', 'ac-mail' ); return refreshAccount(); } acBusy( true ); try { await account.signIn( $( 'ac-mail' ).value.trim(), $( 'ac-pass' ).value ); $( 'ac-pass' ).value = ''; refreshAccount(); resetReady = account.me().then( j => { checkReset( j ); refreshAccount(); } ); syncRecords(); } catch ( e ) { refreshAccount( e.message ); } acBusy( false ); };
 $( 'ac-up' ).onclick = async () => { if ( ! account.enabled ) return refreshAccount(); if ( acMode !== 'up' ) { setAcMode( 'up', 'ac-user' ); return refreshAccount( t( 'Vali kasutajanimi, kirjuta e-post ja salasõna ning vajuta Loo konto.' ) ); } acBusy( true ); try { const r = await account.signUp( $( 'ac-user' ).value, $( 'ac-mail' ).value.trim(), $( 'ac-pass' ).value ); $( 'ac-pass' ).value = ''; setAcMode( 'in' ); refreshAccount( r === 'confirm' ? t( 'Saatsime sulle kinnituskirja. Ava kiri ja kinnita oma e-post.' ) : undefined ); } catch ( e ) { refreshAccount( e.message ); } acBusy( false ); };
 $( 'ac-google' ).onclick = async () => { acBusy( true ); refreshAccount( t( 'Viime sind Google\'isse…' ) ); if ( ! await account.googleStart() ) { acBusy( false ); refreshAccount( t( 'Google\'iga sisselogimine ei õnnestunud. Proovi uuesti.' ) ); } };
-$( 'ac-gok' ).onclick = async () => { acBusy( true ); try { await account.googleName( $( 'ac-user' ).value ); $( 'ac-user' ).value = ''; setAcMode( 'in' ); refreshAccount(); syncRecords(); } catch ( e ) { refreshAccount( e.message ); } acBusy( false ); };
+$( 'ac-gok' ).onclick = async () => { acBusy( true ); try { await account.googleName( $( 'ac-user' ).value ); $( 'ac-user' ).value = ''; setAcMode( 'in' ); refreshAccount(); resetReady = account.me().then( j => { checkReset( j ); refreshAccount(); } ); syncRecords(); } catch ( e ) { refreshAccount( e.message ); } acBusy( false ); };
 $( 'ac-gno' ).onclick = () => { account.googleCancel(); $( 'ac-user' ).value = ''; setAcMode( 'in' ); refreshAccount(); };
 $( 'ac-off' ).onclick = () => { account.signOut(); refreshAccount(); };
 $( 'ac-glink' ).onclick = async () => {
@@ -1687,7 +1691,6 @@ $( 'ac-glink' ).onclick = async () => {
 
 };
 // the Google link of an account signed in earlier is asked from the server once
-if ( account.user ) account.me().then( () => refreshAccount() );
 $( 'ac-forgot' ).onclick = async () => { const mail = $( 'ac-mail' ).value.trim(); if ( ! mail ) return refreshAccount( t( 'Kirjuta oma e-post ja vajuta uuesti.' ) ); try { await account.forgot( mail ); refreshAccount( t( 'Kui selle e-postiga konto on olemas, saatsime sinna salasõna vahetamise lingi.' ) ); } catch ( e ) { refreshAccount( e.message ); } };
 setAcMode( 'in' );
 account.google().then( on => { acGoogle = on; setAcMode( acMode ); refreshAccount(); } );
@@ -1697,7 +1700,7 @@ account.fromLink().then( r => {
 	if ( r === 'linked' ) { showView( 'settings', { tab: 'acct' } ); refreshAccount( t( 'Google\'i konto on seotud. Nüüd saad sisse logida ka Google\'iga.' ) ); return; }
 	if ( r === 'name' ) { $( 'ac-user' ).value = account.pending.suggest; setAcMode( 'name' ); showView( 'settings', { tab: 'acct' } ); setAcMode( 'name', 'ac-user' ); refreshAccount( '' ); return; }
 	refreshAccount( typeof r === 'string' ? r : undefined );
-	if ( r === true ) { syncRecords(); account.me().then( () => refreshAccount() ); }
+	if ( r === true ) { resetReady = account.me().then( j => { checkReset( j ); refreshAccount(); } ); syncRecords(); }
 	else if ( typeof r === 'string' ) showView( 'settings', { tab: 'acct' } );
 
 } );
@@ -1734,7 +1737,33 @@ async function prefsSync() {
 }
 
 // records set on this device go up to the boards (the server keeps only what beats the player's best there)
-function syncRecords() {
+// An account whose progress was reset (worker: table resets; GET /api/me answers `reset`, a time): this device's progress goes
+// too, once, before anything is synced up, and the page starts again as a new player (full onboarding).
+const PROGRESS = [ 'xp', 'tokens2', 'views3', 'fuel1', 'food1', 'photo1', 'played', 'unlocksShown', 'starter', 'onb', 'distDone', 'acp', 'sess', 'cour', 'daily', 'tank', 'dz1', 'jumps', 'drift', 'cams', 'evcat', 'evday', 'car', 'rival' ];
+function checkReset( me ) {
+
+	if ( ! me || ! ( me.reset > store.get( 'resetSeen', 0 ) ) ) return false;
+	try {
+
+		for ( const k of Object.keys( localStorage ) ) {
+
+			if ( ! k.startsWith( 'tsoit2.' ) ) continue;
+			const n = k.slice( 7 );
+			if ( PROGRESS.includes( n ) || n.startsWith( 'best.' ) || n.startsWith( 'ghost.' ) ) localStorage.removeItem( k );
+
+		}
+
+	} catch { /* private mode */ }
+	store.set( 'resetSeen', me.reset );
+	location.reload();
+	return true;
+
+}
+
+let resetReady = account.user ? account.me().then( j => { checkReset( j ); refreshAccount(); } ) : Promise.resolve();
+async function syncRecords() {
+
+	await resetReady;
 
 	prefsSync();
 
@@ -1751,7 +1780,7 @@ function syncRecords() {
 	if ( top ) scores.push( { board: 'speed', v: top, car: S.car } );
 	account.sync( { times, scores } );
 	// what this device has found goes up, what the account found elsewhere comes down
-	account.found( [ ...game.found.views ], [ ...game.found.tokens ], [ ...game.found.fuel ] ).then( r => { if ( r ) { game.mergeFound( r.views, r.tokens, r.fuel ); refreshAccount(); checkUnlocks(); refreshUI(); } } );
+	account.found( [ ...game.found.views ], [ ...game.found.tokens ], [ ...game.found.fuel ], career ? { food: [ ...career.found.food ], photo: [ ...career.found.photo ] } : null ).then( r => { if ( r ) { game.mergeFound( r.views, r.tokens, r.fuel ); career && career.mergeFound( r.more ); refreshAccount(); checkUnlocks(); refreshUI(); } } );
 	xpSync().then( () => refreshAccount() );
 
 }
@@ -1781,6 +1810,9 @@ function boardInfo( id ) {
 	if ( id.startsWith( 'zone.' ) ) return { group: 'drift', name: id.slice( 5 ), fmt: fmtN };
 	if ( id === 'speed' ) return { group: 'speed', name: t( 'Suurim kiirus kaamera all' ), fmt: v => Math.round( v ) + ' km/h' };
 	const ms = v => fmtTime( v / 1000 );
+	// career.js: street records ('st.<street>.a|b') and the daily drive ('daily.<yyyymmdd>')
+	if ( id.startsWith( 'st.' ) ) return { group: 'street', name: career.streetName( id ), fmt: ms };
+	if ( id.startsWith( 'daily.' ) ) return { group: 'daily', name: t( 'Päeva sõit' ) + ' ' + id.slice( 12, 14 ) + '.' + id.slice( 10, 12 ), fmt: ms };
 	if ( id.startsWith( 'sprint.' ) ) { const s = d.sprints.find( ( q, i ) => ( q.id || 'sprint.' + i ) === id ); return { group: 'sprint', name: s ? s.name : id, fmt: ms }; }
 	const rev = id.endsWith( '.r' ), T = d.tracks.find( x => x.id === ( rev ? id.slice( 0, - 2 ) : id ) );
 	return { group: 'circuit', name: ( T ? T.name : id ) + ( rev ? ' · ' + t( 'tagurpidi' ) : '' ), fmt: ms };
@@ -1793,6 +1825,9 @@ function allBoards() {
 	return [
 		[ t( 'Ringrajad' ), d.tracks.flatMap( T => [ T.id, T.id + '.r' ] ) ],
 		[ t( 'Sprint' ), d.sprints.map( ( q, i ) => q.id || 'sprint.' + i ) ],
+		[ t( 'Päeva sõit' ), career.dailyOf() ? [ career.dailyOf().id ] : [] ],
+		// the street records: the ones you have driven, then the longest streets
+		[ t( 'Tänavarekordid' ), [ ...new Set( [ ...career.streets.flatMap( q => [ q.id + '.a', q.id + '.b' ] ).filter( id => game.best( id ) ), ...career.streets.slice( 0, 12 ).map( q => q.id + '.a' ) ] ) ] ],
 		[ t( 'Hüpped' ), [ 'jump.dist', 'jump.air', 'jump.h' ] ],
 		[ t( 'Drift' ), [ 'drift', ...d.zones.map( z => 'zone.dz.' + z.id ) ] ],
 		[ t( 'Kiirus' ), [ 'speed' ] ],
@@ -2167,6 +2202,7 @@ function pollPad( dt ) {
 	if ( ev[ 15 ] ) audio.nextTrack( true );
 	if ( ev[ 12 ] ) audio.togglePlay();
 	if ( ev[ 13 ] && ulId && ulAct ) tryUnlock(); // D-pad down: try the car that was just unlocked (free roam only)
+	else if ( ev[ 13 ] && career.hasOffer() ) career.act(); // or take what the career offers (start an event, a delivery)
 	return gp;
 
 }
@@ -3613,14 +3649,25 @@ const game = new Game( { scene, world, roads, vehicle, store, audio, mini, big, 
 	goTo: ( x, z, yaw ) => { keepYaw = yaw === undefined ? null : yaw; spawnAt( new THREE.Vector3( x, 0, z ) ); },
 		onMap: () => { miniFW = 0; },
 	onRun: () => hub && hub.runReset(),
-	onFinish: o => setTimeout( () => openResults( { ...o, car: vehicle.spec.id, again: () => o.kind === 'drift' ? game.startDrift( o.idx ) : game.startSprint( o.idx ) } ), 1500 ),
-	onTime: ( id, secs, car ) => { track( 'finish', id, car, secs, presetOf( S.aid ) === 'pro' ? 1 : 0 ); account.submit( id, secs, car, presetOf( S.aid ) ); },
+	onFinish: o => { const daily = career && career.daily && o.kind === 'sprint'; setTimeout( () => openResults( { ...o, car: vehicle.spec.id, again: () => daily ? career.startDaily() : o.kind === 'drift' ? game.startDrift( o.idx ) : game.startSprint( o.idx ) } ), 1500 ); },
+	onTime: ( id, secs, car ) => { track( 'finish', id, car, secs, presetOf( S.aid ) === 'pro' ? 1 : 0 ); account.submit( id, secs, car, presetOf( S.aid ) ); if ( career ) { career.onTime( id, secs ); if ( ! account.user ) career.askAccount( 'time' ); } },
 	onFound: ( kind, i ) => { if ( kind === 'view' ) account.found( [ i ], [] ); else if ( kind === 'fuel' ) { account.found( [], [], [ i ] ); const st = STATIONS.find( q => q.k === i ); track( 'fuel', st ? st.chain : '', '', game.found.fuel.size ); } else { account.found( [], [ i ] ); badgeClaimed(); } },
 	onScore: ( board, v, car ) => { if ( ! /^(speed|drift)$/.test( board ) ) track( 'record', board, car, v ); account.score( board, v, car, presetOf( S.aid ) ); },
 	el: { mode: $( 'mode' ), pop: $( 'pop' ), count: $( 'count' ), card: $( 'card' ), flash: $( 'flash' ) } } );
 gameRef = game;
 hub = initHub( { $, game, xp, account, store, specOf, tokensFound, tokensAll, pathThumb, fmtTime, boardInfo, peekCar, openEvent, showView: ( v, o ) => showView( v, { ...o, push: true } ),
-	leaders: () => leadersNow(), districts: () => districtBadges(), carId: () => S.car } );
+	leaders: () => leadersNow(), districts: () => districtBadges(), carId: () => S.car,
+	career: () => career, startDaily: () => { if ( ! career.dailyOf() || career.dailyOf().left <= 0 ) return; startGame(); career.startDaily(); } } );
+
+// ---------- the career (src/career.js): districts, the next goal, onboarding, food, courier, street records, daily drive ----------
+const career = new Career( { store, game, xp, account, vehicle, worldToEN, toLest, $, track, toast, isTouch, padSeen: () => padSeen, carOpen, specOf,
+	selectCar: id => selectCar( id ), carId: () => S.car, fmtTime, hudSlot: () => hudSlot(),
+	openAccount: () => { if ( ! paused && started && ! inMenu ) setPaused( true ); showView( 'settings', { tab: 'acct', push: true } ); },
+	googleStart: () => account.googleStart(), googleOn: () => acGoogle,
+	kmh: () => Math.abs( vehicle.speed ) * 3.6, busy: () => !! ( spawning || paused || mapOpen || photo || inMenu ),
+	submit: ( id, secs ) => account.submit( id, secs, S.car, presetOf( S.aid ), id.startsWith( 'st.' ) ? career.streetName( id ) : undefined ),
+	onFound: ( kind, k ) => account.found( [], [], [], { [ kind ]: [ k ] } ) } );
+xp.mult = () => career.mult();
 
 // ---------- XP: the bar under the level chip, the +XP lines, the level-up banner, the sync with the account ----------
 // The ghost car: a see-through copy of a car model, one per car id
@@ -3696,6 +3743,7 @@ let xpBusy = false;
 async function xpSync() {
 
 	if ( ! account.user || xpBusy ) return;
+	await resetReady;
 	xpBusy = true;
 	try { const n = xp.pending(), r = await account.xp( n ); if ( r && Number.isFinite( r.total ) ) xp.synced( r.total, r.added ); } finally { xpBusy = false; }
 
@@ -3778,6 +3826,7 @@ function showUnlock( id, act ) {
 	el.classList.toggle( 'act', act ); el.classList.toggle( 'xp', !! levelFor( id ) );
 	el.classList.remove( 'on' ); void el.offsetWidth; el.classList.add( 'on' );
 	audio.bov && audio.bov( 1 );
+	if ( act ) setTimeout( () => career.askAccount( 'car' ), 8500 ); // after the notice: a new car is a moment to save progress
 
 }
 
@@ -3785,7 +3834,7 @@ function closeUnlock() { ulId = null; ulAct = false; $( 'unlock' ).classList.rem
 // "Try it now": the new car takes over right where you are, the drive goes on. Never in a race
 function tryUnlock() { const id = ulId; if ( ! ulAct || game.run ) return; closeUnlock(); if ( id && carOpen( id ) ) { selectCar( id ); toast( specOf( id ).name ); } }
 $( 'ul-try' ).onclick = tryUnlock;
-addEventListener( 'keydown', e => { if ( ulId && ulAct && e.code === 'Enter' && ! inMenu && ! paused ) { e.preventDefault(); e.stopImmediatePropagation(); tryUnlock(); } }, true );
+addEventListener( 'keydown', e => { if ( ulId && ulAct && e.code === 'Enter' && ! inMenu && ! paused ) { e.preventDefault(); e.stopImmediatePropagation(); tryUnlock(); } else if ( e.code === 'Enter' && ! inMenu && ! paused && ! photo && career.hasOffer() ) { e.preventDefault(); e.stopImmediatePropagation(); career.act(); } }, true );
 function updateBadges( dt ) {
 
 	if ( ulId ) { ulT -= dt; if ( ulT <= 0 || inMenu || paused || mapOpen || ( ulAct && game.run ) ) closeUnlock(); return; }
@@ -3878,6 +3927,8 @@ function renderMinimap( dt ) {
 		miniGen = tileGen();
 		mini.tokens = nearBadges( E, N, 300 );
 		mini.fuel = fuelMarks( E, N, 420 );
+		mini.food = career.food.filter( f => Math.abs( f.x - vehicle.pos.x ) < 420 && Math.abs( f.z - vehicle.pos.z ) < 420 ).map( f => { const p = worldToEN( f.x, f.z ); return { E: p.E, N: p.N, done: career.found.food.has( f.k ) }; } );
+		const G = career.goal; mini.goal = G ? worldToEN( G.x, G.z ) : null;
 		mini.draw();
 		miniDrawT = 0.25;
 
@@ -3904,7 +3955,8 @@ function openMap() {
 	const { E, N } = worldToEN( vehicle.pos.x, vehicle.pos.z );
 	big.E = E; big.N = N; big.mpp = 2.2;
 	big.car = { E, N, yaw: vehicle.yaw };
-	big.districts = districtBadges();
+	big.districts = career.districts();
+	big.food = career.food.map( f => { const p = worldToEN( f.x, f.z ); return { E: p.E, N: p.N, done: career.found.food.has( f.k ) }; } );
 	big.fuel = fuelMarks( E, N, 1e9 );
 	clearTimeout( mapNoteT ); delete $( 'bm-tip' ).dataset.was; $( 'bm-tip' ).classList.remove( 'warn' );
 	$( 'bigmap' ).querySelector( '.title small' ).textContent = t( isTouch ? 'Puuduta kohta, kuhu tahad sõita' : 'Kliki kohta, kuhu tahad sõita' );
@@ -4264,6 +4316,7 @@ function photoSave() {
 
 	if ( ! photo ) return;
 	present( scene, camera );
+	career.onPhoto();
 	canvasEl.toBlob( b => {
 
 		if ( ! b ) return;
@@ -4399,6 +4452,9 @@ function startGame() {
 	audio.unlock();
 	audio.nextTrack( true ); // a new song every time the drive starts
 	track( 'drive', S.car, presetOf( S.aid ), S.place );
+	// the first drive of a new player is the onboarding (career.js); a third visit without an account gets the account card
+	career.startOnboarding( isNewPlayer() && xp.total === 0 && ! store.get( 'played', false ) );
+	if ( career.sess >= 3 ) setTimeout( () => career.askAccount( 'session' ), 90000 );
 	store.set( 'played', true );
 	inMenu = false;
 	document.body.classList.remove( 'sub', 'detail-open', 'st-drive', ...VIEWS.map( n => 'view-' + n ) );
@@ -4509,7 +4565,7 @@ function loop( now ) {
 
 	}
 
-	if ( ! inMenu ) game.update( dt, !! spawning );
+	if ( ! inMenu ) { game.update( dt, !! spawning ); if ( started ) career.update( dt ); }
 	shadowT -= dt;
 	if ( shadowT <= 0 ) { tagShadows(); shadowT = 1; }
 	else tagNew();
@@ -4664,4 +4720,4 @@ if ( import.meta.env.DEV ) window.__tr = { lauluvaljak, game, vehicle, airport, 
 boot();
 
 // test hooks
-window.__game = { smoke, shopSigns, setTier: ( v, w ) => setTier( v, w ), openResults, malls, fuel, get hub() { return hub; }, showView, xp, structures, streets, layout, placeWidgets, game, startGame, get inMenu() { return inMenu; }, audio, renderer, scene, camera, sun, openMap, closeMap, teleport, big, mini, orbit, get mapOpen() { return mapOpen; }, vehicle, world, roads, facades, ctl, keys, skids, CAR_SPECS, S, selectCar, setPaused, cycle, get car() { return car; }, get spawning() { return spawning; }, get paused() { return paused; } };
+window.__game = { career, carOpen, smoke, shopSigns, setTier: ( v, w ) => setTier( v, w ), openResults, malls, fuel, get hub() { return hub; }, showView, xp, structures, streets, layout, placeWidgets, game, startGame, get inMenu() { return inMenu; }, audio, renderer, scene, camera, sun, openMap, closeMap, teleport, big, mini, orbit, get mapOpen() { return mapOpen; }, vehicle, world, roads, facades, ctl, keys, skids, CAR_SPECS, S, selectCar, setPaused, cycle, get car() { return car; }, get spawning() { return spawning; }, get paused() { return paused; } };

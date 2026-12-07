@@ -21,6 +21,26 @@ export const XP_UNLOCKS = [
 	{ id: 'pikes', lv: 27 },
 	{ id: 'fiesta', lv: 30 },
 ];
+// A new player (Dec 2026, from the gamification audit: 21 open cars at the start made a new car worth nothing) starts with
+// four cars (career.js STARTERS); the other cars that used to be open from the start come in the first levels, about one
+// every ten minutes. Players who played before 7 Dec 2026 keep everything they had (`legacy`).
+export const EARLY = [
+	{ id: 'porsche', lv: 2 },
+	{ id: 'evo', lv: 3 },
+	{ id: 'zx', lv: 4 },
+	{ id: 'crosskart', lv: 6 },
+];
+let early = false;
+// called once at start: false = this player has the full garage from before (nothing changes for them)
+export function setNewPlayer( isNew ) {
+
+	if ( ! isNew || early ) return;
+	early = true;
+	XP_UNLOCKS.push( ...EARLY );
+	XP_UNLOCKS.sort( ( a, b ) => a.lv - b.lv );
+
+}
+export const isNewPlayer = () => early;
 export const levelFor = id => { const u = XP_UNLOCKS.find( x => x.id === id ); return u ? u.lv : 0; };
 
 // how many badges a car needs (0 = always open); never more than the map has

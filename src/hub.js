@@ -57,6 +57,19 @@ export function initHub( c ) {
 		$( 'hd-txt' ).textContent = t( done ? 'Tänane esimene kilomeeter on sõidetud' : 'Sõida täna esimene kilomeeter' );
 		$( 'hd-xp' ).textContent = done ? t( 'Käes' ) : `+${XP.daily} XP`;
 
+		// 0. the daily drive (career.js): one sprint and one car for everyone today, three tries; Thursday evening's meet
+		const cr = c.career && c.career(), DD = cr && cr.dailyOf();
+		if ( DD ) {
+
+			const b = tile( `${t( 'Päeva sõit' )} · ${DD.left} / 3 ${t( 'katset' )}`, DD.left ? () => c.startDaily() : () => c.showView( 'boards' ) );
+			const img = el( 'img' ); img.src = carImg( DD.car ); img.alt = '';
+			b.append( img, el( 'h4', '', DD.S.name ), el( 'small', '', `${c.specOf( DD.car ).name} · ${DD.best ? t( 'parim' ) + ' ' + c.fmtTime( DD.best ) : DD.left ? t( 'Kõigil sama rada ja auto' ) + ' · +150 XP' : t( 'Homme uus rada' )}` ) );
+			box.append( b );
+
+		}
+
+		if ( cr && cr.meetOn() ) { const b = tile( t( 'Neljapäeva kokkutulek' ) ); b.append( el( 'h4', 'lg', t( 'Ülemiste parklas topelt XP' ) ), el( 'small', '', t( 'Igal neljapäeval kell 18 kuni 23' ) ) ); box.append( b ); }
+
 		// 1. the next car that opens with XP
 		const nx = nextXpCar( xp.level );
 		if ( nx ) {
@@ -85,9 +98,9 @@ export function initHub( c ) {
 		box.append( rv );
 		rival( rv, gen );
 
-		// 4. a track you have not driven yet
+		// 4. a track you have not driven yet (the daily drive takes its place when there is one)
 		const d = game.data;
-		if ( d ) {
+		if ( d && ! DD ) {
 
 			let ti = d.tracks.findIndex( T => ! game.best( T.id ) && ! game.best( T.id + '.r' ) ), fresh = ti >= 0;
 			if ( ti < 0 ) ti = Math.floor( Math.random() * d.tracks.length );
@@ -164,6 +177,19 @@ export function initHub( c ) {
 		col.append( el( 'h1', '', account.user || t( 'Külaline' ) ), sub, bar( levelFrac( xp.total ), 'lg' ), ends );
 		head.append( av, col );
 		box.append( head );
+
+		// Tallinn district by district (career.js): every collectible and event belongs to a district; 100 % takes it
+		const cr = c.career && c.career();
+		if ( cr ) {
+
+			const ds = el( 'div', 'ui-tile cr-box cr-dist' ), top = el( 'div', 'top' );
+			const all = cr.districts(), full = all.filter( D => D.done === D.n ).length;
+			top.append( el( 'span', 'ui-label', `${t( 'Linnaosad' )} · ${full} / ${all.length} ${t( 'vallutatud' )}` ), el( 'small', '', t( 'Märgid, vaatekohad, tanklad, söögikohad, rajad ja driftialad: kõik tehtud, linnaosa on sinu' ) ) );
+			const body = el( 'div' ); body.innerHTML = cr.html();
+			ds.append( top, body );
+			box.append( ds );
+
+		}
 
 		// the cars that open with XP
 		const xc = XP_UNLOCKS.filter( u => c.specOf( u.id ) ), nOpen = xc.filter( u => L >= u.lv ).length;

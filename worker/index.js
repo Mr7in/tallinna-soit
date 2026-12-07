@@ -195,10 +195,25 @@ const cleanTime = ( j ) => {
 const UPSERT_TIME = 'insert into times (user_id, track, car, ms, assist, set_at) values (?1, ?2, ?3, ?4, ?5, ?6) on conflict (user_id, track, car) do update set ms = excluded.ms, assist = excluded.assist, set_at = excluded.set_at where excluded.ms < times.ms';
 const UPSERT_SCORE = 'insert into scores (user_id, board, car, v, assist, set_at) values (?1, ?2, ?3, ?4, ?5, ?6) on conflict (user_id, board, car) do update set v = excluded.v, assist = excluded.assist, set_at = excluded.set_at where excluded.v > scores.v';
 
+// the holder of a street record hears when it is taken, at most once a day
+async function beatenMail( env, was, by, track, ms, lang, origin, street ) {
+
+	try {
+
+		await rateLimit( env, 'beaten:' + was.user_id, 1, 86400000 );
+		const s = Math.floor( ms / 1000 ), time = Math.floor( s / 60 ) + ':' + String( s % 60 ).padStart( 2, '0' ) + ',' + String( Math.floor( ms % 1000 / 10 ) ).padStart( 2, '0' );
+		const name = typeof street === 'string' && street.length < 60 ? street : track.slice( 3 ).replace( /\.(a|b)$/, '' );
+		await sendMail( env, 'beaten', lang, was.email, origin + '/', origin, { street: name, by, time } );
+
+	} catch { /* over the daily limit: no mail */ }
+
+}
+
 async function foundOf( env, id ) {
 
 	const { results } = await env.DB.prepare( 'select kind, k from found where user_id = ? order by k' ).bind( id ).all();
-	return { views: results.filter( r => r.kind === 'view' ).map( r => r.k ), tokens: results.filter( r => r.kind === 'token' ).map( r => r.k ), fuel: results.filter( r => r.kind === 'fuel' ).map( r => r.k ) };
+	const of = k => results.filter( r => r.kind === k ).map( r => r.k );
+	return { views: of( 'view' ), tokens: of( 'token' ), fuel: of( 'fuel' ), more: { food: of( 'food' ), photo: of( 'photo' ) } };
 
 }
 
@@ -462,7 +477,10 @@ const routes = {
 	async 'GET /api/me'( request, env ) {
 
 		const user = await signedIn( env, request );
-		return json( { username: user.username, email: user.email, google: !! user.google, password: ! user.nopass } );
+		// a progress reset done by hand (table resets, made on first use): the game wipes the device's progress once
+		await env.DB.prepare( 'create table if not exists resets (user_id text primary key, at integer not null)' ).run();
+		const r = await env.DB.prepare( 'select at from resets where user_id = ?' ).bind( user.id ).first();
+		return json( { username: user.username, email: user.email, google: !! user.google, password: ! user.nopass, reset: r ? r.at : 0 } );
 
 	},
 
@@ -511,12 +529,16 @@ const routes = {
 	},
 
 	// a finished lap or sprint: the best time per player, track and car is kept
-	async 'POST /api/times'( request, env ) {
+	async 'POST /api/times'( request, env, ctx, ip, origin ) {
 
 		const user = await signedIn( env, request );
-		const [ track, car, ms, assist ] = cleanTime( await body( request ) );
+		const j = await body( request );
+		const [ track, car, ms, assist ] = cleanTime( j );
 		await rateLimit( env, 'times:' + user.id, 120, 3600000 );
+		// a street record (career.js): who held it before this time
+		const was = track.startsWith( 'st.' ) ? await env.DB.prepare( 'select t.user_id, min(t.ms) as ms, u.email, u.username from times t join users u on u.id = t.user_id where t.track = ? group by t.user_id order by ms asc limit 1' ).bind( track ).first() : null;
 		await env.DB.prepare( UPSERT_TIME ).bind( user.id, track, car, ms, assist, Date.now() ).run();
+		if ( was && was.user_id !== user.id && ms < was.ms ) ctx.waitUntil( beatenMail( env, was, user.username, track, ms, j.lang, origin, j.street ) );
 		return json( { ok: true } );
 
 	},
@@ -545,6 +567,11 @@ const routes = {
 		// fuel stations: the key is a place on the map (src/fuel-stations.js), at most 256 of them
 		const fuel = Array.isArray( j.fuel ) ? [ ...new Set( j.fuel.filter( i => Number.isInteger( i ) && i >= 0 && i < 16777216 ) ) ].slice( 0, 256 ) : [];
 		for ( const k of fuel ) q.push( env.DB.prepare( 'insert or ignore into found (user_id, kind, k, found_at) values (?, ?, ?, ?)' ).bind( user.id, 'fuel', k, now ) );
+		// career.js (Dec 2026): food places (a map key like the stations, at most 512) and viewpoint photos (index)
+		const more = j.more && typeof j.more === 'object' ? j.more : {};
+		const keys = ( a, max, top ) => Array.isArray( a ) ? [ ...new Set( a.filter( i => Number.isInteger( i ) && i >= 0 && i < top ) ) ].slice( 0, max ) : [];
+		for ( const k of keys( more.food, 512, 16777216 ) ) q.push( env.DB.prepare( 'insert or ignore into found (user_id, kind, k, found_at) values (?, ?, ?, ?)' ).bind( user.id, 'food', k, now ) );
+		for ( const k of keys( more.photo, 64, 64 ) ) q.push( env.DB.prepare( 'insert or ignore into found (user_id, kind, k, found_at) values (?, ?, ?, ?)' ).bind( user.id, 'photo', k, now ) );
 		if ( q.length ) await env.DB.batch( q );
 		return json( { ok: true, ...await foundOf( env, user.id ) } );
 

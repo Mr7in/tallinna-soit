@@ -76,6 +76,7 @@ export class Ledger {
 	add( n, label = '', kind = '' ) {
 
 		if ( this.boostT > performance.now() && ! NOBOOST.has( kind ) ) n *= XP.boost[ 0 ]; // a full tank
+		if ( this.mult ) n *= this.mult( kind ); // career.js: double at the Thursday car meet
 		n = Math.round( n );
 		if ( ! ( n > 0 ) ) return 0;
 		if ( CAPPED.has( kind ) ) {
