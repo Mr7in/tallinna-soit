@@ -2933,15 +2933,15 @@ const audio = {
 	splash() { if ( this.vary( 'splash', 0.85, 0.08 ) ) return; this.noise( 0.9, 'lowpass', 1800, 300, 0.7, 0.5 ); this.noise( 0.5, 'bandpass', 900, 250, 1.0, 0.35, 0.12 ); },
 	shift( k ) { if ( this.bufs.shift ) return this.play( 'shift', 0.35 * k, 0.9 + Math.random() * 0.2 ); this.clack( k ); },
 	clack( k ) { this.noise( 0.07, 'bandpass', 900, 400, 1.6, 0.22 * k ); },
-	bov( k ) { if ( this.voiceEv( 'bov', k ) ) return; if ( this.vary( 'bov', 0.35 + 0.45 * k, 0.07 ) ) return; this.noise( 0.35 + k * 0.25, 'bandpass', 4200, 1400, 1.2, 0.22 * k ); this.noise( 0.12, 'highpass', 6000, 3000, 0.7, 0.08 * k ); },
+	bov( k ) { if ( this.voiceEv( 'bov', k ) ) return; if ( this.vary( 'bov', 0.5 + 0.5 * k, 0.07 ) ) return; this.noise( 0.35 + k * 0.25, 'bandpass', 4200, 1400, 1.2, 0.22 * k ); this.noise( 0.12, 'highpass', 6000, 3000, 0.7, 0.08 * k ); },
 	pop( k ) {
 
 		if ( ! this.ctx || this.muted ) return;
 		if ( this.voiceEv( 'pop', k ) ) return;
 		// a rally car with anti-lag now and then bangs; everything else pops and crackles
 		const v = voiceFor( S.car, vehicle.spec || {} );
-		if ( v.als && Math.random() < 0.25 * v.als && this.vary( 'bang', 0.35 + 0.35 * k, 0.1 ) ) return;
-		if ( this.vary( 'pop', 0.3 + k * 0.4, 0.12 ) ) return;
+		if ( v.als && Math.random() < 0.25 * v.als && this.vary( 'bang', 0.5 + 0.4 * k, 0.1 ) ) return;
+		if ( this.vary( 'pop', 0.45 + k * 0.55, 0.12 ) ) return;
 		const c = this.ctx, t = c.currentTime;
 		const o = c.createOscillator(); o.type = 'triangle';
 		o.frequency.setValueAtTime( 110 + Math.random() * 40, t ); o.frequency.exponentialRampToValueAtTime( 45, t + 0.09 );
