@@ -150,6 +150,11 @@
   cross beam and solid (`roads.barrier`). Railway viaducts: prepare-extra writes into src/structures-data.json `p` (rows),
   `y` (deck height at both ends from the DSM) and moves an abutment out when the game's carriageway would run into it (`w`;
   `o0` keeps the outline as mapped). So prepare-extra changes src/structures-data.json: commit it with the map.
+- The ground beside streets (7 Dec 2026, Martin: "the abutments' banks come out onto the road"): the base map's carriageways,
+  medians, islands and footways within 6 m of a street are wider than the street raster, and past the raster the ground rose with
+  its 12 m blend, so the banks under viaducts came out over the drawn lanes and the asphalt laid on them climbed. roads.js `AM`:
+  those polygons are sources of the ground shaping too (nearest street's level, 18 m reach, not on walled streets) and the blend
+  starts 1.2 m beyond their edge (`pad`).
 - Streets under a deck are hidden from the lidar: they are laid straight between their measured neighbours, then cut down for
   headroom (4.6 m under a road deck, up to 6 m below the neighbours when the deck is measured; 4.5 m under the underside of a
   railway viaduct, rising at 6 % at most). `BRIDGE_REPORT` must show no `clear` under 4.5.
@@ -266,6 +271,10 @@
   the deck's own axis. Computed deck / tunnel lines carry flag 16 / 32; roads.js draws them on that level first (`ORD`).
 - roads.js paint heights: every piece (dash, line, zebra stripe, stall line, arrow) keeps to one level (`yAtL`, `reset()` per
   piece): a stripe at a deck's edge used to take one corner from the deck and three from the street below and hung as a blade.
+- Lines carried across under a bridge (7 Dec 2026, Martin at Pärnu mnt over Järvevana tee: edge and median lines bent under the
+  bridge): a photo line that stops where the photo cannot see (deck above, its shadow, trees, cars; not a clear bare stretch and
+  not the chain's own deck) is joined to the next photo line of its chain within 90 m when they lie 0.7 m apart at most across the
+  axis and the join leaves and meets them in their own directions (4 deg); no computed lanes are added over a joined gap.
 - Not planned yet: paint on streets OSM calls unmarked.
 - Parked cars traced in the Dec pilot (Mustamäe tee box) live in scripts/paint/cars/p_*.json and are copied into the packs (`c`).
 - Since map 2026-12-05a every car piece carries its way id (index 12); in the maps before it was null.

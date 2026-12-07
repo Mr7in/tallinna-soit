@@ -1114,6 +1114,38 @@ export class Roads {
 
 		}
 
+		// The base map's carriageways, medians and islands (and its footways close to a car road) are wider than the street
+		// raster: past the raster the ground rose with its 12 m blend, so on a street in a cutting or under a viaduct the
+		// abutments' banks came out over the drawn lanes as grey heaps, and the asphalt drawn on them climbed with them
+		// (Pärnu mnt over Järvevana tee, 7 Dec 2026). Those polygons count as street for the ground: flat at the nearest
+		// street's level, and the blend starts 1.2 m beyond their edge.
+		let AM = null;
+		if ( d.a && d.a.length && LV[ 0 ] ) {
+
+			AM = new Uint8Array( N * N );
+			for ( const [ type, flat ] of d.a ) {
+
+				if ( type !== 4 && type !== 2 && type !== 5 && type !== 6 ) continue;
+				const P = [];
+				let j0 = N, j1 = 0;
+				for ( let k = 0; k < flat.length; k += 2 ) { const q = cell( flat[ k ], flat[ k + 1 ] ); P.push( q ); j0 = Math.min( j0, q[ 1 ] ); j1 = Math.max( j1, q[ 1 ] ); }
+				const xs = [];
+				for ( let j = Math.max( 0, Math.floor( j0 ) ); j <= Math.min( N - 1, Math.ceil( j1 ) ); j ++ ) {
+
+					const py = j + 0.5;
+					xs.length = 0;
+					for ( let a = 0, b = P.length - 1; a < P.length; b = a ++ ) if ( ( P[ a ][ 1 ] > py ) !== ( P[ b ][ 1 ] > py ) ) xs.push( ( P[ b ][ 0 ] - P[ a ][ 0 ] ) * ( py - P[ a ][ 1 ] ) / ( P[ b ][ 1 ] - P[ a ][ 1 ] ) + P[ a ][ 0 ] );
+					xs.sort( ( p, q ) => p - q );
+					for ( let m = 0; m + 1 < xs.length; m += 2 ) for ( let i = Math.max( 0, Math.ceil( xs[ m ] - 0.5 ) ); i <= Math.min( N - 1, Math.ceil( xs[ m + 1 ] - 0.5 ) - 1 ); i ++ ) AM[ j * N + i ] = type === 5 || type === 6 ? 2 : 1;
+
+				}
+
+				if ( tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
+
+			}
+
+		}
+
 		// two-pass chamfer distance transform that carries the height offset of the nearest source cell; returns the
 		// offset blended out over 12 m (null when nothing moves)
 		const spread = function* ( use, phys = false ) {
@@ -1156,8 +1188,45 @@ export class Roads {
 			}
 
 			yield; if ( ! c.alive ) return null;
+			let pad = 0;
+			if ( AM ) {
+
+				// the base map's street polygons take the nearest street's offset and become sources themselves (footways only
+				// within 6 m of a street), then the distances are measured again from their edges
+				pad = 1.2;
+				for ( let k = 0; k < N * N; k ++ ) {
+
+					if ( dist[ k ] === 0 ) continue;
+					if ( AM[ k ] && dist[ k ] < ( AM[ k ] === 2 ? 6 : 18 ) && ( ! corr || ! corr[ k ] ) ) dist[ k ] = 0; else dist[ k ] = 1e9;
+
+				}
+
+				yield; if ( ! c.alive ) return null;
+				for ( let j = 0; j < N; j ++ ) for ( let i = 0; i < N; i ++ ) {
+
+					if ( i === 0 && ( j & 1 ) === 0 && tick() ) { yield; if ( ! c.alive ) return null; }
+					const k = j * N + i;
+					if ( i > 0 ) relax( k, k - 1, 1 );
+					if ( j > 0 ) { relax( k, k - N, 1 ); if ( i > 0 ) relax( k, k - N - 1, 1.414 ); if ( i < N - 1 ) relax( k, k - N + 1, 1.414 ); }
+
+				}
+
+				yield; if ( ! c.alive ) return null;
+				for ( let j = N - 1; j >= 0; j -- ) for ( let i = N - 1; i >= 0; i -- ) {
+
+					if ( i === 0 && ( j & 1 ) === 0 && tick() ) { yield; if ( ! c.alive ) return null; }
+					const k = j * N + i;
+					if ( i < N - 1 ) relax( k, k + 1, 1 );
+					if ( j < N - 1 ) { relax( k, k + N, 1 ); if ( i < N - 1 ) relax( k, k + N + 1, 1.414 ); if ( i > 0 ) relax( k, k + N - 1, 1.414 ); }
+
+				}
+
+				yield; if ( ! c.alive ) return null;
+
+			}
+
 			const adj = new Float32Array( N * N );
-			for ( let k = 0; k < N * N; k ++ ) { if ( ( k & 8191 ) === 8191 && tick() ) { yield; if ( ! c.alive ) return null; } const t = Math.min( 1, dist[ k ] / 12 ); adj[ k ] = del[ k ] * ( 1 - t * t * ( 3 - 2 * t ) ); }
+			for ( let k = 0; k < N * N; k ++ ) { if ( ( k & 8191 ) === 8191 && tick() ) { yield; if ( ! c.alive ) return null; } const t = Math.min( 1, Math.max( 0, dist[ k ] - pad ) / 12 ); adj[ k ] = del[ k ] * ( 1 - t * t * ( 3 - 2 * t ) ); }
 			return adj;
 
 		};

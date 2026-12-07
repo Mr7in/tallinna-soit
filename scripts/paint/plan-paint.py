@@ -240,11 +240,52 @@ def do_chain( ci ):
 						segs = nx
 					for s0, s1 in segs:
 						u = np.unique( np.r_[ np.arange( s0, s1, 0.5 ), s1 ] ); pts = at( ax, u, smooth_v( u, kn ) )
-						res[ 'lines' ].append( dict( pts = pts, w = 0.1 if dbl and not on else 0.15 if kind == 1 and not on else 0.12, on = on, per = per, ph = s0 - ph if on else 0, dbl = bool( dbl and not on ), src = 0, kind = kind, len = s1 - s0, ci = ci, str = min( 1.0, l[ 's' ] / 0.35 ) ) )
+						vv = smooth_v( np.array( [ s0, s1 ], float ), kn )
+						res[ 'lines' ].append( dict( pts = pts, w = 0.1 if dbl and not on else 0.15 if kind == 1 and not on else 0.12, on = on, per = per, ph = s0 - ph if on else 0, dbl = bool( dbl and not on ), src = 0, kind = kind, len = s1 - s0, ci = ci, str = min( 1.0, l[ 's' ] / 0.35 ), gu = ( a0 + s0, a0 + s1 ), gv = ( float( vv[ 0 ] ), float( vv[ 1 ] ) ) ) )
 		if b0 >= n: break
 	ax = full; q = ax[ 'q' ]
 	use_photo = np.convolve( np.pad( cov, 30, 'edge' ), np.ones( 61 ) / 61, 'valid' ) >= 0.3
 	use_photo &= ~hid # under a deck and on it the photo's lines stop 3 m short: the lanes are computed across (7 Dec 2026)
+	# A street under a viaduct: the photo's lines on both sides are carried straight across the deck's shadow, so the lanes
+	# under the bridge are the same lines as before and after it. Computed lanes there met the photo's with a side step and
+	# bent the edge and median lines under the bridge (Pärnu mnt over Järvevana tee, 7 Dec 2026). Only spans under 90 m
+	# that are not the chain's own deck; computed lanes fill such a span only when nothing could be carried across.
+	own_deck = np.zeros( n, bool )
+	for k, ( pi, rev ) in enumerate( ch ):
+		if P[ pi ][ 'type' ] in ( 1, 2 ): own_deck[ full[ 'piece' ] == k ] = True
+	PL = [ l for l in res[ 'lines' ] if l.get( 'ci' ) == ci and l.get( 'src' ) == 0 and 'gu' in l ]
+	PL.sort( key = lambda l: l[ 'gu' ][ 0 ] )
+	for l1 in PL:
+		u0 = l1[ 'gu' ][ 1 ]; best = None
+		for l2 in PL:
+			u1 = l2[ 'gu' ][ 0 ]
+			if not 1 < u1 - u0 < 90 or l2[ 'on' ] != l1[ 'on' ] or l2[ 'dbl' ] != l1[ 'dbl' ]: continue
+			dv = abs( l2[ 'gv' ][ 0 ] - l1[ 'gv' ][ 1 ] )
+			if dv > 0.7: continue
+			a_, b_ = int( u0 ), min( n, int( u1 ) + 1 )
+			if own_deck[ a_:b_ ].any(): continue
+			# the gap must be one the photo could not see (deck above, its shadow, trees, cars), not a clear bare stretch
+			if not hid[ a_:b_ ].any() and clr[ a_:b_ ].mean() > 0.3: continue
+			# another photo line of the same chain inside the gap at that offset: the lines are not one line
+			if any( l3 is not l1 and l3 is not l2 and l3[ 'gu' ][ 0 ] < u1 and l3[ 'gu' ][ 1 ] > u0 and abs( l3[ 'gv' ][ 0 ] - l1[ 'gv' ][ 1 ] ) < 1.2 for l3 in PL ): continue
+			# and in the world the two must lie on one straight line (a chain can change carriageway under a bridge)
+			p1 = np.asarray( l1[ 'pts' ][ -1 ] ); p2 = np.asarray( l2[ 'pts' ][ 0 ] )
+			d1 = p1 - np.asarray( l1[ 'pts' ][ max( 0, len( l1[ 'pts' ] ) - 9 ) ] ); d2 = np.asarray( l2[ 'pts' ][ min( len( l2[ 'pts' ] ) - 1, 8 ) ] ) - p2
+			if np.linalg.norm( d1 ) < 1 or np.linalg.norm( d2 ) < 1: continue
+			d1 = d1 / np.linalg.norm( d1 ); d2 = d2 / np.linalg.norm( d2 ); g_ = p2 - p1
+			uu = np.unique( np.r_[ np.arange( u0, u1, 0.5 ), u1 ] ); vv = np.interp( uu, [ u0, u1 ], [ l1[ 'gv' ][ 1 ], l2[ 'gv' ][ 0 ] ] ); bp = at( full, uu, vv )
+			if len( bp ) < 3: continue
+			b0 = bp[ min( 6, len( bp ) - 1 ) ] - bp[ 0 ]; b1 = bp[ -1 ] - bp[ max( 0, len( bp ) - 7 ) ]
+			b0 = b0 / ( np.linalg.norm( b0 ) + 1e-9 ); b1 = b1 / ( np.linalg.norm( b1 ) + 1e-9 )
+			# it leaves the first line and meets the second one in their own directions (within 4 deg), 0.6 m off at most
+			if float( b0 @ d1 ) < 0.9975 or float( b1 @ d2 ) < 0.9975 or np.linalg.norm( bp[ 0 ] - p1 ) > 0.6 or np.linalg.norm( bp[ -1 ] - p2 ) > 0.6: continue
+			key = ( u1 - u0 ) + 20 * dv
+			if best is None or key < best[ 0 ]: best = ( key, l2 )
+		if best is None: continue
+		l2 = best[ 1 ]; u1 = l2[ 'gu' ][ 0 ]
+		u = np.unique( np.r_[ np.arange( u0, u1, 0.5 ), u1 ] ); v = np.interp( u, [ u0, u1 ], [ l1[ 'gv' ][ 1 ], l2[ 'gv' ][ 0 ] ] )
+		res[ 'lines' ].append( dict( l1, pts = at( full, u, v ), ph = ( l1[ 'ph' ] + ( u0 - l1[ 'gu' ][ 0 ] ) ) if l1[ 'on' ] else 0, len = u1 - u0, gu = ( u0, u1 ), gv = ( l1[ 'gv' ][ 1 ], l2[ 'gv' ][ 0 ] ), bridged = 1 ) )
+		use_photo[ int( u0 ):min( n, int( u1 ) + 1 ) ] = True
 	# computed lines only where the photo cannot tell: trees, cars, a deck or tunnel above, no sheet. A clear, bare road stays bare.
 	if not os.environ.get( 'COMPUTE_ALL' ):
 		clear = np.convolve( np.pad( clr, 10, 'edge' ), np.ones( 21 ) / 21, 'valid' ) >= 0.6
