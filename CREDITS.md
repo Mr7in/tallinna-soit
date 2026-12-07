@@ -48,6 +48,8 @@ The models in public/models were prepared with scripts/models/build-cars.mjs, bu
   - "Toyota WRC Celica ST185 GT-Four (1992)" by Edvvc (CC BY-SA 3.0), https://commons.wikimedia.org/wiki/File:Toyota_WRC_Celica_ST185_GT-Four_(1992).ogg
   - "Toyota WRC Celica ST205 GT-Four (1995)" by Edvvc (CC BY-SA 3.0), https://commons.wikimedia.org/wiki/File:Toyota_WRC_Celica_ST205_GT-Four_(1995).ogg
   - "Ferrari F40 - engine and exhaust sound (YouTube yfF5gtwxBzY)" by Car Trends (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Ferrari_F40_-_engine_and_exhaust_sound_%28YouTube_yfF5gtwxBzY%29.opus
+  - "Lancia Delta Integrale - engine and exhaust sound (YouTube 0qq7MZ00ipI)" by Grzegorz Kalinecki (YouTube) (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Lancia_Delta_Integrale_-_engine_and_exhaust_sound_(YouTube_0qq7MZ00ipI).opus
+  - "Lancia Delta Integrale - engine and exhaust sound (YouTube sZjyzjk3m9E)" by Lancia Thema Semiz (YouTube) (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Lancia_Delta_Integrale_-_engine_and_exhaust_sound_(YouTube_sZjyzjk3m9E).opus
   - "Mercedes-Benz 190E - engine and exhaust sound (YouTube hqtXFWBBU64)" by Luciano's Classics (YouTube) (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Mercedes-Benz_190E_-_engine_and_exhaust_sound_(YouTube_hqtXFWBBU64).webm
   - "Peugeot 406 Turbo (turbocharged, HKS blow-off valve) - engine and exhaust sound (YouTube kx0Tvu4 K04)" by nick7100 (YouTube) (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Peugeot_406_Turbo_(turbocharged,_HKS_blow-off_valve)_-_engine_and_exhaust_sound_(YouTube_kx0Tvu4_K04).opus
   - "Audi Sport Quattro S1 (1985)" by Edvvc (CC BY-SA 3.0), https://commons.wikimedia.org/wiki/File:Audi_Sport_Quattro_S1_(1985).ogg

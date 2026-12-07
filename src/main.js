@@ -2666,7 +2666,7 @@ const audio = {
 			this.roar.g.gain.setTargetAtTime( k * k * 0.5 * mute, t, 0.15 ); this.roar.fl.frequency.setTargetAtTime( 160 + k * 420, t, 0.2 );
 			
 			const loose = surf === 3 || surf === 0 || surf >= 5;
-			if ( this.gravel ) { this.gravel.gain.setTargetAtTime( ( loose ? 0.5 : 0 ) * Math.min( 1, speed / 10 ) * mute, t, 0.1 ); this.gravelSrc.playbackRate.setTargetAtTime( 0.8 + Math.min( 1, speed / 30 ) * 0.4, t, 0.2 ); }
+			if ( this.gravel ) { this.gravel.gain.setTargetAtTime( ( loose ? 0.33 : 0 ) * Math.min( 1, speed / 10 ) * mute, t, 0.1 ); this.gravelSrc.playbackRate.setTargetAtTime( 0.8 + Math.min( 1, speed / 30 ) * 0.4, t, 0.2 ); }
 			const rg = surf === 4 ? 0.55 : loose && ! this.gravel ? 0.4 : 0;
 			this.rough.g.gain.setTargetAtTime( rg * Math.min( 1, speed / 14 ) * mute, t, 0.08 ); this.rough.fl.frequency.setTargetAtTime( 70 + Math.min( 1, speed / 30 ) * ( surf === 4 ? 240 : 120 ), t, 0.1 );
 
@@ -2695,7 +2695,7 @@ const audio = {
 			this.mixSet( c.off, fT, Math.sqrt( 1 - m ) * ( 1 - hand ) );
 			// load: an engine pulling hard sounds fuller and brighter than one revving free with the clutch in
 			const ld = Math.max( 0, Math.min( 1, vehicle.load ?? m ) );
-			const vol = ( 0.3 + m * 0.3 + ld * 0.14 ) * mute * ( this.exhaust ? 1.3 : 1 ) * ( this.synthOn() ? 0 : 1 );
+			const vol = 1.7 * ( 0.3 + m * 0.3 + ld * 0.14 ) * mute * ( this.exhaust ? 1.3 : 1 ) * ( this.synthOn() ? 0 : 1 );
 			if ( c.loops[ 0 ].src ) for ( const l of c.loops ) {
 
 				l.g.gain.setTargetAtTime( l.w * vol, t, 0.035 );
@@ -2709,7 +2709,7 @@ const audio = {
 
 			}
 
-			this.lp.frequency.setTargetAtTime( 1400 + m * 4800 + ld * 2600, t, 0.08 );
+			this.lp.frequency.setTargetAtTime( 3200 + m * 6000 + ld * 4000, t, 0.08 );
 
 		} else {
 
@@ -2721,7 +2721,7 @@ const audio = {
 		if ( this.voice ) this.voiceSet( rpm, throttle, mute );
 		if ( this.skid ) {
 
-			const sk = Math.min( 0.5, slide * Math.min( 1, speed / 5 ) * 0.55 ) * mute, on = sk > 0.04;
+			const sk = Math.min( 0.28, slide * Math.min( 1, speed / 5 ) * 0.3 ) * mute, on = sk > 0.04;
 			if ( on && ! this.skidOn ) {
 
 				// a new slide: another squeal recording, from another place in it
@@ -2858,7 +2858,7 @@ const audio = {
 		const on = quiet || this.inTunnel ? 0 : 1, sea = Math.min( 1, E.sea * 2.2 ), fo = E.forest, city = Math.max( 0, 1 - sea - fo ) * ( 0.4 + 0.6 * E.built );
 		const lv = { amb_sea: sea * 0.55, amb_harbour: sea * E.built * 0.6, amb_forest: fo * 0.6, amb_birds: ( 0.12 + 0.5 * fo ) * ( 1 - sea * 0.5 ), amb_wind: 0.12 + 0.35 * fo + 0.15 * sea, amb_city: city * 0.4 };
 		for ( const k in A ) A[ k ].g.gain.setTargetAtTime( ( lv[ k ] || 0 ) * on, t, 1.2 );
-		this.ambG.gain.setTargetAtTime( 0.8 * S.sfx * ( 1 - Math.min( 0.5, speed / 80 ) ), t, 0.5 );
+		this.ambG.gain.setTargetAtTime( 0.38 * ( 1 - Math.min( 0.5, speed / 80 ) ), t, 0.5 );
 		// gulls by the water, from a random side and distance, never on a beat
 		this.gullT = ( this.gullT ?? 3 ) - dt;
 		if ( this.gullT <= 0 ) {
@@ -2908,7 +2908,7 @@ const audio = {
 	voiceSet( rpm, throttle, mute ) {
 
 		const t = this.ctx.currentTime, on = this.synthOn();
-		this.voiceG.gain.setTargetAtTime( on ? mute * ( this.exhaust ? 1.25 : 1 ) * 0.9 : 0, t, 0.05 );
+		this.voiceG.gain.setTargetAtTime( on ? mute * ( this.exhaust ? 1.25 : 1 ) * 1.5 : 0, t, 0.05 );
 		if ( ! on ) return;
 		this.voiceCfg( S.car );
 		const sp = vehicle.spec || {}, thr = Math.max( 0, Math.min( 1, throttle ) );
