@@ -3320,7 +3320,10 @@ try {
 			const L = nodeWays.get( p );
 			if ( ! L ) continue;
 			const r = roads[ ( L.find( ( [ ri ] ) => roads[ ri ].kind <= 3 ) || L[ 0 ] )[ 0 ] ], q = posOn( p, r );
-			if ( inside( q.x, q.z ) ) { C( q.x, q.z ).x.push( r2( q.x ), r2( q.z ), yawOf( q.dx, q.dz ), r2( q.w ) ); crossings ++; }
+			// only crossings OSM says are painted, on a street (not a driveway, service road or living street): every footway
+			// meeting a yard exit is a crossing node in OSM, and each got a zebra (Martin, 7 Dec 2026; scripts/street/fix-crossings.py)
+			const painted = /^(zebra|marked|uncontrolled|traffic_signals)$/.test( t.crossing || '' ) || t.crossing_ref === 'zebra' || t[ 'crossing:signals' ] === 'yes' || ( t[ 'crossing:markings' ] && t[ 'crossing:markings' ] !== 'no' );
+			if ( painted && r.kind <= 2 && r.hw !== 'living_street' && inside( q.x, q.z ) ) { C( q.x, q.z ).x.push( r2( q.x ), r2( q.z ), yawOf( q.dx, q.dz ), r2( q.w ) ); crossings ++; }
 			if ( t.crossing === 'traffic_signals' || t[ 'crossing:signals' ] === 'yes' ) addEdgeProps( p, 2 );
 			else if ( r.kind <= 2 && ! r.tram && r.type !== 1 ) {
 

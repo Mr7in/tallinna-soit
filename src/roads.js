@@ -2150,7 +2150,10 @@ export class Roads {
 			const yaw = P[ k + 3 ];
 			if ( type === 3 ) { x -= Math.sin( yaw ) * 1.4; z -= Math.cos( yaw ) * 1.4; } // shelter sits back from the kerb
 			if ( this.clearAt && this.clearAt( x, z ) ) continue; // a place that lays its own ground (the Lauluväljak circuit)
-			( byType[ type ] || ( byType[ type ] = [] ) ).push( { type, x, z, y: W.height( x, z ), yaw, h: M[ type ][ 1 ], r: M[ type ][ 2 ], fallen: false } );
+			let y = W.height( x, z );
+			// a lamp over water stands on the bridge deck (Pirita bridge's median lamps stood in the river)
+			if ( type === 1 && W.heightRaw( x, z ) < - 0.35 ) { const d = W.ground( x, z, y + 20 ); if ( d > y + 1.5 ) y = d; }
+			( byType[ type ] || ( byType[ type ] = [] ) ).push( { type, x, z, y, yaw, h: M[ type ][ 1 ], r: M[ type ][ 2 ], fallen: false } );
 
 		}
 

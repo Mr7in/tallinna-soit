@@ -254,6 +254,8 @@ export class Vehicle {
 
 			// bridge parapets and tunnel walls
 			if ( world.barrier ) { const pen = world.barrier( c, cp ); if ( pen > 0 ) { const n = wallNormal( cp.clone() ); this._kind = 'rail'; this.resolve( c, n, pen, 0.08, 0.06, true ); } }
+			// crash barriers that give (src/guardrail.js): the hit dents the beam and takes speed off; then it is a smooth wall
+			if ( world.railHit ) { const pen = world.railHit( c, cp, this.vel ); if ( pen > 0 ) { const n = new V3( c.x - cp.x, 0, c.z - cp.z ); const l = n.length(); if ( l > 1e-4 ) { n.divideScalar( l ); this._kind = 'rail'; this.resolve( c, n, pen, 0.03, 0.1, true ); } } }
 
 			// trees: big enough hit knocks them over, otherwise they act like a post
 			for ( const tr of this.trees || [] ) {
@@ -269,7 +271,7 @@ export class Vehicle {
 
 					const sp = Math.hypot( this.vel.x, this.vel.z ) || 1;
 					world.fellTree( tr, this.vel.x / sp, this.vel.z / sp );
-					this.vel.multiplyScalar( 1 - ( tr.r < 0.27 ? 0.03 : 0.2 * Math.min( 1, tr.h / 20 ) ) );
+					this.vel.multiplyScalar( 1 - ( tr.loss !== undefined ? tr.loss : tr.r < 0.27 ? 0.03 : 0.2 * Math.min( 1, tr.h / 20 ) ) );
 					this.impact = Math.max( this.impact, 0.35 ); this.hitKind = this._kind;
 
 				} else this.resolve( c, n, min - d, 0.2, 0.3 );

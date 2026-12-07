@@ -1010,3 +1010,31 @@
   - Build: `python3 scripts/audio/build_fx.py` (cuts the takes: onsets, tails, steadiest loop stretch; hand cuts in `CUTS`),
     then `python3 scripts/audio/pack.py`. Sources in sources.json (Freesound CC0 / CC BY, Commons CC BY); Commons files are
     fetched on Martin's PC (device shell) and put in .cache/audio as commons-<key>.<ext>.
+
+## Street furniture, zebras, flags, crash barriers that give (7 Dec 2026)
+- Zebras only where Tallinn paints them (Martin: every yard exit in Lilleküla had two white bars across the pavement). Those were
+  plan-paint's "map crossings" (OSM highway=crossing nodes where the photo showed no zebra): every footway meeting a driveway.
+  `python3 scripts/street/osm-load.py Tallinn.osm.gz osm.pkl` (nodes in game metres, tagged nodes, tagged ways; 2 min), then
+  `python3 scripts/street/fix-crossings.py osm.pkl` takes those stripes out of public/paint unless OSM says painted (zebra / marked /
+  uncontrolled / traffic_signals, crossing_ref=zebra, crossing:markings) and the road is a street (not service, track, living street).
+  Run it after every plan-paint.py. prepare-extra applies the same rule to `x` (and the blue crossing signs) for the next map build.
+- `python3 scripts/street/build-streetkit.py osm.pkl` (needs public/city) -> public/streetkit.json, a raceway.js site `tanavad`
+  (raceway.js `furniture`): `bol` OSM bollards (steel, concrete blocks, planters; ways of them every 1.5 m), `lgate` parking barriers
+  (arm across the way, post on the right), `isl` keep-right posts (sign 413 + yellow / black reflector) on the noses of the base
+  map's traffic islands (Tallinn only; a "nose" with another island piece within 1 m in front of it is a cut, not a nose), `rails`
+  OSM barrier=guard_rail in town (not near the highway rails), `lflag` flags on street lamps. Everything is a knock-down item;
+  `tr.loss` (vehicle.js) sets the speed a car loses knocking one down (blocks 10 %, planters 8 %, else 3 %). Nothing is left on
+  a bridge deck or under one (`decked`): it is not clear which level it stands on.
+- Flags on lamps (flags.js `buildLampFlags`): a holder leaves the pole at 4.5 m, 1.4 m long rising 0.5 m, pointing where the lamp's
+  arm points (over the road); the 1.2 x 0.76 m flag hangs from it. Estonian flags on every lamp along Nõmme tee (Martin) and
+  Mustamäe's main streets (Ehitajate, Mustamäe, Akadeemia tee, Sõpruse pst, E. Vilde tee: the district keeps flags on its street
+  posts), Tallinn flags on both sides of Pirita bridge's median lamps (Martin). A flag waits for its lamp (roads.js prop type 1) to
+  be built (`lampFlagsTry`) and goes down with it. Add streets in FLAG_STREETS.
+- Lamps over water stand on the bridge deck (roads.js buildProps; Pirita bridge's lamps stood in the river), and raceway.js
+  `ground()` does the same for its things (Kloostrimetsa's tape posts were in the river under the bridge).
+- Crash barriers that give (src/guardrail.js `Rails`; Martin: the rails were rock hard and the car got stuck on them): all `rails`
+  (highway rails, OSM guard rails, the forest stage) are a W-beam on 0.5 m stations with posts every 2 m, height smoothed over ~8 m.
+  The car meets the beam as a line (`world.railHit`, called in vehicle.collide after the parapets), not as posts. A hit faster than
+  1.5 m/s across the rail dents a bell of stations (about 3 cm per m/s, at most 0.75 m, sigma 1.1 m), the vertices follow
+  (`flush()` once a frame) and the car loses speed in proportion to the new dent. `node scripts/rail-test.mjs` (in npm test):
+  square hits dent and stop without bouncing back, a 6 degree brush at 144 km/h keeps ~90 % of its speed.

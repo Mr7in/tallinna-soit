@@ -112,6 +112,14 @@ const WIND = 0.9; // the cloth streams this way (radians from +z towards +x): a 
 export function buildFlags( list ) {
 
 	if ( ! list.length ) return null;
+	clothMat();
+	POLE = POLE || new THREE.MeshStandardMaterial( { color: 0xd9dbde, roughness: 0.45, metalness: 0.5 } );
+	return flagsOf( list );
+
+}
+
+function clothMat() {
+
 	CLOTH = CLOTH || ( () => {
 
 		const m = new THREE.MeshLambertMaterial( { map: flagAtlas(), side: THREE.DoubleSide } );
@@ -127,7 +135,12 @@ export function buildFlags( list ) {
 		return m;
 
 	} )();
-	POLE = POLE || new THREE.MeshStandardMaterial( { color: 0xd9dbde, roughness: 0.45, metalness: 0.5 } );
+	return CLOTH;
+
+}
+
+function flagsOf( list ) {
+
 	const cloth = new Batch(), poles = new Batch(), items = [], sx = Math.sin( WIND ), cz = Math.cos( WIND );
 	for ( const f of list ) {
 
@@ -159,3 +172,46 @@ export function buildFlags( list ) {
 }
 
 export function tickFlags( dt ) { TIME.value += dt; }
+
+// Flags on street lamps (src/raceway.js, scripts/street/build-streetkit.py): list [ { x, y, z, yaw, code } ], ( x, z ) the lamp's
+// pole, y its foot, yaw the way the holder points (over the road). A galvanised holder leaves the pole at 4.5 m, 1.4 m long and
+// rising 30 degrees; the flag (1.2 x 0.76 m, 11 : 7) hangs from it, its top edge along the holder, and stirs in the wind.
+// One knock-down item a flag (it goes down with its lamp).
+export function buildLampFlags( list ) {
+
+	if ( ! list.length ) return null;
+	clothMat();
+	const HOLD = POLE || ( POLE = new THREE.MeshStandardMaterial( { color: 0xd9dbde, roughness: 0.45, metalness: 0.5 } ) );
+	const cloth = new Batch(), holders = new Batch(), items = [];
+	const Wf = 1.2, Tf = 0.76, N = 8, H0 = 4.5, LEN = 1.4, RISE = 0.5;
+	for ( const f of list ) {
+
+		const i = Math.max( 0, CODES.indexOf( f.code ) ), dx = Math.sin( f.yaw ), dz = Math.cos( f.yaw ), it = item( f.x, f.y, f.z ); items.push( it );
+		const ph = ( f.x * 0.37 + f.z * 0.91 ) % 6.28, g = new THREE.PlaneGeometry( Wf, Tf, N, 2 ), uv = g.attributes.uv, p = g.attributes.position, fl = new Float32Array( p.count * 2 );
+		for ( let k = 0; k < p.count; k ++ ) {
+
+			const u = uv.getX( k ), v = uv.getY( k );
+			uv.setXY( k, ( i % COLS + 0.004 + u * 0.992 ) / COLS, 1 - ( Math.floor( i / COLS ) + 1 - 0.006 - v * 0.988 ) / ROWS );
+			// along the holder from 0.15 m out; the top edge on the holder, the rest hangs straight down
+			const a = 0.15 + u * ( LEN - 0.2 ), down = ( 1 - v ) * Tf;
+			fl[ k * 2 ] = ( 1 - v ) * 0.9 + u * 0.3; fl[ k * 2 + 1 ] = ph;
+			p.setXYZ( k, f.x + dx * a, f.y + H0 + a * RISE / LEN - down, f.z + dz * a );
+
+		}
+
+		g.setAttribute( 'fl', new THREE.BufferAttribute( fl, 2 ) ); g.computeVertexNormals();
+		cloth.add( g, it );
+		const L2 = Math.hypot( LEN, RISE ), h = new THREE.CylinderGeometry( 0.018, 0.018, L2, 5 );
+		h.applyQuaternion( new THREE.Quaternion().setFromUnitVectors( new THREE.Vector3( 0, 1, 0 ), new THREE.Vector3( dx * LEN, RISE, dz * LEN ).normalize() ) );
+		h.translate( f.x + dx * LEN / 2, f.y + H0 + RISE / 2, f.z + dz * LEN / 2 ); holders.add( h, it );
+		const clamp = new THREE.CylinderGeometry( 0.09, 0.09, 0.14, 8 ); clamp.translate( f.x, f.y + H0, f.z ); holders.add( clamp, it );
+
+	}
+
+	const grp = new THREE.Group();
+	const c = cloth.mesh( CLOTH ); c.userData.sh = 1;
+	const q = holders.mesh( HOLD ); q.castShadow = true; q.userData.sh = 1;
+	grp.add( c, q );
+	return { group: grp, items };
+
+}

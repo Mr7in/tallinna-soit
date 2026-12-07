@@ -4,6 +4,8 @@ import { buildStill, carLod } from './car.js';
 import { buildFlags, tickFlags, TEAMS, teamMark } from './flags.js';
 import { Batch, item, fall } from './knock.js';
 import { rubberStrip } from './racingline.js';
+import { Rails } from './guardrail.js';
+import { buildLampFlags } from './flags.js';
 import DATA from './raceway-data.json';
 
 // A street circuit dressed as a race track (Martin, 5 Dec 2026): the two Linnaring layouts in Lasnamäe, built out in full.
@@ -56,10 +58,14 @@ export class Raceway {
 
 		this.world = world; this.scene = scene; this.setEnv = setEnv; this.warm = warm;
 		this.cells = new Map(); this.clusters = []; this.mats = null; this.busy = false;
+		this.rails = new Rails(); this.lampFlags = [];
+		world.railHit = ( c, cp, vel ) => this.rails.hit( c, cp, vel );
 		for ( const id in DATA ) this.plan( id, DATA[ id ] );
 		// crash barriers along the main roads outside town (scripts/street/build-rails.py), fetched on their own
 		// and the traffic signs from the map (scripts/street/build-roadsigns.py: give way, stop, roundabout entries)
-		for ( const f of [ './roadrails.json', './roadsigns.json' ] ) fetch( f ).then( r => r.ok ? r.json() : null ).then( d => { if ( d ) for ( const id in d ) this.plan( id, d[ id ] ); } ).catch( () => {} );
+		// and the street furniture of scripts/street/build-streetkit.py: bollards, parking barriers, island posts, OSM's guard
+		// rails, flags on the street lamps
+		for ( const f of [ './roadrails.json', './roadsigns.json', './streetkit.json' ] ) fetch( f ).then( r => r.ok ? r.json() : null ).then( d => { if ( d ) for ( const id in d ) this.plan( id, d[ id ] ); } ).catch( () => {} );
 		this.hook();
 
 	}
@@ -85,7 +91,7 @@ export class Raceway {
 		}
 
 		for ( const v of R.chev || [] ) put( 'chev', v[ 0 ], v[ 1 ], v );
-		for ( const v of R.tsign || [] ) put( 'tsign', v[ 0 ], v[ 1 ], v );
+		for ( const key of [ 'tsign', 'bol', 'lgate', 'isl', 'lflag' ] ) for ( const v of R[ key ] || [] ) put( key, v[ 0 ], v[ 1 ], v );
 		for ( const key of [ 'boards', 'brake', 'posts', 'flags', 'grid', 'tents', 'cars', 'lorries', 'stands' ] ) for ( const v of R[ key ] || [] ) put( key, v[ 0 ], v[ 1 ], v );
 		for ( const p of R.pads || [] ) put( 'pads', p[ 0 ][ 0 ], p[ 0 ][ 1 ], p );
 		if ( R.gantry ) put( 'gantry', R.gantry[ 0 ], R.gantry[ 1 ], R.gantry ); if ( R.line ) put( 'line', R.line[ 0 ], R.line[ 1 ], R.line );
@@ -119,11 +125,17 @@ export class Raceway {
 	// a post of something a car knocks flat
 	soft( x, z, y, h, r, it ) { const k = Math.floor( x / 16 ) + ',' + Math.floor( z / 16 ); let c = this.cells.get( k ); if ( ! c ) this.cells.set( k, c = [] ); c.push( { type: - 1, solid: false, x, z, y, h, r, fallen: false, item: it, fell( dx, dz ) { fall( it, dx, dz ); } } ); }
 
-	ground( x, z ) { const W = this.world; return W.ground( x, z, W.height( x, z ) + 3 ); }
+	// over water a thing stands on the bridge (Kloostrimetsa's tape posts stood in the Pirita river under the bridge)
+	ground( x, z ) { const W = this.world, h = W.height( x, z ); return W.ground( x, z, W.heightRaw( x, z ) < - 0.35 ? h + 20 : h + 3 ); }
 
 	update( dt, x, z ) {
 
-		tickFlags( dt );
+		tickFlags( dt ); this.rails.flush();
+		// flags whose lamps were not built yet: try again about once a second
+		this.flagT = ( this.flagT || 0 ) + dt;
+		if ( this.flagT > 1 ) { this.flagT = 0; for ( const c of this.clusters ) if ( c.flagWait && c.group && c.group.visible ) this.lampFlagsTry( c ); }
+		// a flag goes down with the lamp it hangs on
+		for ( let i = this.lampFlags.length - 1; i >= 0; i -- ) { const f = this.lampFlags[ i ]; if ( f.lamp.fallen ) { fall( f.it, f.dx, f.dz ); this.lampFlags.splice( i, 1 ); } }
 		let next = null, nd = BUILD_R;
 		for ( const c of this.clusters ) {
 
@@ -185,6 +197,16 @@ export class Raceway {
 				x.beginPath(); x.arc( 64, 320, 60, 0, Math.PI * 2 ); x.fillStyle = '#f6f6f2'; x.fill(); x.beginPath(); x.arc( 64, 320, 56, 0, Math.PI * 2 ); x.fillStyle = '#1f5fbf'; x.fill();
 				x.strokeStyle = '#f6f6f2'; x.lineWidth = 9; x.fillStyle = '#f6f6f2';
 				for ( let k = 0; k < 3; k ++ ) { const a0 = k * 2.094 - 1.9, a1 = a0 + 1.35; x.beginPath(); x.arc( 64, 320, 30, a0, a1 ); x.stroke(); const ex = 64 + Math.cos( a1 ) * 30, ey = 320 + Math.sin( a1 ) * 30, tx = - Math.sin( a1 ), ty = Math.cos( a1 ); x.beginPath(); x.moveTo( ex + tx * 12, ey + ty * 12 ); x.lineTo( ex - ty * 10 - tx * 4, ey + tx * 10 - ty * 4 ); x.lineTo( ex + ty * 10 - tx * 4, ey - tx * 10 - ty * 4 ); x.closePath(); x.fill(); }
+
+			} ), transparent: true, alphaTest: 0.4, side: THREE.DoubleSide } ),
+			rail: new THREE.MeshStandardMaterial( { vertexColors: true, roughness: 0.42, metalness: 0.55, side: THREE.DoubleSide } ),
+			// island post sign 413 (keep right: white arrow down to the right on blue) and the parking barrier's arm stripes
+			isl: new THREE.MeshLambertMaterial( { map: canvasTex( 128, 128, ( x ) => {
+
+				x.clearRect( 0, 0, 128, 128 );
+				x.beginPath(); x.arc( 64, 64, 61, 0, Math.PI * 2 ); x.fillStyle = '#f6f6f2'; x.fill(); x.beginPath(); x.arc( 64, 64, 57, 0, Math.PI * 2 ); x.fillStyle = '#1f5fbf'; x.fill();
+				x.save(); x.translate( 64, 64 ); x.rotate( - Math.PI / 4 ); x.fillStyle = '#f6f6f2';
+				x.fillRect( - 9, - 34, 18, 46 ); x.beginPath(); x.moveTo( - 26, 10 ); x.lineTo( 26, 10 ); x.lineTo( 0, 40 ); x.closePath(); x.fill(); x.restore();
 
 			} ), transparent: true, alphaTest: 0.4, side: THREE.DoubleSide } ),
 			pad: new THREE.MeshLambertMaterial( { map: canvasTex( 256, 256, ( x, s ) => { x.fillStyle = '#8f8a7d'; x.fillRect( 0, 0, s, s ); for ( let i = 0; i < 9000; i ++ ) { const v = ( Math.random() - 0.5 ) * 70; x.fillStyle = v > 0 ? `rgba(255,255,255,${ v / 255 })` : `rgba(0,0,0,${ - v / 255 })`; const r = Math.random() * 2.4 + 0.6; x.fillRect( Math.random() * s, Math.random() * s, r, r ); } }, true ), polygonOffset: true, polygonOffsetFactor: - 1, polygonOffsetUnits: - 4 } ),
@@ -270,18 +292,8 @@ export class Raceway {
 		await idle();
 
 		// ---- forest stage: crash barrier, tape on posts, curve chevrons, pads round the trees by the road ----
-		// galvanised W-beam on posts every 2 m, solid (a car slides along it)
-		for ( const l of I.rails || [] ) for ( let i = 0; i + 3 < l.length; i += 2 ) {
-
-			const ax = l[ i ], az = l[ i + 1 ], bx = l[ i + 2 ], bz = l[ i + 3 ], ya = this.ground( ax, az ), yb = this.ground( bx, bz ), d = Math.hypot( bx - ax, bz - az );
-			if ( d < 0.05 ) continue;
-			const yaw = Math.atan2( bx - ax, bz - az ), mx = ( ax + bx ) / 2, mz = ( az + bz ) / 2, my = ( ya + yb ) / 2;
-			const beam = box( 0.06, 0.31, d + 0.04, 0, 0, 0, 0xb6bbc1 ); beam.rotateX( Math.atan2( ya - yb, d ) ); beam.rotateY( yaw ); beam.translate( mx, my + 0.6, mz ); solid.push( beam );
-			solid.push( box( 0.12, 0.75, 0.1, ax, ya + 0.37, az, 0x8d9197 ) ); if ( i + 4 >= l.length ) solid.push( box( 0.12, 0.75, 0.1, bx, yb + 0.37, bz, 0x8d9197 ) );
-			const m = Math.max( 1, Math.ceil( d ) );
-			for ( let q = 0; q <= m; q ++ ) this.post( ax + ( bx - ax ) * q / m, az + ( bz - az ) * q / m, ya, 0.8, 0.12 );
-
-		}
+		// galvanised W-beam on posts every 2 m that dents where a car hits it and takes the speed off (src/guardrail.js)
+		if ( I.rails && I.rails.length ) { const m = this.rails.build( I.rails, ( x, z ) => this.ground( x, z ), M.rail ); if ( m ) c.group.add( m ); }
 
 		// red and white plastic tape between thin posts: each post is knocked flat on its own and takes the tape after it down
 		for ( const l of I.tape || [] ) {
@@ -336,6 +348,7 @@ export class Raceway {
 		}
 
 		{ const m = ts.mesh( M.tsign ); if ( m ) { m.userData.sh = 1; c.group.add( m ); } }
+		this.furniture( c, I, soft, M );
 		if ( c.R.style === 'forest' ) this.treePads( c, solid );
 		await idle();
 
@@ -476,6 +489,95 @@ export class Raceway {
 		this.cars( c ); // on their own: the next piece of the circuit does not wait for car models
 
 	}
+
+	// ---- street furniture (scripts/street/build-streetkit.py): all of it goes down when a car drives into it ----
+	furniture( c, I, soft, M ) {
+
+		// on or under a bridge deck it is not clear which level a post stands on: leave those out
+		const W = this.world, decked = ( x, z ) => { const h = W.height( x, z ); return W.ground( x, z, h + 15 ) > h + 2; };
+		if ( I.bol ) I.bol = I.bol.filter( v => ! decked( v[ 0 ], v[ 1 ] ) );
+		if ( I.isl ) I.isl = I.isl.filter( v => ! decked( v[ 0 ], v[ 1 ] ) );
+		if ( I.lgate ) I.lgate = I.lgate.filter( v => ! decked( v[ 0 ], v[ 1 ] ) );
+
+		// bollards: a dark steel post with two reflective bands; concrete blocks; flower planters
+		for ( const v of I.bol || [] ) {
+
+			const [ x, z, k ] = v, y = this.ground( x, z ), it = item( x, y, z );
+			if ( k === 0 ) {
+
+				const g = new THREE.CylinderGeometry( 0.065, 0.075, 0.95, 8 ).toNonIndexed(); g.translate( x, y + 0.475, z ); soft.add( paint( g, 0x2a2d30 ), it );
+				for ( const h of [ 0.7, 0.84 ] ) { const b = new THREE.CylinderGeometry( 0.078, 0.078, 0.06, 8 ).toNonIndexed(); b.translate( x, y + h, z ); soft.add( paint( b, 0xe9e9e4 ), it ); }
+				this.soft( x, z, y, 0.95, 0.08, it );
+
+			} else if ( k === 1 ) {
+
+				const ry = hash( x, z ) * Math.PI;
+				soft.add( box( 1.2, 0.6, 0.6, x, y + 0.3, z, 0xa7a49d, ry ), it );
+				this.soft( x, z, y, 0.6, 0.2, it ); this.loss( x, z, 0.1 );
+
+			} else {
+
+				const g = new THREE.CylinderGeometry( 0.42, 0.36, 0.55, 10 ).toNonIndexed(); g.translate( x, y + 0.27, z ); soft.add( paint( g, 0x8a8278 ), it );
+				const s2 = new THREE.SphereGeometry( 0.4, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2 ).toNonIndexed(); s2.scale( 1, 0.6, 1 ); s2.translate( x, y + 0.55, z ); soft.add( paint( s2, 0x3f7a35 ), it );
+				this.soft( x, z, y, 0.9, 0.24, it ); this.loss( x, z, 0.08 );
+
+			}
+
+		}
+
+		// parking barriers: a grey post with the motor box, a red and white arm across the way; the arm snaps down when hit
+		for ( const v of I.lgate || [] ) {
+
+			const [ x, z, yaw, len ] = v, y = this.ground( x, z ), it = item( x, y, z ), fx = Math.sin( yaw ), fz = Math.cos( yaw );
+			soft.add( box( 0.3, 1.0, 0.3, x, y + 0.5, z, 0xc9ccd0, yaw ), it );
+			const n = Math.max( 2, Math.round( len / 0.5 ) );
+			for ( let q = 0; q < n; q ++ ) { const a = 0.2 + ( q + 0.5 ) * ( len - 0.2 ) / n; soft.add( box( 0.06, 0.07, ( len - 0.2 ) / n + 0.002, x + fx * a, y + 0.95, z + fz * a, q % 2 ? 0xf3f3ef : 0xd8281e, yaw ), it ); }
+			for ( let a = 0.8; a < len; a += 0.7 ) this.soft( x + fx * a, z + fz * a, y + 0.3, 0.8, 0.05, it );
+			this.soft( x, z, y, 1.0, 0.18, it );
+
+		}
+
+		// keep-right posts on island noses: a grey post, the blue disc (413) facing the traffic, a yellow-black reflector
+		const sg = new Batch();
+		for ( const v of I.isl || [] ) {
+
+			const [ x, z, yaw ] = v, y = this.ground( x, z ), it = item( x, y, z ), fx = Math.sin( yaw ), fz = Math.cos( yaw );
+			soft.add( box( 0.06, 1.9, 0.06, x, y + 0.95, z, 0x9a9da2 ), it );
+			soft.add( box( 0.2, 0.42, 0.05, x + fx * 0.04, y + 0.55, z + fz * 0.04, 0xf2c200, yaw ), it );
+			for ( let q = 0; q < 3; q ++ ) soft.add( box( 0.205, 0.05, 0.052, x + fx * 0.04, y + 0.41 + q * 0.13, z + fz * 0.04, 0x16181c, yaw ), it );
+			const f = new THREE.PlaneGeometry( 0.6, 0.6 ); f.rotateY( yaw ); f.translate( x + fx * 0.05, y + 1.55, z + fz * 0.05 ); sg.add( f, it );
+			this.soft( x, z, y, 1.9, 0.08, it );
+
+		}
+
+		{ const m = sg.mesh( M.isl ); if ( m ) { m.userData.sh = 1; c.group.add( m ); } }
+
+		// flags on the street lamps: a holder from the pole at 4.5 m pointing over the road, the cloth hanging from it.
+		// The lamps are the streets' own (roads.js props): a flag waits until its lamp has been built (`lampFlagsTry`)
+		if ( I.lflag && I.lflag.length ) { c.flagWait = I.lflag.slice(); c.flagTries = 0; this.lampFlagsTry( c ); }
+
+	}
+
+	lampFlagsTry( c ) {
+
+		const W = this.world, list = [], rest = [];
+		for ( const v of c.flagWait ) {
+
+			const [ x, z, yaw, code ] = v;
+			let lamp = null, d = 1.2;
+			for ( const p of W.treesNear( x, z, 1.2 ) ) if ( p.type === 1 && ! p.fallen ) { const e = Math.hypot( p.x - x, p.z - z ); if ( e < d ) { d = e; lamp = p; } }
+			if ( lamp ) list.push( { x: lamp.x, z: lamp.z, y: lamp.y, yaw, code, lamp } ); else rest.push( v );
+
+		}
+
+		c.flagWait = rest.length && ++ c.flagTries < 40 ? rest : null;
+		const fg = buildLampFlags( list );
+		if ( fg ) { c.group.add( fg.group ); fg.items.forEach( ( it, k ) => this.lampFlags.push( { it, lamp: list[ k ].lamp, dx: Math.sin( list[ k ].yaw ), dz: Math.cos( list[ k ].yaw ) } ) ); }
+
+	}
+
+	// how much of its speed a car loses knocking the post at ( x, z ) down (src/vehicle.js `tr.loss`)
+	loss( x, z, v ) { const L = this.cells.get( Math.floor( x / 16 ) + ',' + Math.floor( z / 16 ) ); if ( L && L.length ) L[ L.length - 1 ].loss = v; }
 
 	// foam pads round the trees standing within 7.5 m of a forest stage's racing line (red and white, 2 m high), solid like the tree
 	treePads( c, solid ) {
