@@ -2721,7 +2721,7 @@ const audio = {
 		if ( this.voice ) this.voiceSet( rpm, throttle, mute );
 		if ( this.skid ) {
 
-			const sk = Math.min( 0.28, slide * Math.min( 1, speed / 5 ) * 0.3 ) * mute, on = sk > 0.04;
+			const hard = surf === 1 || surf === 2 || surf === 4, sk = hard ? Math.min( 0.28, slide * Math.min( 1, speed / 5 ) * 0.3 ) * mute : 0, on = sk > 0.04;
 			if ( on && ! this.skidOn ) {
 
 				// a new slide: another squeal recording, from another place in it

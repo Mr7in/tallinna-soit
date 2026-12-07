@@ -45,17 +45,23 @@ The models in public/models were prepared with scripts/models/build-cars.mjs, bu
 (baked transforms, real-wheelbase scale, simplified meshes, webp textures, meshopt compression).
 <!-- sounds:start (written by scripts/audio/pack.py) -->
 - Sound effects and engines found through Openverse (https://openverse.org), Freesound and Wikimedia Commons:
+  - "Audi 100 - engine and exhaust sound (YouTube XTDJIycl6R0)" by marqsNL (YouTube) (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Audi_100_-_engine_and_exhaust_sound_(YouTube_XTDJIycl6R0).opus
   - "Toyota WRC Celica ST185 GT-Four (1992)" by Edvvc (CC BY-SA 3.0), https://commons.wikimedia.org/wiki/File:Toyota_WRC_Celica_ST185_GT-Four_(1992).ogg
   - "Toyota WRC Celica ST205 GT-Four (1995)" by Edvvc (CC BY-SA 3.0), https://commons.wikimedia.org/wiki/File:Toyota_WRC_Celica_ST205_GT-Four_(1995).ogg
   - "Ferrari F40 - engine and exhaust sound (YouTube yfF5gtwxBzY)" by Car Trends (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Ferrari_F40_-_engine_and_exhaust_sound_%28YouTube_yfF5gtwxBzY%29.opus
+  - "Ford Fiesta Rally3 Jyväskylän Talviralli 2023 Kuohu" by Antti Leppänen (CC BY 4.0), https://commons.wikimedia.org/wiki/File:Ford_Fiesta_Rally3_Jyv%C3%A4skyl%C3%A4n_Talviralli_2023_Kuohu.opus
+  - "Ford Fiesta Rally4 Jyväskylän Talviralli 2023 Kuohu" by Antti Leppänen (CC BY 4.0), https://commons.wikimedia.org/wiki/File:Ford_Fiesta_Rally4_Jyv%C3%A4skyl%C3%A4n_Talviralli_2023_Kuohu.opus
   - "Lancia Delta Integrale - engine and exhaust sound (YouTube 0qq7MZ00ipI)" by Grzegorz Kalinecki (YouTube) (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Lancia_Delta_Integrale_-_engine_and_exhaust_sound_(YouTube_0qq7MZ00ipI).opus
   - "Lancia Delta Integrale - engine and exhaust sound (YouTube sZjyzjk3m9E)" by Lancia Thema Semiz (YouTube) (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Lancia_Delta_Integrale_-_engine_and_exhaust_sound_(YouTube_sZjyzjk3m9E).opus
   - "Mercedes-Benz 190E - engine and exhaust sound (YouTube hqtXFWBBU64)" by Luciano's Classics (YouTube) (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Mercedes-Benz_190E_-_engine_and_exhaust_sound_(YouTube_hqtXFWBBU64).webm
+  - "Peugeot 208 Rally4 Jyväskylän Talviralli 2023 Kuohu" by Antti Leppänen (CC BY 4.0), https://commons.wikimedia.org/wiki/File:Peugeot_208_Rally4_Jyv%C3%A4skyl%C3%A4n_Talviralli_2023_Kuohu.opus
   - "Peugeot 406 Turbo (turbocharged, HKS blow-off valve) - engine and exhaust sound (YouTube kx0Tvu4 K04)" by nick7100 (YouTube) (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Peugeot_406_Turbo_(turbocharged,_HKS_blow-off_valve)_-_engine_and_exhaust_sound_(YouTube_kx0Tvu4_K04).opus
   - "Audi Sport Quattro S1 (1985)" by Edvvc (CC BY-SA 3.0), https://commons.wikimedia.org/wiki/File:Audi_Sport_Quattro_S1_(1985).ogg
   - "Slovenija - Hill climb car race - Gorjanci - Audi quattro S1 - 22.6.2014 (audio)" by Jan Šefran (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Slovenija_-_Hill_climb_car_race_-_Gorjanci_-_Audi_quattro_S1_-_22.6.2014.webm
   - "Ford Sierra - engine and exhaust sound (YouTube AB1nUdTS4JA)" by LordTheodore04 (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Ford_Sierra_-_engine_and_exhaust_sound_%28YouTube_AB1nUdTS4JA%29.opus
   - "Ford Sierra RS Cosworth (tuned, about 600 hp) - engine and exhaust sound (YouTube 7e3q50wwmNE)" by hggi.car (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Ford_Sierra_RS_Cosworth_%28tuned%2C_about_600_hp%29_-_engine_and_exhaust_sound_%28YouTube_7e3q50wwmNE%29.opus
+  - "Skoda Fabia R5 Jyväskylän Talviralli 2023 Kuohu" by Antti Leppänen (CC BY 4.0), https://commons.wikimedia.org/wiki/File:Skoda_Fabia_R5_Jyv%C3%A4skyl%C3%A4n_Talviralli_2023_Kuohu.opus
+  - "Volkswagen Golf GTI - engine and exhaust sound (YouTube NrA1GgbjFRg)" by 9000 Giri • Elaborazioni Auto Sportive (YouTube) (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Volkswagen_Golf_GTI_-_engine_and_exhaust_sound_(YouTube_NrA1GgbjFRg).opus
   - "Evans & Scott test before WRC Croatia 2024 (Toyota GR Yaris Rally1)" by komiknm (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Evans_%26_Scott_test_before_WRC_Croatia_2024.webm
   - "Ogier & Landais test before WRC Croatia 2024 (Toyota GR Yaris Rally1)" by komiknm (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Ogier_%26_Landais_test_before_WRC_Croatia_2024.webm
   - "Nissan 300ZX - engine and exhaust sound (YouTube L7KHDXrBl08)" by Bruh DoIt (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Nissan_300ZX_-_engine_and_exhaust_sound_%28YouTube_L7KHDXrBl08%29.opus
@@ -66,21 +72,17 @@ The models in public/models were prepared with scripts/models/build-cars.mjs, bu
   - "Plastic Hit 2.wav" by bellick (Creative Commons 0 1.0), https://freesound.org/s/151466/
   - "Clank Car Crash Collision" by qubodup (Creative Commons 0), https://freesound.org/people/qubodup/sounds/151624/
   - "audiwhistle.mp3" by fredless (Creative Commons 0 1.0), https://freesound.org/s/181165/
-  - "20050821.engine.VWGolf.mp3" by dobroide (Attribution), https://freesound.org/people/dobroide/sounds/18592/
   - "Interior Rally Racing Car.wav" by efksound (Attribution), https://freesound.org/people/efksound/sounds/193679/
   - "breaking_glass1.wav" by reg7783 (Creative Commons 0 1.0), https://freesound.org/s/204185/
   - "Car Crash" by squareal (Creative Commons 0), https://freesound.org/people/squareal/sounds/237375/
   - "Tires on Gravel Road 1" by OBXJohn (Creative Commons 0), https://freesound.org/people/OBXJohn/sounds/251661/
   - "Seagull single call" by steaq (Creative Commons 0 1.0), https://freesound.org/s/263786/
-  - "VW Golf GTI Pull Away (Zoom H2n M&S).wav" by EverydaySounds (Creative Commons 0), https://freesound.org/people/EverydaySounds/sounds/268623/
-  - "VW Golf GTI Drive By (Zoom H2n M&S).wav" by EverydaySounds (Creative Commons 0), https://freesound.org/people/EverydaySounds/sounds/268626/
   - "Diesel V8 Engine Start.wav" by vanishing_points (Attribution NonCommercial), https://freesound.org/people/vanishing_points/sounds/276477/
-  - "Rally Car Idle Loop 14.wav" by Debsound (Attribution NonCommercial), https://freesound.org/people/Debsound/sounds/278188/
   - "Fast Collision" by qubodup (Creative Commons 0 1.0), https://freesound.org/s/332056/
   - "Collision" by qubodup (Creative Commons 0 1.0), https://freesound.org/s/332058/
   - "idle_mitsubishi_lancer_exhaust_rear_side.wav" by gladkiy (Creative Commons 0), https://freesound.org/people/gladkiy/sounds/332387/
   - "Metal Pole Hit" by Ev-Dawg (Creative Commons 0 1.0), https://freesound.org/s/336000/
-  - "Rally Car Pulls away comes back.wav" by luminadii (Attribution), https://freesound.org/people/luminadii/sounds/336797/
+  - "Rally Car Pulls away comes back.wav" by luminadii (Attribution 4.0), https://freesound.org/s/336797/
   - "backfiring vehicle right–left" by nsstudios (Creative Commons 0 1.0), https://freesound.org/s/351739/
   - "Glass breaking_northern87" by northern87 (Creative Commons 0 1.0), https://freesound.org/s/369987/
   - "Birds in a forest.wav" by Tumbleweed3288 (Creative Commons 0 1.0), https://freesound.org/s/381543/
@@ -101,7 +103,7 @@ The models in public/models were prepared with scripts/models/build-cars.mjs, bu
   - "Seagulls_short.wav" by Lydmakeren (Creative Commons 0 1.0), https://freesound.org/s/510917/
   - "Foley_Elements_Wood_Breaking-Ply_StereoSP_192000.wav" by Sonicquinn (Creative Commons 0 1.0), https://freesound.org/s/518791/
   - "Hitting metal pole" by colorsCrimsonTears (Creative Commons 0 1.0), https://freesound.org/s/531378/
-  - "Rally_Bohemia_V2_Sportcar_Passby_Opel_Ascona_A_Distant.wav" by eklensounds (Creative Commons 0), https://freesound.org/people/eklensounds/sounds/536281/
+  - "Rally_Bohemia_V2_Sportcar_Passby_Opel_Ascona_A_Distant.wav" by eklensounds (Creative Commons 0 1.0), https://freesound.org/s/536281/
   - "KartCross race - Alto do Roçario.m4a" by lmartins (BY 4.0), https://freesound.org/people/lmartins/sounds/543985
   - "Water Puddle Splash" by cookies+policy (Creative Commons 0 1.0), https://freesound.org/s/563021/
   - "Porsche 911 GT3 Cup Car Engine Ticking Over" by FritzSounds (Attribution NonCommercial), https://freesound.org/people/FritzSounds/sounds/570258/

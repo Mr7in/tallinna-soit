@@ -458,18 +458,18 @@
  "freesound:336797": {
   "title": "Rally Car Pulls away comes back.wav",
   "creator": "luminadii",
-  "license": "Attribution",
+  "license": "Attribution 4.0",
   "url": "https://cdn.freesound.org/previews/336/336797_4040987-hq.mp3",
-  "page": "https://freesound.org/people/luminadii/sounds/336797/",
-  "via": "Openverse (Freesound)"
+  "page": "https://freesound.org/s/336797/",
+  "via": "Freesound"
  },
  "freesound:536281": {
   "title": "Rally_Bohemia_V2_Sportcar_Passby_Opel_Ascona_A_Distant.wav",
   "creator": "eklensounds",
-  "license": "Creative Commons 0",
+  "license": "Creative Commons 0 1.0",
   "url": "https://cdn.freesound.org/previews/536/536281_11929777-hq.mp3",
-  "page": "https://freesound.org/people/eklensounds/sounds/536281/",
-  "via": "Openverse (Freesound)"
+  "page": "https://freesound.org/s/536281/",
+  "via": "Freesound"
  },
  "commons:mb190e": {
   "title": "Mercedes-Benz 190E - engine and exhaust sound (YouTube hqtXFWBBU64)",
@@ -1045,6 +1045,78 @@
   "license": "CC BY 3.0",
   "url": "https://upload.wikimedia.org/wikipedia/commons/d/d3/Renault_5_Turbo_2_-_engine_and_exhaust_sound_%28YouTube_9yqNZjwGvCo%29.opus",
   "page": "https://commons.wikimedia.org/wiki/File:Renault_5_Turbo_2_-_engine_and_exhaust_sound_(YouTube_9yqNZjwGvCo).opus",
+  "via": "Wikimedia Commons"
+ },
+ "commons:bmw-m5-e39-a": {
+  "title": "BMW M5 E39 - engine and exhaust sound (YouTube Qc3mPzkAnuc)",
+  "creator": "AfricaAuddyTech (YouTube)",
+  "license": "CC BY 3.0",
+  "url": "https://upload.wikimedia.org/wikipedia/commons/2/23/BMW_M5_E39_-_engine_and_exhaust_sound_%28YouTube_Qc3mPzkAnuc%29.opus",
+  "page": "https://commons.wikimedia.org/wiki/File:BMW_M5_E39_-_engine_and_exhaust_sound_(YouTube_Qc3mPzkAnuc).opus",
+  "via": "Wikimedia Commons"
+ },
+ "commons:bmw-m5-e39-b": {
+  "title": "BMW M5 E39 - engine and exhaust sound (YouTube tcyqi7VrwOs)",
+  "creator": "cz125cz125 (YouTube)",
+  "license": "CC BY 3.0",
+  "url": "https://upload.wikimedia.org/wikipedia/commons/4/40/BMW_M5_E39_-_engine_and_exhaust_sound_%28YouTube_tcyqi7VrwOs%29.opus",
+  "page": "https://commons.wikimedia.org/wiki/File:BMW_M5_E39_-_engine_and_exhaust_sound_(YouTube_tcyqi7VrwOs).opus",
+  "via": "Wikimedia Commons"
+ },
+ "commons:fiesta-wrc": {
+  "title": "Ford Fiesta RS WRC Jyväskylän Talviralli 2023 Kuohu",
+  "creator": "Antti Leppänen",
+  "license": "CC BY 4.0",
+  "url": "https://upload.wikimedia.org/wikipedia/commons/1/11/Ford_Fiesta_RS_WRC_Jyv%C3%A4skyl%C3%A4n_Talviralli_2023_Kuohu.opus",
+  "page": "https://commons.wikimedia.org/wiki/File:Ford_Fiesta_RS_WRC_Jyv%C3%A4skyl%C3%A4n_Talviralli_2023_Kuohu.opus",
+  "via": "Wikimedia Commons"
+ },
+ "commons:fiesta-rally3": {
+  "title": "Ford Fiesta Rally3 Jyväskylän Talviralli 2023 Kuohu",
+  "creator": "Antti Leppänen",
+  "license": "CC BY 4.0",
+  "url": "https://upload.wikimedia.org/wikipedia/commons/4/48/Ford_Fiesta_Rally3_Jyv%C3%A4skyl%C3%A4n_Talviralli_2023_Kuohu.opus",
+  "page": "https://commons.wikimedia.org/wiki/File:Ford_Fiesta_Rally3_Jyv%C3%A4skyl%C3%A4n_Talviralli_2023_Kuohu.opus",
+  "via": "Wikimedia Commons"
+ },
+ "commons:fiesta-rally4": {
+  "title": "Ford Fiesta Rally4 Jyväskylän Talviralli 2023 Kuohu",
+  "creator": "Antti Leppänen",
+  "license": "CC BY 4.0",
+  "url": "https://upload.wikimedia.org/wikipedia/commons/b/b6/Ford_Fiesta_Rally4_Jyv%C3%A4skyl%C3%A4n_Talviralli_2023_Kuohu.opus",
+  "page": "https://commons.wikimedia.org/wiki/File:Ford_Fiesta_Rally4_Jyv%C3%A4skyl%C3%A4n_Talviralli_2023_Kuohu.opus",
+  "via": "Wikimedia Commons"
+ },
+ "commons:peugeot-208-rally4": {
+  "title": "Peugeot 208 Rally4 Jyväskylän Talviralli 2023 Kuohu",
+  "creator": "Antti Leppänen",
+  "license": "CC BY 4.0",
+  "url": "https://upload.wikimedia.org/wikipedia/commons/d/da/Peugeot_208_Rally4_Jyv%C3%A4skyl%C3%A4n_Talviralli_2023_Kuohu.opus",
+  "page": "https://commons.wikimedia.org/wiki/File:Peugeot_208_Rally4_Jyv%C3%A4skyl%C3%A4n_Talviralli_2023_Kuohu.opus",
+  "via": "Wikimedia Commons"
+ },
+ "commons:skoda-fabia-r5": {
+  "title": "Skoda Fabia R5 Jyväskylän Talviralli 2023 Kuohu",
+  "creator": "Antti Leppänen",
+  "license": "CC BY 4.0",
+  "url": "https://upload.wikimedia.org/wikipedia/commons/8/88/Skoda_Fabia_R5_Jyv%C3%A4skyl%C3%A4n_Talviralli_2023_Kuohu.opus",
+  "page": "https://commons.wikimedia.org/wiki/File:Skoda_Fabia_R5_Jyv%C3%A4skyl%C3%A4n_Talviralli_2023_Kuohu.opus",
+  "via": "Wikimedia Commons"
+ },
+ "commons:audi-100": {
+  "title": "Audi 100 - engine and exhaust sound (YouTube XTDJIycl6R0)",
+  "creator": "marqsNL (YouTube)",
+  "license": "CC BY 3.0",
+  "url": "https://upload.wikimedia.org/wikipedia/commons/f/f6/Audi_100_-_engine_and_exhaust_sound_%28YouTube_XTDJIycl6R0%29.opus",
+  "page": "https://commons.wikimedia.org/wiki/File:Audi_100_-_engine_and_exhaust_sound_(YouTube_XTDJIycl6R0).opus",
+  "via": "Wikimedia Commons"
+ },
+ "commons:vw-golf-gti": {
+  "title": "Volkswagen Golf GTI - engine and exhaust sound (YouTube NrA1GgbjFRg)",
+  "creator": "9000 Giri • Elaborazioni Auto Sportive (YouTube)",
+  "license": "CC BY 3.0",
+  "url": "https://upload.wikimedia.org/wikipedia/commons/8/8f/Volkswagen_Golf_GTI_-_engine_and_exhaust_sound_%28YouTube_NrA1GgbjFRg%29.opus",
+  "page": "https://commons.wikimedia.org/wiki/File:Volkswagen_Golf_GTI_-_engine_and_exhaust_sound_(YouTube_NrA1GgbjFRg).opus",
   "via": "Wikimedia Commons"
  }
 }
