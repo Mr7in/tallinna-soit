@@ -73,7 +73,7 @@ export const AM = {
 	slipA: 5, slipK: 0.3, slideMu: 0.94, spinKeep: 0.45, spinWide: 1.5,
 	powerLoss: 0.16, // rear side grip given up on full throttle by driven rear tyres (power oversteer; half on four-wheel drive)
 	handGrip: 0.25, handTorque: 0.35,
-	capA: 0.8, capK: 30, rateD: 0.12, carry: 0.35, carryMax: 5, push: 2.2,
+	capA: 0.72, capK: 30, rateD: 0.12, carry: 0.35, carryMax: 5, push: 3.2,
 	straight: 3, // rad/s2 per rad: with the stick let go the slide winds itself back (the car can always be got straight)
 	steerYaw: 1.4, // rad/s2 of yaw the stick gives in a slide (steers the angle)
 };
@@ -226,7 +226,7 @@ export function driveStep( sim, J, dt, inp ) {
 	// A tyre spinning far past its peak has almost no side grip left, so with the throttle held flat (a key is all or
 	// nothing) the tail stayed out for good and the car could not be driven straight. So how much spin is allowed follows
 	// what the driver asks for: steering held = a power slide, steering let go = the tyres bite again and the car straightens.
-	const ask = Math.max( Math.abs( inp.steer ), v.handT );
+	const ask = Math.max( Math.abs( inp.steer ), v.handT, ARC && inp.analog !== false ? v.drift : 0 ); // arcade: a slide that is on stays on
 	k.ask += clamp( ask - k.ask, - dt / 0.35, dt / 0.12 );
 	const spinAt = ( DM.spinCalm + ( DM.spin - DM.spinCalm ) * k.ask ) * Math.min( ...driven.map( i => W[ i ].mu || 1 ) ); // earlier on a slippery surface
 	const tcT = v.gear > 0 && AS.tc && spin > tcAt ? clamp( 1 - ( spin - tcAt ) * 6, 0.15, 1 )
@@ -252,13 +252,15 @@ export function driveStep( sim, J, dt, inp ) {
 		// for as long as the throttle was down (keyboard: it could not be driven straight again). Not in plain cornering
 		// (the first 2 degrees of body slip are left alone), and less the more steering the driver holds.
 		const beta = vF > 3 ? Math.atan2( vL, vF ) : 0;
-		delta += ( 1 - Math.abs( s ) ) * Math.sign( beta ) * Math.max( 0, Math.abs( beta ) - 0.035 ) * clamp( ( vF - 4 ) / 5, 0, 1 );
+		// The arcade model has none of it (Martin, 7 Dec 2026: the wheel turned against him by itself in a power slide; he
+		// wants full control): there the front wheels point where the stick says.
+		if ( ! ARC ) delta += ( 1 - Math.abs( s ) ) * Math.sign( beta ) * Math.max( 0, Math.abs( beta ) - 0.035 ) * clamp( ( vF - 4 ) / 5, 0, 1 );
 		// the slip-angle limit: the wheels never turn much past what the front tyres can use, either side of where the
 		// axle is going. In a slide that is the counter-steer: stick centred, the wheels follow the road by themselves.
 		const fz = ( W[ 0 ].Fz + W[ 1 ].Fz ) / 2 || spec.mass * 9.81 * P.front / 2;
 		const peak = ( DM.slipA + DM.slipK * fz / 1000 ) * Math.PI / 180;
 		const win = ARC ? peak * AM.win + AM.winAdd : peak * 1.5 + ( AS.steer ? 0.03 : 0.07 );
-		const kk = clamp( ( vF - 4 ) / 5, 0, 1 );
+		const kk = ARC ? 0 : clamp( ( vF - 4 ) / 5, 0, 1 ); // arcade: no slip-angle limit, the driver counter-steers himself
 		if ( kk > 0 ) delta += ( clamp( delta, thF - win, thF + win ) - delta ) * kk;
 		delta = clamp( delta, - sim.lock, sim.lock );
 		const rate = 2.6 + ( Math.abs( delta ) < Math.abs( v.steer ) ? 1.6 : 0 ); // rad/s, back to the middle faster
@@ -520,7 +522,10 @@ export function driveStep( sim, J, dt, inp ) {
 		let T = - Iy0( v ) * AM.rateD * v.slideRate * act;
 		const st = clamp( inp.steer, - 1, 1 );
 		T += Iy0( v ) * AM.steerYaw * st * act * ( 0.4 + 0.6 * fwdIn ) * clamp( 1 - a / 1.2, 0, 1 );
-		T -= Iy0( v ) * AM.straight * sig * ( 1 - Math.abs( st ) ) ** 2 * act;
+		T -= Iy0( v ) * AM.straight * sig * ( 1 - Math.abs( st ) ) ** 2 * ( inp.analog === false ? 1 : 1 - fwdIn ) * act;
+		// stick or touch slider: only off the throttle, on it the slide holds (Martin, 7 Dec 2026: let go of the handbrake and
+		// press the throttle, the car must stay in the power slide). Keys are all-or-nothing, the throttle is always flat:
+		// there the slide still winds back with the key let go, or the car could not be got straight (5 Dec 2026).
 		if ( a > AM.capA ) T -= Iy0( v ) * AM.capK * ( a - AM.capA ) * Math.sign( sig );
 		sim.tv.Set( up.x * T, up.y * T, up.z * T ); bi.AddTorque( id, sim.tv, J.EActivation_Activate );
 		const kc = AM.carry * ( 0.3 + 0.7 * fwdIn ) * act;

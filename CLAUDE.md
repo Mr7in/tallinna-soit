@@ -24,6 +24,12 @@
   adds a drift layer (`AM` in src/drive.js): slide angle capped near 47 deg, its turn rate damped, the stick steers the angle in a
   slide, with the stick let go the slide winds back, on the throttle the path swings to the nose and the car is pushed along it.
   Leaderboard times stay as they are (Martin). Do not remove either model without asking him.
+- Arcade model, full control (Martin, 7 Dec 2026: after the handbrake, on the throttle, the car straightened instead of staying
+  in a power slide, and the wheel turned against him by itself): the arcade model has NO caster and NO slip-angle window, the
+  front wheels point where the stick says (speed curve only). The drift layer's wind-back (`AM.straight`) acts only off the
+  throttle for the stick / touch slider; for keys (`inp.analog === false`) it stays as before, so a key driver can still get
+  straight. With the stick the wheelspin allowance also stays open while a slide is on (`v.drift` in `ask`). capA 0.72, push 3.2.
+  The simulation model is unchanged. Do not bring the automatic counter-steer back into the arcade model.
 - `node scripts/arcade-test.mjs [cars] [model]` prints drift numbers for both (handbrake entry held at ~30 deg on the throttle, a
   power slide and its recovery, steady cornering g). `MODEL=arcade node scripts/drive-test.mjs` runs the full check on the arcade
   model (it passes); the plain run checks the simulation model.
