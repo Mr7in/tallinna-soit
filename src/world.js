@@ -11,6 +11,7 @@ import { STATION_CUTS } from './fuel-stations.js';
 import { CUTS as LV_CUTS } from './lauluvaljak.js';
 import { CUTS as VV_CUTS } from './vabaduse.js';
 import { chunkBin } from './packs.js';
+import { AO, aoSkirt } from './ao.js';
 const RAISE = 0.045; // raised pavements (src/roads.js RAISE)
 
 // World frame: X = east, Y = up, Z = south (metres, L-EST97 shifted to ORIGIN).
@@ -355,6 +356,7 @@ export class World {
 		this.group = new THREE.Group();
 		scene.add( this.group );
 		this.chunks = new Map();
+		this.ao = true; // the ground band round building walls (aoSkirt); setAO turns it on / off and sets its strength
 		this.patches = new Map();
 		this.grounds = new Map();
 		// Building a chunk (ground mesh, building mesh, trees) is queued and done a few milliseconds a frame, so
@@ -946,6 +948,15 @@ export class World {
 				if ( ! c.alive ) { mesh.geometry.disposeBoundsTree(); mesh.geometry.dispose(); return; }
 				c.bld = mesh;
 				stagger( mesh ); this.group.add( mesh );
+				// the ground band round the walls, once the terrain is in (its height decides where the band lies)
+				jobs[ 0 ].then( () => this.defer( () => {
+
+					if ( ! c.alive || c.ao || ! c.bld ) return;
+					const g = c.bld.geometry;
+					c.ao = aoSkirt( g.attributes.position.array, g.attributes.aBT.array, g.index.array, ( x, z ) => this.height( x, z ) + 0.16 ); // over the streets (+0.065) and raised pavements (+0.11); a lawn lies lower still
+					if ( c.ao ) { c.ao.visible = this.ao; stagger( c.ao ); this.group.add( c.ao ); }
+
+				} ) );
 
 			} ) ).catch( () => {} ) );
 
@@ -1459,6 +1470,15 @@ export class World {
 
 	}
 
+	// grounding band: strength 0 = off (quality.js TIERS `ao`), far = where it has faded out (the fog's far end)
+	setAO( k, far ) {
+
+		AO.k.value = k; AO.far.value = far;
+		this.ao = k > 0;
+		for ( const c of this.chunks.values() ) if ( c.ao ) c.ao.visible = this.ao;
+
+	}
+
 	// (the sharp photo patches around the car are gone with the photos)
 	updatePatches() {}
 
@@ -1469,6 +1489,7 @@ export class World {
 		// out of the scene at once; the memory is handed back through the job queue, a piece a frame
 		if ( c.ground ) this.group.remove( c.ground );
 		if ( c.bld ) this.group.remove( c.bld );
+		if ( c.ao ) { this.group.remove( c.ao ); const g = c.ao.geometry; this.defer( () => g.dispose() ); }
 		this.dropTrees( c );
 		this.defer( () => { if ( c.ground ) c.ground.geometry.dispose(); if ( c.bmat.map && c.bmat.map !== PLACEHOLDER ) c.bmat.map.dispose(); this.disposeLater( c.material ); } );
 		this.defer( () => { if ( c.bld ) { c.bld.geometry.disposeBoundsTree(); c.bld.geometry.dispose(); } this.disposeLater( c.bmat ); } );

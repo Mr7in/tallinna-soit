@@ -4401,6 +4401,7 @@ function applyDetail() {
 	facades.maxTex = q.facTex; // photo facades at full resolution on computers; phones a quarter of the pixels (upload + mipmaps)
 	facades.lite = light;
 	scene.fog.near = q.fog[ 0 ]; scene.fog.far = q.fog[ 1 ];
+	world.setAO( q.ao, Math.min( 420, q.fog[ 1 ] * 0.6 ) );
 	// shadows: none at all on the lowest tier (the shadow pass draws every caster a second time: 0.9 M triangles a frame
 	// around Kristiine), else the tier's map size and reach. The blob under the car stays either way.
 	const on = q.shadow > 0;

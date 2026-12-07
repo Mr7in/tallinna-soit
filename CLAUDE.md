@@ -1127,3 +1127,15 @@
   makes a 43 km drive (vehicle.place every few frames) take four minutes.
 - Left as it is: fuel stations, malls, viaducts, signs and raceway pieces are built once and only hidden when far (about 150 MB
   after 43 km); the Ülemiste car meet is 48 full cars = 2 257 meshes, built in one frame when the car comes within 700 m.
+
+## Grounding band round buildings (7 Dec 2026, night)
+- Martin asked for the next cheap look upgrade that costs neither CPU nor GPU. At noon the shadows are short, so walls looked
+  as if they stood on the street. src/ao.js `aoSkirt`: when a chunk's buildings and terrain are in, every wall foot (an
+  upright wall triangle whose two lower ends are the lowest points the building has there: the feet follow the terrain, a
+  building has no one base height) gets a band on the ground outside the footprint, dark at the wall and fading out over
+  `AO_W` (1.7 m), mitred round corners. Outward = the side whose test point is not inside the building's own feet; a wall
+  shared by two buildings and a wall standing on a roof terrace (foot over 0.9 m above the ground) get none.
+- Drawn after the ground, streets and pavements (renderOrder 5, no depth write, strong polygon offset), lying at
+  terrain + 0.16 (over streets and raised pavements), fading out with distance. One draw call a chunk, about 500 triangles a
+  chunk, under 1 ms a chunk to build on the job queue. Tier knob `ao` (strength: 0.46 Mini without shadows .. 0.38 Täis);
+  `world.setAO( k, far )`, 0 = off.
