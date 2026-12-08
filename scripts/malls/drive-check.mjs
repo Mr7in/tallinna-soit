@@ -81,7 +81,7 @@ for ( const S of M.sites ) {
 	const { mergeGeometries: mg } = await import( 'three/examples/jsm/utils/BufferGeometryUtils.js' );
 	const fake = () => new Proxy( {}, { get: ( t, k ) => k === 'measureText' ? () => ( { width: 10 } ) : k === 'createLinearGradient' ? () => ( { addColorStop() {} } ) : () => {} } );
 	globalThis.document = { createElement: () => ( { width: 1, height: 1, getContext: fake } ) };
-	const Real = new Function( 'THREE', 'DATA', 'mergeGeometries', 'MeshBVH', src + '\nreturn Malls;' )( T3, DATA, mg, MeshBVH );
+	const Real = new Function( 'THREE', 'DATA', 'mergeGeometries', 'MeshBVH', 'stagger', 'nextIdle', src + '\nreturn Malls;' )( T3, DATA, mg, MeshBVH, () => {}, () => Promise.resolve() );
 	// the game's terrain (smoothed), as world.smoothAt
 	const TT = {};
 	const smoothAt = ( x, z ) => {
