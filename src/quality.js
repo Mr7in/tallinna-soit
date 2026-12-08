@@ -18,15 +18,15 @@
 
 export const TIERS = [
 	// 0 Mini: integrated graphics that cannot do more. No shadow pass, plain fences and tree blobs, near fog.
-	{ id: 0, name: 'Mini', ao: 0.46, smoke: 60, lite: true, aa: false, px: 0.9e6, prMax: 1, prMin: 0.5, shadow: 0, shadowExt: 0, world: 2, roads: 1, fog: [ 170, 560 ], fence: 0, propRing: 1, crown: 0, foliage: [ 0, 0 ], parked: true, cityCars: 0, facR: 0, facTex: 512, msaa: 0 },
+	{ id: 0, cards: [ 128, 192 ], shade: 0.5, name: 'Mini', ao: 0.46, smoke: 60, lite: true, aa: false, px: 0.9e6, prMax: 1, prMin: 0.5, shadow: 0, shadowExt: 0, world: 2, roads: 1, fog: [ 170, 560 ], fence: 0, propRing: 1, crown: 0, foliage: [ 0, 0 ], parked: true, cityCars: 0, facR: 0, facTex: 512, msaa: 0 },
 	// 1 Madal: a small shadow map for the car and the houses beside the street
-	{ id: 1, name: 'Madal', ao: 0.44, smoke: 100, lite: true, aa: false, px: 1.4e6, prMax: 1.25, prMin: 0.6, shadow: 1024, shadowExt: 38, world: 2, roads: 1, fog: [ 240, 700 ], fence: 0, propRing: 1, crown: 0, foliage: [ 60, 70 ], parked: true, cityCars: 1, facR: 120, facTex: 512, msaa: 0 },
+	{ id: 1, cards: [ 128, 192 ], shade: 0.5, name: 'Madal', ao: 0.44, smoke: 100, lite: true, aa: false, px: 1.4e6, prMax: 1.25, prMin: 0.6, shadow: 1024, shadowExt: 38, world: 2, roads: 1, fog: [ 240, 700 ], fence: 0, propRing: 1, crown: 0, foliage: [ 60, 70 ], parked: true, cityCars: 1, facR: 120, facTex: 512, msaa: 0 },
 	// 2 Kerge: the phone path as it was (no look pass, no instanced shadow casters)
-	{ id: 2, name: 'Kerge', ao: 0.42, smoke: 140, lite: true, aa: true, px: 2.2e6, prMax: 1.5, prMin: 0.8, shadow: 1024, shadowExt: 55, world: 2, roads: 1, fog: [ 300, 850 ], fence: 1, propRing: 9, crown: 1, foliage: [ 80, 260 ], parked: true, cityCars: 2, facR: 170, facTex: 512, msaa: 0 },
+	{ id: 2, cards: [ 128, 192 ], shade: 0.5, name: 'Kerge', ao: 0.42, smoke: 140, lite: true, aa: true, px: 2.2e6, prMax: 1.5, prMin: 0.8, shadow: 1024, shadowExt: 55, world: 2, roads: 1, fog: [ 300, 850 ], fence: 1, propRing: 9, crown: 1, foliage: [ 80, 260 ], parked: true, cityCars: 2, facR: 170, facTex: 512, msaa: 0 },
 	// 3 Kõrge: the full look with 2x MSAA and a little less of everything far away
-	{ id: 3, name: 'Kõrge', ao: 0.38, smoke: 240, lite: false, aa: true, px: 5.0e6, prMax: 1.75, prMin: 0.8, shadow: 2048, shadowExt: 70, world: 3, roads: 2, fog: [ 420, 1150 ], fence: 1, propRing: 9, crown: 1, foliage: [ 110, 420 ], parked: false, cityCars: 4, facR: 300, facTex: 2048, msaa: 2 },
+	{ id: 3, cards: [ 192, 288 ], shade: 0.5, name: 'Kõrge', ao: 0.38, smoke: 240, lite: false, aa: true, px: 5.0e6, prMax: 1.75, prMin: 0.8, shadow: 2048, shadowExt: 70, world: 3, roads: 2, fog: [ 420, 1150 ], fence: 1, propRing: 9, crown: 1, foliage: [ 110, 420 ], parked: false, cityCars: 4, facR: 300, facTex: 2048, msaa: 2 },
 	// 4 Täis: everything, as the desktop game was before the tiers
-	{ id: 4, name: 'Täis', ao: 0.38, smoke: 320, lite: false, aa: true, px: 8.3e6, prMax: 1.75, prMin: 0.8, shadow: 2048, shadowExt: 85, world: 3, roads: 2, fog: [ 450, 1250 ], fence: 1, propRing: 9, crown: 1, foliage: [ 130, 650 ], parked: false, cityCars: 5, facR: 400, facTex: 4096, msaa: 4 },
+	{ id: 4, cards: [ 192, 288 ], shade: 0.5, name: 'Täis', ao: 0.38, smoke: 320, lite: false, aa: true, px: 8.3e6, prMax: 1.75, prMin: 0.8, shadow: 2048, shadowExt: 85, world: 3, roads: 2, fog: [ 450, 1250 ], fence: 1, propRing: 9, crown: 1, foliage: [ 130, 650 ], parked: false, cityCars: 5, facR: 400, facTex: 4096, msaa: 4 },
 ];
 // px (8 Dec 2026): the pixel budget is a ceiling now; where the GPU's clock can be read (pacing.js GpuTimer) the resolution
 // follows the GPU's time, so the upper tiers may go up to a 5120 x 1440 screen's own resolution (7.4 M) when there is room.
@@ -38,6 +38,8 @@ export const TIERS = [
 // smoke: how many tyre smoke puffs may be alive (smoke.js; fewer are drawn bigger)
 // propRing: street furniture is drawn in chunks at most this many chunks away
 // foliage: [ radius m, most trees ] of the detailed tree models near the car
+// cards: pixels of one tree picture in the far trees' atlas (treecards.js: 9 pictures x 10 species), shade: darkness of the
+//   leaf shadow under a tree that is not in the shadow map (0 = none)
 
 export const TIER_NAMES = TIERS.map( t => t.name );
 

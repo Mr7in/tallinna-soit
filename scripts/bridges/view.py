@@ -41,6 +41,7 @@ async def main():
             await pg.evaluate("() => window.__game.startGame()")
             await pg.wait_for_timeout(1000)
             if not await pg.evaluate("() => window.__game.inMenu || !!window.__game.spawning"): break
+        if os.environ.get('TIER'): await pg.evaluate(f"() => window.__game.setTier({os.environ['TIER']}, 'hand')")
         if os.environ.get('PRE'): await pg.evaluate('p => { window.__pre = p }', os.environ['PRE'])
         for i, s in enumerate(SPECS):
             url = await pg.evaluate(JS.replace('__WAIT__', os.environ.get('WAIT', '6000')), [s, W, H])

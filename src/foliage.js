@@ -26,6 +26,7 @@ const BUSH = 3.5;
 const fadeNear = { value: new THREE.Vector4( 0, 0, - 2, - 1 ) }; // x, z, r0, r1
 const fadeFar = { value: new THREE.Vector2( 1e6, 2e6 ) }; // f0, f1
 export const treeFade = { near: fadeNear.value, far: fadeFar.value };
+export const fadeUniforms = { near: fadeNear, far: fadeFar }; // the same uniforms for the tree cards (treecards.js)
 const ORIGIN_GLSL = `
 	vec4 tO = modelMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
 	float tD = length( tO.xz - uNear.xy );
@@ -176,6 +177,9 @@ export class Foliage {
 				g.applyMatrix4( m.matrixWorld ); // every species stands at the origin of the file
 				g.computeBoundingSphere();
 				// leaves and needles flutter on top of the sway
+				// light comes through a crown: without this the shaded side of a leaf card was near black under the noon sun, and
+				// the model stood out dark against the same tree's far card (treecards.js)
+				if ( ! mat.userData.wind && mat.map && /leaf|leaves|needle|foli|branch/i.test( mat.name || '' ) && mat.emissive ) { mat.emissiveMap = mat.map; mat.emissive.setRGB( 0.075, 0.115, 0.04 ); }
 				if ( ! mat.userData.wind ) { mat.userData.wind = 1; patchNear( mat ); patchWind( mat, 0.0007, /leaf|leaves|needle|foli|branch/i.test( mat.name || '' ) ? 0.025 : 0 ); }
 				const im = new THREE.InstancedMesh( g, mat, this.max );
 				im.count = 0; im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true;

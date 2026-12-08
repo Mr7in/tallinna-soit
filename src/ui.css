@@ -300,6 +300,8 @@ body.short #gthumb { right:2rem; max-width:none; height:36%; }
 #unlock.on #ul-bar { animation:ul-drain var(--ul-t,8s) linear forwards; }
 @keyframes ul-drain { to { transform:scaleX(0); } }
 body.nrw #unlock { gap:.6rem; } body.nrw #unlock img { width:4.4rem; } body.nrw #unlock b { font-size:1.3rem; } body.nrw #ul-try { padding:.7rem .7rem; }
+/* an upright phone has one column at the top: while the new-car row is up, the next-goal card under it steps aside */
+@media (orientation:portrait) and (max-width:560px) { body.ul-on #goal { visibility:hidden; } }
 @media (prefers-reduced-motion:reduce) { #unlock { transition:none; } #unlock.on #ul-bar { animation:none; } }
 
 /* ---------- 5 Dec, after Martin's first play: header, avatars, career head, locked cars, scroll bars ---------- */

@@ -1239,3 +1239,30 @@
 - Run find-walls and build-walls again after every new map version (the masks and the road points come from public/city).
 - Known: the top of a wall follows the ground behind it (no levelled coping); natural cliffs are found in pieces (Rannamõisa);
   on a chunk's edge the fine ground of two chunks can differ by a few centimetres.
+
+## Visual upgrade, first pass: tree cards and leaf shadows (8 Dec 2026, evening)
+- Scope and order of the whole upgrade: project doc `claude/visuaaliuuendus-skoop.md` (trigger: MBC's Earth engine on X). The
+  rule for every step: triangles and draw calls on the light tiers go down or stay, nothing new compiles while driving.
+- src/treecards.js `TreeCards`: every far tree is a card with the picture of its own near model. When the tree models are in
+  (`world.treesReady`), main.js `cardSetup` draws each species from 8 sides and from above into one atlas (9 x 10 pictures,
+  tier knob `cards` = pixels of one picture: 128 x 192 on Mini..Kerge, 192 x 288 on Kõrge / Täis) and world.js `buildCards`
+  replaces the three far meshes of a chunk (lumpy crowns, cone crowns, trunks) with one card mesh: 4 triangles a tree (the
+  card + a flat top picture that takes over when the camera looks down) instead of 100..170. The card stands as the model
+  does (`cardMatrix` = foliage.js `write`: same turn, height, width), so the near dissolve (treeFade) swaps like for like.
+  Per instance: instanceColor = ( species row / 16, brightness, ground step under the shadow ). Measured at Sõpruse pst on
+  Mini: 800 k -> 539 k triangles a frame, 355 -> 338 draw calls.
+- The old crowns (`crownDecid`, `crownLow`, `crownConif`, `treeLod`, tier knob `crown`) only draw until the atlas is ready
+  (the first seconds) and if the tree models fail to load.
+- Leaf shadows: every card mesh carries a child mesh (`patchFor`, same instance buffers) that lays a soft dappled patch on
+  the ground where the crown's shadow falls (sun fixed: `uCast`). It shows only where the tree has no real shadow: outside the
+  shadow map's box, everywhere on Mini, and for cards on the tiers whose instanced meshes cast none (`uMode`, the box test
+  uses `sun.shadow.matrix`). Tier knob `shade` (darkness, 0 = off). The patch takes its height from world.ground at the
+  shadow's place once the chunk's streets are shaped (`cardColor`), so it lies on a road cut below the tree.
+- Cards cast into the shadow map on Kõrge / Täis (`world.setCardShadows`, depth material `treecard-depth`: the card turns
+  to the sun, the shadow is the tree's outline). They receive none.
+- Near models: leaf materials got a little emissive with their own map (light through the crown); their shaded side was
+  near black and stood out against the cards.
+- A new tree species: add it to `CARD_SPECIES` (the shader's `uDim` array is sized from it) and to SPECIES in foliage.js.
+- Phones held upright: the dial stands over the gear buttons (it lay under the steering track and the brake), the new-car
+  row follows `hudSlot()` every frame and the next-goal card hides while it is up (`body.ul-on`).
+- scripts/bridges/view.py takes `TIER=0..4`.

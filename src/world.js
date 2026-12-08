@@ -5,6 +5,7 @@ import { Pools, View } from './pool.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GenerateMeshBVHWorker } from 'three-mesh-bvh/worker';
 import { Foliage, patchHide, hiddenDepth, patchWind, windTick, treeFade } from './foliage.js';
+import { TreeCards } from './treecards.js';
 import { cutMesh, boxBounds, passageCaps } from './passages.js';
 import { CUT as KRISTIINE_CUT } from './fuel-kristiine.js';
 import { CUTS as MALL_CUTS } from './malls.js';
@@ -354,6 +355,10 @@ patchHide( treeMats.trunk ); patchHide( treeMats.crown ); patchWind( treeMats.cr
 // summer crown colours of the far trees, per species picked for the near model (linear RGB, before the per-tree jitter)
 const SUMMER = { pine: [ 0.12, 0.25, 0.1 ], pine2: [ 0.13, 0.27, 0.11 ], birch: [ 0.36, 0.55, 0.17 ], hornbeam: [ 0.25, 0.45, 0.15 ], plane: [ 0.28, 0.47, 0.16 ], oak: [ 0.21, 0.38, 0.13 ], poplar: [ 0.22, 0.41, 0.16 ], hazel: [ 0.27, 0.45, 0.15 ], bush: [ 0.24, 0.42, 0.14 ], thicket: [ 0.22, 0.38, 0.13 ] };
 const BUSH = 3.5;
+// the far trees as cards (treecards.js) need no cone crowns and no trunks: the code that moves a falling tree finds these instead
+const NO_MESH = { setMatrixAt() {}, setColorAt() {}, release() {}, dispose() {}, instanceMatrix: {}, instanceColor: {}, count: 0 };
+const cardHash = i => { const s = Math.sin( i * 127.1 + 311.7 ) * 43758.5453; return s - Math.floor( s ); };
+const _cq = new THREE.Quaternion(), _cqy = new THREE.Quaternion(), _cp = new THREE.Vector3(), _cs = new THREE.Vector3(), _cup = new THREE.Vector3( 0, 1, 0 );
 // Far conifers (Dec 2026): most of the tall ones are drawn as Scots pines (a long bare trunk, a rounded crown in the top
 // quarter, as in Kloostrimets and Nõmme), the rest as spruce cones. The near models are pines too (foliage.js).
 const pineAt = ( T, i ) => { if ( ! T.conif[ i ] || T.h[ i ] < 10 ) return false; const s = Math.sin( i * 12.9898 + T.x[ i ] * 0.731 ) * 43758.5453; return s - Math.floor( s ) < 0.75; };
@@ -383,6 +388,7 @@ export class World {
 		// tree instances of all the chunks in a 1 km block share one instanced mesh per kind (pool.js): 3 draw calls a
 		// block instead of 3 a chunk
 		this.treePools = null; this.poolTrees = false;
+		this.cards = null; this.cardShadows = false; // far trees as pictures of the near models (treecards.js)
 		this.sinkAt = { mesh: null, i: 0 }; // the ground mesh being re-shaped and how far it is
 		this.making = new Set(); // chunks waiting in the queue to be set up
 		this.want = new Set(); // chunks the last update asked for
@@ -451,7 +457,7 @@ export class World {
 		try { Object.assign( this.manifest, await ( await fetch( './city/extra.json' ) ).json() ); } catch { /* optional */ }
 		this.manifest.passages = ( this.manifest.passages || [] ).concat( [ KRISTIINE_CUT ], STATION_CUTS, MALL_CUTS, LV_CUTS, VV_CUTS ); // ... and Jaani kirik on Vabaduse väljak (src/vabaduse.js) // the song stage and its tower (src/lauluvaljak.js), the shop of the hand-built fuel station, roofs the map drew into a building, the hand-built shopping centres
 		this.ready = true;
-		this.foliage.load().catch( e => console.warn( 'tree models', e ) );
+		this.treesReady = this.foliage.load().catch( e => console.warn( 'tree models', e ) );
 
 	}
 
@@ -1183,10 +1189,117 @@ export class World {
 
 	}
 
+	// ---- tree cards (treecards.js): every far tree a picture of its own model ----
+	// main.js calls this once the tree models are in: draws the atlas and rebuilds the trees that stand already
+	initCards( renderer, o, cell ) {
+
+		if ( ! this.foliage.lib ) return false;
+		if ( ! this.cards ) this.cards = new TreeCards( o );
+		this.cards.bake( renderer, this.foliage.lib, cell );
+		this.cardCell = cell;
+		for ( const c of this.chunks.values() ) if ( c.treeData && ( c.trees || c.treeData.meshes ) ) this.buildTrees( c, c.treesLod );
+		return true;
+
+	}
+
+	// the card of tree i stands exactly as its near model does (foliage.js write): same turn, same height, same width
+	cardMatrix( T, i, m, fall ) {
+
+		if ( T.gone[ i ] ) return m.makeScale( 0, 0, 0 );
+		const F = this.foliage, sp = F.lib[ F.species( T, i ) ];
+		const r = cardHash( i * 13.7 + T.z[ i ] );
+		_cqy.setFromAxisAngle( _cup, r * Math.PI * 2 );
+		if ( fall ) _cq.setFromAxisAngle( fall.axis, fall.angle ).multiply( _cqy ); else _cq.copy( _cqy );
+		const sc = Math.max( 0.35, T.h[ i ] / ( sp ? sp.h : 10 ) ), wide = 0.85 + 0.3 * cardHash( i * 3.1 );
+		return m.compose( _cp.set( T.x[ i ], T.y[ i ] - 0.05, T.z[ i ] ), _cq, _cs.set( sc * wide, sc, sc * wide ) );
+
+	}
+
+	// species row, a brightness of its own, and how much higher or lower the ground is where its shadow falls
+	cardColor( T, i, col, c ) {
+
+		const name = this.foliage.species( T, i );
+		let dy = 0;
+		if ( c && c.culled && ! T.gone[ i ] ) {
+
+			const hc = T.h[ i ] * 0.6;
+			const sx = T.x[ i ] + this.cards.cast.x * hc, sz = T.z[ i ] + this.cards.cast.y * hc;
+			dy = this.ground( sx, sz, T.y[ i ] + 2 ) - T.y[ i ];
+			if ( ! ( dy > - 7.5 && dy < 7.5 ) ) dy = 0;
+
+		}
+
+		return col.setRGB( this.cards.row( name ) / 16, Math.sin( i * 91.7 ) * 0.5 + 0.5, 0.5 + dy / 16 );
+
+	}
+
+	buildCards( c, lod ) {
+
+		const T = c.treeData, K = this.cards, n = T.n;
+		c.treesLod = lod;
+		const m = new THREE.Matrix4(), col = new THREE.Color();
+		let cards, holder = null;
+		if ( this.poolTrees ) {
+
+			if ( ! this.treePools ) this.treePools = new Pools( this.group, 1000 );
+			if ( ! this.cardSetup ) this.cardSetup = im => {
+
+				im.customDepthMaterial = K.depth; im.userData.trees = 1; im.userData.sh = 1; im.userData.tgc = 1; im.castShadow = !! this.cardShadows; im.receiveShadow = false;
+				im.instanceColor = new THREE.InstancedBufferAttribute( new Float32Array( im.instanceMatrix.count * 3 ), 3 );
+				im.add( K.patchFor( im ) );
+
+			};
+			let ax = 0, az = 0, ay = 0;
+			for ( let i = 0; i < n; i ++ ) { ax += T.x[ i ]; az += T.z[ i ]; ay += T.y[ i ]; }
+			ax /= Math.max( 1, n ); az /= Math.max( 1, n ); ay /= Math.max( 1, n );
+			cards = new View( this.treePools.get( 'tc', K.geo, K.mat, ax, az, ay, { cap: 8192, setup: this.cardSetup } ), n );
+
+		} else {
+
+			cards = new THREE.InstancedMesh( K.geo, K.mat, Math.max( 1, n ) );
+			cards.count = n;
+			cards.instanceColor = new THREE.InstancedBufferAttribute( new Float32Array( Math.max( 1, n ) * 3 ), 3 );
+			cards.customDepthMaterial = K.depth; cards.userData.trees = 1; cards.userData.sh = 1; cards.userData.tgc = 1; cards.castShadow = !! this.cardShadows; cards.receiveShadow = false;
+			// bounds from the trees themselves (the card geometry is a unit square: three.js cannot know how tall a tree is)
+			let x0 = 1e9, x1 = - 1e9, z0 = 1e9, z1 = - 1e9, y0 = 1e9, y1 = - 1e9;
+			for ( let i = 0; i < n; i ++ ) { x0 = Math.min( x0, T.x[ i ] ); x1 = Math.max( x1, T.x[ i ] ); z0 = Math.min( z0, T.z[ i ] ); z1 = Math.max( z1, T.z[ i ] ); y0 = Math.min( y0, T.y[ i ] ); y1 = Math.max( y1, T.y[ i ] + T.h[ i ] ); }
+			if ( ! n ) x0 = x1 = z0 = z1 = y0 = y1 = 0;
+			cards.boundingSphere = new THREE.Sphere( new THREE.Vector3( ( x0 + x1 ) / 2, ( y0 + y1 ) / 2, ( z0 + z1 ) / 2 ), Math.hypot( x1 - x0, y1 - y0, z1 - z0 ) / 2 + 30 );
+			cards.add( K.patchFor( cards ) );
+			holder = new THREE.Group(); holder.add( cards );
+
+		}
+
+		T.slot = new Int32Array( n );
+		for ( let i = 0; i < n; i ++ ) {
+
+			cards.setMatrixAt( i, this.cardMatrix( T, i, m, T.fallen[ i ] ? T.fall?.[ i ] : null ) );
+			cards.setColorAt( i, this.cardColor( T, i, col, c ) );
+			T.slot[ i ] = i;
+
+		}
+
+		if ( holder ) { cards.instanceMatrix.needsUpdate = true; cards.instanceColor.needsUpdate = true; }
+		T.meshes = { crownD: cards, crownC: NO_MESH, trunks: NO_MESH, cards: true };
+		c.trees = holder || T.meshes;
+		c.treesAt = c.treesAt || performance.now();
+		if ( holder ) { stagger( holder ); this.group.add( holder ); }
+
+	}
+
+	// the tiers' say (main.js applyDetail): cards drawn into the shadow map or not
+	setCardShadows( on ) {
+
+		this.cardShadows = on;
+		this.group.traverse( o => { if ( o.userData.trees && o.userData.tgc && o.material === this.cards?.mat ) o.castShadow = on; } );
+
+	}
+
 	buildTrees( c, lod ) {
 
 		const T = c.treeData;
 		this.dropTrees( c );
+		if ( this.cards && this.cards.ready && this.foliage.lib ) return this.buildCards( c, lod );
 		if ( ! this.poolTrees ) return this.buildTreesChunk( c, lod );
 		c.treesLod = lod;
 		if ( ! this.treePools ) {
@@ -1316,7 +1429,7 @@ export class World {
 		for ( const c of one ? [ one ] : this.chunks.values() ) {
 
 			const m = c.treeData && c.treeData.meshes;
-			if ( ! m ) continue;
+			if ( ! m || m.cards ) continue;
 			const ring = Math.max( Math.abs( c.cx - this.ccx ), Math.abs( c.cy - this.ccy ) );
 			if ( ! m.crownD.moveTo ) { const geo = ring <= full ? crownDecid : crownLow; if ( m.crownD.geometry !== geo ) m.crownD.geometry = geo; continue; }
 			const [ ax, az, ay ] = m.crownD.at, opt = { cap: 8192, setup: this.treeSetup };
@@ -1454,7 +1567,12 @@ export class World {
 			f.v += ( 1.2 + Math.sin( st.angle ) * 9 ) * dt;
 			st.angle = Math.min( Math.PI / 2 - 0.08, st.angle + f.v * dt );
 			const T = f.T, M = T.meshes;
-			if ( M ) {
+			if ( M && M.cards ) {
+
+				M.crownD.setMatrixAt( f.i, this.cardMatrix( T, f.i, m, st ) );
+				M.crownD.instanceMatrix.needsUpdate = true;
+
+			} else if ( M ) {
 
 				const crown = coneAt( T, f.i ) ? M.crownC : M.crownD;
 				crown.setMatrixAt( T.slot[ f.i ], this.treeMatrices( T, f.i, m, 'crown', st ) );

@@ -3879,19 +3879,29 @@ function showUnlock( id, act ) {
 	el.style.setProperty( '--ul-t', ulT + 's' );
 	el.classList.toggle( 'act', act ); el.classList.toggle( 'xp', !! levelFor( id ) );
 	el.classList.remove( 'on' ); void el.offsetWidth; el.classList.add( 'on' );
+	document.body.classList.add( 'ul-on' );
 	audio.bov && audio.bov( 1 );
 	if ( act ) setTimeout( () => career.askAccount( 'car' ), 8500 ); // after the notice: a new car is a moment to save progress
 
 }
 
-function closeUnlock() { ulId = null; ulAct = false; $( 'unlock' ).classList.remove( 'on' ); }
+function closeUnlock() { ulId = null; ulAct = false; $( 'unlock' ).classList.remove( 'on' ); document.body.classList.remove( 'ul-on' ); }
 // "Try it now": the new car takes over right where you are, the drive goes on. Never in a race
 function tryUnlock() { const id = ulId; if ( ! ulAct || game.run ) return; closeUnlock(); if ( id && carOpen( id ) ) { selectCar( id ); toast( specOf( id ).name ); } }
 $( 'ul-try' ).onclick = tryUnlock;
 addEventListener( 'keydown', e => { if ( ulId && ulAct && e.code === 'Enter' && ! inMenu && ! paused ) { e.preventDefault(); e.stopImmediatePropagation(); tryUnlock(); } else if ( e.code === 'Enter' && ! inMenu && ! paused && ! photo && career.hasOffer() ) { e.preventDefault(); e.stopImmediatePropagation(); career.act(); } }, true );
 function updateBadges( dt ) {
 
-	if ( ulId ) { ulT -= dt; if ( ulT <= 0 || inMenu || paused || mapOpen || ( ulAct && game.run ) ) closeUnlock(); return; }
+	if ( ulId ) {
+
+		ulT -= dt;
+		// the row keeps to its place under whatever stands at the top now (8 Dec 2026: on an upright phone a street record
+		// panel that opened after the notice lay half under it)
+		const top = hudSlot() + 'px', el = $( 'unlock' ); if ( el.style.top !== top ) el.style.top = top;
+		if ( ulT <= 0 || inMenu || paused || mapOpen || ( ulAct && game.run ) ) closeUnlock();
+		return;
+
+	}
 	if ( ! pendingUnlocks.length || ! started || inMenu || paused || spawning || mapOpen || game.cine || performance.now() < ulWait ) return;
 	if ( game.run ) { const id = pendingUnlocks.find( i => ! ulTold.has( i ) ); if ( id ) { ulTold.add( id ); showUnlock( id, false ); } }
 	else showUnlock( pendingUnlocks.shift(), true );
@@ -4474,6 +4484,18 @@ $( 'ph-x' ).onclick = () => photoMode( false );
 canvasEl.addEventListener( 'wheel', e => { if ( photo ) { e.preventDefault(); photo.dist = Math.max( 3.2, Math.min( 60, photo.dist * Math.exp( e.deltaY * 0.0012 ) ) ); } }, { passive: false } );
 
 // ---------- start ----------
+// Far trees as pictures of the near models (treecards.js): the atlas is drawn once the tree models are in, at the tier's
+// picture size, and again only when a tier with another size is chosen.
+const CARD_LIGHT = { sunDir: SUN_DIR, sunCol: sun.color.clone().multiplyScalar( sun.intensity ), sky: hemi.color.clone().multiplyScalar( hemi.intensity ), ground: hemi.groundColor.clone().multiplyScalar( hemi.intensity ) };
+function cardSetup( q ) {
+
+	if ( ! world.foliage.lib ) return;
+	const c = world.cardCell;
+	if ( ! world.cards || ! c || c[ 0 ] !== q.cards[ 0 ] ) { world.initCards( renderer, CARD_LIGHT, q.cards ); shadowCache.dirty = true; }
+	world.cards.patchUniforms.uDark.value = q.shade;
+
+}
+
 function applyDetail() {
 
 	const q = TIERS[ S.detail ], light = q.id <= 2;
@@ -4481,6 +4503,7 @@ function applyDetail() {
 	setLite( q.lite );
 	world.radius = q.world;
 	world.crown = q.crown; world.setPoolTrees( q.id >= 3 ); world.treeLod();
+	cardSetup( q );
 	roads.poolProps = q.id >= 3; // furniture by 2 km block on the upper tiers (pool.js); chunks loaded from now on
 	world.foliage.setDetail( q.foliage[ 0 ], q.foliage[ 1 ] );
 	roads.radius = q.roads;
@@ -4515,6 +4538,7 @@ function applyDetail() {
 
 	// instanced things (trees, props) cast only in the full look; fix the ones tagged under another tier
 	scene.traverse( o => { if ( o.userData.tgc ) o.castShadow = ! lite; } );
+	world.setCardShadows( ! lite && on );
 	shadowCache.dirty = true;
 	telemetry.tier = q.id;
 
@@ -4558,6 +4582,7 @@ async function boot() {
 	audio.unlock();
 	$( 'loadbar' ).style.width = '20%';
 	try { await world.init(); } catch ( e ) { $( 'loadmsg' ).textContent = t( 'Oih! Linna andmeid ei saanud laadida.' ); return; }
+	world.treesReady.then( () => cardSetup( TIERS[ S.detail ] ) );
 	$( 'loadbar' ).style.width = '45%';
 	await game.load();
 	// Tallinn Airport park: the cone course joins the circuits, the south apron is a drift zone
@@ -4805,6 +4830,7 @@ function frame( now ) {
 	// near the old place, sixty times a second, for as long as the trip screen was up.
 	const at = spawning ? spawning.at : vehicle.pos;
 	world.treeFade( at.x, at.z, dt, scene.fog.far, !! spawning || inMenu );
+	if ( world.cards ) world.cards.update( sun, world.cardShadows );
 	roads.animate( dt );
 	roads.parked.update( dt, at.x, at.z );
 	if ( ! spawning ) {
