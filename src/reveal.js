@@ -61,9 +61,11 @@ export function stagger( obj ) {
 }
 
 // returns how many meshes came in (main.js draws the kept shadow map again when any did)
-export function tickReveal( budget, most = Infinity ) {
+// `test( mesh )`, when given, picks which of the meshes let in count (main.js: shadow casters inside the shadow box);
+// returns that count, else how many came in
+export function tickReveal( budget, most = Infinity, test = null ) {
 
-	let spent = 0, n = 0;
+	let spent = 0, n = 0, hit = 0;
 	// meshes whose programs have finished compiling go back to the front of the queue
 	for ( let i = held.length - 1; i >= 0; i -- ) if ( known.has( held[ i ].k ) ) { queue.unshift( held[ i ].o ); held.splice( i, 1 ); }
 	if ( budget === Infinity ) most = Infinity;
@@ -95,10 +97,11 @@ export function tickReveal( budget, most = Infinity ) {
 		let p = o, on = true; while ( p ) { if ( ! p.visible ) { on = false; break; } p = p.parent; }
 		if ( on ) spent += bytesOf( o ) + 4096; // + a little per draw call that is new to the driver
 		n ++;
+		if ( test && on && test( o ) ) hit ++;
 
 	}
 
-	return n;
+	return test ? hit : n;
 
 }
 

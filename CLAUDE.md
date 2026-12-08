@@ -1186,10 +1186,13 @@
   time of 2 ms for 250 ms); spawning, the menu and `__game.loadBudget` still load inside the frame at full speed. New loading
   work goes the same way: never into the frame while driving.
 - Fourth pass (8 Dec 2026, evening): the kept shadow map is drawn again after a step that grows with speed (0.6 s of
-  driving, 6..24 m, at most 45 % of the box's half width; at 144 km/h it had been seven times a second), after 1 s, and never
-  on a frame that let new meshes in. New meshes come in at 8 MB/s (tiers 0..2) or 24 MB/s (3..4) and at most 16 a frame
+  driving, 6..24 m, at most 45 % of the box's half width; at 144 km/h it had been seven times a second), after 1 s, up to three
+  frames later when a frame let new meshes in, and for new meshes only when one casts a shadow inside its box (`inShadowBox`;
+  far chunks and trees coming in at speed kept it redrawing). New meshes come in at 8 MB/s (tiers 0..2) or 24 MB/s (3..4) and at most 16 a frame
   (`tickReveal( bytes, most )`). Shop signs, raceway pieces (kerbs, rails, signs, street furniture), paddock cars and city
-  cars are built in idle time (`nextIdle`) and staggered (`stagger`); none of them builds inside the frame any more.
+  cars, mall buildings, city limit signs and fuel station shop fronts are built in idle time (`nextIdle`) and staggered
+  (`stagger`): none of them builds or compiles a shader inside the frame any more (two unstaggered MeshBasic boards compiled
+  their program mid-drive on Mustamäe tee). Anything new added to the scene while driving: `stagger` it.
 - The base map's footways (types 5, 6), squares (1) and islands (2) are drawn at 7.3 cm with paving / walk at polygon offset
   -5.5, over the OSM asphalt (strips 6.8..6.9 cm, junction hulls `jp` 7.1 cm): the hulls reached over islands and dark asphalt
   showed through the light paving (Martin, 8 Dec 2026; ~1 000 m2 of overlap round the Kristiine start). Paint (7.6..7.9) stays on top.

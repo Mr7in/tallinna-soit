@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import DATA from './fuel-data.json';
 import { bake, stagger } from './reveal.js';
+import { nextIdle } from './idle.js';
 import { KRISTIINE, buildKristiine } from './fuel-kristiine.js';
 import { buildStation, paint, lettering, letterAspect } from './fuel-kit.js';
 
@@ -118,7 +119,7 @@ export class Fuel {
 			}
 
 			// the shop's front, once the buildings around the station are in (the wall is found by rays from under the roof)
-			if ( it.state === 2 && d < 160 && ( it.shop || 0 ) < 12 && performance.now() > ( it.shopT || 0 ) ) { it.shopT = performance.now() + 1500; it.shop = ( it.shop || 0 ) + 1; if ( this.shopFront( it ) ) it.shop = 99; }
+			if ( it.state === 2 && d < 160 && ( it.shop || 0 ) < 12 && performance.now() > ( it.shopT || 0 ) ) { it.shopT = performance.now() + 1500; it.shop = ( it.shop || 0 ) + 1; nextIdle().then( () => { if ( it.mesh && it.shop !== 99 && this.shopFront( it ) ) it.shop = 99; } ); } // rays and a canvas: after a drawn frame (idle.js)
 
 		}
 
@@ -180,11 +181,12 @@ export class Fuel {
 		fas.position.set( px + best.nx * - 0.02, R.y0 + 0.3 + gh + fh / 2, pz + best.nz * - 0.02 ); fas.rotation.y = ry;
 		const plinth = new THREE.Mesh( new THREE.BoxGeometry( w + 0.6, 0.25, 0.1 ), this.mats.dark );
 		plinth.position.set( px, R.y0 + 0.125, pz ); plinth.rotation.y = ry;
+		stagger( glass ); stagger( fas ); stagger( plinth ); // shaders and buffers before they show (reveal.js)
 		it.mesh.add( glass, fas, plinth );
 		if ( st.name ) {
 
 			const lh = fh * 0.6, lm = new THREE.Mesh( new THREE.PlaneGeometry( lh / letterAspect( st.name ), lh ), lettering( st.name, st.ink ) );
-			lm.position.set( px - best.nx * 0.1, R.y0 + 0.3 + gh + fh / 2, pz - best.nz * 0.1 ); lm.rotation.y = ry; it.mesh.add( lm );
+			lm.position.set( px - best.nx * 0.1, R.y0 + 0.3 + gh + fh / 2, pz - best.nz * 0.1 ); lm.rotation.y = ry; stagger( lm ); it.mesh.add( lm );
 
 		}
 

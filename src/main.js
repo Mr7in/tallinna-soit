@@ -4332,7 +4332,7 @@ function frameStats( dt, playing ) {
 // sweep, a new chunk was drawn first without shadows and then switched: a second shader set-up for every mesh, all in one frame.
 function tagNew() {
 
-	for ( const grp of STREAMED ) for ( const o of grp.children ) if ( ! o.userData.tg ) { o.userData.tg = 1; o.traverse( tagOne ); shadowCache.dirty = true; }
+	for ( const grp of STREAMED ) for ( const o of grp.children ) if ( ! o.userData.tg ) { o.userData.tg = 1; o.traverse( tagOne ); }
 
 }
 
@@ -4340,7 +4340,7 @@ function tagNew() {
 // after a second, or soon after new scenery came in; the box is centred then (placeSun, ahead of the car) and stays put
 // in between, so the shadows of what stands still never crawl. The step grows with speed (0.6 s of driving, 6..24 m, at
 // most 45 % of the box's half width): at 144 km/h it was drawn every 6 m, seven times a second, and those were the slow
-// frames. Never on a frame that let new meshes in (reveal.js): both are first-draw work for the card, it waits one frame.
+// frames. Not on a frame that let new meshes in (reveal.js): both are first-draw work for the card, it waits up to three frames.
 const shadowCache = { x: 1e9, z: 1e9, t: 0, dirty: true, fresh: false, n: 0 };
 function updateShadows( dt ) {
 
@@ -4352,7 +4352,8 @@ function updateShadows( dt ) {
 	const step = Math.min( ext * 0.45, Math.max( 6, Math.min( 24, Math.hypot( vehicle.vel.x, vehicle.vel.z ) * 0.6 ) ) );
 	if ( moved > step || C.t > 1 || ( C.dirty && C.t > 0.12 ) ) {
 
-		if ( fresh && moved < ext * 0.6 ) return;
+		if ( fresh && ( C.wait = ( C.wait || 0 ) + 1 ) < 4 ) return; // at most three frames late
+		C.wait = 0;
 		placeSun();
 		sun.shadow.needsUpdate = true;
 		C.x = p.x; C.z = p.z; C.t = 0; C.dirty = false; C.n ++;
@@ -4377,6 +4378,21 @@ function tagOne( o ) {
 		if ( o.isInstancedMesh ) { o.userData.tgc = 1; o.castShadow = ! lite; } else if ( m.isMeshStandardMaterial ) o.castShadow = true;
 
 	}
+
+}
+
+const _bs = new THREE.Sphere();
+function inShadowBox( o ) {
+
+	shadowCache.fresh = true; // any new mesh: the shadow map waits a frame (updateShadows)
+	if ( ! o.castShadow || ! sun.castShadow ) return false;
+	if ( o.isInstancedMesh ) return true;
+	const g = o.geometry; if ( ! g ) return false;
+	if ( ! g.boundingSphere ) g.computeBoundingSphere();
+	o.updateWorldMatrix( true, false );
+	_bs.copy( g.boundingSphere ).applyMatrix4( o.matrixWorld );
+	const t = sun.target.position, r = sun.shadow.camera.right * 1.45 + _bs.radius;
+	return ( _bs.center.x - t.x ) ** 2 + ( _bs.center.z - t.z ) ** 2 < r * r;
 
 }
 
@@ -4776,7 +4792,9 @@ function frame( now ) {
 	// 40 on the full look; everything at once behind the loading screen and in the menu
 	// new meshes in by bytes and by count: 8 MB/s on the light tiers, 24 on the full look, at most 16 a frame (every mesh new
 	// to the card is a buffer upload and a first draw; 40 MB/s let in frames of 15..20 ms on Martin's desktop)
-	if ( tickReveal( window.__game.loadBudget || spawning || inMenu ? Infinity : Math.max( 120e3, ( S.detail <= 2 ? 8e6 : 24e6 ) * dt ), 16 ) ) { shadowCache.dirty = true; shadowCache.fresh = true; }
+	// the kept shadow map is drawn again for new meshes only when one of them casts a shadow inside its box (far trees and
+	// street chunks 400 m out came in all the time at speed and kept it redrawing)
+	if ( tickReveal( window.__game.loadBudget || spawning || inMenu ? Infinity : Math.max( 120e3, ( S.detail <= 2 ? 8e6 : 24e6 ) * dt ), 16, inShadowBox ) ) shadowCache.dirty = true;
 	// While driving the loading runs between the frames (idle.js); a slice in the frame only when that time has dried up
 	world.jobBudget = window.__game.loadBudget || ( spawning || inMenu ? 14 : starved() ? share : 0 );
 	roads.budget = window.__game.loadBudget || ( spawning || inMenu ? 10 : starved() ? share : 0 );

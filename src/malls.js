@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MeshBVH } from 'three-mesh-bvh';
 import DATA from './malls-data.json';
+import { stagger } from './reveal.js';
+import { nextIdle } from './idle.js';
 
 // The big shopping centres (Kristiine, Rocca al Mare, Mustika, Ülemiste, Nautica), built by hand from measured data
 // (scripts/malls/build-malls.py -> malls-data.json): the masses are the OSM outlines cut into roof terraces by the lidar;
@@ -618,7 +620,7 @@ export class Malls {
 				S.state = 1;
 				const W = this.world, [ cx, cz ] = S.d.c, r = S.d.r, keys = new Set();
 				for ( const [ px, pz ] of [ [ cx - r, cz - r ], [ cx + r, cz - r ], [ cx - r, cz + r ], [ cx + r, cz + r ], [ cx, cz ] ] ) keys.add( W.tileKey( px + 542000, - pz + 6589000 ).join( ',' ) );
-				Promise.all( [ ...keys ].map( k => W.loadTerrain( ...k.split( ',' ).map( Number ) ) ) ).then( () => this.build( S ) ).catch( e => { console.warn( 'malls', e ); S.state = 0; } );
+				Promise.all( [ ...keys ].map( k => W.loadTerrain( ...k.split( ',' ).map( Number ) ) ) ).then( nextIdle ).then( () => this.build( S ) ).catch( e => { console.warn( 'malls', e ); S.state = 0; } );
 
 			}
 
@@ -857,6 +859,7 @@ export class Malls {
 		for ( const m of B.meshes( M ) ) grp.add( m );
 		for ( const m of this.boards || [] ) grp.add( m );
 		this.boards = [];
+		stagger( grp ); // shaders and buffers before it shows (reveal.js)
 		this.group.add( grp );
 		S.mesh = grp;
 		if ( B.solid.length ) {

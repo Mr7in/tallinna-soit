@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import DATA from './signs-data.json';
+import { stagger } from './reveal.js';
+import { nextIdle } from './idle.js';
 
 // Town signs and distance boards at the Tallinn city limit (scripts/street/build-signs.py: where OpenStreetMap's main roads
 // cross the city boundary). t 0: the white TALLINN sign for traffic coming in, 1: the same struck through in red for
@@ -73,7 +75,7 @@ export class Signs {
 
 				it.state = 1;
 				const [ tx, ty ] = this.world.tileKey( it.d.x + 542000, - it.d.z + 6589000 );
-				this.world.loadTerrain( tx, ty ).then( () => this.build( it ) ).catch( () => { it.state = 0; } );
+				this.world.loadTerrain( tx, ty ).then( nextIdle ).then( () => this.build( it ) ).catch( () => { it.state = 0; } );
 
 			}
 
@@ -106,6 +108,7 @@ export class Signs {
 		// the face (+z of the group) looks back at the traffic that drives along yaw
 		g.rotation.y = d.yaw + Math.PI;
 		g.position.set( d.x, this.world.height( d.x, d.z ), d.z );
+		stagger( g );
 		this.group.add( g );
 		it.mesh = g; it.state = 2;
 
