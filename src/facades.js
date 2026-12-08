@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { uploadGradually, freeTexture } from './upload.js';
 import { stagger } from './reveal.js';
 import { ORIGIN_E, ORIGIN_N } from './world.js';
 
@@ -195,11 +196,26 @@ export class Facades {
 			}
 
 			g.computeBoundingSphere();
-			const tex = new THREE.Texture( img );
-			tex.colorSpace = THREE.SRGBColorSpace;
-			tex.flipY = false;
-			tex.anisotropy = this.lite ? 4 : 8;
-			tex.needsUpdate = true;
+			let tex;
+			if ( this.renderer ) {
+
+				// the photo goes to the graphics card a strip a frame with its mip levels made off the main thread (upload.js):
+				// a page in one go was 20..35 ms on the frame it first showed (8 Dec 2026)
+				tex = await uploadGradually( this.renderer, img, { anisotropy: this.lite ? 4 : 8, next: nextFrame, alive: () => c.alive } );
+				if ( img.close ) img.close();
+				if ( ! tex ) { g.dispose(); return; }
+				if ( ! c.alive ) { freeTexture( this.renderer, tex ); g.dispose(); return; }
+
+			} else {
+
+				tex = new THREE.Texture( img );
+				tex.colorSpace = THREE.SRGBColorSpace;
+				tex.flipY = false;
+				tex.anisotropy = this.lite ? 4 : 8;
+				tex.needsUpdate = true;
+
+			}
+
 			const mesh = new THREE.Mesh( g, facadeMaterial( tex, this.sharp ) );
 			mesh.position.set( X0, 0, Z0 );
 			mesh.scale.setScalar( scale );
@@ -221,8 +237,9 @@ export class Facades {
 			this.world.defer( () => {
 
 				mesh.geometry.dispose();
-				if ( mesh.material.map.image && mesh.material.map.image.close ) mesh.material.map.image.close();
-				mesh.material.map.dispose();
+				const map = mesh.material.map;
+				if ( map.userData.gl ) freeTexture( this.renderer, map );
+				else { if ( map.image && map.image.close ) map.image.close(); map.dispose(); }
 				this.world.disposeLater( mesh.material ); // the program outlives a trip across the map (world.js disposeLater)
 
 			} );

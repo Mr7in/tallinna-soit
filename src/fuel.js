@@ -15,7 +15,7 @@ import { buildStation, paint, lettering, letterAspect } from './fuel-kit.js';
 // when the car comes near, like the bridges in structures.js, makes its columns, islands, pumps and pylon solid, and gives
 // a manned station's shop its glazed front.
 
-const NEAR = 600, FAR = 1100;
+const NEAR = 600, FAR = 1100, DETAIL = 130; // DETAIL: the small parts of a station are drawn within this (m)
 
 // the forecourt under a roof: cast concrete in 4 m bays, lighter than the asphalt around it
 let SLAB = null;
@@ -107,7 +107,16 @@ export class Fuel {
 
 			}
 
-			if ( it.mesh ) it.mesh.visible = d < FAR;
+			if ( it.mesh ) {
+
+				it.mesh.visible = d < FAR;
+				// the small parts (pumps, terminals, bins, lamps, numbers) only near: about 50 draw calls of the four
+				// stations round Kristiine were parts a few pixels big from across the street (8 Dec 2026)
+				const near = d < DETAIL;
+				if ( it.near !== near ) { it.near = near; it.mesh.traverse( o => { if ( o.userData.detail ) o.visible = near; } ); }
+
+			}
+
 			// the shop's front, once the buildings around the station are in (the wall is found by rays from under the roof)
 			if ( it.state === 2 && d < 160 && ( it.shop || 0 ) < 12 && performance.now() > ( it.shopT || 0 ) ) { it.shopT = performance.now() + 1500; it.shop = ( it.shop || 0 ) + 1; if ( this.shopFront( it ) ) it.shop = 99; }
 
@@ -206,7 +215,7 @@ export class Fuel {
 	// into the scene, with the solid parts as one collision tree
 	finish( it, grp, solid ) {
 
-		bake( grp ); // one mesh per material: a station is about 60 separate parts otherwise
+		bake( grp, { colors: true, detail: 1.6 } ); // one mesh per kind of material, colours in the vertices: a station is about 60 separate parts otherwise
 		stagger( grp );
 		this.group.add( grp );
 		it.mesh = grp;

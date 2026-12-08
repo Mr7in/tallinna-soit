@@ -60,9 +60,10 @@ export function stagger( obj ) {
 
 }
 
+// returns how many meshes came in (main.js draws the kept shadow map again when any did)
 export function tickReveal( budget ) {
 
-	let spent = 0;
+	let spent = 0, n = 0;
 	// meshes whose programs have finished compiling go back to the front of the queue
 	for ( let i = held.length - 1; i >= 0; i -- ) if ( known.has( held[ i ].k ) ) { queue.unshift( held[ i ].o ); held.splice( i, 1 ); }
 	while ( queue.length && spent < budget ) {
@@ -92,8 +93,11 @@ export function tickReveal( budget ) {
 		if ( ! o.parent ) continue; // unloaded before its turn
 		let p = o, on = true; while ( p ) { if ( ! p.visible ) { on = false; break; } p = p.parent; }
 		if ( on ) spent += bytesOf( o ) + 4096; // + a little per draw call that is new to the driver
+		n ++;
 
 	}
+
+	return n;
 
 }
 
@@ -101,7 +105,48 @@ export const revealPending = () => queue.length + held.length;
 
 const M = new THREE.Matrix4(), I = new THREE.Matrix4();
 
-export function bake( grp ) {
+// Colour-blind baking (8 Dec 2026): `bake( grp, { colors: true } )` also merges parts whose materials differ only in
+// colour. The colour goes into the vertices and the parts share one material per kind (MAT_SHARED, across every group
+// baked this way): a fuel station's pump model alone brought eleven materials that were the same but for the colour, so
+// four stations round Kristiine were still 73 draw calls after the plain bake. Materials with their own shader code,
+// vertex colours of their own or physical extras are left to the plain bake.
+const MAT_SHARED = new Map();
+const MAPS = [ 'map', 'alphaMap', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'lightMap', 'bumpMap', 'envMap', 'specularMap' ];
+const NUMS = [ 'side', 'transparent', 'opacity', 'alphaTest', 'depthWrite', 'depthTest', 'blending', 'polygonOffset', 'polygonOffsetFactor', 'polygonOffsetUnits', 'fog', 'toneMapped', 'flatShading', 'wireframe', 'colorWrite', 'roughness', 'metalness', 'emissiveIntensity', 'envMapIntensity', 'reflectivity', 'shininess', 'aoMapIntensity', 'lightMapIntensity', 'bumpScale', 'alphaToCoverage', 'premultipliedAlpha', 'dithering' ];
+function colorSig( m ) {
+
+	if ( ! m || m.isShaderMaterial || m.isMeshPhysicalMaterial || m.vertexColors || ! m.color ) return null;
+	if ( ! ( m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshBasicMaterial || m.isMeshPhongMaterial ) ) return null;
+	if ( Object.prototype.hasOwnProperty.call( m, 'onBeforeCompile' ) || Object.prototype.hasOwnProperty.call( m, 'customProgramCacheKey' ) ) return null;
+	if ( m.defines && Object.keys( m.defines ).length ) return null;
+	let k = m.type;
+	for ( const n of NUMS ) if ( m[ n ] !== undefined ) k += '|' + m[ n ];
+	for ( const n of MAPS ) k += '|' + ( m[ n ] ? m[ n ].uuid : '' );
+	if ( m.emissive ) k += '|e' + m.emissive.getHexString();
+	if ( m.specular ) k += '|s' + m.specular.getHexString();
+	if ( m.normalScale ) k += '|n' + m.normalScale.x + ',' + m.normalScale.y;
+	return k;
+
+}
+
+function sharedMat( sig, m ) {
+
+	let s = MAT_SHARED.get( sig );
+	if ( ! s ) {
+
+		s = m.clone();
+		s.color.setRGB( 1, 1, 1 );
+		s.vertexColors = true;
+		s.name = 'baked';
+		MAT_SHARED.set( sig, s );
+
+	}
+
+	return s;
+
+}
+
+export function bake( grp, opt = {} ) {
 
 	grp.updateMatrixWorld( true );
 	I.copy( grp.matrixWorld ).invert();
@@ -114,8 +159,10 @@ export function bake( grp ) {
 		// only what the material reads decides whether two parts can share a mesh: a box brings texture coordinates the
 		// plain paint never looks at, a hand-built panel does not
 		const mt = o.material, want = [ 'position', 'normal' ];
+		const csig = opt.colors ? colorSig( mt ) : null;
 		if ( mt.map || mt.alphaMap || mt.emissiveMap || mt.normalMap || mt.roughnessMap || mt.metalnessMap || mt.isShaderMaterial ) want.push( 'uv' );
 		if ( mt.vertexColors || mt.isShaderMaterial ) want.push( 'color' );
+		o.userData.bc = csig ? mt.color : null; // the colour this part brings into the shared material's vertices
 		if ( mt.isShaderMaterial ) for ( const k in g.attributes ) if ( ! want.includes( k ) ) want.push( k );
 		let sig = '';
 		for ( const k of want.sort() ) {
@@ -126,16 +173,32 @@ export function bake( grp ) {
 
 		}
 
+		if ( csig && g.attributes.color ) { o.userData.bc = null; return; } // its own vertex colours: leave it be
+
 		o.userData.bk = want;
 		let p = o.parent; while ( p && p !== grp ) { if ( ! p.visible ) return; p = p.parent; }
-		const key = o.material.uuid + '|' + sig + '|' + o.renderOrder + '|' + ( o.castShadow ? 1 : 0 ) + ( o.receiveShadow ? 1 : 0 ) + ( o.frustumCulled ? 1 : 0 ) + '|' + ( o.userData.sh || 0 ) + '|' + o.layers.mask;
+		// `detail` (m): parts smaller than this (bounding sphere radius) are baked apart and marked userData.detail, so the
+		// owner can leave them out when the whole thing is far away (fuel.js: pumps, bins, terminals, lamps beyond 130 m)
+		let small = 0;
+		if ( opt.detail ) {
+
+			if ( ! g.boundingSphere ) g.computeBoundingSphere();
+			const e = o.matrixWorld.elements, sc = Math.sqrt( Math.max( e[ 0 ] ** 2 + e[ 1 ] ** 2 + e[ 2 ] ** 2, e[ 4 ] ** 2 + e[ 5 ] ** 2 + e[ 6 ] ** 2, e[ 8 ] ** 2 + e[ 9 ] ** 2 + e[ 10 ] ** 2 ) );
+			small = g.boundingSphere.radius * sc < opt.detail ? 1 : 0;
+
+		}
+
+		o.userData.dt = small;
+		const key = ( csig ? 'C' + csig : o.material.uuid ) + '|' + small + '|' + sig + '|' + o.renderOrder + '|' + ( o.castShadow ? 1 : 0 ) + ( o.receiveShadow ? 1 : 0 ) + ( o.frustumCulled ? 1 : 0 ) + '|' + ( o.userData.sh || 0 ) + '|' + o.layers.mask;
 		let b = buckets.get( key ); if ( ! b ) buckets.set( key, b = [] );
 		b.push( o );
 
 	} );
 	for ( const list of buckets.values() ) {
 
-		if ( list.length < 2 ) continue;
+		const colored = !! list[ 0 ].userData.bc;
+		// one part alone keeps its own material, unless it can join a shared one (fewer materials, fewer state changes)
+		if ( list.length < 2 && ! colored ) { if ( list[ 0 ].userData.dt ) list[ 0 ].userData.detail = true; continue; }
 		const geos = [];
 		for ( const o of list ) {
 
@@ -152,6 +215,14 @@ export function bake( grp ) {
 			}
 
 			if ( ! q.attributes.normal ) q.computeVertexNormals();
+			if ( colored ) {
+
+				const c = o.userData.bc, col = new Float32Array( nv * 3 );
+				for ( let i = 0; i < nv; i ++ ) { col[ i * 3 ] = c.r; col[ i * 3 + 1 ] = c.g; col[ i * 3 + 2 ] = c.b; }
+				q.setAttribute( 'color', new THREE.BufferAttribute( col, 3 ) );
+
+			}
+
 			M.multiplyMatrices( I, o.matrixWorld );
 			q.applyMatrix4( M );
 			if ( M.determinant() < 0 ) {
@@ -169,10 +240,11 @@ export function bake( grp ) {
 		const merged = mergeGeometries( geos, false );
 		for ( const q of geos ) q.dispose();
 		if ( ! merged ) continue;
-		const f = list[ 0 ], m = new THREE.Mesh( merged, f.material );
+		const f = list[ 0 ], m = new THREE.Mesh( merged, colored ? sharedMat( colorSig( f.material ), f.material ) : f.material );
 		m.renderOrder = f.renderOrder; m.castShadow = f.castShadow; m.receiveShadow = f.receiveShadow; m.frustumCulled = f.frustumCulled;
 		m.layers.mask = f.layers.mask;
 		if ( f.userData.sh ) m.userData.sh = f.userData.sh;
+		if ( f.userData.dt ) m.userData.detail = true;
 		for ( const o of list ) o.parent.remove( o );
 		grp.add( m );
 

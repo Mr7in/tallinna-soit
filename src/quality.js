@@ -24,10 +24,14 @@ export const TIERS = [
 	// 2 Kerge: the phone path as it was (no look pass, no instanced shadow casters)
 	{ id: 2, name: 'Kerge', ao: 0.42, smoke: 140, lite: true, aa: true, px: 2.2e6, prMax: 1.5, prMin: 0.8, shadow: 1024, shadowExt: 55, world: 2, roads: 1, fog: [ 300, 850 ], fence: 1, propRing: 9, crown: 1, foliage: [ 80, 260 ], parked: true, cityCars: 2, facR: 170, facTex: 512, msaa: 0 },
 	// 3 Kõrge: the full look with 2x MSAA and a little less of everything far away
-	{ id: 3, name: 'Kõrge', ao: 0.38, smoke: 240, lite: false, aa: true, px: 3.0e6, prMax: 1.75, prMin: 0.8, shadow: 2048, shadowExt: 70, world: 3, roads: 2, fog: [ 420, 1150 ], fence: 1, propRing: 9, crown: 1, foliage: [ 110, 420 ], parked: false, cityCars: 4, facR: 300, facTex: 2048, msaa: 2 },
+	{ id: 3, name: 'Kõrge', ao: 0.38, smoke: 240, lite: false, aa: true, px: 5.0e6, prMax: 1.75, prMin: 0.8, shadow: 2048, shadowExt: 70, world: 3, roads: 2, fog: [ 420, 1150 ], fence: 1, propRing: 9, crown: 1, foliage: [ 110, 420 ], parked: false, cityCars: 4, facR: 300, facTex: 2048, msaa: 2 },
 	// 4 Täis: everything, as the desktop game was before the tiers
-	{ id: 4, name: 'Täis', ao: 0.38, smoke: 320, lite: false, aa: true, px: 3.7e6, prMax: 1.75, prMin: 0.8, shadow: 2048, shadowExt: 85, world: 3, roads: 2, fog: [ 450, 1250 ], fence: 1, propRing: 9, crown: 2, foliage: [ 130, 650 ], parked: false, cityCars: 5, facR: 400, facTex: 4096, msaa: 4 },
+	{ id: 4, name: 'Täis', ao: 0.38, smoke: 320, lite: false, aa: true, px: 8.3e6, prMax: 1.75, prMin: 0.8, shadow: 2048, shadowExt: 85, world: 3, roads: 2, fog: [ 450, 1250 ], fence: 1, propRing: 9, crown: 1, foliage: [ 130, 650 ], parked: false, cityCars: 5, facR: 400, facTex: 4096, msaa: 4 },
 ];
+// px (8 Dec 2026): the pixel budget is a ceiling now; where the GPU's clock can be read (pacing.js GpuTimer) the resolution
+// follows the GPU's time, so the upper tiers may go up to a 5120 x 1440 screen's own resolution (7.4 M) when there is room.
+// Täis draws the far deciduous crowns as the 60-triangle low crown beyond the first ring (crown 1, as Kõrge): 0.4 M
+// triangles less, the same silhouette.
 // fence: 0 = every fence panel plain, 1 = pickets within one chunk of the car, plain beyond
 // crown: 0 = every far tree a plain blob, 1 = three-lump crowns within one chunk, 2 = everywhere
 // ao: darkness of the band where walls meet the ground (world.js aoSkirt; stronger where there are no shadows), 0 = off
@@ -117,7 +121,7 @@ export class Governor {
 		const f = 1 / this.dts[ this.dts.length >> 1 ], win = this.t;
 		this.dts.length = 0; this.t = 0;
 		const tier = this.o.get(), p = this.o.pr();
-		const atFloor = p.pr <= p.min + 0.011, atTop = p.pr >= p.max - 0.011;
+		const atFloor = p.pr <= p.min + 0.011 || p.cpu, atTop = p.pr >= p.max - 0.011 || p.cpu;
 
 		// an upper tier on trial: it has to hold 60 for 9 s, else back
 		if ( this.trial ) {

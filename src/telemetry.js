@@ -54,6 +54,7 @@ export const telemetry = {
 	// a = the 99th percentile frame in ms, b = the longest frame in ms + 'L' when the light (phone) graphics ran.
 	drive: { secs: 0, frames: 0, slow: 0, win: 0, dts: [] },
 	lite: false,
+	pace: null, // () => the pacer's rate and the GPU's median ms, e.g. 'p120 g4.2' (main.js)
 	frame( dt ) {
 
 		const d = this.drive;
@@ -63,7 +64,7 @@ export const telemetry = {
 
 			d.dts.sort( ( x, y ) => x - y );
 			const p99 = d.dts[ Math.min( d.dts.length - 1, Math.floor( d.dts.length * 0.99 ) ) ] || 0, max = d.dts[ d.dts.length - 1 ] || 0;
-			track( 'fps', String( Math.round( p99 * 1000 ) ), Math.round( max * 1000 ) + ( this.lite ? 'L' : '' ), Math.round( d.frames / d.win ), Math.round( 1000 * d.slow / d.frames ) / 10 );
+			track( 'fps', String( Math.round( p99 * 1000 ) ), Math.round( max * 1000 ) + ( this.lite ? 'L' : '' ) + ( this.pace ? ' ' + this.pace() : '' ), Math.round( d.frames / d.win ), Math.round( 1000 * d.slow / d.frames ) / 10 );
 			d.win = 0; d.frames = 0; d.slow = 0; d.dts.length = 0;
 
 		}

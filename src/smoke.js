@@ -8,7 +8,8 @@ import * as THREE from 'three';
 //   - billboards built in world space from the camera's axes, so the ground fade works on true heights: a puff fades
 //     out where it would cut into the street (no hard line where the cloud meets the asphalt)
 //   - lit from above: the upper side of a puff takes the sun, the lower one stays grey
-//   - faded near the camera (fewer pixels painted over and over when the chase camera drives into its own cloud)
+//   - faded near the camera and kept small on screen (fewer pixels painted over and over when the chase camera drives
+//     into its own cloud)
 const RING = 320, LIFE = 4.2;
 
 function puffTexture() {
@@ -78,6 +79,9 @@ export class Smoke {
 					// thrown out with what the tyre gave it, slowed by the air; then it rises and drifts with the wind
 					vec3 p = a0.xyz + a1.xyz * ( 1.0 - exp( - 1.8 * age ) ) / 1.8 + uWind * age + vec3( 0.0, 0.22 * age + 0.035 * age * age, 0.0 );
 					float sz = mix( a2.x, a2.y, 1.0 - ( 1.0 - t ) * ( 1.0 - t ) );
+					// never more than about a fifth of the view across (8 Dec 2026: a cloud between the chase camera and the car was
+					// big quads over the whole screen, layer on layer, 4.5 ms of GPU at 5120 x 1440)
+					sz = min( sz, 0.2 * distance( p, cameraPosition ) + 0.3 );
 					p.y += sz * 0.28; // its middle rides above the street, the lower edge fades into it (below)
 					float ang = a2.w * 6.283 + age * ( a2.w - 0.5 ) * 0.9, c = cos( ang ), s = sin( ang );
 					vec2 q = vec2( c * position.x - s * position.y, s * position.x + c * position.y );
@@ -87,7 +91,7 @@ export class Smoke {
 					vUv = q * 0.5 + 0.5;
 					vH = position.y;
 					float ground = smoothstep( 0.0, 0.45 + sz * 0.12, wp.y - a0.y + 0.05 );
-					float near = smoothstep( 1.2, 4.5, distance( wp, cameraPosition ) );
+					float near = smoothstep( 2.0, 6.5, distance( wp, cameraPosition ) );
 					vA = a2.z * smoothstep( 0.0, 0.05, t ) * pow( 1.0 - t, 1.3 ) * ground * near;
 					vec4 mvPosition = viewMatrix * vec4( wp, 1.0 );
 					gl_Position = projectionMatrix * mvPosition;

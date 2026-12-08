@@ -1139,3 +1139,42 @@
   terrain + 0.16 (over streets and raised pavements), fading out with distance. One draw call a chunk, about 500 triangles a
   chunk, under 1 ms a chunk to build on the job queue. Tier knob `ao` (strength: 0.46 Mini without shadows .. 0.38 Täis);
   `world.setAO( k, far )`, 0 = off.
+
+## Engine performance pass (8 Dec 2026)
+- Martin: the desktop (RTX 4060, 5120 x 1440, 240 Hz, no VRR) dropped to ~40 FPS and judders; asked for the best practices of
+  three.js browser games. Audit (project doc `claude/joudlusaudit-2026-12-08.md`): the GPU took 5..7 ms a frame, the JS 9..10 ms,
+  73 % of it inside `renderer.render` (draw calls); the shadow pass was ~180 calls and 1.8 M triangles every frame; facade photo
+  pages were 20..35 ms uploads on the frame they appeared; an unlimited frame rate on a fixed 240 Hz screen showed frames of 2, 3
+  and 4 refreshes in turn.
+- Frame pacing (src/pacing.js `Pacer`, main.js `pacer`): the frame limit's default is 'auto' (`fpsv` 2 moved every device onto it
+  once): draw on every n-th refresh, counted in refreshes, not milliseconds. The refresh rate is measured from the gaps after
+  skipped refreshes; n starts where the rate is near 144 or under (240 Hz: 120; 165 Hz: every refresh), goes up when over 2 % of the
+  drawn frames in 2 s miss their slot, down after 6 s with the frame's work (the longer of JS and GPU time) under 72 % of the
+  shorter slot. Never below ~60 by itself (the graphics tier is the thing to change). Settings > Kaadrilimiit: Auto · 120, none,
+  120, 60. `node` sim of the rules: see the session of 8 Dec (240 Hz at 5 / 9.5 / 14 ms frames -> 120 / 80 / 60, even).
+- GPU clock (`GpuTimer`, EXT_disjoint_timer_query_webgl2 round `present()`): the resolution scaler follows the GPU's time against
+  the pacer's slot (down over 88 %, up under 55 % scaled by the pixel step), not the frame time: a frame slow because of draw calls
+  no longer makes the picture soft. Without the extension (Safari, Firefox, most phones) the old rule runs. The governor counts a
+  CPU-bound frame as "at the resolution floor" (quality.js `p.cpu`). Täis px 8.3 M (a 5120 x 1440 screen at its own resolution
+  when the GPU has room), Kõrge 5 M. The canvas has its own MSAA only on the light tiers (the full look draws into lookRT).
+- Kept shadow map (main.js `shadowCache`, `updateShadows`): `sun.shadow.autoUpdate = false`; drawn again when the car moved 6 m,
+  after 0.75 s, or 0.12 s after new scenery came in (tagNew, `tickReveal` returns how many meshes it let in, a tier change). The
+  box is placed (placeSun) only then, so static shadows never crawl. The player's car is NOT in the map (it would stay behind as
+  a ghost): src/carshadow.js projects the car (all opaque meshes merged, positions only, one draw call) along the sun onto the
+  plane under it (the car's own up), black at 0.42 with the stencil so overlapping parts do not stack; the soft blob stays. Needs
+  `stencil: true` on the renderer and `stencilBuffer: true` on lookRT. Anything else that MOVES and casts a shadow must not be
+  in the kept map either (castShadow false + `userData.sh = 1`).
+- Facade photo pages go to the GPU a strip a frame (src/upload.js `uploadGradually`): texStorage2D with all levels, ~2.2 MB strips,
+  each mip level resized off the main thread with createImageBitmap, handed to the material as a THREE.ExternalTexture. three.js
+  does not delete a texture it did not make: free it with `freeTexture` (facades.js drop). A page takes ~12 frames to arrive.
+- reveal.js `bake( grp, { colors: true, detail: r } )`: parts whose materials differ only in colour share one material per kind
+  (colour in the vertices, `MAT_SHARED` across groups); parts smaller than r are baked apart and marked `userData.detail`.
+  fuel.js shows a station's detail parts within `DETAIL` (130 m) only.
+- roads.js `propLod`: manhole covers, tram rails and sleepers are left out beyond the first ring of chunks (not the kerb material:
+  deck edges and parapets use it). Furniture pools stay at 2 km blocks: 1 km blocks were 57 draw calls instead of 21.
+- Täis draws the far deciduous crowns as the low crown beyond the first ring (`crown` 1). Loading slices are a fifth of the frame
+  (`share`). Tyre smoke: a puff is at most 0.2 x its distance from the camera across, and fades out within 2..6.5 m of it.
+- Telemetry: the `fps` event's b carries ` p<pacer FPS> g<GPU median ms> r<pixel ratio>`.
+- Measuring in Martin's desktop app pane (hidden: rAF means nothing): replace requestAnimationFrame with a MessageChannel pump at
+  60 Hz, wrap renderer.render and the modules' update / animate to time them, and time the GPU with the timer query around one
+  render into a WebGLRenderTarget of the screen's size. Per-frame `renderer.info.memory` deltas show uploads (a new texture = a spike).

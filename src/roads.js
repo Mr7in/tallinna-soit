@@ -2128,8 +2128,13 @@ export class Roads {
 
 			}
 
+			// small things of the street (manhole covers, tram rails and sleepers) are a draw call each per chunk and a
+			// fraction of a pixel beyond the first ring: chunks further out leave them out (8 Dec 2026). Not the kerb
+			// material: the decks' edges and parapets are drawn with it and are seen from far away.
+			const far = this.farHide || ( this.farHide = new Set( [ this.mats.iron, this.mats.rail, this.mats.sleeper ].filter( Boolean ) ) );
 			for ( const o of c.group.children ) {
 
+				if ( o.isMesh && far.has( o.material ) ) { o.visible = ring <= 1; continue; }
 				const type = o.userData.prop;
 				if ( type === undefined ) continue;
 				o.visible = ring <= this.propRing;
@@ -2175,7 +2180,9 @@ export class Roads {
 			const list = byType[ type ];
 			if ( + type !== 2 && this.poolProps ) {
 
-				// pooled by 2 km block (pool.js): a kind of furniture is one draw call a block, not one a chunk. Which pool
+				// pooled by 2 km block (pool.js): a kind of furniture is one draw call a block, not one a chunk. (1 km blocks, tried on
+				// 8 Dec 2026 so the blocks behind the camera would be culled, were 57 draw calls instead of 21: the frame is bound by
+				// the calls, not by these triangles.) Which pool
 				// (or none, beyond propRing) is decided in propLod.
 				let ax = 0, az = 0, ay = 0;
 				for ( const p of list ) { ax += p.x; az += p.z; ay += p.y; }

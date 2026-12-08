@@ -43,6 +43,8 @@ import { applyPoi } from './poi.js';
 import { telemetry, track } from './telemetry.js';
 import { TIERS, TIER_NAMES, gpuName, guessTier, Governor } from './quality.js';
 import { tickReveal, setWarm } from './reveal.js';
+import { Pacer, GpuTimer } from './pacing.js';
+import { CarShadow } from './carshadow.js';
 import { Career, STARTERS } from './career.js';
 
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
@@ -119,9 +121,10 @@ const S = {
 	// engine sound (Dec 2026): 'synth' (the physical model, default) or 'rec' (the recorded loops)
 	engsnd: store.get( 'engsnd2', 'rec' ),
 	tacho: store.get( 'tacho', 0 ),
-	// phones are often 90 / 120 Hz screens that cannot hold that rate: 64 FPS there means frames of 8, 16 and 25 ms in
-	// turn, which reads as stutter. A steady 60 by default (fpsv: moved every phone onto it once).
-	fps: isTouch && store.get( 'fpsv', 0 ) < 1 ? 60 : store.get( 'fps', 0 ),
+	// frame limit: 'auto' (pacing.js: an even share of the screen's refresh, 120 on a 240 Hz screen, lower when the frames
+	// do not fit), 0 (none), 120 or 60. fpsv 2 (8 Dec 2026) moved every device onto 'auto' once (phones had a fixed 60 since fpsv 1,
+	// desktops none: a 240 Hz screen without variable refresh showed frames of 2, 3 and 4 refreshes in turn).
+	fps: store.get( 'fpsv', 0 ) < 2 ? 'auto' : store.get( 'fps', 'auto' ),
 	tune: store.get( 'tune', {} ), // the player's car setups, per car id (carsetup.js)
 };
 // Where this device starts: the tier it settled on last time, else a guess from the graphics chip's name.
@@ -134,7 +137,10 @@ if ( store.get( 'gfxv', 0 ) < 1 ) { store.set( 'gfxtier', null ); store.set( 'gf
 { const kept = store.get( 'gfxtier', null ); S.detail = S.gfx !== 'auto' ? S.gfx : TIERS[ kept ] ? kept : guessTier( GPU, isTouch ); }
 // the old on/off sound switch became two levels (game sound, music): "off" there means both at zero
 if ( store.get( 'muted', false ) ) { S.sfx = 0; S.music = 0; store.set( 'sfx', 0 ); store.set( 'music', 0 ); store.set( 'muted', false ); }
-if ( isTouch && store.get( 'fpsv', 0 ) < 1 ) { store.set( 'fps', 60 ); store.set( 'fpsv', 1 ); }
+if ( store.get( 'fpsv', 0 ) < 2 ) { store.set( 'fps', 'auto' ); store.set( 'fpsv', 2 ); }
+const pacer = new Pacer();
+pacer.setLimit( S.fps );
+telemetry.pace = () => 'p' + Math.round( pacer.fps ) + ( gpuTimer.ok ? ' g' + gpuTimer.median().toFixed( 1 ) : '' ) + ' r' + pr.toFixed( 2 );
 if ( ! CAR_SPECS.find( c => c.id === S.car ) ) S.car = 'rally';
 // ---- Tallinn badges unlock cars (src/badges.js). The count lives in the game (found tokens, synced with the account) ----
 let gameRef = null; // set once the Game exists
@@ -183,7 +189,10 @@ fitUI();
 
 
 // ---------- renderer / scene ----------
-const renderer = new THREE.WebGLRenderer( { canvas: $( 'c' ), antialias: TIERS[ S.detail ].aa, powerPreference: 'high-performance' } );
+// The canvas' own MSAA only where the scene is drawn straight to it (the light tiers): the full look draws into its own
+// 4x MSAA target and puts one quad on the canvas, where a second MSAA buffer was 7 M samples x 4 of memory for nothing.
+const renderer = new THREE.WebGLRenderer( { canvas: $( 'c' ), antialias: TIERS[ S.detail ].aa && TIERS[ S.detail ].lite, stencil: true, powerPreference: 'high-performance' } );
+const gpuTimer = new GpuTimer( renderer.getContext() );
 renderer.setSize( innerWidth, innerHeight );
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 // Only the light (phone) path draws straight to the screen; there the materials' own tone curve is the same ACES fit the
@@ -208,6 +217,10 @@ sun.castShadow = true;
 sun.shadow.intensity = 0.8; // crisp noon shadows: under the car, in the wheel arches, under trees
 sun.shadow.bias = - 0.0006;
 sun.shadow.normalBias = 0.12; // enough to keep acne (dotted walls) off the flat-shaded buildings
+// The shadow map is kept between frames (8 Dec 2026): drawn again only when the car has moved 6 m, after 0.75 s, or when
+// new scenery came in (shadowCache, updateShadows). Drawing every building and tree into it every frame was the costliest
+// pass of the frame. The player's car is not in it: its shadow is projected (carshadow.js).
+sun.shadow.autoUpdate = false;
 scene.add( sun, sun.target );
 
 // sky dome: horizon haze, blue zenith, a soft sun glow and drifting fair-weather clouds (all in the shader, no textures)
@@ -265,7 +278,7 @@ const _cineO = new THREE.Vector3(), _cineD = new THREE.Vector3(); // the viewpoi
 camera.layers.enable( 2 );
 
 // ---------- the look: full resolution, 4x MSAA, filmic tone curve, a light summer grade ----------
-const lookRT = new THREE.WebGLRenderTarget( 1, 1, { type: THREE.HalfFloatType, samples: TIERS[ S.detail ].msaa || 4 } );
+const lookRT = new THREE.WebGLRenderTarget( 1, 1, { type: THREE.HalfFloatType, samples: TIERS[ S.detail ].msaa || 4, stencilBuffer: true } ); // stencil: the car's projected shadow (carshadow.js)
 const postScene = new THREE.Scene(), postCam = new THREE.OrthographicCamera( - 1, 1, 1, - 1, 0, 1 );
 const postMat = new THREE.ShaderMaterial( {
 	depthTest: false, depthWrite: false,
@@ -305,6 +318,13 @@ function setLite( on ) {
 }
 
 function present( scn, cam ) {
+
+	gpuTimer.begin();
+	try { presentNow( scn, cam ); } finally { gpuTimer.end(); }
+
+}
+
+function presentNow( scn, cam ) {
 
 	if ( lite ) {
 
@@ -390,6 +410,7 @@ world.onTreeFall = h => audio.play( 'treefall', Math.min( 1, 0.4 + h / 25 ) );
 const roads = new Roads( world );
 roads.env = envTex;
 const facades = new Facades( world );
+facades.renderer = renderer; // photo pages go up a strip a frame (upload.js)
 roads.names.renderer = renderer; // new street name plates are sent to the card piece by piece
 const STREAMED = [ world.group, roads.group, facades.group ]; // groups whose children come and go with the map
 roads.names.facades = facades;
@@ -441,9 +462,14 @@ function makeCar( id ) {
 	setEnv( car, envTex, 0.9 );
 	car.setRim( RIMS[ S.rims[ id ] || 0 ] );
 	scene.add( car.root, car.shadow );
+	// the car casts no shadow into the kept shadow map (it would stay behind as a ghost): it gets its projected one
+	car.root.traverse( o => { if ( o.isMesh ) { o.castShadow = false; o.receiveShadow = true; o.userData.sh = 1; } } );
+	carShadow.build( car.root, scene );
 
 }
 
+const carShadow = new CarShadow( SUN_DIR );
+const _up = new THREE.Vector3();
 let carStale = false;
 function syncCar() { if ( carStale || ( car && car.id !== S.car ) ) { carStale = false; makeCar( S.car ); } }
 
@@ -672,7 +698,7 @@ const OPTS = {
 	cam: { label: 'Kaamera', values: CAMS.map( ( _, i ) => i ), names: CAMS.map( c => c.name ), get: () => S.cam, set: v => { S.cam = v; } },
 	tacho: { label: 'Tahhomeeter', values: [ 0, 1 ], names: [ 'Analoog', 'Digiriba' ], get: () => S.tacho, set: v => { S.tacho = v; store.set( 'tacho', v ); applyTacho(); } },
 	lang: { label: 'Keel', values: [ 'et', 'en' ], names: [ 'Eesti', 'English' ], get: () => getLang(), set: v => { setLang( v ); applyLang(); } },
-	fps: { label: 'Kaadrilimiit', values: [ 0, 120, 60 ], names: [ 'Piiramata', '120', '60' ], get: () => S.fps, set: v => { S.fps = v; store.set( 'fps', v ); } },
+	fps: { label: 'Kaadrilimiit', values: [ 'auto', 0, 120, 60 ], get names() { return [ t( 'Auto' ) + ' · ' + Math.round( pacer.fps ), 'Piiramata', '120', '60' ]; }, get: () => S.fps, set: v => { S.fps = v; store.set( 'fps', v ); pacer.setLimit( v ); } },
 	// Auto: the governor (quality.js) moves the tier to hold 60 FPS; the row shows the tier in use ("Auto · Madal")
 	detail: { label: 'Graafika', values: [ 'auto', 0, 1, 2, 3, 4 ], get names() { return [ t( 'Auto' ) + ' · ' + t( TIER_NAMES[ S.detail ] ), ...TIER_NAMES ]; }, get: () => S.gfx, set: v => { S.gfx = v; store.set( 'gfx', v ); governor.cap = 0; governor.trial = null; if ( v !== 'auto' ) setTier( v, 'hand' ); else { const k = store.get( 'gfxtier', null ); setTier( TIERS[ k ] ? k : guessTier( GPU, isTouch ), 'hand' ); governor.settle( 2 ); } } },
 	engsnd: { label: 'Mootorihääl', values: [ 'rec', 'synth' ], names: [ 'Salvestis', 'Süntees' ], get: () => S.engsnd, set: v => { S.engsnd = v; store.set( 'engsnd2', v ); } },
@@ -4240,6 +4266,7 @@ const maxPR = () => { const q = TIERS[ S.detail ]; return Math.min( window.devic
 // which was never the GPU), the full look not below 80 % of its best; the two low tiers go to 0.5 / 0.6 of a CSS pixel.
 const minPR = () => { const q = TIERS[ S.detail ]; return Math.min( MAX_PR, q.id >= 3 ? MAX_PR * 0.8 : q.id === 2 && isTouch ? 0.9 : q.prMin ); };
 let MAX_PR = maxPR();
+let gpuBound = false;
 let pr = Math.min( MAX_PR, isTouch ? 1.25 : 1.75 ), slowN = 0, fpsN = 0, fpsT = 0, fpsAvg = 60, adaptT = 0;
 function setPR( v ) { v = Math.max( 0.3, v ); if ( Math.abs( v - pr ) < 0.01 ) return; pr = v; renderer.setPixelRatio( pr ); renderer.setSize( innerWidth, innerHeight ); }
 const adaptDt = [];
@@ -4270,9 +4297,24 @@ function frameStats( dt, playing ) {
 	adaptT = 0; adaptDt.length = 0;
 	let np = pr;
 	MAX_PR = maxPR();
-	// aim for 60: step down when the typical frame is under 54, come back up after two steady windows
-	if ( f < 54 ) { np = Math.max( minPR(), pr - ( f < 40 ? 0.15 : 0.08 ) ); slowN = 2; }
-	else if ( f > 58.5 && -- slowN < 0 ) np = Math.min( MAX_PR, pr + 0.1 );
+	if ( gpuTimer.ok ) {
+
+		// With the GPU's own clock (8 Dec 2026) the resolution follows only what the pixels cost: a frame that is slow
+		// because of the JS (draw calls, loading) left the old rule lowering the resolution, and the picture went soft
+		// without getting any faster. The slot is the pacer's (8.3 ms at 120 on a 240 Hz screen), at most 60 FPS's.
+		const slot = Math.min( 1000 / 60, pacer.vs * pacer.n ), gm = gpuTimer.median( 90 );
+		gpuBound = gm > 0.8 * slot;
+		if ( gm > 0.88 * slot ) { np = Math.max( minPR(), pr - ( gm > 1.3 * slot ? 0.15 : 0.08 ) ); slowN = 3; }
+		else if ( gm < 0.55 * slot * ( pr / Math.min( MAX_PR, pr + 0.1 ) ) ** 2 && -- slowN < 0 ) np = Math.min( MAX_PR, pr + 0.1 );
+
+	} else {
+
+		// aim for 60: step down when the typical frame is under 54, come back up after two steady windows
+		if ( f < 54 ) { np = Math.max( minPR(), pr - ( f < 40 ? 0.15 : 0.08 ) ); slowN = 2; }
+		else if ( f > 58.5 && -- slowN < 0 ) np = Math.min( MAX_PR, pr + 0.1 );
+
+	}
+
 	np = Math.min( np, MAX_PR );
 	setPR( np );
 
@@ -4283,7 +4325,27 @@ function frameStats( dt, playing ) {
 // sweep, a new chunk was drawn first without shadows and then switched: a second shader set-up for every mesh, all in one frame.
 function tagNew() {
 
-	for ( const grp of STREAMED ) for ( const o of grp.children ) if ( ! o.userData.tg ) { o.userData.tg = 1; o.traverse( tagOne ); }
+	for ( const grp of STREAMED ) for ( const o of grp.children ) if ( ! o.userData.tg ) { o.userData.tg = 1; o.traverse( tagOne ); shadowCache.dirty = true; }
+
+}
+
+// the kept shadow map (see sun.shadow.autoUpdate): drawn again when the car has moved 6 m from where it was last drawn,
+// after 0.75 s, or soon after new scenery came in; the box is centred then (placeSun) and stays put in between, so
+// the shadows of what stands still never crawl
+const shadowCache = { x: 1e9, z: 1e9, t: 0, dirty: true, n: 0 };
+function updateShadows( dt ) {
+
+	const C = shadowCache, p = vehicle.pos;
+	C.t += dt;
+	if ( ! sun.castShadow ) return;
+	const moved = Math.hypot( p.x - C.x, p.z - C.z );
+	if ( moved > 6 || C.t > 0.75 || ( C.dirty && C.t > 0.12 ) ) {
+
+		placeSun();
+		sun.shadow.needsUpdate = true;
+		C.x = p.x; C.z = p.z; C.t = 0; C.dirty = false; C.n ++;
+
+	}
 
 }
 
@@ -4422,6 +4484,7 @@ function applyDetail() {
 
 	// instanced things (trees, props) cast only in the full look; fix the ones tagged under another tier
 	scene.traverse( o => { if ( o.userData.tgc ) o.castShadow = ! lite; } );
+	shadowCache.dirty = true;
 	telemetry.tier = q.id;
 
 }
@@ -4445,7 +4508,8 @@ function setTier( v, why ) {
 
 const governor = new Governor( {
 	get: () => S.detail, set: setTier, store,
-	pr: () => ( { pr, min: minPR(), max: MAX_PR } ),
+	// cpu: the GPU's clock says the frame is not slow because of the pixels, so lowering the resolution cannot help
+	pr: () => ( { pr, min: minPR(), max: MAX_PR, cpu: gpuTimer.ok && ! gpuBound } ),
 	auto: () => S.gfx === 'auto',
 	calm: () => ! game.run,
 	top: isTouch ? 2 : 4,
@@ -4533,6 +4597,7 @@ const IDLE_IN = { throttle: 0, brake: 0, steer: 0, handbrake: true, park: true }
 // tier, geometries / textures / programs on the card, jobs waiting, JS heap in MB; n = the ms, v = minutes driven.
 // At most eight a session. Nothing is sent for time the page was hidden.
 const stall = { at: 0, name: '', worst: '', ms: 0, n: 0, end: 0, hid: false };
+let frameT0 = 0;
 addEventListener( 'visibilitychange', () => { stall.hid = true; } );
 function stage( name ) {
 
@@ -4569,17 +4634,24 @@ function loop( now ) {
 
 	}
 
-	try { frame( now ); } finally { stage( '' ); stall.end = performance.now(); }
+	try { frame( now ); } finally {
+
+		stage( '' ); stall.end = performance.now();
+		// what the drawn frame cost: the longer of its JS and the GPU's time (the pacer picks the rate by it)
+		if ( frameT0 ) { pacer.cost( Math.max( stall.end - frameT0, gpuTimer.ms ) ); frameT0 = 0; }
+
+	}
 
 }
 
 function frame( now ) {
 
 	if ( window.__game.freeze ) { last = now; return; }
-	// frame limit: on a fast screen a steady 120 looks smoother than a frame rate that swings while the city loads
-	// (and an even 30 when the governor found that the lowest graphics tier cannot hold 60 on this device)
-	const capF = governor.cap && ( ! S.fps || S.fps > governor.cap ) ? governor.cap : S.fps;
-	if ( capF && now - last < 1000 / capF - 1.5 ) return;
+	// frame pacing (pacing.js): draw on every n-th refresh of the screen, an even rate (and an even 30 when the governor
+	// found that the lowest graphics tier cannot hold 60 on this device)
+	pacer.cap = governor.cap;
+	if ( ! pacer.tick( now ) ) return;
+	frameT0 = performance.now();
 	const dt = Math.min( 0.1, ( now - last ) / 1000 );
 	last = now;
 
@@ -4675,11 +4747,13 @@ function frame( now ) {
 	// Loading work gets about a third of a frame: 1.4 ms at 240 frames a second, 3 ms at 60. While nothing is being driven
 	// (menu, spawning) it gets much more.
 	fastMs = Math.min( fastMs * 1.002, Math.max( 2, dt * 1000 ) );
-	const share = Math.max( 1, Math.min( lite ? 2 : 3, fastMs * ( lite ? 0.2 : 0.33 ) ) ); // a phone's CPU does the same job 3-4 x slower: smaller slices
+	// (8 Dec 2026: a fifth of the frame on every device, not a third: at 120 FPS the frame is 8.3 ms and a 3 ms slice that ran
+	// over to 5..7 ms made the frame miss its refresh)
+	const share = Math.max( 1, Math.min( lite ? 2 : 3, fastMs * ( lite ? 0.2 : 0.22 ) ) ); // a phone's CPU does the same job 3-4 x slower: smaller slices
 	// (window.__game.loadBudget: the test tools' screenshots run on a software renderer at a frame a second and set this high)
 	// new meshes reach the graphics card by a byte budget a frame (reveal.js): about 12 MB a second on the light tiers,
 	// 40 on the full look; everything at once behind the loading screen and in the menu
-	tickReveal( window.__game.loadBudget || spawning || inMenu ? Infinity : Math.max( 150e3, ( S.detail <= 2 ? 12e6 : 40e6 ) * dt ) );
+	if ( tickReveal( window.__game.loadBudget || spawning || inMenu ? Infinity : Math.max( 150e3, ( S.detail <= 2 ? 12e6 : 40e6 ) * dt ) ) ) shadowCache.dirty = true;
 	world.jobBudget = window.__game.loadBudget || ( spawning || inMenu ? 14 : share );
 	roads.budget = window.__game.loadBudget || ( spawning || inMenu ? 10 : share );
 	world.animate( dt );
@@ -4791,6 +4865,9 @@ function frame( now ) {
 	car.shadow.position.set( vehicle.vpos.x, gy + 0.1, vehicle.vpos.z );
 	car.shadow.rotation.z = vehicle.yaw;
 	car.shadow.material.opacity = 0.7 * Math.max( 0, 1 - ( vehicle.pos.y - gy - 0.6 ) / 6 );
+	car.root.updateMatrixWorld();
+	_up.set( 0, 1, 0 ).applyQuaternion( vehicle.quat );
+	carShadow.update( car.root, gy, vehicle.pos.y - gy < 1.2 ? _up : _up.set( 0, 1, 0 ), sun.castShadow, 0.42 * Math.max( 0, 1 - ( vehicle.pos.y - gy - 0.6 ) / 8 ) );
 
 	stage( 'audio' );
 	if ( vehicle.impact > 0.15 && ! lastBang ) { audio.bang( vehicle.impact, vehicle.hitKind ); rumble( vehicle.impact, vehicle.impact, 160 ); }
@@ -4816,7 +4893,7 @@ function frame( now ) {
 	updateCamera( dt );
 	sky.position.copy( camera.position );
 	sky.material.uniforms.uTime.value += dt;
-	placeSun();
+	updateShadows( dt );
 
 	// behind the trip screen: a frame every so often is enough to compile the new shaders, the rest of the time builds the city
 	stage( 'render' );
