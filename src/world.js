@@ -615,6 +615,14 @@ export class World {
 
 	}
 
+	// the ground's own material for a piece of ground laid by someone else (the fine ground beside a wall, src/walls.js): never masked
+	groundMat( key, cls ) {
+
+		const { gridE, gridN, chunk } = this.manifest, [ cx, cy ] = key.split( '_' ).map( Number );
+		return groundMaterial( 1, gridE + cx * chunk - ORIGIN_E, - ( gridN + cy * chunk - ORIGIN_N ), null, cls || this.gclass.get( key )?.tex );
+
+	}
+
 	setMask( key, tex ) {
 
 		tex = tex || this.harbourMasks.get( key ) || null; // the streets give their mask back: the harbour's stays
@@ -1120,7 +1128,7 @@ export class World {
 		const T = c.treeData;
 		if ( ! T || ! this.roads ) return;
 		const r = this.roads.chunks.get( c.cx + '_' + c.cy );
-		if ( ! r || ! r.surf || c.culled ) return;
+		if ( ! r || ! r.surf || ! r.shaped || c.culled ) return; // (shaped: the ground under the trees is final, beside a wall it moves by metres)
 		c.culled = true;
 		let n = 0;
 		for ( let i = 0; i < T.n; i ++ ) {

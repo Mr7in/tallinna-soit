@@ -1192,3 +1192,42 @@
 - Measuring in Martin's desktop app pane (hidden: rAF means nothing): replace requestAnimationFrame with a MessageChannel pump at
   60 Hz, wrap renderer.render and the modules' update / animate to time them, and time the GPU with the timer query around one
   render into a WebGLRenderTarget of the screen's size. Per-frame `renderer.info.memory` deltas show uploads (a new texture = a spike).
+
+## Vertical walls: bastions, retaining walls, quarry faces, cliffs (8 Dec 2026)
+- Martin (picture of the car park under the Ingeri bastion, Komandandi tee / Kaarli pst): "there is no gentle hill here but a
+  vertical wall, find all such places and fix them". Cause: the game's ground is the 5 m terrain smoothed over about 15 m
+  ([ 1 4 6 4 1 ] twice), so a wall of 10 m was a bank 30 m wide, the car park at its foot climbed 3 m up it and the top lay 4 m low.
+- Three steps, all in scripts/walls (cloud session: downloads from geoportaal.maaruum.ee work with curl, not urllib):
+  1. `python3 scripts/walls/fetch-dtm.py <dtm>`: the 1 m lidar terrain (`dem_1m_geotiff`, 38 sheets of 5 km, 2.4 GB, 3 min).
+  2. `OSM=<all.pkl> python3 scripts/walls/find-walls.py <dtm> <walls.json> [debug folder]` (1 min; all.pkl from
+     scripts/drift/osm-all.py): a wall is a line of lidar cells steeper than 45 degrees whose whole rise (1.5 m or more) is
+     steeper than 49 degrees; skeleton, each point moved to the middle of the face. Dropped: across a carriageway (along one it
+     stays: the map's centre line lies a metre off), at bridges, tunnels, the map's own `rw` walls and the Laagna cutting, in
+     water and at the sea, on the ports' flat quays, at the shopping centres, the song stage and Vabaduse väljak's own ground,
+     with a building at the foot of most of its length (the lidar's ground round a house that stood in its building pit), and
+     scraps of natural cliff under 18 m. 1 115 walls, 37.8 km (Toompea and the bastions, the klint, Väo and Harku quarries,
+     Rannamõisa, car park and ramp walls). The debug folder gets a picture per square kilometre: look at it after any change.
+  3. `python3 scripts/walls/build-walls.py <dtm> <walls.json>` (5 min) -> public/walls (index.json + 222 packs, 9 MB, 1.9 MB
+     gzipped). Per 1 m cell near a wall: C = ( lidar ground smoothed like the game's but never across a wall ) - ( the game's own
+     smoothing applied to the same lidar ground ), so only the walls' share is corrected; where the lidar and the map's terrain
+     disagree (a quarry dug deeper since) nothing moves. Do not subtract the game's terrain itself: that "corrected" a service
+     road by the Väo quarry by 4 m. Road points of the map that lie on a wall line move 1.8 m off it (`m`).
+- Game: src/walls.js + roads.js. A chunk's `c.tw` holds the correction (C, with one cell of the neighbours round it so chunk
+  edges agree), the segments and per cell the segments near it. The shaping of the ground runs on terrain + C (`TC` in
+  buildSteps), `sampleW` reads a raster without mixing the two sides of a wall (adjAt, visAdjAt), ground streets take the
+  corrected terrain's height where C is 0.6 m or more (`liftData`; along a car road the change is at most 8 % and a piece's
+  ends stay), surfaces and kerbs are not drawn across a wall (`wallCut`, Builder.polygon's fifth argument), street cells
+  beyond a wall are not street. `buildWalls`: the 5 m ground mesh is masked within 7.6 m of a wall, a 1 m ground cut along
+  the wall line is laid there with the ground's own material (`world.groundMat`), the face is limestone (flag 1: bastions,
+  cliffs, anything of 3.5 m or more) or concrete, with a 0.8 m parapet unless the face is natural (flag 2: the car can go over
+  the edge), solid through `c.rwb`. Chunks with walls and no street are listed in index.json `bare` and loaded all the same.
+- jolt-vehicle.js `tyreGround` ignores ground more than 0.9 m above what is under the wheel (the top of a wall a metre ahead).
+- world.js `cullTrees` waits for the street chunk to be shaped: beside a wall the ground under a tree moves by metres.
+- Checks (vite on :5173): `python3 scripts/walls/check.py [x,z ...]` rolls every car road round the walls (steps over 12 cm,
+  a wall's slab where a car drives) and counts wall segments without a step; it must print 0 steps and 0 solid, except the
+  18 level changes inside the Ülemiste car park garage and the two old steps at 7173,-733 and 456,-828 that were there before.
+  `python3 scripts/walls/probe.py "x,z" "<js>"` teleports and runs a script in the page (g = window.__game).
+  Pictures: scripts/bridges/view.py "100,392,55,45,18" (the Ingeri bastion over the car park).
+- Run find-walls and build-walls again after every new map version (the masks and the road points come from public/city).
+- Known: the top of a wall follows the ground behind it (no levelled coping); natural cliffs are found in pieces (Rannamõisa);
+  on a chunk's edge the fine ground of two chunks can differ by a few centimetres.

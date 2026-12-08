@@ -6,6 +6,7 @@ import { StreetNames } from './streetnames.js';
 import { chunkJson } from './packs.js';
 import CUT from './cuttings-data.json'; // rock cuttings read off the lidar (scripts/cuttings/laagna.py): Laagna tee's limestone walls
 import { paintFor, parkFor } from './paint.js';
+import { wallsFor, wallBare, prepWalls, sampleW, edgeFix, crossW, liftData, buildWalls } from './walls.js'; // vertical walls the smoothed terrain cannot show (scripts/walls)
 import { models, LENS, LENS_Z } from './props.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ORIGIN_E, ORIGIN_N, CELL, cellGrid } from './world.js';
@@ -282,7 +283,9 @@ export class Builder {
 
 	// side( x, z ): -1 / 1 for the two sides of a wall the surface must not climb (0: no wall near): a triangle with corners on
 	// both sides is left out
-	polygon( flat, lift, side = null, yAt = null ) {
+	// cut( ax, az, bx, bz ): true when that edge crosses a vertical wall (src/walls.js): such a triangle is split down to
+	// about a metre and what still crosses is left out, so the surface ends at the wall on both levels
+	polygon( flat, lift, side = null, yAt = null, cut = null ) {
 
 		const pts = [];
 		for ( let k = 0; k < flat.length; k += 2 ) pts.push( new THREE.Vector2( flat[ k ], flat[ k + 1 ] ) );
@@ -306,7 +309,9 @@ export class Builder {
 		const split = ( a, b, c, depth ) => {
 
 			const ab = d2( a, b ), bc = d2( b, c ), ca = d2( c, a ), m = Math.max( ab, bc, ca );
-			if ( m < 36 || depth > 9 || idx.length > 60000 ) {
+			const X = cut && ( cut( a[ 0 ], a[ 1 ], b[ 0 ], b[ 1 ] ) || cut( b[ 0 ], b[ 1 ], c[ 0 ], c[ 1 ] ) || cut( c[ 0 ], c[ 1 ], a[ 0 ], a[ 1 ] ) );
+			if ( X && ( m < 1.7 || depth > 15 || idx.length > 60000 ) ) return;
+			if ( ! X && ( m < 36 || depth > 9 || idx.length > 60000 ) ) {
 
 				if ( side ) { const sa = side( a[ 0 ], a[ 1 ] ), sb = side( b[ 0 ], b[ 1 ] ), sc = side( c[ 0 ], c[ 1 ] ); if ( Math.min( sa, sb, sc ) < 0 && Math.max( sa, sb, sc ) > 0 ) return; }
 				if ( wet && wet( ( a[ 0 ] + b[ 0 ] + c[ 0 ] ) / 3, ( a[ 1 ] + b[ 1 ] + c[ 1 ] ) / 3 ) ) return;
@@ -618,6 +623,7 @@ export class Roads {
 		const man = this.world.manifest;
 		if ( ! man || ! man.osmChunks ) return;
 		const has = this.has || ( this.has = new Set( man.osmChunks.map( c => c[ 0 ] + '_' + c[ 1 ] ) ) );
+		if ( ! this.bareAsked ) { this.bareAsked = true; wallBare().then( L => { for ( const k of L ) has.add( k ); } ); } // chunks with walls and no street
 		const [ cx, cy ] = this.world.chunkOf( x, z );
 		const keep = new Set(), fresh = [];
 		const R = this.radius;
@@ -678,7 +684,10 @@ export class Roads {
 		};
 
 		this.names.load( c );
-		Promise.all( [ chunkJson( 'o', kx, ky ), paintFor( c.e0, c.n0 ), parkFor( c.e0, c.n0 ) ] ).then( ( [ d, paint, park ] ) => {
+		Promise.all( [ chunkJson( 'o', kx, ky ).catch( () => null ), paintFor( c.e0, c.n0 ), parkFor( c.e0, c.n0 ), wallsFor( c.e0, c.n0 ) ] ).then( ( [ d, paint, park, wl ] ) => {
+
+			c.wl = wl;
+			if ( ! d ) { if ( ! wl ) return; d = {}; } // a quarry or a cliff far from every street: the chunk holds its walls only
 
 			if ( d && d.r ) d.r = d.r.filter( p => ! REPLACED_WAYS.has( p[ 12 ] ) );
 			if ( d && d.w ) {
@@ -720,6 +729,7 @@ export class Roads {
 				const tex = new THREE.DataTexture( arr.rgba, arr.size, arr.size, THREE.RGBAFormat );
 				tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.needsUpdate = true;
 				c.gcTex = tex; c.gcls = arr;
+				if ( c.wallMat ) { c.wallMat.userData.cls.value = tex; c.wallMat.userData.cres.value = arr.size; }
 				this.world.setGroundClass( key, { tex, arr, size: arr.size } );
 
 			} );
@@ -878,6 +888,11 @@ export class Roads {
 		const N = 250, ras = new Uint8Array( N * N ), ox = c.e0 - ORIGIN_E, oz = - ( c.n0 - ORIGIN_N );
 		const raisedMask = d.sw || d.swa ? new Uint8Array( N * N ) : null; // cells of raised pavement (filled further down, with the drawing)
 		const cell = ( x, z ) => [ x - ox, oz - z ]; // metres east / north inside the chunk
+		// Vertical walls (src/walls.js): TC is how far the smoothed terrain is off beside them, cell by cell. Everything below
+		// that asks for the terrain under the chunk gets terrain + TC, and the streets' own heights move with it first.
+		const TW = c.wl && ( ( c.wl.s && c.wl.s.length ) || ( c.wl.c && c.wl.c.length ) || ( c.wl.m && c.wl.m.length ) ) ? prepWalls( c, c.wl, ox, oz ) : null, TC = TW ? TW.C : null;
+		if ( TW ) liftData( d, TW, ( x, z ) => W.smoothAt( x, z ) );
+		const wallCut = TW && TW.n ? ( ax, az, bx, bz ) => crossW( TW, ax, az, bx, bz ) : null;
 		const LV = [ null, null, null ], LD = [ null, null, null ];
 		const level = t => LV[ t ] || ( LD[ t ] = new Float32Array( N * N ).fill( 1e9 ), LV[ t ] = new Float32Array( N * N ).fill( NaN ) );
 		const fillSeg = ( ax, az, bx, bz, hw, code, lv, ya, yb ) => {
@@ -894,6 +909,8 @@ export class Roads {
 				const t = Math.max( 0, Math.min( 1, ( ( px - ai ) * dx + ( py - aj ) * dy ) / l2 ) );
 				const ex = ai + dx * t - px, ey = aj + dy * t - py, e2 = ex * ex + ey * ey;
 				if ( e2 > hw * hw ) continue;
+				// (a street running along the foot of a wall is drawn a little wider than it is: its cells beyond the wall are not street)
+				if ( wallCut && e2 > 0.2 && wallCut( ox + px, oz - py, ox + px + ex, oz - py - ey ) ) continue;
 				const k = j * N + i;
 				if ( V && e2 < D[ k ] ) { D[ k ] = e2; V[ k ] = ya + ( yb - ya ) * t; }
 				if ( code && ( ras[ k ] === 0 || code === 1 ) ) ras[ k ] = code;
@@ -1092,7 +1109,7 @@ export class Roads {
 				const ax = RW[ k ], az = RW[ k + 1 ], ay = RW[ k + 2 ], bx = RW[ k + 3 ], bz = RW[ k + 4 ], by = RW[ k + 5 ], fy = RW[ k + 6 ], room = RW[ k + 7 ];
 				// outside: the ground at the level found there (a street beside a ramp, the ground over a cutting), 15 m out at
 				// least: the smoothed terrain model spreads a bank about that far
-				if ( pass === 0 ) band( ax, az, bx, bz, 0.3, Math.max( 15, Math.abs( room ) + 6 ), ( q, x, z ) => { if ( V[ q ] !== V[ q ] ) { seedRW[ q ] = 1; seedY[ q ] = fy - W.smoothAt( x, z ); } } );
+				if ( pass === 0 ) band( ax, az, bx, bz, 0.3, Math.max( 15, Math.abs( room ) + 6 ), ( q, x, z ) => { if ( V[ q ] !== V[ q ] ) { seedRW[ q ] = 1; seedY[ q ] = fy - W.smoothAt( x, z ) - ( TC ? TC[ q ] : 0 ); } } );
 				// inside: the walled street. Between its kerb and the wall (and between two carriageways in one cutting or on one
 				// bank) the ground is at the street's own level, for driving and for what lies on the ground
 				else band( ax, az, bx, bz, - 22, 0.3, ( q, x, z, o, t ) => {
@@ -1107,7 +1124,7 @@ export class Roads {
 					if ( y !== y ) return;
 					// corr: 1 walled street (on a bank or beside a lower one), 2 in a cutting
 					if ( o > - 1.2 || Math.abs( y - fy ) > 0.8 ) { corr[ q ] = Math.max( corr[ q ], y < fy - 0.5 ? 2 : 1 ); corrY[ q ] = Math.min( corrY[ q ], fy ); }
-					if ( own && Math.abs( yw - fy ) > 0.8 && ( ! seedP[ q ] || o > seedPO[ q ] ) ) { seedP[ q ] = 1; seedPO[ q ] = o; seedPY[ q ] = yw - W.smoothAt( x, z ); }
+					if ( own && Math.abs( yw - fy ) > 0.8 && ( ! seedP[ q ] || o > seedPO[ q ] ) ) { seedP[ q ] = 1; seedPO[ q ] = o; seedPY[ q ] = yw - W.smoothAt( x, z ) - ( TC ? TC[ q ] : 0 ); }
 
 				} );
 				if ( ( k / 8 & 3 ) === 3 && tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
@@ -1161,13 +1178,13 @@ export class Roads {
 				if ( phys && seedP && seedP[ k ] ) { dist[ k ] = 0; del[ k ] = seedPY[ k ]; any = true; continue; }
 				if ( seedRW && seedRW[ k ] ) { dist[ k ] = 0; del[ k ] = seedY[ k ]; if ( Math.abs( seedY[ k ] ) > 0.03 ) any = true; continue; }
 				if ( v !== v || ! use( k ) ) continue;
-				const dl = v - W.smoothAt( ox + i + 0.5, oz - j - 0.5 );
+				const dl = v - W.smoothAt( ox + i + 0.5, oz - j - 0.5 ) - ( TC ? TC[ k ] : 0 );
 				dist[ k ] = 0; del[ k ] = dl;
 				if ( Math.abs( dl ) > 0.03 ) any = true;
 
 			}
 
-			if ( ! any ) return null;
+			if ( ! any ) return TC ? TC.slice() : null;
 			yield; if ( ! c.alive ) return null;
 			const relax = ( k, k2, w ) => { const dd = dist[ k2 ] + w; if ( dd < dist[ k ] ) { dist[ k ] = dd; del[ k ] = del[ k2 ]; } };
 			for ( let j = 0; j < N; j ++ ) for ( let i = 0; i < N; i ++ ) {
@@ -1228,7 +1245,7 @@ export class Roads {
 			}
 
 			const adj = new Float32Array( N * N );
-			for ( let k = 0; k < N * N; k ++ ) { if ( ( k & 8191 ) === 8191 && tick() ) { yield; if ( ! c.alive ) return null; } const t = Math.min( 1, Math.max( 0, dist[ k ] - pad ) / 12 ); adj[ k ] = del[ k ] * ( 1 - t * t * ( 3 - 2 * t ) ); }
+			for ( let k = 0; k < N * N; k ++ ) { if ( ( k & 8191 ) === 8191 && tick() ) { yield; if ( ! c.alive ) return null; } const t = Math.min( 1, Math.max( 0, dist[ k ] - pad ) / 12 ); adj[ k ] = del[ k ] * ( 1 - t * t * ( 3 - 2 * t ) ) + ( TC ? TC[ k ] : 0 ); }
 			return adj;
 
 		};
@@ -1249,8 +1266,9 @@ export class Roads {
 
 			}
 
-		}
+		} else if ( TC ) c.adj = TC.slice();
 
+		c.tw = TW;
 		c.shaped = true;
 		yield; if ( ! c.alive ) return;
 		// tunnel mouths: where the ground would hang into the tunnel, it is cut away
@@ -1274,6 +1292,22 @@ export class Roads {
 			}
 
 			if ( any ) { c.mask = new THREE.DataTexture( data, N, N ); c.mask.needsUpdate = true; W.setMask( key, c.mask ); }
+
+		}
+
+		// Vertical walls: the 5 m ground mesh cannot break along a wall, so it is cut away within 7.6 m of one and a fine
+		// ground that does is laid there (src/walls.js), with the wall face between the two levels; the faces are solid.
+		if ( TW && TW.n ) {
+
+			const data = c.mask ? c.mask.image.data : new Uint8Array( N * N * 4 ), XM = W.ownMask ? W.ownMask( key ) : null;
+			c.wallMat = W.groundMat( key, c.gcTex || null );
+			const it = buildWalls( TW, { A: c.vadj || c.adj, data, skip: ( k, x, z ) => ( XM && XM[ k ] ) || ( this.own && this.own( x, z ) ) || ( this.bare && this.bare( x, z ) ), smoothAt: ( x, z ) => W.smoothAt( x, z ), pae: B.pae, rwall: B.rwall, mat: c.wallMat, tick } );
+			let r = it.next();
+			while ( ! r.done ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); r = it.next(); }
+			const res = r.value;
+			if ( res.any ) { if ( ! c.mask ) c.mask = new THREE.DataTexture( data, N, N ); c.mask.needsUpdate = true; W.setMask( key, c.mask ); }
+			if ( res.mesh ) g.add( res.mesh );
+			c.wallRwb = res.rwb;
 
 		}
 
@@ -1384,6 +1418,8 @@ export class Roads {
 
 		}
 
+		if ( c.wallRwb && c.wallRwb.length ) c.rwb = ( c.rwb || [] ).concat( c.wallRwb );
+
 		// tunnel mouths: the head wall over the opening, from the tunnel roof up to the ground above it
 		for ( let k = 0, M = d.tm || []; k < M.length; k += 6 ) {
 
@@ -1474,17 +1510,17 @@ export class Roads {
 			if ( this.own && ( () => { let x = 0, z = 0; for ( let k = 0; k < flat.length; k += 2 ) { x += flat[ k ]; z += flat[ k + 1 ]; } return this.own( x * 2 / flat.length, z * 2 / flat.length ); } )() ) continue;
 			// a place whose paths and squares are all one asphalt (the Song Festival Grounds): the base map's footways and
 			// squares are laid with the street asphalt, so they do not show a second, lighter layer beside the mapped paths
-			if ( type !== 4 && type !== 0 && type !== 3 && this.asphaltAt && ( () => { let x = 0, z = 0; for ( let k = 0; k < flat.length; k += 2 ) { x += flat[ k ]; z += flat[ k + 1 ]; } return this.asphaltAt( x * 2 / flat.length, z * 2 / flat.length ); } )() ) { B.asphalt.polygon( flat, 0.069, fy, cy ); fillPoly( flat, 1 ); continue; }
-			if ( type === 4 ) { B.asphalt.polygon( flat, 0.069, fy, cy ); fillPoly( flat, 1 ); continue; } // between the two carriageways of one road
+			if ( type !== 4 && type !== 0 && type !== 3 && this.asphaltAt && ( () => { let x = 0, z = 0; for ( let k = 0; k < flat.length; k += 2 ) { x += flat[ k ]; z += flat[ k + 1 ]; } return this.asphaltAt( x * 2 / flat.length, z * 2 / flat.length ); } )() ) { B.asphalt.polygon( flat, 0.069, fy, cy, wallCut ); fillPoly( flat, 1 ); continue; }
+			if ( type === 4 ) { B.asphalt.polygon( flat, 0.069, fy, cy, wallCut ); fillPoly( flat, 1 ); continue; } // between the two carriageways of one road
 			// The base map's footways, squares and islands lie OVER the asphalt the game lays along the OSM ways (8 Dec 2026, Martin:
 			// dark asphalt showed through the light islands): the junction caps (hulls of the arms, 7.1 cm) and the carriageway
 			// strips (6.8..6.9 cm) reach over them where the junction is not a neat hull, and they were drawn at 5.5..6 cm. The base
 			// map is kerb-exact, the hulls are not: the base map wins (7.3 cm, and a stronger polygon offset in paving / walk).
-			if ( type === 5 ) { B.walk.polygon( flat, 0.073, fy, cy ); fillPoly( flat, 1 ); continue; } // asphalt footway (Tallinn base map)
-			if ( type === 6 ) { B.paving.polygon( flat, 0.073, fy, cy ); fillPoly( flat, 2 ); continue; } // paved footway (Tallinn base map)
-			if ( type === 0 || type === 3 ) { B.parking.polygon( flat, type === 3 ? 0.074 : 0.05, fy, cy ); fillPoly( flat, 1 ); }
-			else if ( type === 1 ) { B.paving.polygon( flat, 0.073, fy, cy ); fillPoly( flat, 2 ); }
-			else { B.paving.polygon( flat, 0.0735, fy, cy ); fillPoly( flat, 2 ); } // traffic islands: drawn flat and driveable (they were 16 cm proud with no ground under them, so the car sank into them)
+			if ( type === 5 ) { B.walk.polygon( flat, 0.073, fy, cy, wallCut ); fillPoly( flat, 1 ); continue; } // asphalt footway (Tallinn base map)
+			if ( type === 6 ) { B.paving.polygon( flat, 0.073, fy, cy, wallCut ); fillPoly( flat, 2 ); continue; } // paved footway (Tallinn base map)
+			if ( type === 0 || type === 3 ) { B.parking.polygon( flat, type === 3 ? 0.074 : 0.05, fy, cy, wallCut ); fillPoly( flat, 1 ); }
+			else if ( type === 1 ) { B.paving.polygon( flat, 0.073, fy, cy, wallCut ); fillPoly( flat, 2 ); }
+			else { B.paving.polygon( flat, 0.0735, fy, cy, wallCut ); fillPoly( flat, 2 ); } // traffic islands: drawn flat and driveable (they were 16 cm proud with no ground under them, so the car sank into them)
 
 		}
 
@@ -1573,6 +1609,7 @@ export class Roads {
 				if ( this.own && this.own( ( V[ a * 2 ] + V[ b * 2 ] + V[ q * 2 ] ) / 3, ( V[ a * 2 + 1 ] + V[ b * 2 + 1 ] + V[ q * 2 + 1 ] ) / 3 ) ) continue;
 				if ( flatQ && flatQ( ( V[ a * 2 ] + V[ b * 2 ] + V[ q * 2 ] ) / 3, ( V[ a * 2 + 1 ] + V[ b * 2 + 1 ] + V[ q * 2 + 1 ] ) / 3 ) ) continue; // a port's flat quays have no raised pavements
 				if ( SH ) { const s0 = cutSide( V[ a * 2 ], V[ a * 2 + 1 ] ), s1 = cutSide( V[ b * 2 ], V[ b * 2 + 1 ] ), s2 = cutSide( V[ q * 2 ], V[ q * 2 + 1 ] ); if ( Math.min( s0, s1, s2 ) < 0 && Math.max( s0, s1, s2 ) > 0 ) continue; } // not up the face of a rock cutting
+				if ( wallCut && ( wallCut( V[ a * 2 ], V[ a * 2 + 1 ], V[ b * 2 ], V[ b * 2 + 1 ] ) || wallCut( V[ b * 2 ], V[ b * 2 + 1 ], V[ q * 2 ], V[ q * 2 + 1 ] ) || wallCut( V[ q * 2 ], V[ q * 2 + 1 ], V[ a * 2 ], V[ a * 2 + 1 ] ) ) ) continue; // nor up a wall
 				const cr = ( V[ b * 2 ] - V[ a * 2 ] ) * ( V[ q * 2 + 1 ] - V[ a * 2 + 1 ] ) - ( V[ b * 2 + 1 ] - V[ a * 2 + 1 ] ) * ( V[ q * 2 ] - V[ a * 2 ] );
 				if ( this.asphaltAt && this.asphaltAt( ( V[ a * 2 ] + V[ b * 2 ] + V[ q * 2 ] ) / 3, ( V[ a * 2 + 1 ] + V[ b * 2 + 1 ] + V[ q * 2 + 1 ] ) / 3 ) ) {
 
@@ -1603,6 +1640,15 @@ export class Roads {
 					const flush = () => { if ( run.length > 1 ) B.kerb.wall( run, 0, null, 0.055, RAISE + 0.07 ); run = []; };
 					for ( const q of pts ) { const o = cutO( q[ 0 ], q[ 1 ] ); if ( o !== null && o > - 2.2 && o < 1.5 ) flush(); else { if ( run.length && cutSide( run[ run.length - 1 ][ 0 ], run[ run.length - 1 ][ 1 ] ) * cutSide( q[ 0 ], q[ 1 ] ) < 0 ) flush(); run.push( q ); } }
 					flush();
+					continue;
+
+				}
+
+				if ( wallCut ) { // the kerb does not run up a wall either
+
+					let run = [ pts[ 0 ] ];
+					for ( let k = 1; k < pts.length; k ++ ) { if ( wallCut( pts[ k - 1 ][ 0 ], pts[ k - 1 ][ 1 ], pts[ k ][ 0 ], pts[ k ][ 1 ] ) ) { if ( run.length > 1 ) B.kerb.wall( run, 0, null, 0.055, RAISE + 0.07 ); run = []; } run.push( pts[ k ] ); }
+					if ( run.length > 1 ) B.kerb.wall( run, 0, null, 0.055, RAISE + 0.07 );
 					continue;
 
 				}
@@ -2575,7 +2621,7 @@ export class Roads {
 
 		const c = this.at( x, z );
 		if ( ! c || ! c.adj ) return 0;
-		return this.sample( c.adj, this._fx, this._fy );
+		return c.tw ? sampleW( c.tw, c.adj, this._fx, this._fy ) + edgeFix( c.tw, this._fx, this._fy ) : this.sample( c.adj, this._fx, this._fy );
 
 	}
 
@@ -2587,7 +2633,7 @@ export class Roads {
 		if ( ! c ) return 0;
 		let A = c.vadj || c.adj;
 		if ( cut && c.corr ) { const i = Math.max( 0, Math.min( 249, Math.floor( this._fx ) ) ), j = Math.max( 0, Math.min( 249, Math.floor( this._fy ) ) ); if ( c.corr[ j * 250 + i ] === 2 ) A = c.adj; }
-		return A ? this.sample( A, this._fx, this._fy ) : 0;
+		return A ? c.tw ? sampleW( c.tw, A, this._fx, this._fy ) + edgeFix( c.tw, this._fx, this._fy ) : this.sample( A, this._fx, this._fy ) : 0;
 
 	}
 
@@ -2820,6 +2866,7 @@ export class Roads {
 		c.pviews = [];
 		if ( this._lc === c ) this._lc = null;
 		if ( c.mask ) { this.world.setMask( key, null ); c.mask.dispose(); }
+		if ( c.wallMat ) this.world.disposeLater( c.wallMat );
 		if ( c.gcTex ) { this.world.setGroundClass( key, null ); c.gcTex.dispose(); }
 		if ( c.adj || c.roadY ) this.world.resinkGround( c.e0 - ORIGIN_E - 5, - ( c.n0 - ORIGIN_N ) - 255, c.e0 - ORIGIN_E + 255, - ( c.n0 - ORIGIN_N ) + 5 );
 

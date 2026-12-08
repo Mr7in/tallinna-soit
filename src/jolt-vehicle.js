@@ -267,13 +267,18 @@ export class JoltSim {
 	tyreGround( m, fwd, left ) {
 
 		const world = this.v.world, K = RAMP_K;
+		// (ground more than 0.9 m over what is under the wheel is the top of a wall or a rock face a metre ahead, not a ramp:
+		// the wheel must not climb to it)
+		const g0 = world.ground( m.x, m.z, m.y );
 		let best = - Infinity;
 		for ( const [ a, b ] of RAMP ) {
 
 			const g = world.ground( m.x + fwd.x * a + left.x * b, m.z + fwd.z * a + left.z * b, m.y ) - K * Math.abs( a );
-			if ( g > best ) best = g;
+			if ( g > best && g < g0 + 0.9 ) best = g;
 
 		}
+
+		if ( best === - Infinity ) best = g0;
 
 		return best;
 

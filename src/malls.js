@@ -511,6 +511,7 @@ export class Malls {
 		// the ground over a ramp going down is not drawn (it would cover the ramp): our mask, joined with the streets' own
 		W.setMask = ( key, tex ) => { if ( tex ) me.roadMasks.set( key, tex ); else me.roadMasks.delete( key ); me.applyMask( key ); };
 		this.setMaskRaw = setMask;
+		W.ownMask = key => me.masks.get( key ) || null; // cells whose ground another place has cut away (for the walls' fine ground)
 
 	}
 
