@@ -292,6 +292,23 @@ const lumpy = ( r, x, y, z, seed, detail = 1 ) => {
 	return g;
 
 };
+// a lookup grid of CELL m cells: key gx * 131072 + gz -> indices (treesNear here, props in roads.js)
+export const CELL = 8;
+export function cellGrid( n, X, Z ) {
+
+	const G = new Map();
+	for ( let i = 0; i < n; i ++ ) {
+
+		const k = Math.floor( X( i ) / CELL ) * 131072 + Math.floor( Z( i ) / CELL );
+		let L = G.get( k ); if ( ! L ) G.set( k, L = [] );
+		L.push( i );
+
+	}
+
+	return G;
+
+}
+
 const crownDecid = ( () => {
 
 	const g = mergeGeometries( [ lumpy( 0.82, 0, 0.12, 0, 0 ), lumpy( 0.55, 0.42, - 0.3, 0.2, 1.7, 0 ), lumpy( 0.5, - 0.36, - 0.34, - 0.28, 3.1, 0 ) ] );
@@ -1294,11 +1311,19 @@ export class World {
 			const c = this.chunks.get( ( cx + dx ) + '_' + ( cy + dy ) );
 			const T = c && c.treeData;
 			if ( ! T ) continue;
-			for ( let i = 0; i < T.n; i ++ ) {
+			// a grid of 8 m cells per chunk, made on first use (8 Dec 2026): the car asks this 120 times a second and a forest
+			// chunk has thousands of trees; going through all of them in nine chunks was a tenth of the frame's JS
+			const G = T.grid || ( T.grid = cellGrid( T.n, i => T.x[ i ], i => T.z[ i ] ) );
+			for ( let gz = Math.floor( ( z - r ) / CELL ); gz <= Math.floor( ( z + r ) / CELL ); gz ++ ) for ( let gx = Math.floor( ( x - r ) / CELL ); gx <= Math.floor( ( x + r ) / CELL ); gx ++ ) {
 
-				if ( T.fallen[ i ] || T.gone[ i ] || T.h[ i ] < BUSH ) continue;
-				const ddx = T.x[ i ] - x, ddz = T.z[ i ] - z;
-				if ( ddx * ddx + ddz * ddz < r * r ) out.push( { c, i, x: T.x[ i ], z: T.z[ i ], y: T.y[ i ], h: T.h[ i ], r: Math.min( 0.45, 0.12 + T.h[ i ] * 0.012 ) } );
+				const L = G.get( gx * 131072 + gz );
+				if ( L ) for ( const i of L ) {
+
+					if ( T.fallen[ i ] || T.gone[ i ] || T.h[ i ] < BUSH ) continue;
+					const ddx = T.x[ i ] - x, ddz = T.z[ i ] - z;
+					if ( ddx * ddx + ddz * ddz < r * r ) out.push( { c, i, x: T.x[ i ], z: T.z[ i ], y: T.y[ i ], h: T.h[ i ], r: Math.min( 0.45, 0.12 + T.h[ i ] * 0.012 ) } );
+
+				}
 
 			}
 

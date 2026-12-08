@@ -3609,8 +3609,14 @@ function drawTachoBar() {
 
 }
 
+let tachoT = 0;
 function drawTacho() {
 
+	// at most 60 times a second (8 Dec 2026): a canvas redrawn whole every frame was the costliest HUD item, and at 120 FPS a
+	// needle moving every other frame does not show
+	const now = performance.now();
+	if ( now - tachoT < 15 ) return;
+	tachoT = now;
 	if ( S.tacho === 1 ) return drawTachoBar();
 
 	const c = tctx, W = 500, cx = 250, cy = 250, R = 220;

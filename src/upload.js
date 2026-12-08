@@ -2,19 +2,18 @@ import * as THREE from 'three';
 
 // Big textures to the graphics card a strip at a time (8 Dec 2026).
 //
-// Measured on Martin's desktop (RTX 4060, Chrome, D3D11): one facade photo page of 2048 x 2048 took 20 ms to upload and
-// 10..15 ms more for its mipmaps, all on the frame it was first drawn. Driving at 144 km/h a page came every second or two:
-// those were the 21..35 ms frames of the drive. Here the texture's storage is made once (all levels), then the photo goes
-// up in strips of about 2 MB, a frame apart, and every mip level is made off the main thread (createImageBitmap with a
-// resize) and goes up the same way. The game gets the finished texture as an ExternalTexture: three.js only binds it.
-// The caller must free it with `freeTexture` (three.js does not delete a texture it did not make).
+// Measured on Martin's desktop (RTX 4060, Chrome, D3D11): one facade photo page of 2048 x 2048 took 20..24 ms to upload,
+// all on the frame it was first drawn. Driving at 144 km/h a page came every second or two: those were the 21..35 ms
+// frames of the drive. Here the texture's storage is made once (all levels), the photo goes up in strips of 256 rows
+// (WebGL 2 takes a sub-rectangle of an image with UNPACK_SKIP_ROWS: 1..3 ms a strip), a frame apart, and the GPU makes
+// the mip levels itself on the next frame (generateMipmap, 1 ms). Not with createImageBitmap crops or resizes: those of an
+// ImageBitmap run on the main thread (a resize was 16 ms). The game gets the finished texture as an ExternalTexture:
+// three.js only binds it. The caller must free it with `freeTexture` (three.js does not delete a texture it did not make).
 
-const STEP_BYTES = 2.2e6; // about 2.5 ms of upload on that card
+const STRIP_BYTES = 2.2e6;
 
 let ext = null;
 function aniso( gl ) { if ( ext === null ) ext = gl.getExtension( 'EXT_texture_filter_anisotropic' ) || false; return ext; }
-
-const strip = ( src, y, w, h ) => createImageBitmap( src, 0, y, w, h, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' } );
 
 // img: an ImageBitmap (sRGB colours); next: () => Promise that resolves on the next frame; alive: () => false to stop
 export async function uploadGradually( renderer, img, { anisotropy = 8, next, alive = () => true } ) {
@@ -34,36 +33,30 @@ export async function uploadGradually( renderer, img, { anisotropy = 8, next, al
 	if ( a ) gl.texParameterf( gl.TEXTURE_2D, a.TEXTURE_MAX_ANISOTROPY_EXT, Math.min( anisotropy, renderer.capabilities.getMaxAnisotropy() ) );
 	const t = new THREE.ExternalTexture( tex );
 	t.userData.gl = tex;
-	let spent = 0;
+	const rows = Math.max( 16, Math.floor( STRIP_BYTES / ( w * 4 ) ) );
 	try {
 
-		for ( let L = 0; L < levels; L ++ ) {
+		for ( let y = 0; y < h; y += rows ) {
 
-			const lw = Math.max( 1, w >> L ), lh = Math.max( 1, h >> L );
-			const src = L === 0 ? img : await createImageBitmap( img, { resizeWidth: lw, resizeHeight: lh, resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none' } );
-			const rows = Math.max( 1, Math.floor( STEP_BYTES / ( lw * 4 ) ) );
-			for ( let y = 0; y < lh; y += rows ) {
-
-				const n = Math.min( rows, lh - y );
-				const part = n === lh ? src : await strip( src, y, lw, n );
-				if ( ! alive() ) { if ( part !== src && part.close ) part.close(); if ( src !== img && src.close ) src.close(); freeTexture( renderer, t ); return null; }
-				bind();
-				gl.pixelStorei( gl.UNPACK_FLIP_Y_WEBGL, false );
-				gl.pixelStorei( gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false );
-				gl.pixelStorei( gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE );
-				gl.pixelStorei( gl.UNPACK_ALIGNMENT, 4 );
-				gl.texSubImage2D( gl.TEXTURE_2D, L, 0, y, lw, n, gl.RGBA, gl.UNSIGNED_BYTE, part );
-				if ( part !== src && part.close ) part.close();
-				spent += lw * n * 4;
-				if ( spent >= STEP_BYTES ) { spent = 0; await next(); }
-
-			}
-
-			if ( src !== img && src.close ) src.close();
+			if ( ! alive() ) { freeTexture( renderer, t ); return null; }
+			const n = Math.min( rows, h - y );
+			bind();
+			gl.pixelStorei( gl.UNPACK_FLIP_Y_WEBGL, false );
+			gl.pixelStorei( gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false );
+			gl.pixelStorei( gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE );
+			gl.pixelStorei( gl.UNPACK_ALIGNMENT, 4 );
+			gl.pixelStorei( gl.UNPACK_SKIP_ROWS, y );
+			gl.texSubImage2D( gl.TEXTURE_2D, 0, 0, y, w, n, gl.RGBA, gl.UNSIGNED_BYTE, img );
+			gl.pixelStorei( gl.UNPACK_SKIP_ROWS, 0 );
+			await next();
 
 		}
 
-	} catch ( e ) { freeTexture( renderer, t ); throw e; }
+		if ( ! alive() ) { freeTexture( renderer, t ); return null; }
+		bind();
+		gl.generateMipmap( gl.TEXTURE_2D );
+
+	} catch ( e ) { gl.pixelStorei( gl.UNPACK_SKIP_ROWS, 0 ); freeTexture( renderer, t ); throw e; }
 
 	return t;
 

@@ -1164,9 +1164,11 @@
   plane under it (the car's own up), black at 0.42 with the stencil so overlapping parts do not stack; the soft blob stays. Needs
   `stencil: true` on the renderer and `stencilBuffer: true` on lookRT. Anything else that MOVES and casts a shadow must not be
   in the kept map either (castShadow false + `userData.sh = 1`).
-- Facade photo pages go to the GPU a strip a frame (src/upload.js `uploadGradually`): texStorage2D with all levels, ~2.2 MB strips,
-  each mip level resized off the main thread with createImageBitmap, handed to the material as a THREE.ExternalTexture. three.js
-  does not delete a texture it did not make: free it with `freeTexture` (facades.js drop). A page takes ~12 frames to arrive.
+- Facade photo pages go to the GPU a strip a frame (src/upload.js `uploadGradually`): texStorage2D with all levels, strips of
+  ~2.2 MB with UNPACK_SKIP_ROWS (WebGL 2 sub-rectangle of the ImageBitmap, 1..3 ms a strip), then generateMipmap (1 ms on the GPU),
+  handed to the material as a THREE.ExternalTexture. Never crop or resize an ImageBitmap with createImageBitmap on the way:
+  that runs on the main thread (a 1024 resize was 16 ms). three.js does not delete a texture it did not make: free it with
+  `freeTexture` (facades.js drop). A page takes ~9 frames to arrive.
 - reveal.js `bake( grp, { colors: true, detail: r } )`: parts whose materials differ only in colour share one material per kind
   (colour in the vertices, `MAT_SHARED` across groups); parts smaller than r are baked apart and marked `userData.detail`.
   fuel.js shows a station's detail parts within `DETAIL` (130 m) only.
@@ -1174,6 +1176,9 @@
   deck edges and parapets use it). Furniture pools stay at 2 km blocks: 1 km blocks were 57 draw calls instead of 21.
 - Täis draws the far deciduous crowns as the low crown beyond the first ring (`crown` 1). Loading slices are a fifth of the frame
   (`share`). Tyre smoke: a puff is at most 0.2 x its distance from the camera across, and fades out within 2..6.5 m of it.
+- Lookups the car makes 120 times a second go through 8 m grids per chunk (world.js `cellGrid`, `CELL`): world.treesNear (trees)
+  and roads.near (street furniture, made again when a chunk's prop list grows). Going through every tree and prop of nine chunks
+  was ~10 % of the frame's JS. drawTacho draws at most 60 times a second.
 - Telemetry: the `fps` event's b carries ` p<pacer FPS> g<GPU median ms> r<pixel ratio>`.
 - Measuring in Martin's desktop app pane (hidden: rAF means nothing): replace requestAnimationFrame with a MessageChannel pump at
   60 Hz, wrap renderer.render and the modules' update / animate to time them, and time the GPU with the timer query around one

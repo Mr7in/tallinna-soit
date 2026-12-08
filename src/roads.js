@@ -8,7 +8,7 @@ import CUT from './cuttings-data.json'; // rock cuttings read off the lidar (scr
 import { paintFor, parkFor } from './paint.js';
 import { models, LENS, LENS_Z } from './props.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { ORIGIN_E, ORIGIN_N } from './world.js';
+import { ORIGIN_E, ORIGIN_N, CELL, cellGrid } from './world.js';
 import { REPLACED_WAYS, onReplacedRamp } from './malls.js';
 // tests on a deck's points ( x, z, y, ... ): true drops the map's deck (a module that builds that bridge itself adds one)
 export const DROP_DECKS = [];
@@ -2705,12 +2705,21 @@ export class Roads {
 		for ( let dy = - 1; dy <= 1; dy ++ ) for ( let dx = - 1; dx <= 1; dx ++ ) {
 
 			const c = this.chunks.get( ( cx + dx ) + '_' + ( cy + dy ) );
-			if ( ! c ) continue;
-			for ( const p of c.props ) {
+			if ( ! c || ! c.props ) continue;
+			// by an 8 m grid (world.js cellGrid), made again when the chunk's list of props has grown
+			if ( c.pgridN !== c.props.length ) { const P = c.props; c.pgrid = cellGrid( P.length, i => P[ i ].x, i => P[ i ].z ); c.pgridN = P.length; }
+			const G = c.pgrid;
+			for ( let gz = Math.floor( ( z - r ) / CELL ); gz <= Math.floor( ( z + r ) / CELL ); gz ++ ) for ( let gx = Math.floor( ( x - r ) / CELL ); gx <= Math.floor( ( x + r ) / CELL ); gx ++ ) {
 
-				if ( p.fallen ) continue;
-				const ddx = p.x - x, ddz = p.z - z;
-				if ( ddx * ddx + ddz * ddz < r * r ) out.push( p );
+				const L = G.get( gx * 131072 + gz );
+				if ( L ) for ( const i of L ) {
+
+					const p = c.props[ i ];
+					if ( p.fallen ) continue;
+					const ddx = p.x - x, ddz = p.z - z;
+					if ( ddx * ddx + ddz * ddz < r * r ) out.push( p );
+
+				}
 
 			}
 
