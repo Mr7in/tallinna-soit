@@ -1179,6 +1179,15 @@
 - Lookups the car makes 120 times a second go through 8 m grids per chunk (world.js `cellGrid`, `CELL`): world.treesNear (trees)
   and roads.near (street furniture, made again when a chunk's prop list grows). Going through every tree and prop of nine chunks
   was ~10 % of the frame's JS. drawTacho draws at most 60 times a second.
+- Loading between the frames (src/idle.js, 8 Dec 2026, afternoon; Martin: "a gram better, still judders"): while driving, the
+  world's job queue (`onIdle` in world.js), the street chunk builder (roads.js `work( until )`) and the facade photo strips
+  (`nextIdle`) run in a message task right after a drawn frame, until 1.2 ms before the next frame the pacer will draw
+  (main.js calls `idleSlot( pacer.lastDraw, pacer.n * pacer.vs )`). In the frame they get no slice unless `starved()` (no idle
+  time of 2 ms for 250 ms); spawning, the menu and `__game.loadBudget` still load inside the frame at full speed. New loading
+  work goes the same way: never into the frame while driving.
+- The base map's footways (types 5, 6), squares (1) and islands (2) are drawn at 7.3 cm with paving / walk at polygon offset
+  -5.5, over the OSM asphalt (strips 6.8..6.9 cm, junction hulls `jp` 7.1 cm): the hulls reached over islands and dark asphalt
+  showed through the light paving (Martin, 8 Dec 2026; ~1 000 m2 of overlap round the Kristiine start). Paint (7.6..7.9) stays on top.
 - Telemetry: the `fps` event's b carries ` p<pacer FPS> g<GPU median ms> r<pixel ratio>`.
 - Measuring in Martin's desktop app pane (hidden: rAF means nothing): replace requestAnimationFrame with a MessageChannel pump at
   60 Hz, wrap renderer.render and the modules' update / animate to time them, and time the GPU with the timer query around one

@@ -9,6 +9,7 @@ import { paintFor, parkFor } from './paint.js';
 import { models, LENS, LENS_Z } from './props.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ORIGIN_E, ORIGIN_N, CELL, cellGrid } from './world.js';
+import { onIdle } from './idle.js';
 import { REPLACED_WAYS, onReplacedRamp } from './malls.js';
 // tests on a deck's points ( x, z, y, ... ): true drops the map's deck (a module that builds that bridge itself adds one)
 export const DROP_DECKS = [];
@@ -569,7 +570,7 @@ export class Roads {
 			// small offsets only: a large polygon offset pulls the street in front of the wheels at low camera angles
 			asphalt: surfaceMat( T.asphalt, - 0.5, - 4 ),
 			parking: surfaceMat( T.asphalt, - 0.25, - 3 ),
-			paving: surfaceMat( T.paving, - 0.5, - 3 ),
+			paving: surfaceMat( T.paving, - 0.5, - 5.5 ), // over the asphalt where they meet (base map islands and footways)
 			cobble: surfaceMat( T.cobble, - 0.5, - 4 ),
 			gravel: surfaceMat( T.gravel, - 0.25, - 2 ),
 			sand: surfaceMat( T.sand, - 0.25, - 2 ),
@@ -582,7 +583,7 @@ export class Roads {
 		// (car parks and yards are the same asphalt as the street: a 10 % darker tint came out a third darker after the tone
 		// curve, so every yard, driveway and car park lay on the street as a dark grey patch)
 		// asphalt footways (Tallinn base map): the same asphalt, lighter than the carriageway, as pavements are without the traffic
-		this.mats.walk = surfaceMat( T.asphalt, - 0.25, - 3 );
+		this.mats.walk = surfaceMat( T.asphalt, - 0.5, - 5.5 );
 		this.mats.walk.emissive.setHex( 0x262626 );
 		// manhole and drain covers: dark cast iron, a little shine
 		this.mats.iron = new THREE.MeshStandardMaterial( { color: 0x34322f, roughness: 0.55, metalness: 0.55, polygonOffset: true, polygonOffsetFactor: - 3, polygonOffsetUnits: - 6 } );
@@ -595,6 +596,7 @@ export class Roads {
 		// the concrete shoulder between the outer lane and the rock
 		this.mats.verge = surfaceMat( T.asphalt, - 0.1, - 1 ); this.mats.verge.emissive.setHex( 0x3a3936 );
 		this.time = { value: 0 };
+		onIdle( deadline => this.work( deadline - 1.5 ) ); // street chunks between the frames (idle.js)
 
 	}
 
@@ -1474,11 +1476,15 @@ export class Roads {
 			// squares are laid with the street asphalt, so they do not show a second, lighter layer beside the mapped paths
 			if ( type !== 4 && type !== 0 && type !== 3 && this.asphaltAt && ( () => { let x = 0, z = 0; for ( let k = 0; k < flat.length; k += 2 ) { x += flat[ k ]; z += flat[ k + 1 ]; } return this.asphaltAt( x * 2 / flat.length, z * 2 / flat.length ); } )() ) { B.asphalt.polygon( flat, 0.069, fy, cy ); fillPoly( flat, 1 ); continue; }
 			if ( type === 4 ) { B.asphalt.polygon( flat, 0.069, fy, cy ); fillPoly( flat, 1 ); continue; } // between the two carriageways of one road
-			if ( type === 5 ) { B.walk.polygon( flat, 0.055, fy, cy ); fillPoly( flat, 1 ); continue; } // asphalt footway (Tallinn base map)
-			if ( type === 6 ) { B.paving.polygon( flat, 0.06, fy, cy ); fillPoly( flat, 2 ); continue; } // paved footway (Tallinn base map)
+			// The base map's footways, squares and islands lie OVER the asphalt the game lays along the OSM ways (8 Dec 2026, Martin:
+			// dark asphalt showed through the light islands): the junction caps (hulls of the arms, 7.1 cm) and the carriageway
+			// strips (6.8..6.9 cm) reach over them where the junction is not a neat hull, and they were drawn at 5.5..6 cm. The base
+			// map is kerb-exact, the hulls are not: the base map wins (7.3 cm, and a stronger polygon offset in paving / walk).
+			if ( type === 5 ) { B.walk.polygon( flat, 0.073, fy, cy ); fillPoly( flat, 1 ); continue; } // asphalt footway (Tallinn base map)
+			if ( type === 6 ) { B.paving.polygon( flat, 0.073, fy, cy ); fillPoly( flat, 2 ); continue; } // paved footway (Tallinn base map)
 			if ( type === 0 || type === 3 ) { B.parking.polygon( flat, type === 3 ? 0.074 : 0.05, fy, cy ); fillPoly( flat, 1 ); }
-			else if ( type === 1 ) { B.paving.polygon( flat, 0.06, fy, cy ); fillPoly( flat, 2 ); }
-			else { B.paving.polygon( flat, 0.06, fy, cy ); fillPoly( flat, 2 ); } // traffic islands: drawn flat and driveable (they were 16 cm proud with no ground under them, so the car sank into them)
+			else if ( type === 1 ) { B.paving.polygon( flat, 0.073, fy, cy ); fillPoly( flat, 2 ); }
+			else { B.paving.polygon( flat, 0.0735, fy, cy ); fillPoly( flat, 2 ); } // traffic islands: drawn flat and driveable (they were 16 cm proud with no ground under them, so the car sank into them)
 
 		}
 
@@ -2727,25 +2733,35 @@ export class Roads {
 
 	}
 
+	// build street chunks until `until` (performance.now() ms): one chunk at a time, in steps. Called from animate with the
+	// frame's slice (`budget`, none while driving) and between the frames (idle.js) with the time left before the next one.
+	work( until ) {
+
+		while ( performance.now() < until ) {
+
+			if ( ! this.job ) {
+
+				if ( ! this.queue || ! this.queue.length ) return;
+				const c = this.queue.shift();
+				if ( c.alive && ! c.group ) this.job = this.buildSteps( c, c.data );
+				continue;
+
+			}
+
+			this.deadline = until; // the builder's loops hand the time back at this moment
+			if ( this.job.next().done ) this.job = null;
+
+		}
+
+	}
+
 	animate( dt ) {
 
 		if ( this.propPools ) { this.propPools.flush(); if ( ( this._sw = ( this._sw || 0 ) + dt ) > 5 ) { this._sw = 0; this.propPools.sweep(); } }
 
-		// one chunk at a time, a few milliseconds of it per frame
-		if ( ! this.job && this.queue && this.queue.length ) {
 
-			const c = this.queue.shift();
-			if ( c.alive && ! c.group ) this.job = this.buildSteps( c, c.data );
-
-		}
-
-		if ( this.job ) {
-
-			const t0 = performance.now(), budget = dt === 0 ? 1e9 : this.budget || 3.5;
-			this.deadline = t0 + budget; // the builder's loops hand the frame back at this moment
-			do { if ( this.job.next().done ) { this.job = null; break; } } while ( performance.now() - t0 < budget );
-
-		}
+		const budget = dt === 0 ? 1e9 : this.budget === undefined ? 3.5 : this.budget;
+		if ( budget > 0 ) this.work( performance.now() + budget );
 
 		this.world.sinkStep( dt === 0 );
 

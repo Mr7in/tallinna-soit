@@ -44,6 +44,7 @@ import { telemetry, track } from './telemetry.js';
 import { TIERS, TIER_NAMES, gpuName, guessTier, Governor } from './quality.js';
 import { tickReveal, setWarm } from './reveal.js';
 import { Pacer, GpuTimer } from './pacing.js';
+import { slot as idleSlot, starved } from './idle.js';
 import { CarShadow } from './carshadow.js';
 import { Career, STARTERS } from './career.js';
 
@@ -4644,7 +4645,13 @@ function loop( now ) {
 
 		stage( '' ); stall.end = performance.now();
 		// what the drawn frame cost: the longer of its JS and the GPU's time (the pacer picks the rate by it)
-		if ( frameT0 ) { pacer.cost( Math.max( stall.end - frameT0, gpuTimer.ms ) ); frameT0 = 0; }
+		if ( frameT0 ) {
+
+			pacer.cost( Math.max( stall.end - frameT0, gpuTimer.ms ) ); frameT0 = 0;
+			// the time until the next frame the pacer draws goes to the loading (idle.js)
+			idleSlot( pacer.lastDraw, pacer.n * pacer.vs );
+
+		}
 
 	}
 
@@ -4760,8 +4767,9 @@ function frame( now ) {
 	// new meshes reach the graphics card by a byte budget a frame (reveal.js): about 12 MB a second on the light tiers,
 	// 40 on the full look; everything at once behind the loading screen and in the menu
 	if ( tickReveal( window.__game.loadBudget || spawning || inMenu ? Infinity : Math.max( 150e3, ( S.detail <= 2 ? 12e6 : 40e6 ) * dt ) ) ) shadowCache.dirty = true;
-	world.jobBudget = window.__game.loadBudget || ( spawning || inMenu ? 14 : share );
-	roads.budget = window.__game.loadBudget || ( spawning || inMenu ? 10 : share );
+	// While driving the loading runs between the frames (idle.js); a slice in the frame only when that time has dried up
+	world.jobBudget = window.__game.loadBudget || ( spawning || inMenu ? 14 : starved() ? share : 0 );
+	roads.budget = window.__game.loadBudget || ( spawning || inMenu ? 10 : starved() ? share : 0 );
 	world.animate( dt );
 	// During a trip (spawning) everything streams round the destination, and only there: trySpawn has already asked the
 	// scenery for it this frame. Asking again here for the place the car left (7 Dec 2026) made every piece of scenery

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { onIdle } from './idle.js';
 import { stagger } from './reveal.js';
 import { Pools, View } from './pool.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -390,17 +391,26 @@ export class World {
 		// so two heavy jobs never land on frames next to each other; every job over 20 ms is kept in `slow` (test tools).
 		this.slow = [];
 		let rest = 0;
+		// one job off the queue; false when it ran long while driving (the queue rests then)
+		const one = driving => {
+
+			const j = this.jobs.shift(), a = performance.now();
+			try { j.done( j.fn() ); } catch ( e ) { j.fail( e ); }
+			const b = performance.now(), d = b - a;
+			if ( d > 20 ) { this.slow.push( [ j.fn.name || 'job', Math.round( d ) ] ); if ( this.slow.length > 150 ) this.slow.shift(); }
+			if ( driving && d > 12 ) { rest = b + ( d > 40 ? 90 : 45 ); return false; }
+			return true;
+
+		};
+		// in the frame: jobBudget ms (main.js sets it: much while loading or in the menu, none while driving unless the
+		// idle time between frames has dried up, idle.js `starved`)
 		const pump = () => {
 
 			const t0 = performance.now(), driving = this.jobBudget < 10;
-			if ( ! driving || t0 >= rest ) while ( this.jobs.length ) {
+			if ( this.jobBudget > 0 && ( ! driving || t0 >= rest ) ) while ( this.jobs.length ) {
 
-				const j = this.jobs.shift(), a = performance.now();
-				try { j.done( j.fn() ); } catch ( e ) { j.fail( e ); }
-				const b = performance.now(), d = b - a;
-				if ( d > 20 ) { this.slow.push( [ j.fn.name || 'job', Math.round( d ) ] ); if ( this.slow.length > 150 ) this.slow.shift(); }
-				if ( driving && d > 12 ) { rest = b + ( d > 40 ? 90 : 45 ); break; }
-				if ( b - t0 > this.jobBudget ) break;
+				if ( ! one( driving ) ) break;
+				if ( performance.now() - t0 > this.jobBudget ) break;
 
 			}
 
@@ -409,6 +419,13 @@ export class World {
 		};
 
 		requestAnimationFrame( pump );
+		// between the frames (idle.js, 8 Dec 2026): jobs until the next frame is due
+		onIdle( deadline => {
+
+			if ( performance.now() < rest ) return;
+			while ( this.jobs.length && performance.now() < deadline - 1.5 ) if ( ! one( true ) ) break;
+
+		} );
 		this.tiles = new Map(); // terrain tiles
 		this.ready = false;
 		this.radius = 3;

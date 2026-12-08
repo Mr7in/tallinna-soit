@@ -82,7 +82,7 @@ export class Pacer {
 		if ( ( ++ this.count & 63 ) === 0 ) this.measure();
 		// a limit by hand that is not a whole share of this screen's rate: milliseconds, as before
 		const lim = this.cap && ( ! this.fixed || this.fixed > this.cap ) ? this.cap : this.fixed;
-		if ( ! this.auto && ! lim ) { this.skipped = false; return true; }
+		if ( ! this.auto && ! lim ) { this.skipped = false; this.lastDraw = now; return true; }
 		if ( lim && Math.abs( this.hz / Math.round( this.hz / lim ) - lim ) / lim > 0.08 ) {
 
 			if ( this.lastDraw && now - this.lastDraw < 1000 / lim - 1.5 ) { this.skipped = true; return false; }

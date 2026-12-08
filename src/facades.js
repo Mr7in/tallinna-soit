@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { uploadGradually, freeTexture } from './upload.js';
+import { nextIdle } from './idle.js';
 import { stagger } from './reveal.js';
 import { ORIGIN_E, ORIGIN_N } from './world.js';
 
@@ -158,7 +159,7 @@ export class Facades {
 			// decoded off the main thread; phones take the pages at half size
 			const k = Math.min( 1, this.maxTex / 2048 );
 			const img = await createImageBitmap( blob, k < 1 ? { resizeWidth: Math.round( 2048 * k ), resizeHeight: Math.max( 1, Math.round( ph * k ) ), resizeQuality: 'high' } : undefined );
-			await nextFrame(); // one page (one texture upload) a frame
+			await nextIdle(); // one page at a time, between the frames (idle.js)
 			if ( ! c.alive ) { if ( img.close ) img.close(); return; }
 			const pos = new Int16Array( buf, posOff + v0 * 6, n * 3 ), uv = new Float32Array( buf, uvOff + v0 * 8, n * 2 ), reg = new Uint16Array( buf, regOff + v0 * 8, n * 4 );
 			const g = new THREE.BufferGeometry();
@@ -201,7 +202,7 @@ export class Facades {
 
 				// the photo goes to the graphics card a strip a frame with its mip levels made off the main thread (upload.js):
 				// a page in one go was 20..35 ms on the frame it first showed (8 Dec 2026)
-				tex = await uploadGradually( this.renderer, img, { anisotropy: this.lite ? 4 : 8, next: nextFrame, alive: () => c.alive } );
+				tex = await uploadGradually( this.renderer, img, { anisotropy: this.lite ? 4 : 8, next: nextIdle, alive: () => c.alive } );
 				if ( img.close ) img.close();
 				if ( ! tex ) { g.dispose(); return; }
 				if ( ! c.alive ) { freeTexture( this.renderer, tex ); g.dispose(); return; }
