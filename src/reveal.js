@@ -61,12 +61,13 @@ export function stagger( obj ) {
 }
 
 // returns how many meshes came in (main.js draws the kept shadow map again when any did)
-export function tickReveal( budget ) {
+export function tickReveal( budget, most = Infinity ) {
 
 	let spent = 0, n = 0;
 	// meshes whose programs have finished compiling go back to the front of the queue
 	for ( let i = held.length - 1; i >= 0; i -- ) if ( known.has( held[ i ].k ) ) { queue.unshift( held[ i ].o ); held.splice( i, 1 ); }
-	while ( queue.length && spent < budget ) {
+	if ( budget === Infinity ) most = Infinity;
+	while ( queue.length && spent < budget && n < most ) {
 
 		const o = queue.shift();
 		if ( o.userData.rv === undefined ) continue;

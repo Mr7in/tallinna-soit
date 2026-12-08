@@ -4336,18 +4336,23 @@ function tagNew() {
 
 }
 
-// the kept shadow map (see sun.shadow.autoUpdate): drawn again when the car has moved 6 m from where it was last drawn,
-// after 0.75 s, or soon after new scenery came in; the box is centred then (placeSun) and stays put in between, so
-// the shadows of what stands still never crawl
-const shadowCache = { x: 1e9, z: 1e9, t: 0, dirty: true, n: 0 };
+// the kept shadow map (see sun.shadow.autoUpdate): drawn again when the car has gone a step from where it was last drawn,
+// after a second, or soon after new scenery came in; the box is centred then (placeSun, ahead of the car) and stays put
+// in between, so the shadows of what stands still never crawl. The step grows with speed (0.6 s of driving, 6..24 m, at
+// most 45 % of the box's half width): at 144 km/h it was drawn every 6 m, seven times a second, and those were the slow
+// frames. Never on a frame that let new meshes in (reveal.js): both are first-draw work for the card, it waits one frame.
+const shadowCache = { x: 1e9, z: 1e9, t: 0, dirty: true, fresh: false, n: 0 };
 function updateShadows( dt ) {
 
 	const C = shadowCache, p = vehicle.pos;
 	C.t += dt;
+	const fresh = C.fresh; C.fresh = false;
 	if ( ! sun.castShadow ) return;
-	const moved = Math.hypot( p.x - C.x, p.z - C.z );
-	if ( moved > 6 || C.t > 0.75 || ( C.dirty && C.t > 0.12 ) ) {
+	const moved = Math.hypot( p.x - C.x, p.z - C.z ), ext = sun.shadow.camera.right || 60;
+	const step = Math.min( ext * 0.45, Math.max( 6, Math.min( 24, Math.hypot( vehicle.vel.x, vehicle.vel.z ) * 0.6 ) ) );
+	if ( moved > step || C.t > 1 || ( C.dirty && C.t > 0.12 ) ) {
 
+		if ( fresh && moved < ext * 0.6 ) return;
 		placeSun();
 		sun.shadow.needsUpdate = true;
 		C.x = p.x; C.z = p.z; C.t = 0; C.dirty = false; C.n ++;
@@ -4380,7 +4385,10 @@ function placeSun() {
 	// keep the shadow box around the car, snapped to shadow texels so edges do not crawl
 	const ext = sun.shadow.camera.right, tex = ext * 2 / sun.shadow.mapSize.x;
 	const p = vehicle.pos;
-	const fx = Math.round( ( p.x + vehicle.vel.x * 0.8 ) / tex ) * tex, fz = Math.round( ( p.z + vehicle.vel.z * 0.8 ) / tex ) * tex;
+	// ahead of the car by 0.8 s of driving, at most 40 % of the half width (the car drives a step towards the middle and
+	// past it before the next draw, see updateShadows)
+	const sp = Math.hypot( vehicle.vel.x, vehicle.vel.z ), la = sp > 0.1 ? Math.min( sp * 0.8, ext * 0.4 ) / sp : 0;
+	const fx = Math.round( ( p.x + vehicle.vel.x * la ) / tex ) * tex, fz = Math.round( ( p.z + vehicle.vel.z * la ) / tex ) * tex;
 	sun.target.position.set( fx, p.y, fz );
 	sun.position.set( fx, p.y, fz ).addScaledVector( SUN_DIR, 300 );
 	sun.target.updateMatrixWorld();
@@ -4766,7 +4774,9 @@ function frame( now ) {
 	// (window.__game.loadBudget: the test tools' screenshots run on a software renderer at a frame a second and set this high)
 	// new meshes reach the graphics card by a byte budget a frame (reveal.js): about 12 MB a second on the light tiers,
 	// 40 on the full look; everything at once behind the loading screen and in the menu
-	if ( tickReveal( window.__game.loadBudget || spawning || inMenu ? Infinity : Math.max( 150e3, ( S.detail <= 2 ? 12e6 : 40e6 ) * dt ) ) ) shadowCache.dirty = true;
+	// new meshes in by bytes and by count: 8 MB/s on the light tiers, 24 on the full look, at most 16 a frame (every mesh new
+	// to the card is a buffer upload and a first draw; 40 MB/s let in frames of 15..20 ms on Martin's desktop)
+	if ( tickReveal( window.__game.loadBudget || spawning || inMenu ? Infinity : Math.max( 120e3, ( S.detail <= 2 ? 8e6 : 24e6 ) * dt ), 16 ) ) { shadowCache.dirty = true; shadowCache.fresh = true; }
 	// While driving the loading runs between the frames (idle.js); a slice in the frame only when that time has dried up
 	world.jobBudget = window.__game.loadBudget || ( spawning || inMenu ? 14 : starved() ? share : 0 );
 	roads.budget = window.__game.loadBudget || ( spawning || inMenu ? 10 : starved() ? share : 0 );

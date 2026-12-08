@@ -1,5 +1,7 @@
 import { buildCar, buildStill, carModel, carLod, carColors, carFixed } from './car.js';
 import HEROES from './citycars-data.json';
+import { nextIdle } from './idle.js';
+import { stagger } from './reveal.js';
 
 // The game's own cars parked around town, among the everyday ones (src/parked.js asks `special` for every stall it fills).
 // - Street cars turn up now and then in any car park: about one parked car in 45, the plainer ones more often.
@@ -70,7 +72,8 @@ export class CityCars {
 		if ( best && live < this.max ) {
 
 			best.state = 1;
-			carLod( best.id ).then( light => light || carModel( best.id ).then( () => false ) ).then( light => {
+			// built after a drawn frame (idle.js): a light copy is a few ms of work, a full model more
+			carLod( best.id ).then( light => light || carModel( best.id ).then( () => false ) ).then( light => nextIdle().then( () => light ) ).then( light => {
 
 				if ( best.state !== 1 || ! this.spots.has( best.key ) ) return;
 				const car = light ? buildStill( best.id, best.color ) : buildCar( best.id, best.color, { still: true } );
@@ -83,6 +86,7 @@ export class CityCars {
 				const put = () => {
 
 					if ( best.state !== 1 || ! this.spots.has( best.key ) ) { car.dispose(); return; }
+					stagger( car.root ); stagger( car.shadow );
 					this.scene.add( car.root, car.shadow );
 					best.car = car; best.state = 2;
 

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { nextIdle } from './idle.js';
+import { stagger } from './reveal.js';
 
 // Shop signs (Dec 2026): a name board over the front of every named shop, cafe, restaurant, pharmacy, bank... that
 // OpenStreetMap knows (public/shopsigns.json, scripts/street/build-shopsigns.py). The file says which shop and from which
@@ -82,7 +84,8 @@ export class ShopSigns {
 
 		}
 
-		if ( best ) this.build( best );
+		// built after a drawn frame (idle.js), not inside it: a cell is up to a few dozen rays and a canvas atlas
+		if ( best && ! this.busy ) { this.busy = true; nextIdle().then( () => { try { if ( ! best.mesh && ! best.done ) this.build( best ); } finally { this.busy = false; } } ); }
 
 	}
 
@@ -145,6 +148,7 @@ export class ShopSigns {
 		const tex = new THREE.CanvasTexture( cv ); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
 		const mat = new THREE.MeshLambertMaterial( { map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.28, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 4 } );
 		c.mesh = new THREE.Mesh( geo, mat ); c.mesh.userData.sh = 1; c.mesh.matrixAutoUpdate = false;
+		stagger( c.mesh ); // its buffers and the atlas go to the card with the reveal budget (reveal.js)
 		this.group.add( c.mesh );
 
 	}

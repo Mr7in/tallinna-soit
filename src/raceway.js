@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { nextIdle } from './idle.js';
+import { stagger } from './reveal.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildStill, carLod } from './car.js';
 import { buildFlags, tickFlags, TEAMS, teamMark } from './flags.js';
@@ -220,7 +222,7 @@ export class Raceway {
 
 		const M = this.materials(), I = c.it, solid = [], flat = [], soft = new Batch();
 		c.group = new THREE.Group(); c.group.visible = false;
-		const idle = () => new Promise( r => setTimeout( r, 0 ) );
+		const idle = nextIdle; // each step after a drawn frame (idle.js), never inside one
 		const local = ( parts, x, y, z, yaw ) => mergeGeometries( parts ).rotateY( yaw ).translate( x, y, z );
 		const quad = ( P, col ) => { const g = new THREE.BufferGeometry(); g.setAttribute( 'position', new THREE.Float32BufferAttribute( P.flat(), 3 ) ); g.setIndex( [ 0, 1, 2, 0, 2, 3 ] ); const n = g.toNonIndexed(); n.computeVertexNormals(); return paint( n, col ); };
 
@@ -485,6 +487,7 @@ export class Raceway {
 		const fg = buildFlags( FL );
 		if ( fg ) { c.group.add( fg.group ); fg.items.forEach( ( it, k ) => this.soft( FL[ k ].x, FL[ k ].z, FL[ k ].y, FL[ k ].h, 0.1, it ) ); }
 
+		stagger( c.group ); // buffers and textures go to the card with the reveal budget (reveal.js)
 		this.scene.add( c.group ); c.state = 2;
 		this.cars( c ); // on their own: the next piece of the circuit does not wait for car models
 
@@ -603,7 +606,7 @@ export class Raceway {
 	// ---- the rally cars under the tents: light parked copies, one at a time ----
 	async cars( c ) {
 
-		const idle = () => new Promise( r => setTimeout( r, 0 ) );
+		const idle = nextIdle; // each step after a drawn frame (idle.js), never inside one
 		for ( const o of c.it.cars || [] ) {
 
 			const [ x, z, yaw, id ] = o;
@@ -614,7 +617,7 @@ export class Raceway {
 			car.root.position.set( x, y + 0.56 + 0.04, z ); car.root.rotation.y = yaw;
 			car.shadow.visible = false;
 			if ( this.warm ) try { await this.warm( car ); } catch {}
-			c.group.add( car.root );
+			stagger( car.root ); c.group.add( car.root );
 			const fx = Math.sin( yaw ), fz = Math.cos( yaw );
 			for ( const s of [ - 1.5, - 0.5, 0.5, 1.5 ] ) this.post( x + fx * s, z + fz * s, y, 1.4, 0.55 );
 			await idle();
