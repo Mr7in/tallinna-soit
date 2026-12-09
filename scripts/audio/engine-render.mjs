@@ -39,7 +39,8 @@ for ( const id of ids ) {
 		[ 'lift', 3, x => ( { rpm: Math.max( 1400, red * 0.97 - ( red * 0.97 - 1400 ) * x ), thr: 0, load: 0 } ) ],
 		[ 'half', 2, x => ( { rpm: 2600 + 400 * x, thr: 0.35, load: 0.35 } ) ],
 		[ 'rev', 1.2, pull( 3000, lim ) ],
-		[ 'limiter', 1.2, ( x, k ) => ( { rpm: lim - 150 + 150 * ( ( k >> 4 ) & 1 ), thr: 1, load: 0.3, cut: ( k >> 4 ) & 1 } ) ],
+		// as the game sends it: the physics holds the revs at the limit, the clutch carries next to nothing; the voice bounces
+		[ 'limiter', 1.2, () => ( { rpm: lim, thr: 1, load: 0.05, cut: 1 } ) ],
 		[ 'lift2', 2, x => ( { rpm: Math.max( idle, lim - ( lim - idle ) * Math.min( 1, x * 1.3 ) ), thr: 0, load: 0 } ) ],
 		[ 'idle2', 1, () => ( { rpm: idle, thr: 0, load: 0 } ) ]
 	];
@@ -76,6 +77,7 @@ for ( const id of ids ) {
 		if ( R( 'idle' ) < 0.009 || R( 'idle' ) > 0.06 ) fail( `idle level ${ R( 'idle' ) }` );
 		if ( R( 'third' ) < 0.085 || R( 'third' ) > 0.23 ) fail( `full-load level ${ R( 'third' ) }` );
 		if ( R( 'third' ) < R( 'idle' ) * 2.5 ) fail( 'full load is not clearly louder than idle' );
+		if ( R( 'limiter' ) < R( 'third' ) * 0.55 ) fail( `the limiter goes quiet (${ R( 'limiter' ) } against full load ${ R( 'third' ) })` );
 		if ( spec.turbo && ! ev.some( e => e.startsWith( 'bov' ) ) ) fail( 'a turbo car without a blow-off on the lift' );
 		if ( ! spec.turbo && ev.some( e => e.startsWith( 'bov' ) ) ) fail( 'a blow-off without a turbo' );
 		if ( ( cfg.pops || 0 ) >= 0.3 && ! ev.some( e => e.startsWith( 'pop' ) ) ) fail( 'no bang on any lift or shift' );

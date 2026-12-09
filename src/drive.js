@@ -66,6 +66,9 @@ export const DM = {
 //  - in a slide: the slide angle is held under ~50 deg, its turn rate is damped, and on the throttle the car's path
 //    swings round to where the nose points and it is pushed along the nose (a power slide carries speed out of a corner)
 //  - the steering turns more at speed and the counter-steer window is wider, so big angles can be held
+// self-righting: tilt over which it counts (rad), how still (m/s), how long first (s), turn rate (rad/s), lift (x weight)
+export const RIGHT = { tilt: 0.6, still: 2.5, wait: 1.0, rate: 2.2, lift: 0.35 };
+
 export const AM = {
 	steerKmh: [ 0, 30, 60, 90, 200 ], steerK: [ 1, 1, 0.8, 0.62, 0.3 ],
 	win: 2.4, winAdd: 0.14,
@@ -598,7 +601,7 @@ export function driveStep( sim, J, dt, inp ) {
 		const T = Ix * ( ( Math.abs( roll ) > lim ? 20 * ( Math.abs( roll ) - lim ) * Math.sign( roll ) : 0 ) - 4 * rr );
 		sim.tv.Set( fwd.x * T, fwd.y * T, fwd.z * T ); bi.AddTorque( id, sim.tv, J.EActivation_Activate );
 
-	} else {
+	} else if ( ! v.rightOn ) {
 
 		// in the air: ease the car level so jumps land on the wheels
 		// (over the ski jump's landing hill the car is eased parallel to the hill under it instead, as a jumper lands)
@@ -610,6 +613,53 @@ export function driveStep( sim, J, dt, inp ) {
 		const s = clamp( inp.steer, - 1, 1 ), pitch = ( inp.brake - inp.throttle ) * DM.airPitch;
 		lev.addScaledVector( up, Iy * DM.airYaw * s ).addScaledVector( left, Iy * pitch );
 		sim.tv.Set( lev.x, lev.y, lev.z ); bi.AddTorque( id, sim.tv, J.EActivation_Activate );
+
+	}
+
+	// ---------- back onto the wheels (Martin, 9 Dec 2026: a car on its side stayed on its side) ----------
+	// A car lying on its side or roof, nearly still, for RIGHT.wait s rolls back onto its wheels by itself: a torque turns
+	// the body's up towards the sky along the shortest way (over the side when it is on the roof) at a calm rate, a light
+	// lift takes the edge's grip off the road, and the suspension takes it at the end. The driver loses nothing but time.
+	{
+
+		const tilt = Math.acos( clamp( up.y, - 1, 1 ) ), m = spec.mass;
+		if ( ! v.rightOn ) {
+
+			const still = v.vel.length() < RIGHT.still && v.angVel.length() < 1.5;
+			v.rightT = tilt > RIGHT.tilt && onGround <= 2 && still ? ( v.rightT || 0 ) + dt : Math.max( 0, ( v.rightT || 0 ) - 2 * dt ); // a rocking car keeps counting
+			if ( v.rightT > RIGHT.wait ) { v.rightOn = true; v.rightAge = 0; v.rightT = 0; }
+
+		}
+		if ( v.rightOn ) {
+
+			v.rightAge += dt;
+			if ( tilt < 0.22 || v.rightAge > 4 ) v.rightOn = false;
+			else {
+
+				// the axis: up turned towards the sky; on the roof (no clear way) over the side it leans to
+				const ax = t.a.crossVectors( up, Y );
+				if ( ax.length() < 0.35 ) ax.copy( fwd ).multiplyScalar( left.y >= 0 ? - 1 : 1 );
+				ax.normalize();
+				const L = spec.axle[ 0 ] - spec.axle[ 1 ] + 1.8;
+				const Ix = m / 12 * ( 1.78 * 1.78 + 1.25 * 1.25 ) * 1.1, Ip = m / 12 * ( L * L + 1.25 * 1.25 ) * 1.1, Iz = Iy0( v );
+				const cf = ax.dot( fwd ), cl = ax.dot( left ), cu = ax.dot( up );
+				const I = Ix * cf * cf + Ip * cl * cl + Iz * cu * cu;
+				const ease = Math.min( 1, v.rightAge / 0.35 ); // no jolt at the start
+				const wDes = Math.min( RIGHT.rate, 2.6 * tilt ) * ease, wA = v.angVel.dot( ax );
+				// gravity's pull against the turn (the centre of mass climbs over the edge) is fed forward
+				const Tg = m * 9.81 * 0.55 * Math.sin( Math.min( tilt, Math.PI / 2 ) ) * ease;
+				const T = clamp( I * ( wDes - wA ) / 0.12 + Tg, - m * 9.81 * 1.6, m * 9.81 * 1.6 );
+				// and every other turn damped, so it rolls in one plane
+				const off = t.b.copy( v.angVel ).addScaledVector( ax, - wA ).multiplyScalar( - Iz * 5 );
+				off.addScaledVector( ax, T );
+				sim.tv.Set( off.x, off.y, off.z ); bi.AddTorque( id, sim.tv, J.EActivation_Activate );
+				const Fy = m * 9.81 * RIGHT.lift * clamp( ( tilt - 0.35 ) / 0.5, 0, 1 ) * ease;
+				const Fh = - m * 2; // and it does not slide away
+				sim.tv.Set( v.vel.x * Fh, Fy, v.vel.z * Fh ); bi.AddForce( id, sim.tv, J.EActivation_Activate );
+
+			}
+
+		}
 
 	}
 

@@ -72,6 +72,7 @@ export class EngineVoice {
 		this.crk = 0; this.crkS = 0; this.popQ = 0; this.bigQ = 0; this.bigK = 1;
 		this.hiT = 9; this.hiRpm = 0; this.lifted = true; this.offT = 9; this.afT = 9; this.afDur = 0; this.afBig = 0; this.afNext = 0; this.afK = 0;
 		this.wasShift = 0; this.alsT = 9;
+		this.limT = 9; this.limPh = 0; this.limCut = false; this.limWas = false; this.limOn = false;
 		this.bovT = 9; this.bovK = 0; this.bovPh = 0; this.bovN = 0; this.wj = 0; this.spinV = 0;
 		this.onEvent = null; this.evT = 0;
 
@@ -175,13 +176,19 @@ export class EngineVoice {
 		const dtF = 120 / ( rpm * this.ncyl ); // seconds between firings
 		let amp = ( c.base + ( 1 - c.base ) * ld ) * e.gain * ( 1 + ( r() * 2 - 1 ) * ( c.rough + ( c.roughIdle || 0 ) * clamp( 1 - ( rpm - idle ) / 1200, 0, 1 ) ) );
 		let nz = c.noise * ( 0.7 + 0.6 * ld ), deg = c.pulseDeg * ( 0.85 + 0.3 * ld );
-		if ( this.p.cut || this.p.shift ) {
+		if ( this.limCut || this.p.shift ) {
 
-			// ignition cut (limiter, or the box cutting for a shift): the cylinder pumps air, the fuel lights in the pipe
-			this.cutN ++; amp *= c.cutAmp ?? 0.3; nz = Math.min( 0.9, nz + 0.2 );
-			if ( this.p.cut && r() < ( c.pops || 0 ) * ( this.p.sport ? 1.6 : 1 ) * 4 * dtF ) this.bang( e, 0.2 + 0.4 * r() );
+			// ignition cut (the limiter's off beat, or the box cutting for a shift): the cylinder pumps air, the fuel lights
+			// in the pipe
+			this.cutN ++; amp *= this.limCut ? c.limCutAmp ?? 0.12 : c.cutAmp ?? 0.3; nz = Math.min( 0.9, nz + 0.2 );
+			if ( this.limCut && r() < ( c.pops || 0 ) * ( this.p.sport ? 1.6 : 1 ) * 4 * dtF ) this.bang( e, 0.2 + 0.4 * r() );
 
-		} else if ( this.cutN ) { amp *= 1 + ( c.bark ?? 0.6 ) * Math.min( 1, this.cutN / 3 ); this.cutN = Math.max( 0, this.cutN - 2 ); }
+		} else if ( this.cutN ) {
+
+			// the power comes back: the first firings after a cut bark, hardest after the limiter's cut (the "tõng")
+			amp *= 1 + ( this.limOn ? c.limBark ?? 1.0 : c.bark ?? 0.6 ) * Math.min( 1, this.cutN / 3 ); this.cutN = Math.max( 0, this.cutN - 2 );
+
+		}
 		if ( overrun ) {
 
 			amp *= c.overrun ?? 0.45; nz = Math.min( 0.9, nz + 0.15 );
@@ -212,9 +219,25 @@ export class EngineVoice {
 		const kf = 1 - Math.exp( - dt / 0.02 ), ks = 1 - Math.exp( - dt / 0.06 );
 		// idle lope: an idle never holds exactly still
 		const lope = P.rpm < P.idle + 200 ? ( Math.sin( this.t * 2.1 ) + 0.6 * Math.sin( this.t * 0.73 ) ) * ( c.lope ?? 12 ) : 0;
-		this.rpm += ( P.rpm + lope - this.rpm ) * ( 1 - Math.exp( - dt / 0.012 ) );
+		// the rev limiter (Martin, 9 Dec 2026: flat out on the limiter the engine went quiet; a real one hammers the last
+		// revs, tõng-tõng-tõng). The physics holds the revs at the limit; the voice bounces them itself: the spark is cut,
+		// the revs fall `limDrop`, it fires again with a bark and they climb back, `limHz` times a second. The page's `cut`
+		// flickers as the physics' revs hover at the limit, so it counts as on for 0.12 s after it was last seen.
+		if ( P.cut ) this.limT = 0; else this.limT += dt;
+		this.limOn = this.limT < 0.12 && P.thr > 0.3 && this.on > 0.5;
+		let limOff = 0;
+		if ( this.limOn ) {
+
+			const duty = c.limDuty ?? 0.5, drop = c.limDrop ?? Math.max( 250, P.redline * 0.05 );
+			this.limPh = ( this.limPh + dt * ( c.limHz ?? 11 ) ) % 1;
+			this.limCut = this.limPh < duty;
+			limOff = - drop * ( this.limCut ? this.limPh / duty : 1 - ( this.limPh - duty ) / ( 1 - duty ) );
+
+		} else { this.limPh = 0; this.limCut = false; }
+		this.rpm += ( P.rpm + lope + limOff - this.rpm ) * ( 1 - Math.exp( - dt / 0.012 ) );
 		this.thr += ( P.thr - this.thr ) * kf;
-		this.load += ( Math.max( P.load, P.thr * 0.6 ) - this.load ) * ks;
+		// on the limiter the clutch carries next to nothing (the physics' load falls), but the engine is working flat out
+		this.load += ( Math.max( P.load, P.thr * ( this.limOn ? 1 : 0.6 ) ) - this.load ) * ks;
 		this.boost += ( P.boost - this.boost ) * ks;
 		this.on += ( ( P.on ? 1 : 0 ) - this.on ) * ( 1 - Math.exp( - dt / 0.05 ) );
 		this.t += dt; this.afT += dt; this.evT += dt;

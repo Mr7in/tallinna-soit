@@ -1546,3 +1546,20 @@
   mid wheelbase; the wheel pivots are moved back so they stay where the physics has them, upright (clamped to `wheelTop`).
   The bonnet and bumper cameras ride on the shell (`bodyMotion.point`, `bodyMotion.q`). Setting `S.susp` (store `susp`,
   default 1 = Keskmine) in Seaded, the pause menu's car settings and the garage. Nothing when no wheel touches the ground.
+
+## Back onto the wheels, and a limiter that hammers (9 Dec 2026, night)
+- Martin: a car on its side stayed on its side; it should roll back onto its wheels by itself. drive.js, block "back onto the
+  wheels" (`RIGHT`): tilt over 0.6 rad (34 deg) with two wheels or fewer on the ground and the car nearly still (under 2.5 m/s,
+  angular speed under 1.5 rad/s) for 1 s (`v.rightT` counts down, not to zero, while it rocks) starts `v.rightOn`: a torque
+  turns the body's up to the sky along the shortest way (on the roof over the side it leans to) at up to 2.2 rad/s, gravity
+  fed forward, every other turn damped, a lift of 0.35 x weight and the sliding damped; it ends at 0.22 rad or after 4 s.
+  The air levelling is off while it runs. `node scripts/flip-test.mjs` (in npm test): every car on both sides, the roof and
+  nose down is back on its wheels within 5 s (sides ~2..2.5 s, roof ~3.3 s, including the 1 s wait).
+- Martin: flat out on the limiter the engine went quiet; a real limiter hammers the last revs (tõng-tõng-tõng). Cause: the page
+  sent `cut` the whole time the revs sat at the limit, the voice played every firing at `cutAmp` 0.3, and the physics' load fell
+  to nothing (no torque above the limit), so the level dropped to a quarter. Now the worklet bounces the limiter itself
+  (`limOn`, `limPh`, `limCut`): `limHz` 11 a second, half of it cut (`limCutAmp` 0.12, pops by `pops`), the revs falling
+  `limDrop` (5 % of the redline, at least 250) and climbing back with a bark (`limBark` 1.0); the load is the throttle while on
+  it. The physics is unchanged (revs held at the limit). The tacho needle bounces the same way (main.js `shownRpm`), and the
+  recorded loops dip in pitch and level with it. engine-render's limiter stretch is now what the game sends (rpm at the limit,
+  cut 1, load 0.05) and CHECK fails when the limiter is under 55 % of the full-load level (it was ~28 %).

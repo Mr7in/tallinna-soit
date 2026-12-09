@@ -2897,7 +2897,9 @@ const audio = {
 			// recorded engines cover idle to mid revs; above that the pitch keeps climbing on a gentler curve
 			const c = this.car, e = c.e;
 			const gx = Math.log( e.fTop * 1.25 / e.fIdle ) / Math.log( vehicle.redline / IDLE );
-			const fT = e.fIdle * Math.max( 0.85, rpm / IDLE ) ** gx;
+			// the limiter hammers here too (the recordings): the revs dip and the level drops on every cut
+			const rS = shownRpm(), cutK = rS < rpm - 1 ? 1 - ( rpm - rS ) / Math.max( 250, ( vehicle.redline || 7000 ) * 0.05 ) : 1;
+			const fT = e.fIdle * Math.max( 0.85, rS / IDLE ) ** gx;
 			const m = Math.max( 0, Math.min( 1, throttle ) );
 			// off-throttle recordings stop lower than on-throttle ones: hand over to the muffled on-set
 			const hand = Math.max( 0, Math.min( 1, ( fT / c.offTop - 1.05 ) / 0.25 ) );
@@ -2906,7 +2908,7 @@ const audio = {
 			this.mixSet( c.off, fT, Math.sqrt( 1 - m ) * ( 1 - hand ) );
 			// load: an engine pulling hard sounds fuller and brighter than one revving free with the clutch in
 			const ld = Math.max( 0, Math.min( 1, vehicle.load ?? m ) );
-			const vol = 1.7 * ( 0.3 + m * 0.3 + ld * 0.14 ) * mute * ( this.exhaust ? 1.3 : 1 ) * ( this.synthOn() ? 0 : 1 );
+			const vol = 1.7 * ( 0.3 + m * 0.3 + ld * 0.14 ) * ( rS < rpm - 1 ? 0.45 + 0.75 * cutK : 1 ) * mute * ( this.exhaust ? 1.3 : 1 ) * ( this.synthOn() ? 0 : 1 );
 			if ( c.loops[ 0 ].src ) for ( const l of c.loops ) {
 
 				l.g.gain.setTargetAtTime( l.w * vol, t, 0.035 );
@@ -3777,14 +3779,26 @@ function applyTacho() {
 const BOXTAG = { auto: 'AUTO', semi: 'SEMI', manual: 'MANUAAL' };
 // Digital strip: gear, speed, a segmented rev bar with the red line, boost, gearbox and handbrake in one low band
 // that can sit in the middle of the screen without covering the road.
+// the revs the tacho shows: on the limiter with the foot down the needle hammers as the voice does (engine-worklet limOn)
+function shownRpm() {
+
+	const r = vehicle.rpm;
+	if ( r < ( vehicle.limit || 7500 ) - 80 || ctl.throttle <= 0.3 ) return r;
+	const ph = ( performance.now() / 1000 * 11 ) % 1, drop = Math.max( 250, ( vehicle.redline || 7000 ) * 0.05 );
+	return r - drop * ( ph < 0.5 ? ph / 0.5 : 1 - ( ph - 0.5 ) / 0.5 );
+
+}
+
 function drawTachoBar() {
+
+	const rpmS = shownRpm();
 
 	const c = tctx, W = 1200, H = 132;
 	c.clearRect( 0, 0, W, H );
 	c.beginPath(); c.roundRect( 1, 1, W - 2, H - 2, 14 );
 	c.fillStyle = 'rgba(12,13,15,.8)'; c.fill();
 	c.lineWidth = 2; c.strokeStyle = 'rgba(255,255,255,.15)'; c.stroke();
-	const hot = vehicle.rpm > vehicle.redline - 250;
+	const hot = rpmS > vehicle.redline - 250;
 	c.textBaseline = 'middle';
 	// gear
 	const g = vehicle.gear === - 1 ? 'R' : vehicle.gear === 0 ? 'N' : String( vehicle.gear );
@@ -3802,7 +3816,7 @@ function drawTachoBar() {
 	const x0 = 424, x1 = 944, n = 48, sw = ( x1 - x0 ) / n;
 	for ( let i = 0; i < n; i ++ ) {
 
-		const r = ( i + 0.5 ) / n * max, on = r <= vehicle.rpm, red = r >= vehicle.redline;
+		const r = ( i + 0.5 ) / n * max, on = r <= rpmS, red = r >= vehicle.redline;
 		c.fillStyle = on ? ( red || hot ? '#e0442e' : '#eceef1' ) : red ? 'rgba(224,68,46,.3)' : 'rgba(255,255,255,.1)';
 		c.fillRect( x0 + i * sw, 28, sw - 3, 46 );
 
@@ -3819,7 +3833,7 @@ function drawTachoBar() {
 	c.fillText( BOXTAG[ vehicle.box ], 988, 40 );
 	if ( ctl.handbrake ) { c.textAlign = 'right'; c.fillStyle = '#e0442e'; c.font = `700 26px ${FONT}`; c.fillText( 'P', 1176, 40 ); c.textAlign = 'left'; }
 	c.font = `500 20px ${FONT}`; c.fillStyle = '#8d939c';
-	c.fillText( Math.round( vehicle.rpm / 10 ) * 10 + ' P/MIN', 988, 72 );
+	c.fillText( Math.round( rpmS / 10 ) * 10 + ' P/MIN', 988, 72 );
 	for ( const [ y, v, col ] of [ [ 56, ctl.brake, '#e0442e' ], [ 67, ctl.throttle, '#5fd08a' ] ] ) { c.fillStyle = 'rgba(255,255,255,0.12)'; c.fillRect( 1104, y, 72, 6 ); c.fillStyle = col; c.fillRect( 1104, y, 72 * Math.max( 0, Math.min( 1, v ) ), 6 ); c.fillStyle = '#8d939c'; }
 	if ( vehicle.spec.turbo ) {
 
@@ -3835,6 +3849,8 @@ function drawTachoBar() {
 
 let tachoT = 0;
 function drawTacho() {
+
+	const rpmS = shownRpm();
 
 	// at most 60 times a second (8 Dec 2026): a canvas redrawn whole every frame was the costliest HUD item, and at 120 FPS a
 	// needle moving every other frame does not show
@@ -3854,8 +3870,8 @@ function drawTacho() {
 	// rev arc
 	c.lineCap = 'butt';
 	c.beginPath(); c.arc( cx, cy, R - 10, a0, a1 ); c.lineWidth = 10; c.strokeStyle = 'rgba(255,255,255,.08)'; c.stroke();
-	const hot = vehicle.rpm > vehicle.redline - 250;
-	c.beginPath(); c.arc( cx, cy, R - 10, a0, ang( vehicle.rpm ) ); c.lineWidth = 10; c.strokeStyle = hot ? '#e0442e' : '#eceef1'; c.stroke();
+	const hot = rpmS > vehicle.redline - 250;
+	c.beginPath(); c.arc( cx, cy, R - 10, a0, ang( rpmS ) ); c.lineWidth = 10; c.strokeStyle = hot ? '#e0442e' : '#eceef1'; c.stroke();
 	c.beginPath(); c.arc( cx, cy, R - 26, ang( vehicle.redline ), a1 ); c.lineWidth = 6; c.strokeStyle = '#e0442e'; c.stroke();
 	c.fillStyle = '#eceef1'; c.strokeStyle = 'rgba(255,255,255,.7)';
 	c.font = `600 30px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -3872,7 +3888,7 @@ function drawTacho() {
 	}
 
 	// needle
-	const a = ang( vehicle.rpm );
+	const a = ang( rpmS );
 	c.strokeStyle = '#e0442e'; c.lineWidth = 5; c.lineCap = 'round';
 	c.beginPath(); c.moveTo( cx - Math.cos( a ) * 18, cy - Math.sin( a ) * 18 ); c.lineTo( cx + Math.cos( a ) * ( R - 34 ), cy + Math.sin( a ) * ( R - 34 ) ); c.stroke();
 	c.beginPath(); c.arc( cx, cy, 10, 0, Math.PI * 2 ); c.fillStyle = '#e0442e'; c.fill();
