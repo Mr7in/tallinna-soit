@@ -1,37 +1,37 @@
 {
- "at": "2026-12-09T20:25:48.696Z",
+ "at": "2026-12-09T21:43:55.413Z",
  "tiles": 1022,
  "roadKm": 4321.4,
  "drops": 4640,
- "rawFinds": 4614,
- "clusters": 1607,
- "serious": 191,
- "worthFixing": 1038,
+ "rawFinds": 4445,
+ "clusters": 1534,
+ "serious": 158,
+ "worthFixing": 968,
  "clean": 99.6,
  "types": {
   "crest": {
    "label": "järsk küür (hüppab)",
-   "clusters": 86,
-   "bad": 86,
-   "raw": 367
+   "clusters": 82,
+   "bad": 82,
+   "raw": 358
   },
   "tilt": {
    "label": "tee kaldu küljele",
-   "clusters": 42,
-   "bad": 42,
-   "raw": 142
+   "clusters": 43,
+   "bad": 43,
+   "raw": 144
   },
   "step": {
    "label": "aste teekattes",
-   "clusters": 156,
-   "bad": 130,
-   "raw": 467
+   "clusters": 82,
+   "bad": 59,
+   "raw": 300
   },
   "seam": {
    "label": "aste tükkide piiril",
-   "clusters": 36,
-   "bad": 32,
-   "raw": 132
+   "clusters": 35,
+   "bad": 31,
+   "raw": 130
   },
   "solid": {
    "label": "sein / post keset teed",
@@ -47,27 +47,27 @@
   },
   "stuck": {
    "label": "auto jääb kinni",
-   "clusters": 5,
-   "bad": 5,
-   "raw": 5
+   "clusters": 6,
+   "bad": 6,
+   "raw": 6
   },
   "narrow": {
    "label": "sein sõiduraja serval",
-   "clusters": 746,
-   "bad": 210,
-   "raw": 2297
+   "clusters": 749,
+   "bad": 213,
+   "raw": 2301
   },
   "hole": {
    "label": "auk sillatekis",
-   "clusters": 2,
-   "bad": 2,
-   "raw": 4
+   "clusters": 3,
+   "bad": 3,
+   "raw": 5
   },
   "low": {
    "label": "liiga madal lagi",
    "clusters": 3,
    "bad": 3,
-   "raw": 194
+   "raw": 195
   },
   "grass": {
    "label": "muru keset teed",
@@ -84,14 +84,14 @@
  },
  "topStreets": [
   {
-   "street": "Peterburi tee",
-   "clusters": 24,
-   "score": 151
+   "street": "Laagna tee",
+   "clusters": 18,
+   "score": 152.2
   },
   {
-   "street": "Laagna tee",
-   "clusters": 17,
-   "score": 137.8
+   "street": "Peterburi tee",
+   "clusters": 19,
+   "score": 119.3
   },
   {
    "street": "Loo — Loovälja",
@@ -99,14 +99,9 @@
    "score": 116.8
   },
   {
-   "street": "Pärnu mnt",
-   "clusters": 18,
-   "score": 92.6
-  },
-  {
    "street": "Paldiski mnt",
-   "clusters": 14,
-   "score": 89.7
+   "clusters": 11,
+   "score": 71.6
   },
   {
    "street": "Järvevana tee",
@@ -114,14 +109,14 @@
    "score": 42.8
   },
   {
-   "street": "Kurna — Tuhala",
-   "clusters": 6,
-   "score": 37.5
-  },
-  {
    "street": "Veskiposti",
    "clusters": 5,
    "score": 35.3
+  },
+  {
+   "street": "Pärnu mnt",
+   "clusters": 9,
+   "score": 34.1
   },
   {
    "street": "Põhja pst",
@@ -144,6 +139,11 @@
    "score": 23.2
   },
   {
+   "street": "Kurna — Tuhala",
+   "clusters": 3,
+   "score": 21.6
+  },
+  {
    "street": "Vana-Veerenni",
    "clusters": 4,
    "score": 21.4
@@ -161,27 +161,7 @@
   {
    "street": "Tallinn — Tartu — Võru — Luhamaa",
    "clusters": 3,
-   "score": 17.5
-  },
-  {
-   "street": "Keskpäeva tee",
-   "clusters": 2,
-   "score": 17.1
-  },
-  {
-   "street": "Mustakivi tee",
-   "clusters": 4,
-   "score": 16.7
-  },
-  {
-   "street": "Juhan Smuuli tee",
-   "clusters": 3,
-   "score": 16.7
-  },
-  {
-   "street": "Tallinn — Rapla — Türi",
-   "clusters": 3,
-   "score": 16.5
+   "score": 18.4
   },
   {
    "street": "Viadukti",
@@ -209,16 +189,6 @@
    "score": 13.2
   },
   {
-   "street": "Kopli",
-   "clusters": 6,
-   "score": 12.6
-  },
-  {
-   "street": "Kõrkja tee",
-   "clusters": 2,
-   "score": 12.3
-  },
-  {
    "street": "Rohu",
    "clusters": 2,
    "score": 12.2
@@ -229,9 +199,39 @@
    "score": 12.1
   },
   {
-   "street": "Narva mnt",
+   "street": "Meleka",
+   "clusters": 2,
+   "score": 10.7
+  },
+  {
+   "street": "Vana-Lõuna",
+   "clusters": 1,
+   "score": 9.3
+  },
+  {
+   "street": "Tartu mnt",
    "clusters": 3,
-   "score": 10.9
+   "score": 9.3
+  },
+  {
+   "street": "Kalevipoja põik",
+   "clusters": 1,
+   "score": 9.2
+  },
+  {
+   "street": "Toom-Rüütli",
+   "clusters": 2,
+   "score": 8.9
+  },
+  {
+   "street": "Linnu tee",
+   "clusters": 4,
+   "score": 8.8
+  },
+  {
+   "street": "Helme",
+   "clusters": 4,
+   "score": 8.4
   }
  ]
 }

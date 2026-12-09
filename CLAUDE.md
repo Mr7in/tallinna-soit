@@ -1509,6 +1509,13 @@
 - Fix by cause, not by place: one generator fix (prepare-extra, roads.js) clears hundreds of finds. After a fix, run the tiles
   again (`python3 scripts/sweep/sweep.py x,z ...`) and look at the place with view.py before pushing.
 - Never edit src/ while a sweep runs on the vite dev server: the page reloads and every tile after that fails.
+  `FORCE=1 python3 scripts/sweep/sweep.py x,z ...` is needed to run tiles again that already have a result.
+- Deck ends over ramps (9 Dec 2026, night): a deck segment is filled as a capsule, so its round end (half the slab wide, flat at
+  the end's height) and raised junction discs lay a flat deck level over the ramp that goes on from the deck; the car took the
+  deck there (yRef > v - 1.5) and met a 0.2..0.3 m step on the ramp's slope (Pärnu mnt at Tallinn-Väike, 26 cm). roads.js marks
+  such cells (`CAP`) and, once every way is in, clears them where a ground street lies within 0.6 m; the deck gap filler skips
+  those cells too. Re-sweep of the 108 tiles with height finds: steps 441 -> 274, step places worth fixing 130 -> 59, serious
+  191 -> 158. No jump was found under the Endla rail viaduct at Kristiine keskus (every lane, 60 / 100 km/h, real physics).
 
 ## Tyre walls and the kart track's way in (9 Dec 2026)
 - Martin: the point of a tyre wall is that you drive through it and the tyres fly apart. src/tyrescatter.js: every stack (raceway

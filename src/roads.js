@@ -904,6 +904,8 @@ export class Roads {
 		if ( TW ) liftData( d, TW, ( x, z ) => W.smoothAt( x, z ) );
 		const wallCut = TW && TW.n ? ( ax, az, bx, bz ) => crossW( TW, ax, az, bx, bz ) : null;
 		const LV = [ null, null, null ], LD = [ null, null, null ], LA = [ null, null, null ];
+		// cells of a raised level laid by the round end of a deck or a raised junction disc (bit 1 deck, 2 tunnel)
+		const CAP = new Uint8Array( N * N );
 		const level = t => LV[ t ] || ( LD[ t ] = new Float32Array( N * N ).fill( 1e9 ), LA[ t ] = new Float32Array( N * N ).fill( NaN ), LV[ t ] = new Float32Array( N * N ).fill( NaN ) );
 		const fillSeg = ( ax, az, bx, bz, hw, code, lv, ya, yb ) => {
 
@@ -920,7 +922,7 @@ export class Roads {
 			for ( let j = j0; j <= j1; j ++ ) for ( let i = i0; i <= i1; i ++ ) {
 
 				const px = i + 0.5, py = j + 0.5;
-				const t = Math.max( 0, Math.min( 1, ( ( px - ai ) * dx + ( py - aj ) * dy ) / l2 ) );
+				const t0 = ( ( px - ai ) * dx + ( py - aj ) * dy ) / l2, t = Math.max( 0, Math.min( 1, t0 ) );
 				const ex = ai + dx * t - px, ey = aj + dy * t - py, e2 = ex * ex + ey * ey;
 				if ( e2 > hw * hw ) continue;
 				// (a street running along the foot of a wall is drawn a little wider than it is: its cells beyond the wall are not street)
@@ -937,7 +939,7 @@ export class Roads {
 
 					}
 
-					if ( cross ? y > o : e2 < D[ k ] ) { D[ k ] = e2; V[ k ] = y; A[ k ] = dir; }
+					if ( cross ? y > o : e2 < D[ k ] ) { D[ k ] = e2; V[ k ] = y; A[ k ] = dir; if ( lv ) CAP[ k ] = ( dir !== dir || t0 < 0 || t0 > 1 ) ? CAP[ k ] | lv : CAP[ k ] & ~ lv; }
 
 				}
 				if ( code && ( ras[ k ] === 0 || code === 1 ) ) ras[ k ] = code;
@@ -1035,6 +1037,16 @@ export class Roads {
 		// footbridges
 		for ( const [ , width, , , flat ] of d.d || [] ) for ( let k = 0; k + 5 < flat.length; k += 3 ) fillSeg( flat[ k ], flat[ k + 1 ], flat[ k + 3 ], flat[ k + 4 ], width / 2 + 0.3, 0, 1, flat[ k + 2 ], flat[ k + 5 ] );
 
+		// The round end of a deck (or a raised junction disc) where a ramp on the ground goes on from it: the ground street
+		// carries the car there. The flat cap, half the slab wide, lay over the ramp's slope and made a 0.3 m step on it
+		// (Pärnu mnt at Tallinn-Väike, map sweep 9 Dec 2026). Done after every way is in: the ways come in no set order.
+		if ( LV[ 0 ] ) for ( const lv of [ 1, 2 ] ) if ( LV[ lv ] ) {
+
+			const V = LV[ lv ], G0 = LV[ 0 ];
+			for ( let k = 0; k < V.length; k ++ ) if ( CAP[ k ] & lv && G0[ k ] === G0[ k ] && Math.abs( G0[ k ] - V[ k ] ) < 0.6 ) V[ k ] = NaN;
+
+		}
+
 		yield; if ( ! c.alive ) return;
 		const fillers = [];
 		if ( LV[ 1 ] ) {
@@ -1059,7 +1071,8 @@ export class Roads {
 
 					}
 
-					if ( best === best ) add.push( k, best );
+					// (not over a ground street at about that height: a ramp going on from the decks' ends)
+					if ( best === best && ! ( LV[ 0 ] && Math.abs( LV[ 0 ][ k ] - best ) < 0.6 ) ) add.push( k, best );
 
 				}
 
