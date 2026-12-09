@@ -609,6 +609,13 @@
   boards >= 3 m off the asphalt). It is a guide: a circuit where a real race ran keeps its start (`HIST`: Kloostrimetsa is the
   historic ring, the Linnaring layouts are Martin's drawings). Advertising boards stand only along a paddock (3.2 m out, the
   paddock's side; none without tents, none on a forest stage); the kart track at Tabasalu keeps its own boards.
+- Every circuit is dressed (10 Dec 2026): the map's own (Vanalinna ring, Pirita rannatee, Mustamäe ring, Lasnamäe kanal,
+  Kloostrimetsa) and the overlay ones; Nõmme metsaring and Rannamõisa pankrannik are forest stages. dress.py also: keeps
+  everything out of houses (scripts/tracks/buildings.py: 1 m footprints read off the map's own building meshes, pk_c),
+  adds marshal posts where two stand over 480 m apart, gives FIA corners (45 deg, R < 300 m) the 14-degree pass misses
+  braking boards and an apex kerb, lays the rubber every 4 m on laps over 3 km (raceway-data.json is in the bundle),
+  and takes `ONLY=id,id` (DEBUG=1 prints the corners). Nõmme's start went back 160 m (build-tracks.mjs `BACK`: the first
+  corner at least 250 m after the line). drive-view.py reads the map's own laps from public/city/game.json too.
 - Paddock cars are light parked copies (`npm run cars:lod -- celica gryaris fiesta delta pikes`, in LOD_CARS; they load only there).
 - src/flags.js: one waving-cloth mesh per site from an atlas. Codes: ee, tln, harku (white over blue, the parish arms on the
   white), lv, lt, fi, se, dk, no, pl, t0..t9. The ten racing teams (`TEAMS`: names, colours, marks) are invented for the game:

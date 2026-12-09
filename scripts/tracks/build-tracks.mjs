@@ -83,7 +83,7 @@ function snap( x, z, hx, hz, lastY ) {
 }
 
 // a lap: OSM polyline (lat, lon) -> points every ~5 m on the game's carriageways
-function lay( ll2 ) {
+function lay( ll2, back = 0 ) {
 
 	const P = ll2.map( ( [ la, lo ] ) => ll( la, lo ) );
 	P.push( P[ 0 ] );
@@ -115,6 +115,15 @@ function lay( ll2 ) {
 
 	}
 
+	// the start moved back along the lap (BACK: metres; Martin 10 Dec 2026, the first corner at least 250 m after the line)
+	if ( back ) {
+
+		const m = pts.length / 3; let k = m, d = 0;
+		while ( k > 1 && d < back ) { k --; const j = ( k + 1 ) % m; d += Math.hypot( pts[ j * 3 ] - pts[ k * 3 ], pts[ j * 3 + 1 ] - pts[ k * 3 + 1 ] ); }
+		pts.push( ...pts.splice( 0, k * 3 ) );
+
+	}
+
 	const n = pts.length / 3, cum = [ 0 ];
 	for ( let k = 1; k < n; k ++ ) cum.push( cum[ k - 1 ] + Math.hypot( pts[ k * 3 ] - pts[ k * 3 - 3 ], pts[ k * 3 + 1 ] - pts[ k * 3 - 2 ] ) );
 	const len = cum[ n - 1 ] + Math.hypot( pts[ 0 ] - pts[ n * 3 - 3 ], pts[ 1 ] - pts[ n * 3 - 2 ] );
@@ -125,10 +134,12 @@ function lay( ll2 ) {
 
 }
 
+// forward laps whose line stands too close to the first corner (FIA's 250 m, taken as a guide): the start goes back this far
+const BACK = { nomme: 160 };
 const R = JSON.parse( readFileSync( process.argv[ 2 ], 'utf8' ) ), res = [];
 for ( const T of R ) {
 
-	const f = lay( T.f ), r = lay( T.r );
+	const f = lay( T.f, BACK[ T.id ] || 0 ), r = lay( T.r );
 	console.log( T.id, 'forward', f.len, 'm', f.pts.length / 3, 'points, off the game roads', f.miss, 'outside the area', f.outside, '| reverse', r.len, 'm, off', r.miss, 'outside', r.outside );
 	res.push( { id: T.id, name: T.name, len: f.len, pts: f.pts, gates: f.gates, r: { len: r.len, pts: r.pts, gates: r.gates } } );
 

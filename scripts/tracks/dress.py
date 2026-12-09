@@ -10,7 +10,7 @@
 import json, math, os, sys
 ROOT = os.path.join( os.path.dirname( os.path.abspath( __file__ ) ), '..', '..' )
 sys.path.insert( 0, os.path.join( ROOT, 'scripts', 'paint' ) )
-import citydata
+import citydata, buildings
 CITY = os.path.join( ROOT, 'public', 'city' ); OE, ON = 542000, 6589000
 TRACKS = { t[ 'id' ]: t for t in json.load( open( os.path.join( ROOT, 'src', 'tracks-data.json' ) ) ) }
 # the map's own circuits too (Kloostrimetsa ring lives in public/city/game.json)
@@ -41,6 +41,14 @@ SITES = {
 	# where the road turns, and foam pads round the trees standing close to the road (raceway.js, from the map's trees).
 	'kloostrimetsa3': dict( name = 'KLOOSTRIMETSA RING', side = 1, tents = ( 0, 0, 0 ), lorries = [], stands = [], pad = None, flagrow = ( - 30, 10, 2.6 ), style = 'forest', gantry = 'if-free' ),
 	# Õismäe ring: no paddock (the oval runs between blocks of flats), only what every circuit gets; flags beside the start
+	# Martin, 10 Dec 2026: every circuit dressed. No paddock on these (so no ad boards), the start gantry only where its legs are free.
+	'vanalinn2': dict( name = 'VANALINNA RING', side = 1, tents = ( 0, 0, 0 ), lorries = [], stands = [], pad = None, flagrow = ( - 30, 10, 2.6 ), gantry = 'if-free' ),
+	'pirita2': dict( name = 'PIRITA RANNATEE', side = 1, tents = ( 0, 0, 0 ), lorries = [], stands = [], pad = None, flagrow = ( - 30, 10, 2.6 ), gantry = 'if-free' ),
+	'mustamae2': dict( name = 'MUSTAMÄE RING', side = 1, tents = ( 0, 0, 0 ), lorries = [], stands = [], pad = None, flagrow = ( - 30, 10, 2.6 ), gantry = 'if-free' ),
+	'lasnamae2': dict( name = 'LASNAMÄE KANAL', side = 1, tents = ( 0, 0, 0 ), lorries = [], stands = [], pad = None, flagrow = ( - 30, 10, 2.6 ), gantry = 'if-free' ),
+	# the pine roads of Nõmme and the klint road to Rannamõisa: forest stages like Kloostrimetsa
+	'nomme': dict( name = 'NÕMME METSARING', side = 1, tents = ( 0, 0, 0 ), lorries = [], stands = [], pad = None, flagrow = ( - 30, 10, 2.6 ), style = 'forest', gantry = 'if-free' ),
+	'rannamoisa': dict( name = 'RANNAMÕISA PANKRANNIK', side = 1, tents = ( 0, 0, 0 ), lorries = [], stands = [], pad = None, flagrow = ( - 30, 10, 2.6 ), style = 'forest', gantry = 'if-free' ),
 	'oismae': dict( name = 'ÕISMÄE RING', side = 1, tents = ( 0, 0, 0 ), lorries = [], stands = [], pad = None, flagrow = ( - 30, 10, 2.6 ) ),
 	# Tondiringid (Martin, 9 Dec 2026, his drawing): Tondi tänav out and back. Start between the Pöialpoisi and Kajaka roundabouts on
 	# the north-east-bound half, two grandstands on the grass right of the line facing the track, tape in front of them; the paddock
@@ -90,8 +98,10 @@ def wallSide( x, z ): # metres outside the nearest rock wall (negative: on the f
 		o = ( x - ax ) * uz - ( z - az ) * ux
 		if abs( o ) < 14 and ( best is None or abs( o ) < abs( best ) ): best = o
 	return best
-def free( x, z, y, pad = 0.5 ): # a thing may stand here: off every carriageway and yard, off the rock
+BLD = None # the building footprints round the circuit being dressed (buildings.py), set per site
+def free( x, z, y, pad = 0.5 ): # a thing may stand here: off every carriageway and yard, off the rock, out of every house
 	if onWay( x, z, y, pad ): return False
+	if BLD is not None and BLD.at( x, z, 1.0 ): return False
 	ws = wallSide( x, z )
 	if ws is not None: return - 9 < ws < - 0.7 # on the shoulder at the foot of the rock, clear of the face
 	return not onArea( x, z )
@@ -185,8 +195,12 @@ def ringIsland( cx, cz, R, Q ):
 	print( '  ring island %.1f %.1f: radius %.1f m (casts %.1f .. %.1f)' % ( cx, cz, ri, hits[ 0 ], hits[ - 1 ] ) )
 
 out = {}
+ONLY = [ v for v in os.environ.get( 'ONLY', '' ).split( ',' ) if v ] # ONLY=id,id: dress just those, keep the rest as published
+if ONLY: out = json.load( open( os.path.join( ROOT, 'src', 'raceway-data.json' ) ) )
 for tid, S in SITES.items():
+	if ONLY and tid not in ONLY: continue
 	T = TRACKS[ tid ]; f = T[ 'pts' ]; P = [ ( f[ i ], f[ i + 1 ], f[ i + 2 ] ) for i in range( 0, len( f ), 3 ) ]
+	BLD = buildings.Mask( CITY, ( min( f[ 0::3 ] ) - 80, min( f[ 1::3 ] ) - 80, max( f[ 0::3 ] ) + 80, max( f[ 1::3 ] ) + 80 ) )
 	if math.hypot( P[ 0 ][ 0 ] - P[ - 1 ][ 0 ], P[ 0 ][ 1 ] - P[ - 1 ][ 1 ] ) < 0.5: P.pop()
 	# resample the closed lap at 1 m
 	L = [ 0 ]
@@ -341,6 +355,34 @@ for tid, S in SITES.items():
 			for q in range( - 2, 3 ):
 				p = at( mid + q * 6, - sd, 4.2 )
 				if p and free( p[ 0 ], p[ 1 ], p[ 2 ], 1.0 ): R[ 'flags' ].append( [ r2( p[ 0 ] ), r2( p[ 1 ] ), 'C', len( R[ 'flags' ] ) ] )
+	# Corners as FIA counts them (Appendix O: 45 degrees or more at a radius under 300 m; claude/parisrajad-fia-reeglid.md):
+	# a long sweeper the pass above does not see still gets braking boards when a straight of 150 m runs into it, and on a
+	# street circuit a kerb at its apex.
+	tsm = [ sum( turn[ ( i + q ) % n ] for q in range( - 15, 16 ) ) / 31 for i in range( n ) ] # the lap line is a polyline: its turn comes in spikes
+	bend = [ abs( t ) > 20.0 / 300 for t in tsm ]; fr = []; i = 0
+	while i < n:
+		if not bend[ i ]: i += 1; continue
+		j = i
+		while j < n and bend[ j ]: j += 1
+		fr.append( [ i, j ] ); i = j
+	fm = []
+	for r in fr:
+		if fm and r[ 0 ] - fm[ - 1 ][ 1 ] < 40 and ( tsm[ r[ 0 ] ] > 0 ) == ( tsm[ fm[ - 1 ][ 0 ] ] > 0 ): fm[ - 1 ][ 1 ] = r[ 1 ]
+		else: fm.append( r )
+	fia = []
+	for a, b in fm:
+		ang = sum( wrap( hd[ ( i + 1 ) % n ] - hd[ i % n ] ) for i in range( a, b ) )
+		if abs( ang ) >= math.radians( 45 ): fia.append( ( a, b, 1 if ang > 0 else - 1 ) )
+	if os.environ.get( 'DEBUG' ): print( '  fia corners', [ ( a, b, round( math.degrees( sum( wrap( hd[ ( i + 1 ) % n ] - hd[ i % n ] ) for i in range( a, b ) ) ) ) ) for a, b, _ in fia ], 'pass corners', [ ( a, b, round( g ) ) for a, b, _, g in corners ], 'start', GI0 if 'GI0' in dir() else '' )
+	for q, ( a, b, sd ) in enumerate( fia ):
+		if any( a <= cb and ca <= b for ca, cb, _, ang in corners if ang > ( 45 if forest else 38 ) ): continue # boards are there already
+		pa, pb, _ = fia[ q - 1 ]
+		if len( fia ) > 1 and ( a - pb ) % n < 150: continue
+		for m in ( 150, 100, 50 ):
+			for side in ( - sd, sd ):
+				p = at( a - m, side, 1.1 )
+				if p and free( p[ 0 ], p[ 1 ], p[ 2 ] ): R[ 'brake' ].append( [ r2( p[ 0 ] ), r2( p[ 1 ] ), round( hd[ ( a - m ) % n ], 3 ), m ] ); break
+		if not forest and not any( a <= cb and ca <= b for ca, cb, _, _ in corners ): mid = ( a + b ) // 2; strip( mid - 20, mid + 20, sd )
 	kerbs()
 	# The racing line, for the rubber laid into the asphalt (src/racingline.js): the lap line eased until it cuts every
 	# corner (a Gaussian of 16 m), held 1.7 m inside the asphalt edges, eased again; and how hard each metre is worked:
@@ -359,9 +401,11 @@ for tid, S in SITES.items():
 	rh = [ math.atan2( RL[ ( i + 3 ) % n ][ 1 ] - RL[ i - 3 ][ 1 ], RL[ ( i + 3 ) % n ][ 0 ] - RL[ i - 3 ][ 0 ] ) for i in range( n ) ]
 	cv = [ abs( wrap( rh[ ( i + 6 ) % n ] - rh[ i - 6 ] ) ) / ( 12 * step ) for i in range( n ) ]
 	R[ 'rubber' ] = []
-	for i in list( range( 0, n, 2 ) ) + [ 0 ]:
+	# every 2 m on a short lap, every 4 m on a long one (the line is eased over 16 m, and raceway-data.json is in the bundle)
+	rs = 2 if LEN < 3000 else 4; r1 = ( lambda v: round( v, 2 ) ) if rs == 2 else ( lambda v: round( v, 1 ) )
+	for i in list( range( 0, n - rs // 2, rs ) ) + [ 0 ]:
 		c = max( cv[ ( i + q ) % n ] for q in range( - 4, 5 ) ); br = max( cv[ ( i + q ) % n ] * ( 1 - q / 70.0 ) for q in range( 1, 70 ) )
-		R[ 'rubber' ] += [ r2( RL[ i ][ 0 ] ), r2( RL[ i ][ 1 ] ), r2( RL[ i ][ 2 ] ), round( min( 1, 0.3 + min( 1, c / 0.03 ) * 0.7 + min( 1, br / 0.03 ) * 0.5 ), 2 ) ]
+		R[ 'rubber' ] += [ r1( RL[ i ][ 0 ] ), r1( RL[ i ][ 1 ] ), r2( RL[ i ][ 2 ] ), round( min( 1, 0.3 + min( 1, c / 0.03 ) * 0.7 + min( 1, br / 0.03 ) * 0.5 ), 2 ) ]
 	# boards only along the paddock (Martin, 10 Dec 2026: a city circuit needs no rows of ads; the kart track at Tabasalu keeps its
 	# own). A site without tents gets none. They stand 3.2 m beyond the asphalt (FIA: 3 m), 26 m apart, on the paddock's side.
 	nb = 0; ta, tb, _ = S[ 'tents' ]; g0b = int( round( L[ T[ 'gates' ][ 0 ] ] / step ) ) % n
@@ -375,10 +419,26 @@ for tid, S in SITES.items():
 				if ok: nx, nz = nrm( j, sd ); R[ 'boards' ].append( [ r2( p[ 0 ] ), r2( p[ 1 ] ), round( math.atan2( - nx, - nz ), 3 ), nb ] ); nb += 1
 	# marshal posts at the gates
 	GI = [ int( round( L[ g ] / step ) ) % n for g in T[ 'gates' ] ]
-	for g in GI[ 1: ]:
-		for sd in ( 1, - 1 ):
-			p = at( g - 12, sd, 3.4 )
-			if p and free( p[ 0 ], p[ 1 ], p[ 2 ], 1.2 ): nx, nz = nrm( g - 12, sd ); R[ 'posts' ].append( [ r2( p[ 0 ] ), r2( p[ 1 ] ), round( math.atan2( - nx, - nz ), 3 ) ] ); break
+	PI = []
+	def post( i ):
+		for dj in ( 0, - 6, 6, - 12, 12, - 20, 20, - 30, 30, - 45, 45, - 60, 60, - 80, 80 ):
+			for sd, off in ( ( 1, 3.4 ), ( - 1, 3.4 ), ( 1, 2.2 ), ( - 1, 2.2 ) ):
+				p = at( i + dj, sd, off )
+				if p and free( p[ 0 ], p[ 1 ], p[ 2 ], 1.2 ):
+					nx, nz = nrm( i + dj, sd ); R[ 'posts' ].append( [ r2( p[ 0 ] ), r2( p[ 1 ] ), round( math.atan2( - nx, - nz ), 3 ) ] ); PI.append( ( i + dj ) % n ); return True
+		return False
+	for g in GI[ 1: ]: post( g - 12 )
+	# more posts wherever two stand over 480 m apart (FIA: at most 500 m, each in sight of the next; Martin 10 Dec 2026: a guide)
+	for it in range( 3 ):
+		ps = sorted( PI )
+		if not ps: break
+		gaps = [ ( ps[ ( k + 1 ) % len( ps ) ] - ps[ k ] ) % n or n for k in range( len( ps ) ) ]
+		added = False
+		for k, gp in enumerate( gaps ):
+			if gp * step <= 480: continue
+			m = math.ceil( gp * step / 450 )
+			for q in range( 1, m ): added |= post( ps[ k ] + round( gp * q / m ) )
+		if not added: break
 	# start: gantry over the carriageway (legs beyond both edges), the line, the grid
 	g0 = GI[ 0 ]; dl, dr = ED[ - 1 ][ g0 ], ED[ 1 ][ g0 ]
 	if S.get( 'gantry', True ) is not True: # a start in a car park: the open side has no edge, the road's own width stands in

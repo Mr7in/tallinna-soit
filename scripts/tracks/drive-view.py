@@ -34,7 +34,7 @@ def lap():
     if tid == 'lauluvaljak': # the song grounds' circuit on its own paths (src/lauluvaljak.js): the lap from the data file
         P = json.load(open(os.path.join(ROOT, 'src', 'lauluvaljak-data.json')))['lap']['p']
         return [(p[0], p[1], None) for p in P + P[:1]]
-    T = [t for t in json.load(open(os.path.join(ROOT, 'src', 'tracks-data.json'))) if t['id'] == tid][0]; f = T['pts']
+    T = [t for t in json.load(open(os.path.join(ROOT, 'src', 'tracks-data.json'))) + json.load(open(os.path.join(ROOT, 'public', 'city', 'game.json')))['tracks'] if t['id'] == tid][0]; f = T['pts'] # the overlay, then the map's own
     return [(f[i], f[i + 1], f[i + 2]) for i in range(0, len(f), 3)]
 async def main():
     async with async_playwright() as p:
