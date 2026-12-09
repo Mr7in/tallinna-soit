@@ -2214,6 +2214,7 @@ export class Roads {
 			for ( const o of c.group.children ) {
 
 				if ( o.isMesh && far.has( o.material ) ) { o.visible = ring <= 1; continue; }
+				if ( o.userData.ad ) { o.visible = ring <= 1; continue; } // shelter adverts and bin stickers: the near chunks only
 				const type = o.userData.prop;
 				if ( type === undefined ) continue;
 				o.visible = ring <= this.propRing;
@@ -2257,6 +2258,8 @@ export class Roads {
 		for ( const type in byType ) {
 
 			const list = byType[ type ];
+			// adverts on bus shelters and stickers on litter bins (src/ads.js), shown with their furniture
+			if ( this.ads && ( + type === 3 || + type === 6 ) ) this.ads.furniture( this, c, + type, list, g );
 			if ( + type !== 2 && this.poolProps ) {
 
 				// pooled by 2 km block (pool.js): a kind of furniture is one draw call a block, not one a chunk. (1 km blocks, tried on
@@ -2848,6 +2851,7 @@ export class Roads {
 			f.angle = Math.min( Math.PI / 2 - 0.04, f.angle + f.v * dt );
 			p.mesh.setMatrixAt( p.slot, this.matrix( p, m ) );
 			p.mesh.instanceMatrix.needsUpdate = true;
+			if ( p.ad ) { p.ad.mesh.setMatrixAt( p.ad.slot, this.matrix( p, m ) ); p.ad.mesh.instanceMatrix.needsUpdate = true; }
 			if ( p.type === 2 ) {
 
 				const c = p.chunk;

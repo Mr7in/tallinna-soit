@@ -18,6 +18,7 @@ import { Facades } from './facades.js';
 import { Skids } from './skids.js';
 import { Smoke } from './smoke.js';
 import { ShopSigns } from './shopsigns.js';
+import { Ads } from './ads.js';
 import { TileMap, worldToEN, enToWorld, tileGen, warmOverview } from './map.js';
 import { StreetFinder } from './streetfinder.js';
 import { areaAt, wallGeometry } from './area.js';
@@ -469,6 +470,7 @@ world.treeClear = placeClear; roads.clearAt = placeClear; roads.asphaltAt = song
 roads.own = ( x, z ) => freedomOwn( x, z ) || skiOwn( x, z );
 const raceway = new Raceway( world, scene, c => setEnv( c, envTex, 0.9 ), c => warmUp( c.root ) ); // the street circuits dressed as race tracks
 const shopSigns = new ShopSigns( world, scene ); // name boards over the shops, cafes and banks OSM knows (shopsigns.js)
+const ads = new Ads( world, scene ); roads.ads = ads; // outdoor adverts: billboards, LED screens, shelters (ads.js, public/ads)
 const stuntpark = new StuntPark( world, scene, { raceway, setEnv: c => setEnv( c, envTex, 0.9 ) } ); // the Harku quarry as a stunt park: jumps, banks, pillars, the paddock (src/stuntpark.js)
 airport.vehicle = vehicle;
 vanasadam.vehicle = vehicle;
@@ -3312,6 +3314,7 @@ function trySpawn( dt ) {
 	skijump.update( 0, spawning.at.x, spawning.at.z );
 	stuntpark.update( 0, spawning.at.x, spawning.at.z );
 	raceway.update( 0, spawning.at.x, spawning.at.z );
+	ads.update( 1, spawning.at.x, spawning.at.z );
 	const raster = roads.rasterAt( spawning.at.x, spawning.at.z ), places = ! airport.pending( spawning.at.x, spawning.at.z ) && ! tabasalu.pending( spawning.at.x, spawning.at.z ) && ! lauluvaljak.pending( spawning.at.x, spawning.at.z ) && ! vabaduse.pending( spawning.at.x, spawning.at.z ) && ! skijump.pending( spawning.at.x, spawning.at.z ) && ! stuntpark.pending( spawning.at.x, spawning.at.z );
 	if ( booted ) travelProgress( ready, raster, places );
 	if ( ( ready < 1 || ! raster || ! places ) && spawning.t < 20 ) return;
@@ -5116,7 +5119,7 @@ function frame( now ) {
 		vabaduse.update( dt, at.x, at.z );
 		skijump.update( dt, at.x, at.z );
 		stuntpark.update( dt, at.x, at.z );
-		raceway.update( dt, at.x, at.z ); shopSigns.update( dt, at.x, at.z );
+		raceway.update( dt, at.x, at.z ); shopSigns.update( dt, at.x, at.z ); ads.update( dt, at.x, at.z );
 
 	}
 
@@ -5257,4 +5260,4 @@ if ( import.meta.env.DEV ) window.__tr = { lauluvaljak, vabaduse, skijump, stunt
 boot();
 
 // test hooks
-window.__game = { career, carOpen, smoke, shopSigns, setTier: ( v, w ) => setTier( v, w ), openResults, malls, fuel, get hub() { return hub; }, showView, xp, structures, streets, layout, placeWidgets, game, startGame, get inMenu() { return inMenu; }, audio, renderer, scene, camera, sun, openMap, closeMap, teleport, big, mini, orbit, get mapOpen() { return mapOpen; }, vehicle, world, roads, facades, ctl, keys, skids, CAR_SPECS, S, selectCar, setPaused, cycle, get car() { return car; }, get spawning() { return spawning; }, get paused() { return paused; } };
+window.__game = { career, carOpen, smoke, shopSigns, ads, setTier: ( v, w ) => setTier( v, w ), openResults, malls, fuel, get hub() { return hub; }, showView, xp, structures, streets, layout, placeWidgets, game, startGame, get inMenu() { return inMenu; }, audio, renderer, scene, camera, sun, openMap, closeMap, teleport, big, mini, orbit, get mapOpen() { return mapOpen; }, vehicle, world, roads, facades, ctl, keys, skids, CAR_SPECS, S, selectCar, setPaused, cycle, get car() { return car; }, get spawning() { return spawning; }, get paused() { return paused; } };

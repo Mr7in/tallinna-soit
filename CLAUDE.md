@@ -1563,3 +1563,26 @@
   it. The physics is unchanged (revs held at the limit). The tacho needle bounces the same way (main.js `shownRpm`), and the
   recorded loops dip in pitch and level with it. engine-render's limiter stretch is now what the game sends (rpm at the limit,
   cut 1, load 0.05) and CHECK fails when the limiter is under 55 % of the full-load level (it was ~28 %).
+## Outdoor adverts: billboards, LED screens, shelters (9 Dec 2026)
+- Martin: his album "Pillerkaar" (Lil Pilla Palla) on billboards, bus stops and LED screens round the city, seen here and there but
+  never dominating, readable, and easy to swap. src/ads.js `Ads` (main.js `ads`, `__game.ads`, `roads.ads`).
+- Places: `python3 scripts/ads/build-ads.py <Tallinn.osm.pbf>` (bbbike extract; pip osmium pyproj shapely) -> public/ads/places.json:
+  OSM's real advertising=* sites inside the play area: billboard (6 x 3 m on one pole, 3.6..6.8 m), billboard + animated=screen and
+  digital poster boxes (big LED 16:9, the JCDecaux screens on Pirita tee etc.), screen (upright LED slab), poster_box (JCDecaux
+  city-light showcase), column (poster column). Totems (fuel prices), tarps and wall-mounted boards are left out. Two-sided sites
+  stand square to the road they serve (bigger roads win), one-sided ones face it turned 30 deg to the traffic on their side; a site
+  whose panel would reach over a carriageway is moved out up to 5 m, else dropped.
+- Plus the game's own furniture: the advert box of bus shelters (props.js model 3, both ends of the box) and a 30 x 30 cm sticker on
+  litter bins (model 6). roads.js buildProps calls `ads.furniture()`; the pictures are instanced on the furniture's own matrices, fall
+  with it (`p.ad` in the falling loop) and show only within one chunk ring (`userData.ad` in propLod).
+- What shows where: public/ads/campaign.json (`campaigns`: id, on, from / to dates, `share` per kind: billboard, led, showcase,
+  column, shelter, bin). A site's number (hash of kind + OSM id, or of the furniture's position) picks the campaign whose share
+  range it falls in; sites with no campaign are not built at all. Shares now: billboard 0.33, led 0.5, showcase 0.35, column 0.25,
+  shelter 0.22, bin 0.1 (about 83 billboards, 12 screens, 37 showcases, 53 columns).
+- New pictures: `python3 scripts/ads/make-creatives.py <media pack.zip | folder> <campaign id>` finds the formats by file name
+  (billboard / 6x3, citylight / bussipeat, plakat / 50x70, laiuti, pusti, kleebis) and writes public/ads/<id>/{billboard, citylight,
+  poster, wide, tall, sticker}.webp; a missing format is cut from the nearest shape. Then edit campaign.json, bump `version` (it is
+  the pictures' cache key), push. A second campaign takes the next slice of each kind's range.
+- Built per 250 m cell within 700 m (dropped at 950) after a drawn frame (nextIdle) and staggered; one steel mesh + one mesh per
+  picture a cell. Poles, columns and showcases are solid (own treesNear hook). Pictures: Lambert with the picture as emissive map
+  (`GLOW`: print 0.16, city-light 0.5, LED 0.9).
