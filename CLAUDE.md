@@ -1526,3 +1526,14 @@
   The proper fix (keep such underpasses as tunnels) needs a map build. (3) The first run's "seams" were the probe's own:
   the street chunks beyond a tile were not loaded; probe.js now raises roads.radius to 3. Sweep a fixed build, not the dev
   server: `npx vite build`, serve dist elsewhere (python3 -m http.server 4173), `URL=http://127.0.0.1:4173/`.
+- Tyres, third pass (9 Dec 2026, evening; Martin: "the squeal is a hiss now, redo it with 10..30 real clips: fast drift, slow drift,
+  drift on grass"). The made scrub (`scrub`, band noise) is gone; every tyre sound is a recording (Freesound, CC0 / CC BY),
+  37 takes in fx.json: `tsq0..11` steady squeal loops for a fast drift (Chrysler LHS, Volvo 740 handbrake turns, a burnout, a long
+  squeal, a car park corner, screeching tyres), `tsl0..3` lower, rougher loops for a slow drift / donut, `tch0..11` one-shot
+  chirps and short skids, `tdt0..3` a tyre sliding in dirt / gravel (loops), `tdk0..4` short skids on loose ground.
+  main.js `update`: three slots (`slot` / `slotRun`): each plays one looped take, switches to another take at a random place every
+  2.5..5 s and on every new slide (0.25 s crossfade), so a long drift never repeats. Squeal from slide 0.12 (full by 0.62), level
+  q ^ 1.3 x speed; fast and slow share it by speed (slow under ~30 km/h, fast over ~70). On loose ground (gravel, sand, earth, grass)
+  only the dirt slot plays, low-passed to 1.6 kHz on grass. A slide that starts quickly (or a wheel that locks) adds a `tch` /
+  `tdk` one-shot. Add more takes by name: a new `tsq12` etc. joins its group by itself.
+

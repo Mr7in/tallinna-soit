@@ -2615,8 +2615,6 @@ const audio = {
 			// tyre roar and wind: they grow with speed and give the sense of going fast; a rumble on cobbles and gravel
 			const mk = ( type, f, q ) => { const src = ctx.createBufferSource(); src.buffer = nb; src.loop = true; const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = ctx.createGain(); g.gain.value = 0; src.connect( fl ).connect( g ).connect( this.master ); src.start( 0, Math.random() ); return { fl, g }; };
 			this.roar = mk( 'lowpass', 220, 0.6 ); this.rough = mk( 'lowpass', 120, 1.2 );
-			// a sliding tyre is mostly a scrub: noise that grows and rises with the slide (the squeal recordings come in late)
-			this.scrub = mk( 'bandpass', 800, 0.7 );
 			// the recorded engine, read in phase-locked grains (public/grain-worklet.js): no audible loop
 			if ( ctx.audioWorklet && typeof AudioWorkletNode === 'function' ) ctx.audioWorklet.addModule( './grain-worklet.js' ).then( () => {
 
@@ -2807,10 +2805,11 @@ const audio = {
 		this.setCar( S.car );
 		const loop = ( n, g ) => { const src = this.ctx.createBufferSource(); src.buffer = this.bufs[ n ]; src.loop = true; src.connect( g ).connect( this.master ); src.start( 0, Math.random() * src.buffer.duration ); return src; };
 		// tyres: three squeal recordings; each new slide picks another one and starts it somewhere else
-		this.skid = this.ctx.createGain(); this.skid.gain.value = 0;
-		this.skidLp = this.ctx.createBiquadFilter(); this.skidLp.type = 'lowpass'; this.skidLp.frequency.value = 3400; this.skidLp.Q.value = 0.5;
-		this.skid.connect( this.skidLp ).connect( this.carBus );
-		this.skidOn = false; this.skidSrc = null;
+		// tyres: real recordings only (9 Dec 2026, Martin: the made scrub sounded like a hiss). Three layers, each a slot that
+		// plays one looped take and crossfades to another every few seconds, so a long drift never repeats: fast drift on
+		// asphalt (tsq), slow drift / donut (tsl), sliding on loose ground (tdt); plus one-shots when a slide starts (tch, tdk)
+		this.skid = this.ctx.createGain(); this.skid.gain.value = 0.75; this.skid.connect( this.carBus );
+		this.tyre = { fast: this.slot( 'tsq' ), slow: this.slot( 'tsl' ), dirt: this.slot( 'tdt', 2400 ), was: 0, on: false, loose: false };
 		// the turbo is a recording: a real compressor's whistle and air, cut out of a dyno run above the engine and pitched
 		// with the turbine (voiceSet)
 		if ( this.bufs.turbo ) {
@@ -2928,38 +2927,59 @@ const audio = {
 		}
 
 		if ( this.voice ) this.voiceSet( rpm, throttle, mute );
-		if ( this.skid ) {
+		if ( this.tyre ) {
 
-			// Tyres (9 Dec 2026, Martin: every car carried a harsh squeal). The recordings are a 900 Hz tone and came in at four
-			// degrees of slip, so every corner sang. Now a slide is first a scrub (noise that grows and rises with it), and the
-			// squeal only joins well into a slide, quieter and with its top taken off.
-			const hard = surf === 1 || surf === 2 || surf === 4, sl = Math.min( 1, slide );
-			if ( this.scrub ) {
-
-				this.scrub.g.gain.setTargetAtTime( hard ? Math.min( 1, sl * 1.5 ) * Math.min( 1, speed / 6 ) * 0.4 * mute : 0, t, 0.07 );
-				this.scrub.fl.frequency.setTargetAtTime( 600 + 500 * sl + Math.min( 1, speed / 40 ) * 350, t, 0.1 );
-
-			}
-			const q = Math.max( 0, Math.min( 1, ( sl - 0.4 ) / 0.5 ) ), sk = hard ? q * Math.sqrt( q ) * Math.min( 1, speed / 8 ) * 0.14 * mute : 0, on = sk > 0.02;
-			if ( on && ! this.skidOn ) {
-
-				// a new slide: another squeal recording, from another place in it
-				const k = this.take( 'skid' );
-				if ( k ) {
-
-					if ( this.skidSrc ) { const old = this.skidSrc; old.g.gain.setTargetAtTime( 0, t, 0.08 ); old.stop( t + 0.5 ); }
-					const src = this.ctx.createBufferSource(), g = this.ctx.createGain(); src.buffer = this.bufs[ k ]; src.loop = true; g.gain.value = 1;
-					src.connect( g ).connect( this.skid ); src.start( t, Math.random() * src.buffer.duration ); src.g = g; src.base = 0.86 + Math.random() * 0.14;
-					this.skidSrc = src;
-
-				}
-
-			}
-			this.skidOn = sk > 0.012 ? true : sk < 0.005 ? false : this.skidOn;
-			this.skid.gain.setTargetAtTime( sk, t, 0.09 );
-			if ( this.skidSrc ) this.skidSrc.playbackRate.setTargetAtTime( this.skidSrc.base * ( 0.88 + sl * 0.14 + Math.min( 1, speed / 40 ) * 0.08 ), t, 0.1 );
+			// slide 0..1: the slide angle of a drift and the slip of a spinning or locked wheel (main loop)
+			const T = this.tyre, sl = Math.min( 1, slide ), sp = Math.min( 1, speed / 5 );
+			const hard = surf === 1 || surf === 2 || surf === 4, grass = surf === 0 || surf === 6;
+			const q = Math.max( 0, Math.min( 1, ( sl - 0.12 ) / 0.5 ) ), lv = Math.pow( q, 1.3 ) * sp * mute;
+			// fast and slow squeal share the slide by speed (slow under ~30 km/h, fast over ~70)
+			const fw = Math.max( 0, Math.min( 1, ( speed - 8 ) / 12 ) ), pitch = 0.9 + 0.14 * sl + 0.08 * Math.min( 1, speed / 40 );
+			this.slotRun( T.fast, hard ? lv * 0.34 * ( 0.35 + 0.65 * fw ) : 0, pitch, t );
+			this.slotRun( T.slow, hard ? lv * 0.3 * ( 1 - 0.75 * fw ) : 0, pitch * 0.97, t );
+			this.slotRun( T.dirt, hard ? 0 : Math.min( 1, sl * 1.4 ) * sp * 0.4 * mute, 0.85 + 0.25 * Math.min( 1, speed / 25 ), t, grass ? 1600 : 4200 );
+			// a slide that starts (or a wheel that locks): a short real skid on top, louder the quicker it came
+			const jump = sl - T.was; T.was += ( sl - T.was ) * 0.25;
+			const on = q > 0.15 && sp > 0.4;
+			if ( on && ! T.on && jump > 0.05 && mute ) this.vary( hard ? 'tch' : 'tdk', ( hard ? 0.28 : 0.4 ) * Math.min( 1, 0.4 + jump * 3 ), 0.08, { lp: grass ? 2000 : 12000, bus: this.skid } );
+			T.on = on ? true : q < 0.05 ? false : T.on;
 
 		}
+
+	},
+	// a looped tyre layer: one take at a time, a new take (and a new place in it) every 2.5..5 s and on every new slide,
+	// crossfaded over 0.25 s
+	slot( group, lp ) {
+
+		const g = this.ctx.createGain(); g.gain.value = 0; let n = g;
+		if ( lp ) { const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; f.Q.value = 0.5; g.connect( f ); n = f; }
+		n.connect( this.skid );
+		return { group, g, f: n === g ? null : n, src: null, until: 0, lv: 0 };
+
+	},
+	slotRun( S, lv, rate, t, lp ) {
+
+		if ( S.f && lp ) S.f.frequency.setTargetAtTime( lp, t, 0.1 );
+		const quiet = lv < 0.004;
+		if ( ! quiet && ( ! S.src || t > S.until || S.lv < 0.004 ) ) {
+
+			const k = this.take( S.group );
+			if ( k ) {
+
+				const old = S.src, src = this.ctx.createBufferSource(), sg = this.ctx.createGain();
+				src.buffer = this.bufs[ k ]; src.loop = true; src.base = 0.93 + Math.random() * 0.14; src.playbackRate.value = src.base * rate;
+				sg.gain.setValueAtTime( 0, t ); sg.gain.linearRampToValueAtTime( 1, t + 0.25 );
+				src.connect( sg ).connect( S.g ); src.start( t, Math.random() * src.buffer.duration ); src.sg = sg;
+				if ( old ) { old.sg.gain.setTargetAtTime( 0, t, 0.08 ); old.stop( t + 0.6 ); }
+				S.src = src; S.until = t + 2.5 + Math.random() * 2.5;
+
+			}
+
+		}
+		if ( quiet && S.src && S.lv < 0.004 && t > S.until ) { S.src.stop( t + 0.3 ); S.src = null; }
+		S.lv = lv;
+		S.g.gain.setTargetAtTime( lv, t, lv > S.g.gain.value ? 0.05 : 0.12 );
+		if ( S.src ) S.src.playbackRate.setTargetAtTime( S.src.base * rate, t, 0.1 );
 
 	},
 	// ---- variation: every effect has several takes (name0, name1, ...); never the same take twice in a row, and each
@@ -3111,7 +3131,7 @@ const audio = {
 
 			// the blow-off is real compressed air let go, picked and pitched by the car's valve: a vent's pssh, a trumpet valve
 			// (shorter, higher), the compressor's flutter (the one real recording of it, then a few short puffs dying away)
-			const v = ( 0.45 + 0.55 * k ) * ( c.bov ?? 1 ) * tv, ty = c.bovType || 'vta';
+			const v = 0.7 * ( 0.45 + 0.55 * k ) * ( c.bov ?? 1 ) * tv, ty = c.bovType || 'vta';
 			if ( ty === 'flutter' ) {
 
 				this.vary( 'flut', v * 1.1, 0.08, { rate: ( c.flutF || 24 ) / 24 } );
@@ -3129,8 +3149,8 @@ const audio = {
 		// tail for a big one, a short dry crack for the crackle after it
 		if ( k > 0.25 ) car.pop( k );
 		const lv = c.bang ?? 1, lo = ( c.bangF || 150 ) / 150;
-		if ( k > 0.5 ) this.vary( 'shot', ( 0.5 + 0.55 * k ) * lv, 0.12, { rate: 0.92 + 0.12 * lo } );
-		else this.vary( 'crk', ( 0.16 + 0.9 * k ) * lv, 0.18, { rate: 1.05 + 0.25 * lo, lp: 5000 + 9000 * k } );
+		if ( k > 0.5 ) this.vary( 'shot', 0.7 * ( 0.5 + 0.55 * k ) * lv, 0.12, { rate: 0.92 + 0.12 * lo } );
+		else this.vary( 'crk', 0.7 * ( 0.16 + 0.9 * k ) * lv, 0.18, { rate: 1.05 + 0.25 * lo, lp: 5000 + 9000 * k } );
 
 	},
 	// one named take at a time and rate
@@ -3153,7 +3173,7 @@ const audio = {
 	voiceSet( rpm, throttle, mute ) {
 
 		const t = this.ctx.currentTime, on = this.synthOn();
-		this.voiceG.gain.setTargetAtTime( on ? mute * 1.5 : 0, t, 0.05 );
+		this.voiceG.gain.setTargetAtTime( on ? mute * 1.9 : 0, t, 0.05 );
 		if ( ! on ) { if ( this.tb ) this.tb.gain.setTargetAtTime( 0, t, 0.05 ); return; }
 		this.voiceCfg( S.car );
 		const sp = vehicle.spec || {}, thr = Math.max( 0, Math.min( 1, throttle ) );
@@ -3166,7 +3186,7 @@ const audio = {
 			this.spin += ( want - this.spin ) * ( 1 - Math.exp( - dt / ( want > this.spin ? c.spool ?? 0.3 : 0.75 ) ) );
 			this.spinV += ( Math.max( 0, ( this.spin - s0 ) / dt ) - this.spinV ) * Math.min( 1, dt * 12 );
 			const sn = this.spin, lev = sn * ( 0.2 * sn + 0.3 * sn * thr + Math.min( 1.1, this.spinV * 0.75 ) );
-			this.tb.gain.setTargetAtTime( 0.6 * lev * ( c.whistle ?? 1 ) * ( [ 0.5, 1, 1.6 ][ S.turbo ] ?? 1 ) * mute, t, 0.04 );
+			this.tb.gain.setTargetAtTime( 0.42 * lev * ( c.whistle ?? 1 ) * ( [ 0.5, 1, 1.6 ][ S.turbo ] ?? 1 ) * mute, t, 0.04 );
 			this.tbSrc.playbackRate.setTargetAtTime( Math.max( 0.2, Math.min( 1.3, ( 0.3 + 0.5 * Math.pow( sn, 1.2 ) ) * ( c.whF || 1 ) ) ), t, 0.04 );
 
 		}
