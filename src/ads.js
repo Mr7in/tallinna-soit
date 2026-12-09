@@ -91,7 +91,9 @@ function shelterGeo() {
 		const n = o.pos.length / 3, a = w / 2, b = h / 2;
 		// facing s along x: the viewer's right is ( 0, 0, -s )
 		o.pos.push( x, y - b, z + a * s, x, y - b, z - a * s, x, y + b, z - a * s, x, y + b, z + a * s );
-		o.nor.push( s, 0, 0, s, 0, 0, s, 0, 0, s, 0, 0 ); o.uv.push( 0, 0, 1, 0, 1, 1, 0, 1 ); o.idx.push( n, n + 1, n + 2, n, n + 2, n + 3 );
+		o.nor.push( s, 0, 0, s, 0, 0, s, 0, 0, s, 0, 0 );
+		// the outer face came out upside down in the game (Martin, 10 Dec 2026): its picture is turned the other way up
+		if ( s < 0 ) o.uv.push( 0, 1, 1, 1, 1, 0, 0, 0 ); else o.uv.push( 0, 0, 1, 0, 1, 1, 0, 1 ); o.idx.push( n, n + 1, n + 2, n, n + 2, n + 3 );
 
 	}
 
