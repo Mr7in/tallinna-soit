@@ -722,17 +722,27 @@ export class Roads {
 			if ( d && d.d && DROP_DECKS.length ) d.d = d.d.filter( p => ! DROP_DECKS.some( f => f( p[ 4 ] ) ) ); // decks built by hand elsewhere (Admirali sild)
 			if ( d && d.pr ) { const q = []; for ( let k = 0; k < d.pr.length; k += 7 ) if ( ! onReplacedRamp( d.pr[ k ], d.pr[ k + 1 ] ) ) for ( let e = 0; e < 7; e ++ ) q.push( d.pr[ k + e ] ); d.pr = q; } // the shopping centres' ramps are built by src/malls.js
 			c.data = d; c.paint = paint; c.park = park; tryBuild();
-			if ( d.gc ) decodeClass( d.gc ).then( arr => {
+			const useClass = arr => {
 
 				if ( ! c.alive || ! arr ) return;
 				this.world.harbourPave( key, arr );
+				if ( this.world.patchClass ) this.world.patchClass( key, arr, c.e0, c.n0 ); // places that draw their ground as another class (the Harku quarry's gravel, src/stuntpark.js)
 				const tex = new THREE.DataTexture( arr.rgba, arr.size, arr.size, THREE.RGBAFormat );
 				tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.needsUpdate = true;
 				c.gcTex = tex; c.gcls = arr;
 				if ( c.wallMat ) { c.wallMat.userData.cls.value = tex; c.wallMat.userData.cres.value = arr.size; }
 				this.world.setGroundClass( key, { tex, arr, size: arr.size } );
 
-			} );
+			};
+			if ( d.gc ) decodeClass( d.gc ).then( useClass );
+			else if ( this.world.wantsClass && this.world.wantsClass( c.e0, c.n0 ) ) {
+
+				// a chunk the map gave no class map (all lawn) where a place draws its own: start from lawn everywhere
+				const S = 250, arr = new Uint8Array( S * S ); arr.size = S; arr.rgba = new Uint8Array( S * S * 4 );
+				for ( let k = 0; k < S * S; k ++ ) arr.rgba[ k * 4 + 2 ] = 255;
+				useClass( arr );
+
+			}
 
 		} ).catch( () => {} );
 		return c;

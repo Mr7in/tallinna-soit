@@ -73,6 +73,8 @@ export class Game {
 		// once the car has left it
 		this.sjBest = this.store.get( 'sj1', null );
 		this.sjArmed = true; this.sjStill = 0; this.skijump = null;
+		// the Harku stuntpark (src/stuntpark.js): every jump's own record, the longest flight off its lip { id: { v, car } }
+		this.hpBest = this.store.get( 'hp1', {} ); this.stunt = null;
 		this.jump = { air: false };
 		this.camCool = new Map();
 		this.near = { tokens: new Map(), views: new Map(), cams: new Map() };
@@ -289,7 +291,7 @@ export class Game {
 		this.combo.reset();
 		this.run = { type: 'drift', idx: i, Z, id: 'zone.dz.' + Z.id, t: 0, dur: DRIFT_SECS, score: 0, combos: 0, top: 0, out: 0, best: this.dzBest[ Z.id ] || 0, state: 'spawn', count: 0 };
 		this.onRun && this.onRun();
-		if ( ! here ) this.goTo( Z.start[ 0 ], Z.start[ 1 ], Z.start[ 2 ] );
+		if ( ! here ) this.goTo( Z.start[ 0 ], Z.start[ 1 ], Z.start[ 2 ], !! Z.stunt ); // (the stunt park's start is on the quarry floor: no search for asphalt)
 		this.setRoute( null );
 		this.hold = true;
 		this.dzArmed = false;
@@ -731,7 +733,10 @@ export class Game {
 		// in a drift session nothing scores before the start or after the end, and a combo dies the moment the car leaves the area
 		if ( R && ( R.state !== 'run' && this.hold || R.state === 'done' ) ) C.reset();
 		else if ( R && C.on && this.zone !== R.Z ) { const lost = Math.round( C.score ); C.reset(); if ( lost >= 100 ) this.pop( t( 'ALAST VÄLJAS' ), 'bad', 1.4, lost + ' ' + t( 'punkti kadus' ) ); }
-		const res = C.update( dt, { slide: v.slide, kmh, back: vF < - 2, drifting: v.drift > 0, impact: v.impact, near: C.on || v.drift > 0 ? this.tailNear( v, dt ) : null } );
+		// in the stunt park a combo lives on through a jump (the air is not a slide that ends it): the jump adds to it on landing
+		const flying = this.zone && this.zone.stunt && this.jump.air;
+		if ( flying ) C.idle = 0;
+		const res = flying ? null : C.update( dt, { slide: v.slide, kmh, back: vF < - 2, drifting: v.drift > 0, impact: v.impact, near: C.on || v.drift > 0 ? this.tailNear( v, dt ) : null } );
 		if ( R && res && res.end === 'bank' && res.score >= 50 && this.zone === R.Z ) { R.score += res.score; R.combos ++; R.top = Math.max( R.top, res.score ); }
 		if ( res ) {
 
@@ -742,7 +747,7 @@ export class Game {
 				this.xp && this.xp.award( 'drift', s );
 				if ( ! this.driftBest || s > this.driftBest.v ) { this.driftBest = { v: s, car: v.spec.id }; this.store.set( 'drift', this.driftBest ); this.onScore && this.onScore( 'drift', s, v.spec.id ); this.xp && this.xp.award( 'record', 1, 'Drifti rekord' ); }
 				if ( R && this.zone === R.Z ) subs.unshift( t( 'kokku' ) + ' ' + Math.round( R.score ).toLocaleString( 'et-EE' ) );
-				this.pop( `DRIFT · ${s}`, 'good', 2.6, subs.join( ' · ' ) );
+				this.pop( `${this.zone && this.zone.stunt ? t( 'KOMBO' ) : 'DRIFT'} · ${s}`, 'good', 2.6, subs.join( ' · ' ) );
 
 			} else if ( res.end === 'lost' && s >= 300 ) this.pop( res.why === 'SPIN' ? t( 'SPIN' ) : t( 'DRIFT KATKES' ), 'bad', 1.4, s + ' ' + t( 'punkti kadus' ) );
 
@@ -801,7 +806,8 @@ export class Game {
 		// Not under a fuel station's roof (that is a fill) or at a viewpoint. After a session the area is armed again once the car
 		// has left it or driven off at speed, so standing still after the results does not start the next one.
 		if ( ! this.dzArmed && ( ! this.zone || kmh > 25 ) ) this.dzArmed = true;
-		if ( ! this.run && ! this.cine && this.zone && this.dzArmed && kmh <= 3 && ! st ) {
+		const atPad = this.zone && ( ! this.zone.pad || Math.hypot( p.x - this.zone.start[ 0 ], p.z - this.zone.start[ 1 ] ) < this.zone.pad ); // the stunt park: only at its pillar
+		if ( ! this.run && ! this.cine && this.zone && atPad && this.dzArmed && kmh <= 3 && ! st ) {
 
 			this.dzStill += dt;
 			if ( this.dzStill >= DRIFT_STILL ) { this.dzStill = 0; this.startDrift( d.zones.indexOf( this.zone ), true ); }
@@ -840,7 +846,7 @@ export class Game {
 		if ( ! K.air ) {
 
 			if ( onW ) { K.base = K.base === undefined ? clr : K.base + ( clr - K.base ) * Math.min( 1, dt * 8 ); K.gx = p.x; K.gz = p.z; }
-			else if ( kmh > 20 && K.gx !== undefined ) Object.assign( K, { air: true, t: 0, x: K.gx, z: K.gz, h: 0, d: 0, hit: 0 } );
+			else if ( kmh > 20 && K.gx !== undefined ) Object.assign( K, { air: true, t: 0, x: K.gx, z: K.gz, h: 0, d: 0, hit: 0, kick: this.stunt ? this.stunt.kickerAt( K.gx, K.gz ) : null } );
 			return;
 
 		}
@@ -856,7 +862,14 @@ export class Game {
 		const up = new THREE.Vector3( 0, 1, 0 ).applyQuaternion( v.quat );
 		if ( this.run && this.run.type === 'skijump' && this.run.done ) return; // the bounces in the outrun after the ski jump's result
 		const ski = this.skijump && this.skijump.fromTable( K.x, K.z ) ? this.skijump.distance( p.x, p.z ) : null;
-		if ( body || up.y < 0.55 || K.hit > 0.45 ) { if ( ski !== null ) this.skiResult( ski, false ); else this.pop( t( 'HÜPE KATKES' ), 'bad', 1.8, `${K.d.toFixed( 1 )} m · ${t( 'maandu ratastele' )}` ); return; }
+		const inStunt = this.zone && this.zone.stunt;
+		if ( body || up.y < 0.55 || K.hit > 0.45 ) {
+
+			if ( inStunt && this.combo.on ) this.combo.reset(); // a crash loses the combo the jump was part of
+			if ( ski !== null ) this.skiResult( ski, false ); else this.pop( t( 'HÜPE KATKES' ), 'bad', 1.8, `${K.kick ? t( K.kick.name ) + ' · ' : ''}${K.d.toFixed( 1 )} m · ${t( 'maandu ratastele' )}` );
+			return;
+
+		}
 		const car = v.spec.name || v.spec.id, B = this.jumpBest, recs = [];
 		for ( const [ k, val, label ] of [ [ 'dist', K.d, 'pikkus' ], [ 'air', K.t, 'õhus' ], [ 'h', Math.max( 0, K.h ), 'kõrgus' ] ] ) {
 
@@ -868,8 +881,38 @@ export class Game {
 		if ( this.xp ) { this.xp.award( 'jump', K.t ); if ( recs.length ) this.xp.award( 'record', 1, 'Hüppe rekord' ); }
 		if ( ski !== null ) { this.skiResult( ski, true ); return; }
 		const sub = `${t( 'õhus' )} ${K.t.toFixed( 2 )} s · ${t( 'kõrgus' )} ${Math.max( 0, K.h ).toFixed( 1 )} m`;
+		// the stunt park: a jump scores in the drift combo (one running carries on, else the jump starts one: a drift right after the
+		// landing keeps it going), and a jump off one of the park's kickers is measured from its lip for that jump's own record
+		if ( inStunt ) {
+
+			const C = this.combo, pts = Math.round( ( K.t * 300 + K.d * 15 + Math.max( 0, K.h ) * 60 ) / 10 ) * 10;
+			if ( ! C.on ) { C.reset(); C.on = true; C.entryDone = true; }
+			C.idle = 0; C.style( 'HÜPE', pts, 0.5 );
+
+		}
+
+		if ( K.kick ) { this.stuntResult( K.kick, this.stunt.distance( K.kick, p.x, p.z ), K, sub ); return; }
 		this.pop( `${t( 'HÜPE' )} · ${K.d.toFixed( 1 )} m`, recs.length ? 'good' : '', 3, recs.length ? `${t( 'UUS REKORD' )}: ${recs.join( ', ' )} · ${sub}` : sub );
 		this.audio.bov && recs.length && this.audio.bov( 0.6 );
+
+	}
+
+	// a jump off one of the stunt park's kickers came down on its wheels: d = metres from the lip along the jump
+	stuntResult( f, d, K, sub ) {
+
+		const v = this.vehicle, B = this.hpBest[ f.id ], isBest = d > 1 && ( ! B || d > B.v );
+		if ( isBest ) {
+
+			this.hpBest[ f.id ] = { v: d, car: v.spec.id };
+			this.store.set( 'hp1', this.hpBest );
+			this.onScore && this.onScore( 'jump.harku.' + f.id, d, v.spec.id );
+			if ( B && this.xp ) this.xp.award( 'record', 1, 'Trampliini rekord' );
+
+		}
+
+		const fmt = n => n.toFixed( 1 ) + ' m';
+		this.pop( `${t( f.name ).toUpperCase()} · ${fmt( d )}`, isBest ? 'good' : '', 3.2, [ isBest && B ? t( 'UUS REKORD' ) : isBest ? t( 'esimene tulemus' ) : `${t( 'rekord' )} ${fmt( B.v )}`, sub ].join( ' · ' ) );
+		this.audio.bov && isBest && this.audio.bov( 0.6 );
 
 	}
 
@@ -973,7 +1016,13 @@ export class Game {
 
 			// free roam: a jump in the air, the drift combo and the zone name show up
 			const J = this.jump;
-			if ( J.air && J.t > 0.3 && J.d > 4 ) { e.style.display = 'block'; e.innerHTML = `<small>${t( 'HÜPE' )}</small><b>${J.d.toFixed( 1 )} m</b><i>${t( 'õhus' )} ${J.t.toFixed( 1 )} s · ${t( 'kõrgus' )} ${Math.max( 0, J.h ).toFixed( 1 )} m</i>`; }
+			if ( J.air && J.t > 0.3 && J.d > 4 ) {
+
+				// off one of the stunt park's kickers: measured from its lip, with that jump's record
+				const k = J.kick, p = this.vehicle.pos, B = k && this.hpBest[ k.id ], d = k ? this.stunt.distance( k, p.x, p.z ) : J.d;
+				e.style.display = 'block'; e.innerHTML = `<small>${k ? t( 'HÜPE' ) + ' · ' + t( k.name ) : t( 'HÜPE' )}</small><b>${d.toFixed( 1 )} m</b><i>${t( 'õhus' )} ${J.t.toFixed( 1 )} s · ${t( 'kõrgus' )} ${Math.max( 0, J.h ).toFixed( 1 )} m${B ? ' · ' + t( 'rekord' ) + ' ' + B.v.toFixed( 1 ) + ' m' : ''}</i>`;
+
+			}
 			else if ( C.on && C.score > 120 ) {
 
 				const v = this.vehicle, deg = Math.round( Math.abs( v.slide ) * 57.3 ), kmh = Math.round( v.vel.length() * 3.6 );
@@ -982,6 +1031,7 @@ export class Game {
 				e.innerHTML = `<small>${this.zone ? t( 'DRIFTIVÄLJAK' ) + ' · ' + this.zone.name : 'DRIFT'}</small><b>${Math.round( C.score / 10 ) * 10}<span class="dmul">×${C.mult.toFixed( 1 )}</span></b><i>${deg}° · ${kmh} km/h</i>${tag}`;
 
 			}
+			else if ( this.zone && this.zone.stunt ) { const b = this.dzBest[ this.zone.id ]; e.style.display = 'block'; e.innerHTML = `<small>${t( 'STUNTPARK' )} · ${this.zone.name}</small><i>${t( 'Hüpped ja drift annavad punkte koos' )} · ${t( 'Freestyle: peatu roosas ringis paddocki ees' )}${b ? ' · ' + t( 'rekord' ) + ' ' + b.toLocaleString( 'et-EE' ) : ''}</i>`; }
 			else if ( this.zone ) { const b = this.dzBest[ this.zone.id ]; e.style.display = 'block'; e.innerHTML = `<small>${t( 'DRIFTIVÄLJAK' )} · ${this.zone.name}</small><i>${t( this.dzArmed ? 'Peata auto, et alustada' : 'Sõida välja ja tagasi, et uuesti alustada' )} · ${Math.round( DRIFT_SECS / 60 )} min${b ? ' · ' + t( 'rekord' ) + ' ' + b.toLocaleString( 'et-EE' ) : ''}</i>`; }
 			else e.style.display = 'none';
 			return;
@@ -1003,7 +1053,7 @@ export class Game {
 
 			const left = Math.max( 0, r.dur - r.t ), out = this.zone !== r.Z && r.state === 'run';
 			const live = C.on && C.score > 50 ? ` · ${t( 'kombo' )} ${Math.round( C.score / 10 ) * 10} ×${C.mult.toFixed( 1 )}` : '';
-			e.innerHTML = `<small>DRIFT · ${r.Z.name}</small><b>${Math.round( r.score ).toLocaleString( 'et-EE' )}</b><i>${fmtTime( left ).replace( /\.\d$/, '' )} · ${t( 'rekord' )} ${r.best ? r.best.toLocaleString( 'et-EE' ) : '-'}${live}</i>${out ? `<em class="dtag">${t( 'TAGASI ALASSE' )} · ${Math.ceil( DRIFT_AWAY - r.out )} s</em>` : C.on && C.tagT > 0 ? `<em class="dtag">${t( C.tag )}</em>` : ''}`;
+			e.innerHTML = `<small>${r.Z.stunt ? 'FREESTYLE' : 'DRIFT'} · ${r.Z.name}</small><b>${Math.round( r.score ).toLocaleString( 'et-EE' )}</b><i>${fmtTime( left ).replace( /\.\d$/, '' )} · ${t( 'rekord' )} ${r.best ? r.best.toLocaleString( 'et-EE' ) : '-'}${live}</i>${out ? `<em class="dtag">${t( 'TAGASI ALASSE' )} · ${Math.ceil( DRIFT_AWAY - r.out )} s</em>` : C.on && C.tagT > 0 ? `<em class="dtag">${t( C.tag )}</em>` : ''}`;
 			return;
 
 		}

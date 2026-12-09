@@ -38,6 +38,7 @@ import { Tabasalu } from './tabasalu.js';
 import { Lauluvaljak, clearAt as songGroundsClear, asphaltAt as songGroundsAsphalt } from './lauluvaljak.js';
 import { Vabaduse, clearAt as freedomClear, ownAt as freedomOwn } from './vabaduse.js';
 import { SkiJump, clearAt as skiClear, ownAt as skiOwn } from './skijump.js';
+import { StuntPark, clearAt as stuntClear } from './stuntpark.js';
 import { Raceway } from './raceway.js';
 import { tickKnock } from './knock.js';
 import { applyPoi } from './poi.js';
@@ -461,11 +462,12 @@ const vabaduse = new Vabaduse( world, scene ); // Vabaduse väljak: the Victory 
 malls.addMask( vabaduse.maskCells( false ) ); vabaduse.onMask = c => malls.addMask( c ); // the world's ground goes where the terrace, the stairs and the car park's ramp lay their own
 const skijump = new SkiJump( world, scene ); // the Nõmme ski jump: tower, inrun, landing hill, the jump challenge (modes.js)
 malls.addMask( skijump.maskCells() ); // the world's ground goes where the hill lays its own
-const placeClear = ( x, z ) => songGroundsClear( x, z ) || freedomClear( x, z ) || skiClear( x, z );
+const placeClear = ( x, z ) => songGroundsClear( x, z ) || freedomClear( x, z ) || skiClear( x, z ) || stuntClear( x, z ); // (and the Harku quarry's floor, src/stuntpark.js)
 world.treeClear = placeClear; roads.clearAt = placeClear; roads.asphaltAt = songGroundsAsphalt; // no trees or street furniture inside the stage and the towers, on the terrace, under the masts
 roads.own = ( x, z ) => freedomOwn( x, z ) || skiOwn( x, z );
 const raceway = new Raceway( world, scene, c => setEnv( c, envTex, 0.9 ), c => warmUp( c.root ) ); // the street circuits dressed as race tracks
 const shopSigns = new ShopSigns( world, scene ); // name boards over the shops, cafes and banks OSM knows (shopsigns.js)
+const stuntpark = new StuntPark( world, scene, { raceway, setEnv: c => setEnv( c, envTex, 0.9 ) } ); // the Harku quarry as a stunt park: jumps, banks, pillars, the paddock (src/stuntpark.js)
 airport.vehicle = vehicle;
 vanasadam.vehicle = vehicle;
 tabasalu.vehicle = vehicle;
@@ -1527,11 +1529,17 @@ $( 'in-go' ).onclick = () => { const o = intro; if ( ! o ) return; document.body
 	c.addEventListener( 'wheel', e => { e.preventDefault(); const r = c.getBoundingClientRect(); introMap.zoomAt( e.deltaY > 0 ? 1.2 : 1 / 1.2, e.clientX - r.left, e.clientY - r.top ); }, { passive: false } );
 
 }
+const STUNT_TEXT = 'Harku paekarjäär Harku tee ääres on stuntpark: sisse saad Harku teelt läbi lippudega värava ja mööda kallast alla karjääri põhja. All on üheksa hüpet (kikkerid, lauad, konteineri, bussi ja autoromude kohal hüpped ning megahüpe), rull-lainete rida, kaks kaldkurvi ja sambad, mille ümber driftida. Igal hüppel on oma rekord: kaugus mõõdetakse hüppe servast maandumiskohani. Freestyle: sõida paddocki ees roosasse ringi ja peata auto, siis 3, 2, 1 ja neli minutit. Punkte annavad driftid ja hüpped koos: hüpe lisab punkte käimasolevale kombole ja kordajale, drift kohe pärast maandumist hoiab kombo elus. Kukkumine kaotab kombo.';
+const JUMP_TEXT = {
+	kick: 'Kikker Harku stuntpargis: mullast rada, mille lõpus on terasest serv. Sõida otse ja kiirusega peale, maandud karjääri põhjale. Kaugus mõõdetakse serva kollasest triibust maandumiskohani, põhjal on joon iga viie meetri tagant. Hüpe läheb kirja, kui maandud ratastele.',
+	table: 'Laud Harku stuntpargis: üles kikker, pealt lame laud ja teisel pool laskumine. Liiga aeglaselt maandud lauale, õige kiirusega laskumisele ja liiga kiiresti põhjale. Kaugus mõõdetakse serva kollasest triibust maandumiskohani. Hüpe läheb kirja, kui maandud ratastele.',
+	gap: 'Hüpe üle augu Harku stuntpargis: kikker, siis tühimik, mille keskel on takistus, ja teisel pool maandumismägi. Liiga aeglaselt jääd lühikeseks ja sõidad maandumismäe nõlva sisse. Õhus tõstab gaas nina ja pidur langetab. Kaugus mõõdetakse serva kollasest triibust maandumiskohani. Hüpe läheb kirja, kui maandud ratastele.',
+};
 function evCatalog() {
 
 	const d = game.data, cats = { circuit: [], sprint: [], drift: [], jump: [], find: [] }, ORDER = [ 'circuit', 'sprint', 'drift', 'jump', 'find' ];
 	let cur = cats.circuit, hi = 0;
-	const row = ( title, right, sub, fn ) => cur.push( { title, right, sub, fn } );
+	const row = ( title, right, sub, fn, board ) => cur.push( { title, right, sub, fn, board } );
 	const head = () => { cur = cats[ ORDER[ hi ++ ] ]; };
 
 	const P = game.progress();
@@ -1572,7 +1580,7 @@ function evCatalog() {
 	// the drift areas: a four-minute session each, started here or by stopping inside the area in free roam
 	const fmtP = n => n ? Math.round( n ).toLocaleString( 'et-EE' ) : '-';
 	const areaTxt = a => a > 99000 ? ( a / 1e6 ).toFixed( 2 ).replace( '.', ',' ) + ' km²' : Math.round( a / 100 ) * 100 + ' m²';
-	d.zones.forEach( ( z, i ) => row( z.name, fmtP( game.dzBest[ z.id ] ), `${Math.round( DRIFT_SECS / 60 )} min · ${areaTxt( z.area )}`, () => openIntro( { kind: t( 'Driftiväljak' ), title: z.name, board: 'zone.dz.' + z.id, text: t( 'Neli minutit, et koguda võimalikult palju driftipunkte. Sõida roosale alale ja peata auto (või vajuta siin Alusta), siis 3, 2, 1 ja kell käib. Punkte annab ainult ala sees lõpetatud kombo: nurk korda kiirus, kordaja kasvab hea drifti ja stiiliga (kiire sisenemine, üleminek, suur nurk, kiire drift, saba lähedal autodele või seinale). Alast välja sõites kaob pooleli kombo ja kui oled väljas üle 20 sekundi, sessioon lõpeb. Puudutus poolitab kordaja, kokkupõrge või spinn kaotab kombo.' ),
+	d.zones.forEach( ( z, i ) => row( z.name, fmtP( game.dzBest[ z.id ] ), `${Math.round( DRIFT_SECS / 60 )} min · ${areaTxt( z.area )}`, () => openIntro( { kind: t( z.stunt ? 'Stuntpark' : 'Driftiväljak' ), title: z.name, board: 'zone.dz.' + z.id, text: z.stunt ? t( STUNT_TEXT ) : t( 'Neli minutit, et koguda võimalikult palju driftipunkte. Sõida roosale alale ja peata auto (või vajuta siin Alusta), siis 3, 2, 1 ja kell käib. Punkte annab ainult ala sees lõpetatud kombo: nurk korda kiirus, kordaja kasvab hea drifti ja stiiliga (kiire sisenemine, üleminek, suur nurk, kiire drift, saba lähedal autodele või seinale). Alast välja sõites kaob pooleli kombo ja kui oled väljas üle 20 sekundi, sessioon lõpeb. Puudutus poolitab kordaja, kokkupõrge või spinn kaotab kombo.' ),
 		stats: [ [ fmtP( game.dzBest[ z.id ] ), t( 'rekord' ) ], [ Math.round( DRIFT_SECS / 60 ) + ' min', t( 'aega' ) ], [ areaTxt( z.area ), t( 'ala' ) ] ], marks: [ mk( z.start[ 0 ], z.start[ 1 ], '#ff9a2e', t( 'START' ), 7, true ) ], zones: true, focus: [ z.c[ 0 ], z.c[ 1 ], z.r * 1.25 + 40 ], go: () => { game.stop(); startGame(); game.startDrift( i ); } } ) ) );
 	head();
 	{
@@ -1587,6 +1595,23 @@ function evCatalog() {
 		const SB = game.sjBest, sp = skijump.start(), pl = skijump.pillar;
 		row( t( 'Nõmme suusahüppemägi' ), SB ? SB.v.toFixed( 1 ) + ' m' : '-', t( 'K50 · HS60, mõõdetakse mööda mäge' ), () => openIntro( { kind: t( 'Hüpped' ), title: t( 'Nõmme suusahüppemägi' ), board: 'jump.nomme', text: t( 'Mustamäe nõlval Vana-Mustamäe tänaval seisab Nõmme suusahüppemägi K50: 35 meetri kõrgune torn, 31-kraadine hooväli ja päris maandumismägi rohelise mattidega. Sõida hüppemäe all oranži valgussamba sisse ja jää seisma: auto viiakse torni tippu stardiplatvormile. Kui tuli läheb roheliseks, sõida hoovälja mööda alla. Mida rohkem gaasi ja mida kiirem auto, seda kaugemale lendad, aga seda kõvem on maandumine. Õhus tõstab gaas nina ja pidur langetab. Hüppe pikkus mõõdetakse nagu suusahüpetes mööda mäge hüppelaua servast maandumiskohani, poole meetri täpsusega. Punane joon on K-punkt (50 m), sinine HS (60 m). Hüpe läheb kirja, kui maandud ratastele.' ),
 			stats: [ [ SB ? SB.v.toFixed( 1 ) + ' m' : '-', t( 'rekord' ) ], [ '50 m', t( 'K-punkt' ) ], [ '35 m', t( 'torni kõrgus' ) ] ], marks: [ mk( sp.x, sp.z, '#3ecf6a', t( 'START' ), 9, true ), mk( pl.x, pl.z, '#ff7a1a', t( 'Valgussammas' ), 8, true ) ], focus: [ ( sp.x + pl.x ) / 2, ( sp.z + pl.z ) / 2, 500 ], go: () => { game.stop(); startGame(); game.startSkiJump(); } } ) );
+		// the Harku stuntpark (src/stuntpark.js): the park itself (in through the gate on Harku tee) and every jump with its own board
+		{
+
+			const en = stuntpark.entrance, zi = d.zones.findIndex( z => z.stunt ), Z = d.zones[ zi ];
+			row( t( 'Harku stuntpark' ), Z ? fmtP( game.dzBest[ Z.id ] ) : '-', t( 'Karjäär Harku tee ääres: 9 hüpet, kaldkurvid, freestyle' ), () => openIntro( { kind: t( 'Stuntpark' ), title: t( 'Harku stuntpark' ), board: Z ? 'zone.dz.' + Z.id : undefined, text: t( STUNT_TEXT ),
+				stats: [ [ String( stuntpark.jumps.length ), t( 'hüpet' ) ], [ Z ? fmtP( game.dzBest[ Z.id ] ) : '-', t( 'freestyle rekord' ) ], [ Object.keys( game.hpBest ).length + '/' + stuntpark.jumps.length, t( 'hüppel tulemus' ) ] ],
+				marks: [ mk( en.x, en.z, '#3ecf6a', t( 'VÄRAV' ), 9, true ), ...stuntpark.jumps.map( f => { const [ x, z ] = f.at( f.L, 0 ); return mk( x, z, '#f4f7fb', t( f.name ), 6 ); } ) ], focus: [ stuntpark.cx, stuntpark.cz, 1100 ], go: () => { game.stop(); startGame(); game.goTo( en.x, en.z, en.yaw ); } } ) );
+			for ( const f of stuntpark.jumps ) {
+
+				const b = game.hpBest[ f.id ], ru = stuntpark.runUp( f ), [ lx, lz ] = f.at( f.L, 0 );
+				row( t( f.name ), b ? b.v.toFixed( 1 ) + ' m' : '-', `Harku · ${f.H.toFixed( 1 ).replace( '.', ',' )} m · ${f.th}°`, () => openIntro( { kind: t( 'Hüpped' ), title: t( f.name ), board: 'jump.harku.' + f.id, text: t( JUMP_TEXT[ f.t ] ),
+					stats: [ [ b ? b.v.toFixed( 1 ) + ' m' : '-', t( 'rekord' ) ], [ f.H.toFixed( 1 ).replace( '.', ',' ) + ' m', t( 'hüppe kõrgus' ) ], [ f.th + '°', t( 'hüppenurk' ) ] ],
+					marks: [ mk( ru.x, ru.z, '#3ecf6a', t( 'START' ), 9, true ), mk( lx, lz, '#ffb400', t( f.name ), 9, true ) ], focus: [ ( ru.x + lx ) / 2, ( ru.z + lz ) / 2, 260 ], go: () => { game.stop(); startGame(); game.goTo( ru.x, ru.z, ru.yaw, true ); } } ), 'jump.harku.' + f.id );
+
+			}
+
+		}
 
 	}
 	head();
@@ -1634,7 +1659,7 @@ function evItems( cat ) {
 
 	} else if ( cat === 'sprint' ) C.forEach( ( it, i ) => add( it, i, sprintThumb( d.sprints[ i ] ), d.sprints[ i ].id || 'sprint.' + i ) );
 	else if ( cat === 'drift' ) { C.forEach( ( it, i ) => add( it, i, ICON.zone, 'zone.dz.' + d.zones[ i ].id ) ); }
-	else if ( cat === 'jump' ) C.forEach( ( it, i ) => add( it, i, ICON.jump, i === 2 ? 'jump.nomme' : 'jump.dist' ) );
+	else if ( cat === 'jump' ) C.forEach( ( it, i ) => add( it, i, ICON.jump, it.board || ( i === 2 ? 'jump.nomme' : 'jump.dist' ) ) );
 	else C.forEach( ( it, i ) => add( it, i, [ ICON.cam, ICON.view, ICON.fuel, ICON.token ][ i ] || ICON.view, i === 0 ? 'speed' : '' ) );
 	return out;
 
@@ -1877,6 +1902,7 @@ async function syncRecords() {
 	for ( const id of ids ) { const b = game.best( id ); if ( b && isFinite( b.t ) ) times.push( { track: id, ms: Math.round( b.t * 1000 ), car: carId( b.car ) } ); }
 	for ( const k of [ 'dist', 'air', 'h' ] ) { const b = game.jumpBest[ k ]; if ( b ) scores.push( { board: 'jump.' + k, v: b.v, car: carId( b.car ) } ); }
 	if ( game.sjBest ) scores.push( { board: 'jump.nomme', v: game.sjBest.v, car: carId( game.sjBest.car ) } );
+	for ( const id in game.hpBest ) { const b = game.hpBest[ id ]; if ( b && /^[a-z0-9]{1,8}$/.test( id ) ) scores.push( { board: 'jump.harku.' + id, v: b.v, car: carId( b.car ) } ); }
 	if ( game.driftBest ) scores.push( { board: 'drift', v: game.driftBest.v, car: carId( game.driftBest.car ) } );
 	for ( const z of d.zones ) { const v = game.dzBest[ z.id ]; if ( v ) scores.push( { board: 'zone.dz.' + z.id, v, car: S.car } ); }
 	const top = Math.max( 0, ...Object.values( game.camBest ) );
@@ -1902,6 +1928,7 @@ function boardInfo( id ) {
 	const d = game.data || { tracks: [], sprints: [] };
 	const fmtN = n => Math.round( n ).toLocaleString( 'et-EE' );
 	if ( id === 'jump.nomme' ) return { group: 'jump', name: t( 'Nõmme suusahüppemägi' ), fmt: v => v.toFixed( 1 ) + ' m' };
+	if ( id.startsWith( 'jump.harku.' ) ) { const f = stuntpark.jumps.find( q => q.id === id.slice( 11 ) ); return { group: 'jump', name: 'Harku · ' + ( f ? t( f.name ) : id.slice( 11 ) ), fmt: v => v.toFixed( 1 ) + ' m' }; }
 	if ( id.startsWith( 'jump.' ) ) {
 
 		const k = id.slice( 5 );
@@ -1932,7 +1959,7 @@ function allBoards() {
 		[ t( 'Päeva sõit' ), career.dailyOf() ? [ career.dailyOf().id ] : [] ],
 		// the street records: the ones you have driven, then the longest streets
 		[ t( 'Tänavarekordid' ), [ ...new Set( [ ...career.streets.flatMap( q => [ q.id + '.a', q.id + '.b' ] ).filter( id => game.best( id ) ), ...career.streets.slice( 0, 12 ).map( q => q.id + '.a' ) ] ) ] ],
-		[ t( 'Hüpped' ), [ 'jump.nomme', 'jump.dist', 'jump.air', 'jump.h' ] ],
+		[ t( 'Hüpped' ), [ 'jump.nomme', ...stuntpark.jumps.map( f => 'jump.harku.' + f.id ), 'jump.dist', 'jump.air', 'jump.h' ] ],
 		[ t( 'Drift' ), [ 'drift', ...d.zones.map( z => 'zone.dz.' + z.id ) ] ],
 		[ t( 'Kiirus' ), [ 'speed' ] ],
 	];
@@ -3248,8 +3275,9 @@ function trySpawn( dt ) {
 	lauluvaljak.update( 0, spawning.at.x, spawning.at.z );
 	vabaduse.update( 0, spawning.at.x, spawning.at.z );
 	skijump.update( 0, spawning.at.x, spawning.at.z );
+	stuntpark.update( 0, spawning.at.x, spawning.at.z );
 	raceway.update( 0, spawning.at.x, spawning.at.z );
-	const raster = roads.rasterAt( spawning.at.x, spawning.at.z ), places = ! airport.pending( spawning.at.x, spawning.at.z ) && ! tabasalu.pending( spawning.at.x, spawning.at.z ) && ! lauluvaljak.pending( spawning.at.x, spawning.at.z ) && ! vabaduse.pending( spawning.at.x, spawning.at.z ) && ! skijump.pending( spawning.at.x, spawning.at.z );
+	const raster = roads.rasterAt( spawning.at.x, spawning.at.z ), places = ! airport.pending( spawning.at.x, spawning.at.z ) && ! tabasalu.pending( spawning.at.x, spawning.at.z ) && ! lauluvaljak.pending( spawning.at.x, spawning.at.z ) && ! vabaduse.pending( spawning.at.x, spawning.at.z ) && ! skijump.pending( spawning.at.x, spawning.at.z ) && ! stuntpark.pending( spawning.at.x, spawning.at.z );
 	if ( booted ) travelProgress( ready, raster, places );
 	if ( ( ready < 1 || ! raster || ! places ) && spawning.t < 20 ) return;
 
@@ -3870,6 +3898,7 @@ const game = new Game( { scene, world, roads, vehicle, store, audio, mini, big, 
 	el: { mode: $( 'mode' ), pop: $( 'pop' ), count: $( 'count' ), card: $( 'card' ), flash: $( 'flash' ) } } );
 gameRef = game;
 game.skijump = skijump;
+game.stunt = stuntpark;
 hub = initHub( { $, game, xp, account, store, specOf, tokensFound, tokensAll, pathThumb, fmtTime, boardInfo, peekCar, openEvent, showView: ( v, o ) => showView( v, { ...o, push: true } ),
 	leaders: () => leadersNow(), districts: () => districtBadges(), carId: () => S.car,
 	career: () => career, startDaily: () => { if ( ! career.dailyOf() || career.dailyOf().left <= 0 ) return; startGame(); career.startDaily(); } } );
@@ -5035,6 +5064,7 @@ function frame( now ) {
 		lauluvaljak.update( dt, at.x, at.z );
 		vabaduse.update( dt, at.x, at.z );
 		skijump.update( dt, at.x, at.z );
+		stuntpark.update( dt, at.x, at.z );
 		raceway.update( dt, at.x, at.z ); shopSigns.update( dt, at.x, at.z );
 
 	}
@@ -5170,7 +5200,7 @@ selectCar( S.car );
 carModelsReady.then( n => { if ( ! n ) return; makeCar( S.car ); if ( showCar ) makeShowCar(); } );
 openMenu();
 requestAnimationFrame( loop );
-if ( import.meta.env.DEV ) window.__tr = { lauluvaljak, vabaduse, skijump, game, vehicle, airport, vanasadam, harbour, structures, carMeet, cityCars, tabasalu, raceway, tickKnock, world, startGame, camera, S };
+if ( import.meta.env.DEV ) window.__tr = { lauluvaljak, vabaduse, skijump, stuntpark, game, vehicle, airport, vanasadam, harbour, structures, carMeet, cityCars, tabasalu, raceway, tickKnock, world, startGame, camera, S };
 boot();
 
 // test hooks

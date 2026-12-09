@@ -108,7 +108,7 @@ export class Beacons {
 
 		} );
 		d.sprints.forEach( ( S, i ) => { const id = S.id || 'sprint.' + i; ev.push( { kind: 'sprint', i, id, name: S.name, x: S.a[ 0 ], z: S.a[ 1 ], y: S.a[ 2 ], ids: [ id ] } ); } );
-		( d.zones || [] ).forEach( ( Z, i ) => { if ( Z.start ) ev.push( { kind: 'drift', i, id: Z.id, name: Z.name, x: Z.start[ 0 ], z: Z.start[ 1 ], y: null, ids: [] } ); } );
+		( d.zones || [] ).forEach( ( Z, i ) => { if ( Z.start ) ev.push( { kind: 'drift', i, id: Z.id, name: Z.name, x: Z.start[ 0 ], z: Z.start[ 1 ], y: null, ids: [], act: Z.stunt ? 'Peatu ringis: freestyle, 4 minutit' : null } ); } );
 		// the ski jump (src/skijump.js): its pillar at the outrun; stopping in it puts the car on the start deck (modes.js)
 		if ( G.skijump ) { const P = G.skijump.pillar; ev.push( { kind: 'jump', i: 0, id: 'jump.nomme', name: t( 'Nõmme suusahüppemägi' ), x: P.x, z: P.z, y: null, ids: [] } ); }
 		this.events = ev.map( e => ( { ...e, ...this.pillar( e.kind, false, e.x, e.y === null || e.y === undefined ? 0 : e.y, e.z, 0.78 ), yOk: e.y !== null && e.y !== undefined } ) );
@@ -186,7 +186,7 @@ export class Beacons {
 				if ( d > ( hot ? LABEL.goal : LABEL.event ) ) continue;
 				let best = null;
 				for ( const id of e.ids ) { const b = G.best( id ); if ( b && ( ! best || b.t < best.t ) ) best = b; }
-				out.push( { x: e.x, y: e.g.position.y, z: e.z, kind: e.kind, done: false, title: e.name, best: best ? best.t : null, act: e.kind === 'drift' ? KINDS.drift.act : e.kind === 'jump' ? KINDS.jump.act : null, d, hot, max: hot ? LABEL.goal : LABEL.event } );
+				out.push( { x: e.x, y: e.g.position.y, z: e.z, kind: e.kind, done: false, title: e.name, best: best ? best.t : null, act: e.act ? e.act : e.kind === 'drift' ? KINDS.drift.act : e.kind === 'jump' ? KINDS.jump.act : null, d, hot, max: hot ? LABEL.goal : LABEL.event } );
 
 			}
 

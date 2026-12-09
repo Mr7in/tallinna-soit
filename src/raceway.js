@@ -483,7 +483,7 @@ export class Raceway {
 		await idle();
 
 		// ---- flags: the national and the city flag along the start, the teams' in the paddock ----
-		const FL = ( I.flags || [] ).map( f => ( { x: f[ 0 ], z: f[ 1 ], y: this.ground( f[ 0 ], f[ 1 ] ), code: f[ 2 ] === 'N' ? 'ee' : f[ 2 ] === 'T' ? 'tln' : f[ 2 ] === 'M' ? 't' + f[ 3 ] : f[ 3 ] % 2 ? 'tln' : 'ee', h: f[ 2 ] === 'M' ? 5.5 : 7 } ) );
+		const FL = ( I.flags || [] ).map( f => ( { x: f[ 0 ], z: f[ 1 ], y: this.ground( f[ 0 ], f[ 1 ] ), code: f[ 2 ] === 'N' ? 'ee' : f[ 2 ] === 'T' ? 'tln' : f[ 2 ] === 'H' ? 'harku' : f[ 2 ] === 'M' ? 't' + f[ 3 ] : f[ 3 ] % 2 ? 'tln' : 'ee', h: f[ 2 ] === 'M' ? 5.5 : 7 } ) );
 		const fg = buildFlags( FL );
 		if ( fg ) { c.group.add( fg.group ); fg.items.forEach( ( it, k ) => this.soft( FL[ k ].x, FL[ k ].z, FL[ k ].y, FL[ k ].h, 0.1, it ) ); }
 
