@@ -71,11 +71,21 @@ export const AM = {
 	win: 2.4, winAdd: 0.14,
 	grip: 0.9, // side grip only (braking and traction keep the full value)
 	slipA: 5, slipK: 0.3, slideMu: 0.94, spinKeep: 0.45, spinWide: 1.5,
-	powerLoss: 0.16, // rear side grip given up on full throttle by driven rear tyres (power oversteer; half on four-wheel drive)
+	powerLoss: 0.16, // rear side grip given up on full throttle by driven rear tyres (power oversteer), times cls.power
 	handGrip: 0.25, handTorque: 0.35,
 	capA: 0.72, capK: 30, rateD: 0.12, carry: 0.35, carryMax: 5, push: 3.2,
 	straight: 3, // rad/s2 per rad: with the stick let go the slide winds itself back (the car can always be got straight)
 	steerYaw: 1.4, // rad/s2 of yaw the stick gives in a slide (steers the angle)
+	// by drive layout (9 Dec 2026, players: four-wheel drive let go far too easily, rear drive too hard). power: share of
+	// powerLoss the driven rear tyres give up, + ask while the driver asks for a slide (steering held, a slide that is on:
+	// never with the wheel let go, or a key driver flat out could not get the car straight); rear: the rear pair's side grip (four-wheel drive: evens out the class's
+	// weaker rear tyres, the car pulls itself straight); spin: wheelspin allowed while the driver asks for a slide;
+	// donut: wheelspin allowed at walking pace on a lot of lock and throttle (a rear-drive car turns round its nose)
+	cls: {
+		rwd: { power: 1, ask: 0.5, rear: 1, spin: 0.55, donut: 1.6 },
+		fwd: { power: 0, ask: 0, rear: 1, spin: 0.4, donut: 0.4 },
+		awd: { power: 0.3, ask: 0, rear: 1.05, spin: 0.3, donut: 0.6 },
+	},
 };
 
 export const tyreTempGrip = T => Math.max( DM.tMin, 1 - DM.tLoss * ( ( T - DM.tOpt ) / DM.tWide ) ** 2 );
@@ -228,7 +238,9 @@ export function driveStep( sim, J, dt, inp ) {
 	// what the driver asks for: steering held = a power slide, steering let go = the tyres bite again and the car straightens.
 	const ask = Math.max( Math.abs( inp.steer ), v.handT, ARC && inp.analog !== false ? v.drift : 0 ); // arcade: a slide that is on stays on
 	k.ask += clamp( ask - k.ask, - dt / 0.35, dt / 0.12 );
-	const spinAt = ( DM.spinCalm + ( DM.spin - DM.spinCalm ) * k.ask ) * Math.min( ...driven.map( i => W[ i ].mu || 1 ) ); // earlier on a slippery surface
+	const AC = ARC ? AM.cls[ spec.drive ] || AM.cls.rwd : null;
+	const spinMax = ! ARC ? DM.spin : AC.spin + ( AC.donut - AC.spin ) * clamp( ( 11 - sp ) / 5, 0, 1 ) * clamp( ( Math.abs( inp.steer ) - 0.6 ) / 0.3, 0, 1 );
+	const spinAt = ( DM.spinCalm + ( spinMax - DM.spinCalm ) * k.ask ) * Math.min( ...driven.map( i => W[ i ].mu || 1 ) ); // earlier on a slippery surface
 	const tcT = v.gear > 0 && AS.tc && spin > tcAt ? clamp( 1 - ( spin - tcAt ) * 6, 0.15, 1 )
 		: v.gear > 0 && ! AS.tc && spin > spinAt && vF > 4 ? clamp( 1 - ( spin / spinAt - 1 ) * 0.9, 0.08, 1 ) : 1;
 	k.tcK += clamp( tcT - k.tcK, - dt * 20, dt * 5 );
@@ -370,7 +382,7 @@ export function driveStep( sim, J, dt, inp ) {
 
 			c.sys = Math.tan( ( AM.slipA + AM.slipK * c.Fz / 1000 ) * Math.PI / 180 );
 			if ( w.surf % 6 !== 0 ) c.muk = c.mus * AM.slideMu;
-			c.hk = i > 1 ? ( 1 - ( 1 - AM.handGrip ) * v.handT ) * ( 1 - AM.powerLoss * fwdIn * ( spec.drive === 'rwd' ? 1 : spec.drive === 'awd' ? 1.1 : 0 ) ) : 1;
+			c.hk = i > 1 ? ( 1 - ( 1 - AM.handGrip ) * v.handT ) * ( 1 - AM.powerLoss * fwdIn * ( AC.power + AC.ask * k.ask ) ) * AC.rear : 1;
 
 		}
 

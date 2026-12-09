@@ -30,6 +30,15 @@
   throttle for the stick / touch slider; for keys (`inp.analog === false`) it stays as before, so a key driver can still get
   straight. With the stick the wheelspin allowance also stays open while a slide is on (`v.drift` in `ask`). capA 0.72, push 3.2.
   The simulation model is unchanged. Do not bring the automatic counter-steer back into the arcade model.
+- Arcade model by drive layout (9 Dec 2026, a player: "four-wheel drive spins far too easily, rear drive too hard, front drive is
+  fun now"): `AM.cls` in drive.js. awd: 30 % of `powerLoss` (it was 110 %, more than rear drive), rear side grip x 1.05 (evens
+  the class's weaker rear tyres), wheelspin while asking 0.3; rwd: 100 % + 50 % while the driver asks for a slide (`ask`: more with the wheel let go broke the keys-flat-out check), wheelspin 0.55, and up to 1.6 under ~40 km/h on a lot
+  of lock (`donut`: the car turns round its nose from a standstill). fwd untouched. Measured (pad, 80 km/h, stick 0.4, full
+  throttle, 2.5 s): awd 36..39 deg -> 11..19, rwd 49..55 -> 52..57; keys tap-turn rwd 12..15 -> 18..22.
+- Speed effects (same day, `S.rush` 0 / 1 / 2, Seaded > Kiiruseefektid, default light): the chase camera rolls up to ~2 deg into
+  the turn with the side force, the view widens a little more under hard acceleration, the bonnet / bumper views widen with
+  speed, and on the look pass (tiers 3..4) the picture's edges streak towards the middle from 90 km/h (`uRush` in postMat:
+  four more taps, skipped at 0; the middle stays sharp). Nothing on the light tiers but the camera moves.
 - `node scripts/arcade-test.mjs [cars] [model]` prints drift numbers for both (handbrake entry held at ~30 deg on the throttle, a
   power slide and its recovery, steady cornering g). `MODEL=arcade node scripts/drive-test.mjs` runs the full check on the arcade
   model (it passes); the plain run checks the simulation model.
