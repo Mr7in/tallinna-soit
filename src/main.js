@@ -51,6 +51,7 @@ import { CarShadow } from './carshadow.js';
 import { Career, STARTERS } from './career.js';
 import { kindCSS, kindCol } from './kinds.js';
 import { BeaconLabels } from './beacons.js';
+import { BodyMotion, SUSP } from './bodymotion.js';
 
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
@@ -117,6 +118,7 @@ const S = {
 	detail: 2, // the tier in use (set below)
 	cam: 0,
 	rush: store.get( 'rush', 1 ), // camera speed effects: 0 off, 1 light, 2 strong
+	susp: store.get( 'susp', 1 ), // body motion on the suspension (bodymotion.js): 0 stiff, 1 medium, 2 soft
 	muted: false,
 	sfx: store.get( 'sfx', 1 ),
 	music: store.get( 'music', 0.5 ),
@@ -719,6 +721,7 @@ const OPTS = {
 	exhaust: { label: 'Summuti', values: [ 0, 1 ], names: [ 'Tehase', 'Sport' ], get: () => S.exhaust, set: v => { S.exhaust = v; store.set( 'exhaust', v ); applyTune(); } },
 	place: { label: 'Koht', values: PLACES.map( ( _, i ) => i ), names: PLACES.map( p => p.name ), get: () => S.place, set: v => { S.place = v; store.set( 'place', v ); if ( ! started ) return; if ( inMenu ) { game.stop(); goPlace( v ); } else pendingPlace = v; } },
 	cam: { label: 'Kaamera', values: CAMS.map( ( _, i ) => i ), names: CAMS.map( c => c.name ), get: () => S.cam, set: v => { S.cam = v; } },
+	susp: { label: 'Vedrustus', values: [ 0, 1, 2 ], names: SUSP.map( x => x.name ), get: () => S.susp, set: v => { S.susp = v; store.set( 'susp', v ); } },
 	rush: { label: 'Kiiruseefektid', values: [ 0, 1, 2 ], names: [ 'Väljas', 'Kerge', 'Tugev' ], get: () => S.rush, set: v => { S.rush = v; store.set( 'rush', v ); } },
 	tacho: { label: 'Tahhomeeter', values: [ 0, 1 ], names: [ 'Analoog', 'Digiriba' ], get: () => S.tacho, set: v => { S.tacho = v; store.set( 'tacho', v ); applyTacho(); } },
 	lang: { label: 'Keel', values: [ 'et', 'en' ], names: [ 'Eesti', 'English' ], get: () => getLang(), set: v => { setLang( v ); applyLang(); } },
@@ -731,7 +734,7 @@ const OPTS = {
 	music: { label: 'Muusika', values: [ 0, 0.25, 0.5, 0.75, 1 ], names: [ 'Väljas', '25%', '50%', '75%', '100%' ], get: () => S.music, set: v => { S.music = v; store.set( 'music', v ); audio.unlock(); audio.musicLevel(); } },
 };
 // analytics: every settings change by hand (the aids, car and colour report themselves)
-for ( const k of [ 'rim', 'height', 'exhaust', 'place', 'cam', 'rush', 'tacho', 'fps', 'detail', 'sfx', 'music', 'engsnd', 'turbo' ] ) {
+for ( const k of [ 'rim', 'height', 'exhaust', 'place', 'cam', 'susp', 'rush', 'tacho', 'fps', 'detail', 'sfx', 'music', 'engsnd', 'turbo' ] ) {
 
 	const o = OPTS[ k ], set = o.set;
 	o.set = v => { set( v ); track( 'set', k, k === 'place' ? PLACES[ v ] && PLACES[ v ].name !== 'Kodu' ? PLACES[ v ].name : 'other' : v ); };
@@ -798,7 +801,7 @@ function applyTune() {
 }
 
 // How each option is drawn: cyc = value with arrows, seg = every value as a button, sw = colour chips, slider = a volume slider.
-const UI = { model: 'seg', phys: 'seg', aid: 'seg', abs: 'seg', tc: 'seg', esc: 'seg', steer: 'seg', brake: 'seg', box: 'seg', car: 'cyc', color: 'sw', rim: 'sw', height: 'seg', exhaust: 'seg', place: 'cyc', cam: 'seg', rush: 'seg', tacho: 'seg', fps: 'seg', detail: 'cyc', sfx: 'slider', music: 'slider' };
+const UI = { model: 'seg', phys: 'seg', aid: 'seg', abs: 'seg', tc: 'seg', esc: 'seg', steer: 'seg', brake: 'seg', box: 'seg', car: 'cyc', color: 'sw', rim: 'sw', height: 'seg', exhaust: 'seg', place: 'cyc', cam: 'seg', susp: 'seg', rush: 'seg', tacho: 'seg', fps: 'seg', detail: 'cyc', sfx: 'slider', music: 'slider' };
 const muteMem = {};
 const pctText = v => v <= 0 ? t( 'Väljas' ) : Math.round( v * 100 ) + '%';
 
@@ -862,17 +865,17 @@ function buildOpts( el, keys ) {
 
 const AIDS = [ 'model', 'aid', 'abs', 'tc', 'esc', 'steer', 'brake', 'box' ];
 buildOpts( $( 'maids' ), AIDS );
-buildOpts( $( 'mopts' ), [ 'cam', 'rush', 'tacho' ] );
+buildOpts( $( 'mopts' ), [ 'cam', 'susp', 'rush', 'tacho' ] );
 buildOpts( $( 'msound' ), [ 'music', 'sfx', 'engsnd', 'turbo' ] );
 buildOpts( $( 'mgfx' ), [ 'lang', 'detail', 'fps' ] );
 buildOpts( $( 'paids' ), AIDS );
 buildOpts( $( 'pdrive' ), [ 'cam', 'rush', 'tacho' ] );
-buildOpts( $( 'popts' ), [ 'car', 'color', 'rim', 'height', 'exhaust' ] );
+buildOpts( $( 'popts' ), [ 'car', 'color', 'rim', 'height', 'susp', 'exhaust' ] );
 buildOpts( $( 'pgfx' ), [ 'lang', 'detail', 'fps' ] );
 buildOpts( $( 'psound' ), [ 'music', 'sfx', 'engsnd', 'turbo' ] );
 buildOpts( $( 'hopts' ), [ 'place' ] );
 buildOpts( $( 'gopts-c' ), [ 'color' ] );
-buildOpts( $( 'gopts' ), [ 'rim', 'height', 'exhaust' ] );
+buildOpts( $( 'gopts' ), [ 'rim', 'height', 'susp', 'exhaust' ] );
 
 // the garage: every car on one grid, no groups to open (Martin, 9 Dec 2026: the cars were hidden in three tabs). Each card
 // says which progression it belongs to (from the start, the XP road with its level, the Tallinn badges with their count).
@@ -3433,7 +3436,7 @@ function trackStart() {
 	const day = new Date().toISOString().slice( 0, 10 );
 	if ( store.get( 'evday', '' ) === day ) return;
 	store.set( 'evday', day );
-	const snap = { car: S.car, phys: S.model, aid: presetOf( S.aid ), box: S.aid.box, cam: S.cam, rush: S.rush, tacho: S.tacho, fps: S.fps, detail: S.detail, gfx: S.gfx, gpu: GPU.replace( /^ANGLE \(|, D3D.*$|Direct3D.*$/g, '' ).slice( 0, 60 ), sfx: S.sfx, music: S.music, shuffle: audio.shuffle, exhaust: S.exhaust, height: S.height, signedin: !! account.user };
+	const snap = { car: S.car, phys: S.model, aid: presetOf( S.aid ), box: S.aid.box, cam: S.cam, susp: S.susp, rush: S.rush, tacho: S.tacho, fps: S.fps, detail: S.detail, gfx: S.gfx, gpu: GPU.replace( /^ANGLE \(|, D3D.*$|Direct3D.*$/g, '' ).slice( 0, 60 ), sfx: S.sfx, music: S.music, shuffle: audio.shuffle, exhaust: S.exhaust, height: S.height, signedin: !! account.user };
 	for ( const k in snap ) track( 'daily', k, snap[ k ] );
 
 }
@@ -3571,6 +3574,7 @@ const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
 let camYaw = 0;
 // the chase camera's feel: it falls back a little under acceleration and closes in under braking (the g the driver
 // feels), dips with the body's vertical knocks, and at speed sways on smooth waves rather than per-frame noise
+const bodyMotion = new BodyMotion();
 const camFeel = { g: 0, lastV: 0, vy: 0, bump: 0, t: 0, roll: 0, rush: 0 };
 // free look around the car: right stick, mouse or a swipe. It eases back behind the car once you let go.
 const orbit = { yaw: 0, pitch: 0, idle: 99 };
@@ -3668,8 +3672,9 @@ function updateCamera( dt ) {
 	if ( c.hood || c.bumper ) {
 
 		const q = vehicle.quat;
-		camera.position.copy( new THREE.Vector3( 0, c.hood ? 0.68 : 0.05, c.hood ? 0.35 : 2.25 ).applyQuaternion( q ).add( p ) );
-		camera.quaternion.copy( q ).multiply( new THREE.Quaternion().setFromAxisAngle( UP, Math.PI + orbit.yaw ) );
+		// the cameras on the car ride on its shell: the nose rises and dives, the body leans (bodymotion.js)
+		camera.position.copy( bodyMotion.point( new THREE.Vector3( 0, c.hood ? 0.68 : 0.05, c.hood ? 0.35 : 2.25 ) ).applyQuaternion( q ).add( p ) );
+		camera.quaternion.copy( q ).multiply( bodyMotion.q ).multiply( new THREE.Quaternion().setFromAxisAngle( UP, Math.PI + orbit.yaw ) );
 		camera.rotateX( - 0.05 - orbit.pitch * 0.6 );
 		const spd = Math.abs( vehicle.speed ), RK = [ 0, 1, 1.8 ][ S.rush ] || 0;
 		camFeel.rush += ( Math.min( 1, Math.max( 0, ( spd - 25 ) / 40 ) ) * RK - camFeel.rush ) * Math.min( 1, dt * 2 );
@@ -5115,6 +5120,7 @@ function frame( now ) {
 		v.pivot.position.y = Math.min( car.wheelTop ? car.wheelTop[ i ] : Infinity, 0.56 + ( - 0.05 - w.len ) );
 		v.pivot.rotation.y = w.front ? vehicle.steer : 0;
 		v.spin.rotation.x += w.omega * dt;
+		if ( i === 3 ) { bodyMotion.update( spawning ? 0 : dt, vehicle, S.susp ); if ( spawning ) bodyMotion.reset(); bodyMotion.apply( car, vehicle, car.wheelTop ); }
 		// tyre marks on hard surfaces
 		const hard = w.surf === 1 || w.surf === 2 || w.surf === 4;
 		// clack over tram and train rails
