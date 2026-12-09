@@ -4470,7 +4470,9 @@ function frameStats( dt, playing ) {
 		// With the GPU's own clock (8 Dec 2026) the resolution follows only what the pixels cost: a frame that is slow
 		// because of the JS (draw calls, loading) left the old rule lowering the resolution, and the picture went soft
 		// without getting any faster. The slot is the pacer's (8.3 ms at 120 on a 240 Hz screen), at most 60 FPS's.
-		const slot = Math.min( 1000 / 60, pacer.vs * pacer.n ), gm = gpuTimer.median( 90 );
+		// never below 12.5 ms (9 Dec 2026): sharpness is not traded for more than 80 FPS; at a 120 slot on a 240 Hz screen the
+		// picture sat on its lowest resolution chasing 8.3 ms
+		const slot = Math.max( 12.5, Math.min( 1000 / 60, pacer.vs * pacer.n ) ), gm = gpuTimer.median( 90 );
 		gpuBound = gm > 0.8 * slot;
 		if ( gm > 0.88 * slot ) { np = Math.max( minPR(), pr - ( gm > 1.3 * slot ? 0.15 : 0.08 ) ); slowN = 3; }
 		else if ( gm < 0.55 * slot * ( pr / Math.min( MAX_PR, pr + 0.1 ) ) ** 2 && -- slowN < 0 ) np = Math.min( MAX_PR, pr + 0.1 );

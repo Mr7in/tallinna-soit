@@ -1225,6 +1225,20 @@
 - The base map's footways (types 5, 6), squares (1) and islands (2) are drawn at 7.3 cm with paving / walk at polygon offset
   -5.5, over the OSM asphalt (strips 6.8..6.9 cm, junction hulls `jp` 7.1 cm): the hulls reached over islands and dark asphalt
   showed through the light paving (Martin, 8 Dec 2026; ~1 000 m2 of overlap round the Kristiine start). Paint (7.6..7.9) stays on top.
+- Fifth pass (9 Dec 2026, Martin: "steady 40..50 at max graphics on the RTX 4060"). Two bugs, both found by timing his own GPU:
+  (1) lookRT had `stencilBuffer: true` (car shadow, 8 Dec) and three.js resolves depth AND stencil out of a multisampled
+  target by default: the stencil blit made the scene pass ~34 ms instead of ~7 ms at 4096 x 1152. lookRT now has
+  `resolveDepthBuffer: false, resolveStencilBuffer: false` (the post pass reads only the colour). Any new multisampled
+  target: set both false unless the depth is read later. (2) GpuTimer collected results only in end() and refused new queries
+  with five waiting: after one hitch it froze on its last value for the session (telemetry g29.8 / g37.2 for an hour), so the
+  pacer saw 37 ms of work and held 60 or 30, and the resolution sat on its floor. It now collects every frame, drops queries
+  unanswered for 30 frames and `last` / `ok` use only values from the last 1.5 s. The resolution scaler's slot is never under
+  12.5 ms: sharpness is not traded for more than 80 FPS. Measured after: frame GPU ~12 ms parked, p50 12.5 / p90 15 driving
+  (was 30..50), frame JS p50 7 ms.
+- Measuring in the hidden desktop-app pane when rAF does not run at all: load the game in a same-origin iframe from a light page
+  (navigate to /favicon.ico, replace the document, add the iframe) and patch the iframe's requestAnimationFrame from a
+  MessageChannel busy loop while its document is still `loading`; then pump frames yourself. Never nest a TIME_ELAPSED query
+  inside the game's own (present() is wrapped by GpuTimer): time whole frames or isolated renders into your own target.
 - Telemetry: the `fps` event's b carries ` p<pacer FPS> g<GPU median ms> r<pixel ratio>`.
 - Measuring in Martin's desktop app pane (hidden: rAF means nothing): replace requestAnimationFrame with a MessageChannel pump at
   60 Hz, wrap renderer.render and the modules' update / animate to time them, and time the GPU with the timer query around one
