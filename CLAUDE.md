@@ -603,6 +603,12 @@
   auto kerbs, tyres and fences there are dropped), `island` (kerb along a median island's edge), `apex` (two straight edges joined
   round a tip), `line` (one straight kerb along an edge). First use: Linnaring 2006, Narva mnt / Smuuli tee (Martin, 6 Dec 2026,
   drew the racing line: turn-in at the island's end, apex round the grass triangle, straight exit kerb, no tyres in Smuuli's mouth).
+- Real circuit rules as best practice, not law (Martin, 10 Dec 2026; project docs `claude/parisrajad-fia-reeglid.md`,
+  `claude/radade-fia-audit-2026-12-10.md`): `python3 scripts/tracks/fia-audit.py [id ...]` measures every circuit against FIA's
+  numbers (corner >= 45 deg at R < 300 m, start >= 250 m before T1, straights, kerbs, braking boards, marshal posts <= 500 m,
+  boards >= 3 m off the asphalt). It is a guide: a circuit where a real race ran keeps its start (`HIST`: Kloostrimetsa is the
+  historic ring, the Linnaring layouts are Martin's drawings). Advertising boards stand only along a paddock (3.2 m out, the
+  paddock's side; none without tents, none on a forest stage); the kart track at Tabasalu keeps its own boards.
 - Paddock cars are light parked copies (`npm run cars:lod -- celica gryaris fiesta delta pikes`, in LOD_CARS; they load only there).
 - src/flags.js: one waving-cloth mesh per site from an atlas. Codes: ee, tln, harku (white over blue, the parish arms on the
   white), lv, lt, fi, se, dk, no, pl, t0..t9. The ten racing teams (`TEAMS`: names, colours, marks) are invented for the game:

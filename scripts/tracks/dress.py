@@ -362,15 +362,16 @@ for tid, S in SITES.items():
 	for i in list( range( 0, n, 2 ) ) + [ 0 ]:
 		c = max( cv[ ( i + q ) % n ] for q in range( - 4, 5 ) ); br = max( cv[ ( i + q ) % n ] * ( 1 - q / 70.0 ) for q in range( 1, 70 ) )
 		R[ 'rubber' ] += [ r2( RL[ i ][ 0 ] ), r2( RL[ i ][ 1 ] ), r2( RL[ i ][ 2 ] ), round( min( 1, 0.3 + min( 1, c / 0.03 ) * 0.7 + min( 1, br / 0.03 ) * 0.5 ), 2 ) ]
-	# boards along the straights, both sides, 26 m apart (a forest stage: only near the start)
-	nb = 0
-	for i in range( 0, n, 26 ):
-		if forest and min( abs( i - ( int( round( L[ T[ 'gates' ][ 0 ] ] / step ) ) % n ) ), n - abs( i - ( int( round( L[ T[ 'gates' ][ 0 ] ] / step ) ) % n ) ) ) > 160: continue
+	# boards only along the paddock (Martin, 10 Dec 2026: a city circuit needs no rows of ads; the kart track at Tabasalu keeps its
+	# own). A site without tents gets none. They stand 3.2 m beyond the asphalt (FIA: 3 m), 26 m apart, on the paddock's side.
+	nb = 0; ta, tb, _ = S[ 'tents' ]; g0b = int( round( L[ T[ 'gates' ][ 0 ] ] / step ) ) % n
+	span = [] if forest or tb <= ta else range( g0b + ta - 40, g0b + tb + 40, 26 )
+	for i in span:
 		if inCorner( i ): continue
-		for sd in ( 1, - 1 ):
-			p = at( i + ( 13 if sd < 0 else 0 ), sd, 1.5 ); q = at( i + ( 13 if sd < 0 else 0 ), sd, 2.6 )
+		for sd in ( S[ 'side' ], ):
+			p = at( i, sd, 3.2 ); q = at( i, sd, 4.3 )
 			if p and q and free( p[ 0 ], p[ 1 ], p[ 2 ] ) and free( q[ 0 ], q[ 1 ], q[ 2 ] ):
-				j = ( i + ( 13 if sd < 0 else 0 ) ) % n; ok = all( ( lambda e: e and free( e[ 0 ], e[ 1 ], e[ 2 ] ) )( at( j + dj, sd, 1.5 ) ) for dj in ( - 2, 2 ) )
+				j = i % n; ok = all( ( lambda e: e and free( e[ 0 ], e[ 1 ], e[ 2 ] ) )( at( j + dj, sd, 3.2 ) ) for dj in ( - 2, 2 ) )
 				if ok: nx, nz = nrm( j, sd ); R[ 'boards' ].append( [ r2( p[ 0 ] ), r2( p[ 1 ] ), round( math.atan2( - nx, - nz ), 3 ), nb ] ); nb += 1
 	# marshal posts at the gates
 	GI = [ int( round( L[ g ] / step ) ) % n for g in T[ 'gates' ] ]

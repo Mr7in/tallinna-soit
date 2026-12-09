@@ -15,6 +15,9 @@ T = { t[ 'id' ]: t for t in json.load( open( os.path.join( CITY, 'game.json' ) )
 for t in json.load( open( os.path.join( ROOT, 'src', 'tracks-data.json' ) ) ): T[ t[ 'id' ] ] = t
 RW = json.load( open( os.path.join( ROOT, 'src', 'raceway-data.json' ) ) )
 ONLY = sys.argv[ 1: ]
+# Martin, 10 Dec 2026: these are a game's best practices, not FIA homologation. A circuit laid where a real race ran keeps its
+# start where it was (Kloostrimetsa is the old Kloostrimetsa ring; the Linnaring layouts are Martin's drawings of the street race).
+HIST = { 'kloostrimetsa3', 'linnaring2006', 'linnaring2007' }
 
 def resample( pts, step = 5.0 ):
 	P = [ ( pts[ i ], pts[ i + 1 ] ) for i in range( 0, len( pts ), 3 ) ]
@@ -94,7 +97,7 @@ def audit( t, rev = False ):
 	straights = [ ( ( C[ ( i + 1 ) % len( C ) ][ 'a' ] - c[ 'b' ] ) % L ) for i, c in enumerate( C ) ] if C else [ L ]
 	R = dict( len = round( L ), corners = len( C ), t1 = round( C[ 0 ][ 'a' ] ) if C else None, maxStraight = round( max( straights ) ), line = round( line ), C = C, P = P )
 	R[ 'issues' ] = []
-	if C and C[ 0 ][ 'a' ] < 250: R[ 'issues' ].append( f'start {C[ 0 ][ "a" ]:.0f} m enne T1 (< 250)' )
+	if C and C[ 0 ][ 'a' ] < 250 and t[ 'id' ] not in HIST: R[ 'issues' ].append( f'start {C[ 0 ][ "a" ]:.0f} m enne T1 (< 250)' )
 	if line > 2000: R[ 'issues' ].append( f'sirge {line:.0f} m (> 2 km)' )
 	if L > 7000: R[ 'issues' ].append( f'ring {L / 1000:.2f} km (> 7 km)' )
 	return R
