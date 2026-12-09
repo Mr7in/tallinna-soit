@@ -270,10 +270,14 @@ export class JoltSim {
 		// (ground more than 0.9 m over what is under the wheel is the top of a wall or a rock face a metre ahead, not a ramp:
 		// the wheel must not climb to it)
 		const g0 = world.ground( m.x, m.z, m.y );
+		// on a steep built ramp (the ski jump's inrun and landing hill) the points are taken against the ramp's own plane,
+		// else the uphill ones hold the wheel up off a slope of 30 degrees by half a metre
+		const pl = world.plane ? world.plane( m.x, m.z ) : null;
 		let best = - Infinity;
 		for ( const [ a, b ] of RAMP ) {
 
-			const g = world.ground( m.x + fwd.x * a + left.x * b, m.z + fwd.z * a + left.z * b, m.y ) - K * Math.abs( a );
+			const ox = fwd.x * a + left.x * b, oz = fwd.z * a + left.z * b;
+			const g = world.ground( m.x + ox, m.z + oz, m.y ) - K * Math.abs( a ) - ( pl ? pl[ 0 ] * ox + pl[ 1 ] * oz : 0 );
 			if ( g > best && g < g0 + 0.9 ) best = g;
 
 		}

@@ -69,6 +69,10 @@ export class Game {
 		this.jumpBest = this.store.get( 'jumps', {} ); // { dist: { v, car }, air: { v, car }, h: { v, car } }
 		// the biggest drift combo anywhere: { v, car }
 		this.driftBest = this.store.get( 'drift', null );
+		// the Nõmme ski jump (src/skijump.js): the longest jump measured along its hill { v, car }; its pillar is armed again
+		// once the car has left it
+		this.sjBest = this.store.get( 'sj1', null );
+		this.sjArmed = true; this.sjStill = 0; this.skijump = null;
 		this.jump = { air: false };
 		this.camCool = new Map();
 		this.near = { tokens: new Map(), views: new Map(), cams: new Map() };
@@ -327,6 +331,74 @@ export class Game {
 
 	}
 
+	// ---------- the Nõmme ski jump (src/skijump.js) ----------
+	// The car is put on the start deck under the hut's roof, held through 3-2-1 (the start light red), then down the inrun:
+	// the jump is measured along the hill from the take-off edge to where the car comes down, to half a metre (jumps()).
+	startSkiJump() {
+
+		const S = this.skijump;
+		if ( ! S ) return;
+		this.stop();
+		this.run = { type: 'skijump', name: t( 'Nõmme suusahüppemägi' ), t: 0, state: 'spawn', count: 0, best: this.sjBest, still: 0 };
+		this.onRun && this.onRun();
+		const st = S.start();
+		this.goTo( st.x, st.z, st.yaw, true );
+		this.setRoute( null );
+		this.hold = true;
+		this.sjArmed = false;
+		this.panel();
+
+	}
+
+	skiRun( r, dt ) {
+
+		if ( r.state !== 'run' || r.done ) return;
+		const v = this.vehicle, kmh = v.vel.length() * 3.6;
+		// stopped on the inrun or the hill without a jump, or long after it: the run is over
+		r.still = kmh < 2 && ! this.jump.air ? r.still + dt : 0;
+		if ( r.still > 4 || r.t > 45 ) this.skiEnd( r );
+
+	}
+
+	skiEnd( r ) {
+
+		if ( r.done ) return;
+		r.done = true; r.state = 'done';
+		setTimeout( () => { if ( this.run === r ) this.stop(); }, 2600 );
+
+	}
+
+	// a jump off the table came down on its wheels (ok) or not
+	skiResult( d, ok ) {
+
+		const S = this.skijump, v = this.vehicle, r = this.run && this.run.type === 'skijump' ? this.run : null;
+		const fmt = n => n.toFixed( 1 ) + ' m';
+		if ( ! ok ) {
+
+			this.pop( t( 'KUKKUSID' ), 'bad', 3, `${fmt( d )} · ${t( 'hüpe ei loe, maandu ratastele' )}` );
+			if ( r ) this.skiEnd( r );
+			return;
+
+		}
+
+		const B = this.sjBest, isBest = ! B || d > B.v;
+		if ( isBest ) {
+
+			this.sjBest = { v: d, car: v.spec.id };
+			this.store.set( 'sj1', this.sjBest );
+			this.onScore && this.onScore( 'jump.nomme', d, v.spec.id );
+			if ( B && this.xp ) this.xp.award( 'record', 1, 'Suusahüppe rekord' );
+
+		}
+
+		if ( r ) { r.last = d; r.best = this.sjBest; this.skiEnd( r ); }
+		if ( S ) S.show( d, this.sjBest.v, v.spec.name || v.spec.id );
+		const note = d >= 60 ? t( 'üle HS-i!' ) : d >= 50 ? t( 'üle K-punkti' ) : '';
+		this.pop( `${t( 'HÜPE' )} · ${fmt( d )}`, isBest ? 'good' : '', 3.5, [ isBest && B ? t( 'UUS REKORD' ) : isBest ? t( 'esimene tulemus' ) : `${t( 'rekord' )} ${fmt( B.v )}`, note ].filter( Boolean ).join( ' · ' ) );
+		this.audio.bov && isBest && this.audio.bov( 0.6 );
+
+	}
+
 	// the pause menu's "start again": back on the start line, clock at zero, countdown from the top
 	restart() {
 
@@ -334,6 +406,7 @@ export class Game {
 		if ( ! r ) return false;
 		if ( r.type === 'sprint' ) this.startSprint( this.data.sprints.indexOf( r.S ) );
 		else if ( r.type === 'drift' ) this.startDrift( r.idx );
+		else if ( r.type === 'skijump' ) this.startSkiJump();
 		else this.startCircuit( r.idx, r.rev );
 		return true;
 
@@ -342,6 +415,7 @@ export class Game {
 	stop() {
 
 		this.run = null; this.hold = false;
+		if ( this.skijump ) this.skijump.setLight( 'off' );
 		this.gateA.visible = this.gateB.visible = this.gateF.visible = this.ghost.visible = false;
 		for ( const m of this.arrows ) m.visible = false;
 		this.setRoute( null );
@@ -459,7 +533,8 @@ export class Game {
 			}
 
 			if ( ! this.hold ) r.t += dt;
-			if ( r.type === 'circuit' ) this.circuit( r, dt ); else if ( r.type === 'drift' ) this.driftRun( r, dt ); else this.sprint( r, dt );
+			if ( r.type === 'circuit' ) this.circuit( r, dt ); else if ( r.type === 'drift' ) this.driftRun( r, dt ); else if ( r.type === 'skijump' ) this.skiRun( r, dt ); else this.sprint( r, dt );
+			if ( r.type === 'skijump' && this.skijump ) this.skijump.setLight( r.state === 'count' && this.hold ? 'red' : r.state === 'done' ? 'off' : 'green' );
 
 		}
 
@@ -733,6 +808,16 @@ export class Game {
 
 		} else this.dzStill = 0;
 
+		// ---- the ski jump's pillar: stop in it and the car is put on the start deck ----
+		if ( this.skijump ) {
+
+			const P = this.skijump.pillar, dP = Math.hypot( p.x - P.x, p.z - P.z );
+			if ( dP > 12 ) this.sjArmed = true;
+			if ( ! this.run && ! this.cine && this.sjArmed && dP < 6.6 && kmh <= 4 ) { this.sjStill += dt; if ( this.sjStill >= 0.8 ) { this.sjStill = 0; this.startSkiJump(); } }
+			else this.sjStill = 0;
+
+		}
+
 		if ( this.cine ) { this.cine.t += dt; if ( this.cine.t > this.cine.dur || kmh > 12 ) { this.cine = null; this.el.card.style.opacity = 0; document.body.classList.remove( 'cine' ); } }
 
 	}
@@ -769,7 +854,9 @@ export class Game {
 		K.air = false;
 		if ( K.t < 0.45 || K.d < 8 ) return; // a hop, not a jump
 		const up = new THREE.Vector3( 0, 1, 0 ).applyQuaternion( v.quat );
-		if ( body || up.y < 0.55 || K.hit > 0.45 ) { this.pop( t( 'HÜPE KATKES' ), 'bad', 1.8, `${K.d.toFixed( 1 )} m · ${t( 'maandu ratastele' )}` ); return; }
+		if ( this.run && this.run.type === 'skijump' && this.run.done ) return; // the bounces in the outrun after the ski jump's result
+		const ski = this.skijump && this.skijump.fromTable( K.x, K.z ) ? this.skijump.distance( p.x, p.z ) : null;
+		if ( body || up.y < 0.55 || K.hit > 0.45 ) { if ( ski !== null ) this.skiResult( ski, false ); else this.pop( t( 'HÜPE KATKES' ), 'bad', 1.8, `${K.d.toFixed( 1 )} m · ${t( 'maandu ratastele' )}` ); return; }
 		const car = v.spec.name || v.spec.id, B = this.jumpBest, recs = [];
 		for ( const [ k, val, label ] of [ [ 'dist', K.d, 'pikkus' ], [ 'air', K.t, 'õhus' ], [ 'h', Math.max( 0, K.h ), 'kõrgus' ] ] ) {
 
@@ -779,6 +866,7 @@ export class Game {
 
 		if ( recs.length ) this.store.set( 'jumps', B );
 		if ( this.xp ) { this.xp.award( 'jump', K.t ); if ( recs.length ) this.xp.award( 'record', 1, 'Hüppe rekord' ); }
+		if ( ski !== null ) { this.skiResult( ski, true ); return; }
 		const sub = `${t( 'õhus' )} ${K.t.toFixed( 2 )} s · ${t( 'kõrgus' )} ${Math.max( 0, K.h ).toFixed( 1 )} m`;
 		this.pop( `${t( 'HÜPE' )} · ${K.d.toFixed( 1 )} m`, recs.length ? 'good' : '', 3, recs.length ? `${t( 'UUS REKORD' )}: ${recs.join( ', ' )} · ${sub}` : sub );
 		this.audio.bov && recs.length && this.audio.bov( 0.6 );
@@ -901,6 +989,16 @@ export class Game {
 		}
 
 		e.style.display = 'block';
+		if ( r.type === 'skijump' ) {
+
+			const J = this.jump, p = this.vehicle.pos, S = this.skijump;
+			const live = J.air && S && S.fromTable( J.x, J.z ) ? S.distance( p.x, p.z ) : null, best = r.best ? r.best.v.toFixed( 1 ) + ' m' : '-';
+			const big = live !== null ? live.toFixed( 1 ) + ' m' : r.last !== undefined ? r.last.toFixed( 1 ) + ' m' : 'K50';
+			e.innerHTML = `<small>${t( 'SUUSAHÜPE' )} · Nõmme</small><b>${big}</b><i>${t( 'rekord' )} ${best} · K 50 m · HS 60 m${r.state === 'run' && live === null && r.last === undefined ? ' · ' + t( 'hoia auto sirge' ) : ''}</i>`;
+			return;
+
+		}
+
 		if ( r.type === 'drift' ) {
 
 			const left = Math.max( 0, r.dur - r.t ), out = this.zone !== r.Z && r.state === 'run';

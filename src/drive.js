@@ -601,7 +601,9 @@ export function driveStep( sim, J, dt, inp ) {
 	} else {
 
 		// in the air: ease the car level so jumps land on the wheels
-		const lev = t.b.crossVectors( up, Y ).multiplyScalar( Iy * 1.6 );
+		// (over the ski jump's landing hill the car is eased parallel to the hill under it instead, as a jumper lands)
+		const au = v.world.airUp ? v.world.airUp( v.pos.x, v.pos.z ) : null;
+		const lev = t.b.crossVectors( up, au || Y ).multiplyScalar( Iy * ( au ? au.k : 1.6 ) );
 		lev.add( t.a.copy( v.angVel ).addScaledVector( up, - v.angVel.dot( up ) ).multiplyScalar( - Iy * 0.5 ) );
 		// the driver's say in the air: the stick turns the car a little; the throttle spins the driven wheels up and their
 		// reaction lifts the nose, the brake stops them and the nose drops (both against the levelling above)
