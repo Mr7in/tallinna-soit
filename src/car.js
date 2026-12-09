@@ -250,13 +250,26 @@ function livery( mat, toBody, name ) {
 
 }
 
-// Estonian number plates: front and rear plate centre (height, z) in the body frame of each model
-const PLATES = { rally: { f: [ 0.47, 1.975 ], r: [ 0.66, - 2.345 ] }, touring: { f: [ 0.396, 2.003 ], r: [ 0.73, - 2.598 ] }, coupe: { f: [ 0.4, 2.021 ], r: [ 0.605, - 2.19 ] }, sierra: { f: [ 0.42, 2.11 ], r: [ 0.7, - 2.43 ] }, porsche: { f: [ 0.42, 2.345 ], r: [ 0.45, - 1.905 ] },
+// Estonian number plates: front and rear plate centre [ height, z, x, tilt ] in the body frame of each model. z and tilt were
+// found with rays at the plate's edges and corners (scripts/icons/carcheck.html plates(), 9 Dec 2026): several plates floated
+// up to 10 cm off their panel or had a corner inside it (the E36 and RS2 rear plates lost their blue EU strip in the body)
+const PLATES = { rally: { f: [ 0.47, 1.882 ], r: [ 0.37, - 2.369, 0, 0.093 ] }, touring: { f: [ 0.396, 2 ], r: [ 0.73, - 2.58, 0, 0.096 ] }, coupe: { f: [ 0.4, 2.017, 0, - 0.018 ], r: [ 0.605, - 2.186, 0, 0.202 ] }, sierra: { f: [ 0.42, 2.095, 0, 0.24 ], r: [ 0.7, - 2.39, 0, 0.134 ] }, porsche: { f: [ 0.275, 2.233, 0, 0.158 ], r: [ 0.355, - 1.895, 0, - 0.061 ] },
 	// the Tommi Makinen Edition carries its front plate on a pad off to the left of the bumper (third number: x)
-	evo: { f: [ 0.368, 1.888, 0.407 ], r: [ 0.55, - 2.428 ] }, zx: { f: [ 0.36, 2.012 ], r: [ 0.42, - 2.308 ] }, // the 300ZX's rear recess is cut for a short US plate: the EU plate sits over it
+	evo: { f: [ 0.368, 1.896, 0.37, 0.074 ], r: [ 0.55, - 2.422, 0, - 0.163 ] }, zx: { f: [ 0.36, 2.006, 0, - 0.09 ], r: [ 0.42, - 2.304, 0, 0.029 ] }, // the 300ZX's rear recess is cut for a short US plate: the EU plate sits over it
 	// XP cars, read off orthographic front and rear views with a 5 cm grid and ray-cast depth (Dec 2026)
-	golf2: { f: [ 0.43, 1.757 ], r: [ 0.83, - 2.145 ] }, m3e36: { f: [ 0.34, 2.088 ], r: [ 0.758, - 2.25 ] }, rs2: { f: [ 0.43, 2.006 ], r: [ 0.38, - 2.45 ] },
-	m5e39: { f: [ 0.39, 2.245 ], r: [ 0.61, - 2.455 ] }, supra: { f: [ 0.41, 2.135 ], r: [ 0.565, - 2.31 ] }, fiesta: { f: [ 0.53, 1.818 ], r: [ 0.756, - 2.022 ] } };
+	golf2: { f: [ 0.43, 1.752, 0, - 0.012 ], r: [ 0.83, - 2.129, 0, 0.301 ] }, m3e36: { f: [ 0.34, 2.041, 0, 0.121 ], r: [ 0.758, - 2.242, 0, 0.102 ] }, rs2: { f: [ 0.43, 2.008, 0, - 0.014 ], r: [ 0.38, - 2.446, 0, - 0.109 ] },
+	m5e39: { f: [ 0.39, 2.239, 0, 0.035 ], r: [ 0.61, - 2.463, 0, 0.307 ] }, supra: { f: [ 0.41, 2.11, 0, 0.241 ], r: [ 0.565, - 2.308, 0, - 0.015 ] }, fiesta: { f: [ 0.53, 1.809 ], r: [ 0.756, - 2.007, 0, 0.074 ] } };
+// puts a plate on its spot: [ y, z, x, tilt ] in the body frame; tilt = atan2( z of the panel at the plate's top edge - z at its
+// bottom edge, their height apart ), the lean of the panel it is bolted to, so it lies flat on it
+const _pb = new THREE.Matrix4(), _px = new THREE.Vector3(), _py = new THREE.Vector3(), _pz = new THREE.Vector3();
+function placePlate( m, [ y, z, x = 0, tilt = 0 ], back ) {
+
+	m.position.set( x, y, z );
+	const s = back ? 1 : - 1;
+	_px.set( - s, 0, 0 ); _py.set( 0, Math.cos( tilt ), Math.sin( tilt ) ); _pz.crossVectors( _px, _py );
+	m.quaternion.setFromRotationMatrix( _pb.makeBasis( _px, _py, _pz ) );
+
+}
 // the player's Volvo is Martin's own car (white 1996 850 T-5 estate): it wears its real plate
 const OWN_PLATE = { touring: '676 BHX' };
 const plateText = id => {
@@ -458,6 +471,7 @@ function geo( arr ) {
 
 // Where a ray from outside meets a car's body, per car id (see `surfaceZ` in buildCar): every car of an id has the same body.
 const SURF = new Map();
+const ROOM = new Map(); // per car id: the highest each wheel's centre may go into its arch (body frame)
 
 // opt.still: a car that only stands (parked in town, at the car meet, in the paddock): no brake or reversing lamp glows.
 export function buildCar( id = 'rally', colorIndex = 0, opt = {} ) {
@@ -751,8 +765,9 @@ export function buildCar( id = 'rally', colorIndex = 0, opt = {} ) {
 
 			} );
 			spin.add( wm ); pivot.add( spin ); body.add( pivot );
-			wheels.push( { pivot, spin, baseY: hub.y } );
-			{ const sz = new THREE.Box3().setFromObject( w ).getSize( new THREE.Vector3() ); well( hub.x - Math.sign( hub.x ) * 0.03, hub.y, hub.z, sz.y / 2 + 0.06, sz.x + 0.04 ); }
+			const sz = new THREE.Box3().setFromObject( w ).getSize( new THREE.Vector3() );
+			wheels.push( { pivot, spin, baseY: hub.y, r: sz.y / 2, w: sz.x } );
+			well( hub.x - Math.sign( hub.x ) * 0.03, hub.y, hub.z, sz.y / 2 + 0.06, sz.x + 0.04 );
 
 		}
 
@@ -763,12 +778,11 @@ export function buildCar( id = 'rally', colorIndex = 0, opt = {} ) {
 
 			const mat = new THREE.MeshStandardMaterial( { map: plateTexture( own && OWN_PLATE[ id ] || plateText( id ) ), roughness: 0.45, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 4 } );
 			const geo = new THREE.PlaneGeometry( 0.52, 0.112 );
-			for ( const [ y, z, back, x = 0 ] of [ [ P.f[ 0 ], P.f[ 1 ], false, P.f[ 2 ] ], [ P.r[ 0 ], P.r[ 1 ], true, P.r[ 2 ] ] ] ) {
+			for ( const [ at, back ] of [ [ P.f, false ], [ P.r, true ] ] ) {
 
 				const m = new THREE.Mesh( geo, mat );
-				m.position.set( x, y, z );
-				if ( back ) m.rotation.y = Math.PI;
-				m.userData.y0 = y;
+				placePlate( m, at, back );
+				m.userData.y0 = at[ 0 ]; m.userData.plate = back ? 'r' : 'f';
 				body.add( m ); plates.push( m );
 
 			}
@@ -818,13 +832,14 @@ export function buildCar( id = 'rally', colorIndex = 0, opt = {} ) {
 	// brake glows sit on the tail lamps themselves. Lamp boxes are measured from the models (the red lens of each
 	// car, body frame): centre x, centre y, width, height. The Subaru's lamps are low, level with the number
 	// plate (y 0.62 to 0.78); its glow used to be drawn 23 cm higher, on the boot lid, where the body hid it.
-	const LAMPS = { rally: [ 0.57, 0.7, 0.42, 0.18 ], touring: [ 0.65, 0.92, 0.22, 0.46 ], coupe: [ 0.52, 0.65, 0.42, 0.17 ], sierra: [ 0.6, 0.7, 0.4, 0.17 ], porsche: [ 0.56, 0.5, 0.36, 0.14 ], evo: [ 0.56, 0.83, 0.34, 0.11 ], zx: [ 0.512, 0.813, 0.39, 0.05 ],
-		// measured on the badge cars (rear view, 10 cm grid): the Celica's wide lamp clusters, the R34's pair of rings,
-		// the Rally1's high slim lamps, the F40's inner round red lamps (the outer ones are the amber indicators)
-		celica: [ 0.525, 0.76, 0.43, 0.15 ], r34: [ 0.57, 0.84, 0.35, 0.18 ], gryaris: [ 0.61, 1.04, 0.2, 0.2 ], f40: [ 0.546, 0.642, 0.14, 0.14 ],
-		// the XP cars (MEASURE on the red lens of each model)
-		golf2: [ 0.58, 0.78, 0.3, 0.09 ], m3e36: [ 0.53, 0.74, 0.42, 0.1 ], evo190: [ 0.5, 0.66, 0.44, 0.11 ], rs2: [ 0.65, 0.685, 0.2, 0.17 ], m5e39: [ 0.597, 0.712, 0.34, 0.13 ],
-		supra: [ 0.6, 0.78, 0.36, 0.1 ], delta: [ 0.665, 0.775, 0.18, 0.26 ], quattro: [ 0.6, 0.7, 0.26, 0.1 ], pikes: [ 0.55, 0.78, 0.3, 0.14 ], fiesta: [ 0.54, 0.84, 0.36, 0.13 ],
+	const LAMPS = {
+		// read off straight rear views of each model with a 10 cm grid in the body frame (scripts/icons/carcheck.py, 9 Dec 2026):
+		// the red brake / tail section only, never the amber indicators or the clear reversing lamps beside it
+		rally: [ 0.6, 0.725, 0.4, 0.08 ], touring: [ 0.69, 0.92, 0.09, 0.17 ], coupe: [ 0.56, 0.645, 0.27, 0.13 ], sierra: [ 0.6, 0.68, 0.32, 0.14 ],
+		porsche: [ 0.49, 0.55, 0.09, 0.07 ], evo: [ 0.56, 0.83, 0.34, 0.11 ], zx: [ 0.512, 0.813, 0.39, 0.05 ],
+		celica: [ 0.47, 0.76, 0.25, 0.14 ], r34: [ 0.57, 0.84, 0.35, 0.18 ], gryaris: [ 0.64, 0.99, 0.18, 0.15 ], f40: [ 0.567, 0.593, 0.14, 0.14 ],
+		golf2: [ 0.645, 0.78, 0.24, 0.09 ], m3e36: [ 0.6, 0.74, 0.3, 0.09 ], evo190: [ 0.535, 0.655, 0.18, 0.1 ], rs2: [ 0.65, 0.685, 0.2, 0.17 ], m5e39: [ 0.62, 0.71, 0.32, 0.11 ],
+		supra: [ 0.455, 0.78, 0.2, 0.08 ], delta: [ 0.685, 0.69, 0.15, 0.09 ], quattro: [ 0.69, 0.7, 0.14, 0.09 ], pikes: [ 0.69, 0.645, 0.18, 0.13 ], fiesta: [ 0.54, 0.84, 0.36, 0.13 ],
 		crosskart: [ 0.04, 1.5, 0.08, 0.05 ] }[ id ] || [ 0.56, 0.9, 0.46, 0.26 ];
 	// Each glow is a small grid that follows the lamp: a ray from behind finds the body under every point of the
 	// grid, so the glow wraps round the corner with the lens and floats 3 cm clear of it, never inside the body.
@@ -860,6 +875,45 @@ export function buildCar( id = 'rally', colorIndex = 0, opt = {} ) {
 		return h ? h.point.applyMatrix4( inv ) : null;
 
 	};
+	// ---- how far each wheel may rise into its arch ----
+	// The suspension lifts a wheel up to 10 cm over a kerb, and the ride height setting another 4.5 to 8 cm: without a limit
+	// the tyre came up through the wing and the bonnet (Martin, 9 Dec 2026: "the wheels show through the arches and the
+	// body"). Rays from the hub, at the tyre's outer face, a quarter in and its middle (the inner half is hidden, and struts
+	// stand there), fanned over the top of the arch, find the arch; `top` is the highest the wheel's centre may go (body frame) with 1 cm to spare. Hits inside the tyre
+	// itself (brake calipers kept on the body, hub parts) are not the arch. Measured once per car id.
+	const archRoom = () => {
+
+		if ( ! model ) return wheels.map( w => w.pivot.position.y + Math.max( 0, D.archR - D.tyreR - 0.012 ) );
+		if ( ROOM.has( id ) ) return ROOM.get( id );
+		const t0 = performance.now();
+		hit( new THREE.Vector3( 0, 0.5, 0 ), back ); // builds the bounds trees
+		const o = new THREE.Vector3(), d = new THREE.Vector3(), q = new THREE.Raycaster();
+		const tops = wheels.map( w => {
+
+			const hub = w.pivot.position, sx = Math.sign( hub.x ), R = w.r;
+			let near = Infinity;
+			for ( const xo of [ w.w / 2 - 0.015, w.w / 4, 0 ] ) for ( let a = 35; a <= 145; a += 10 ) {
+
+				const ang = a * Math.PI / 180;
+				o.set( hub.x + sx * xo, hub.y, hub.z ).applyMatrix4( body.matrixWorld );
+				d.set( 0, Math.sin( ang ), Math.cos( ang ) ).transformDirection( body.matrixWorld );
+				q.set( o, d ); q.far = R + 0.4;
+				const h = q.intersectObject( shell, true ).find( k => k.object.isMesh && ! k.object.material.transparent && k.distance > R - 0.02 );
+				// the rise that keeps the tyre's top clear of this point, straight up
+				if ( h ) near = Math.min( near, ( h.distance - R - 0.01 ) / Math.max( 0.5, Math.sin( ang ) ) );
+
+			}
+
+			return hub.y + Math.max( 0, Math.min( near, 0.25 ) );
+
+		} );
+		ROOM.set( id, tops );
+		if ( typeof window !== 'undefined' ) ( window.__archMs = window.__archMs || {} )[ id ] = performance.now() - t0;
+		return tops;
+
+	};
+	const wheelTop = opt.still ? null : archRoom();
+
 	const surfaceZ = ( x, y ) => {
 
 		const key = Math.round( x * 1e4 ) + '_' + Math.round( y * 1e4 );
@@ -867,12 +921,19 @@ export function buildCar( id = 'rally', colorIndex = 0, opt = {} ) {
 		return seen.get( key );
 
 	};
-	// reversing lamps (white): the inner end of each tail lamp cluster, as on the real cars; the Volvo estate
-	// carries them low, under its tall lamps
-	// measured on the models: the Evo's clear strip sits above its red lamp, the 300ZX has its reversing lamps in the
-	// centre panel beside the 300ZX lettering
-	// the R34 and the F40 carry theirs in the rear bumper (the small rectangular lamps)
-	const REV = { evo: [ 0.52, 0.92, 0.2, 0.05 ], zx: [ 0.222, 0.784, 0.12, 0.1 ], r34: [ 0.26, 0.566, 0.16, 0.06 ], f40: [ 0.71, 0.35, 0.13, 0.06 ] }[ id ] || ( id === 'touring' ? [ LAMPS[ 0 ] - 0.02, LAMPS[ 1 ] - LAMPS[ 3 ] / 2 - 0.07, 0.16, 0.1 ] : [ LAMPS[ 0 ] - LAMPS[ 2 ] / 2 - 0.05, LAMPS[ 1 ], 0.13, Math.min( 0.12, LAMPS[ 3 ] ) ] );
+	// reversing lamps (white), measured per model like the brake lamps (Martin, 9 Dec 2026: on many cars they lit up the
+	// boot lid or the bumper beside the lamps)
+	const REV = {
+		// the clear lens of each car's reversing lamps, from the same rear views: in the tail lamp (22B lower inner, 850 the
+		// clear band between the red ones, E30 / Sierra / 930 / E36 / M5 / 190E / Supra the clear section or ring), in the bumper
+		// (R34, F40)
+		rally: [ 0.46, 0.65, 0.12, 0.06 ], touring: [ 0.69, 0.8, 0.09, 0.05 ], coupe: [ 0.37, 0.645, 0.07, 0.12 ], sierra: [ 0.59, 0.68, 0.07, 0.13 ],
+		porsche: [ 0.565, 0.55, 0.05, 0.07 ], evo: [ 0.52, 0.92, 0.2, 0.05 ], zx: [ 0.222, 0.784, 0.12, 0.1 ], celica: [ 0.475, 0.77, 0.08, 0.05 ],
+		r34: [ 0.26, 0.566, 0.16, 0.06 ], gryaris: [ 0.585, 1.0, 0.06, 0.05 ], f40: [ 0.735, 0.3, 0.12, 0.05 ], golf2: [ 0.59, 0.88, 0.1, 0.07 ],
+		m3e36: [ 0.53, 0.82, 0.11, 0.05 ], evo190: [ 0.4, 0.655, 0.07, 0.1 ], rs2: [ 0.52, 0.7, 0.12, 0.08 ], m5e39: [ 0.52, 0.81, 0.12, 0.04 ],
+		supra: [ 0.3, 0.78, 0.07, 0.07 ], delta: [ 0.63, 0.67, 0.05, 0.05 ], quattro: [ 0.69, 0.8, 0.12, 0.08 ], pikes: [ 0.62, 0.62, 0.05, 0.06 ],
+		fiesta: [ 0.42, 0.84, 0.08, 0.05 ],
+	}[ id ] || [ LAMPS[ 0 ] - LAMPS[ 2 ] / 2 - 0.05, LAMPS[ 1 ], 0.13, Math.min( 0.12, LAMPS[ 3 ] ) ];
 	const revMat = brakeMat.clone(); revMat.color.set( 0xfff4e0 );
 	const glow = ( LAMPS, mat ) => { for ( const sx of [ - 1, 1 ] ) {
 
@@ -992,6 +1053,12 @@ export function buildCar( id = 'rally', colorIndex = 0, opt = {} ) {
 		setBrake( k ) { brakeMat.opacity += ( Math.min( 1, k * 1.6 ) * 0.95 - brakeMat.opacity ) * 0.4; },
 		setReverse( k ) { revMat.opacity += ( k * 0.9 - revMat.opacity ) * 0.4; },
 		id, root, body, wheels, shadow, colors: D.colors,
+		// wheelTop[ i ]: the highest wheel i's centre may be drawn (body frame); lowRoom: how far the ride height may come
+		// down in the game (the wheels then stand 0.265 up in the body frame at rest, measured on all cars), showRoom: how
+		// far the shell may drop over the wheels in the garage (they stand at their hubs there)
+		wheelTop,
+		lowRoom: wheelTop ? Math.max( 0, Math.min( ...wheelTop ) - 0.265 - 0.01 ) : 0.08,
+		showRoom: wheelTop ? Math.max( 0, Math.min( ...wheelTop.map( ( t, i ) => t - wheels[ i ].pivot.position.y ) ) ) : 0.08,
 		setColor( i ) {
 
 			ci = ( ( i % D.colors.length ) + D.colors.length ) % D.colors.length;
@@ -1084,11 +1151,10 @@ export function buildStill( id, color = 0 ) {
 		const mat = new THREE.MeshStandardMaterial( { map: plateTexture( plateText( id ) ), roughness: 0.45, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 4 } );
 		mats.push( mat );
 		stillShadow = stillShadow || { plate: new THREE.PlaneGeometry( 0.52, 0.112 ) };
-		for ( const [ y, z, back, x = 0 ] of [ [ P.f[ 0 ], P.f[ 1 ], false, P.f[ 2 ] ], [ P.r[ 0 ], P.r[ 1 ], true, P.r[ 2 ] ] ] ) {
+		for ( const [ at, back ] of [ [ P.f, false ], [ P.r, true ] ] ) {
 
 			const m = new THREE.Mesh( stillShadow.plate, mat );
-			m.position.set( x, y + GROUND, z );
-			if ( back ) m.rotation.y = Math.PI;
+			placePlate( m, at, back ); m.position.y += GROUND;
 			m.userData.shared = true;
 			root.add( m );
 

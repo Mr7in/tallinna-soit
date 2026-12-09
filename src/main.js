@@ -488,6 +488,7 @@ function makeCar( id ) {
 	// the car casts no shadow into the kept shadow map (it would stay behind as a ghost): it gets its projected one
 	car.root.traverse( o => { if ( o.isMesh ) { o.castShadow = false; o.receiveShadow = true; o.userData.sh = 1; } } );
 	carShadow.build( car.root, scene );
+	applyRide(); // the ride height depends on the car's arches
 
 }
 
@@ -675,7 +676,7 @@ function renderShowroom( dt ) {
 		showIdle += dt;
 	// the ride height is seen at once: the shell settles onto the wheels
 	showDropNow += ( showDrop - showDropNow ) * Math.min( 1, dt * 6 );
-	if ( showCar && showCar.setDrop ) showCar.setDrop( showDropNow );
+	if ( showCar && showCar.setDrop ) showCar.setDrop( Math.min( showDropNow, showCar.showRoom ?? showDropNow ) );
 	if ( window.__game && window.__game.turn !== undefined ) turntable.rotation.y = window.__game.turn;
 	else { if ( showIdle > 3 ) showTurn += dt * 0.25; turntable.rotation.y += ( showTurn - turntable.rotation.y ) * Math.min( 1, dt * 12 ); }
 	if ( showIdle > 3 ) showPitch *= 1 - Math.min( 1, dt * 1.5 );
@@ -779,10 +780,18 @@ function applyRims() { for ( const c of [ car, showCar ] ) if ( c && ( c !== car
 
 const DROP = [ 0, 0.045, 0.08 ];
 let showDrop = 0, showDropNow = 0;
+function applyRide() {
+
+	// a car comes down only as far as its arches leave room for the wheels (car.js lowRoom / showRoom): lowered further, the
+	// tyres stood up through the wings
+	const room = car && car.id === S.car && car.real ? car.lowRoom : DROP[ S.height ];
+	vehicle.rest = 0.3 - Math.min( DROP[ S.height ], room );
+	showDrop = DROP[ S.height ];
+
+}
 function applyTune() {
 
-	vehicle.rest = 0.3 - DROP[ S.height ];
-	showDrop = DROP[ S.height ];
+	applyRide();
 	vehicle.popK = S.exhaust ? 2.2 : 1;
 	audio.exhaust = S.exhaust;
 
@@ -5081,7 +5090,8 @@ function frame( now ) {
 	vehicle.wheels.forEach( ( w, i ) => {
 
 		const v = car.wheels[ i ];
-		v.pivot.position.y = 0.56 + ( - 0.05 - w.len );
+		// never higher than its arch lets it (car.js wheelTop): over a kerb or on a lowered car the tyre came through the wing
+		v.pivot.position.y = Math.min( car.wheelTop ? car.wheelTop[ i ] : Infinity, 0.56 + ( - 0.05 - w.len ) );
 		v.pivot.rotation.y = w.front ? vehicle.steer : 0;
 		v.spin.rotation.x += w.omega * dt;
 		// tyre marks on hard surfaces

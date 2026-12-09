@@ -1,0 +1,153 @@
+<!doctype html><meta charset="utf-8"><base href="/"><title>car inspect</title><body style="margin:0;background:#12151a">
+<script type="module">
+// Check sheet of one car as it drives: number plates, brake and reversing lamps lit, wheels where the suspension holds
+// them (not where the model file put them). Run: npx vite --port 5199, then python3 scripts/icons/carcheck.py <id ...>
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { buildCar, carModel } from '/src/car.js';
+const W = 900, H = 560;
+const renderer = new THREE.WebGLRenderer( { antialias: true, preserveDrawingBuffer: true } );
+renderer.setSize( W, H );
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+document.body.append( renderer.domElement );
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator( renderer ).fromScene( new RoomEnvironment(), 0.03 ).texture; scene.environmentIntensity = 0.45;
+const sun = new THREE.DirectionalLight( 0xffffff, 2.2 ); sun.position.set( - 3, 6, 4 ); scene.add( sun );
+scene.add( new THREE.HemisphereLight( 0xcfe0ff, 0x30343c, 0.9 ) );
+const grid = new THREE.GridHelper( 10, 100, 0x444444, 0x666666 ); // 10 cm lines on the ground
+// a ground plane at the road: where the tyres stand
+const road = new THREE.Mesh( new THREE.PlaneGeometry( 12, 12 ), new THREE.MeshStandardMaterial( { color: 0x4a4d52 } ) ); road.rotation.x = - Math.PI / 2;
+
+// wc: wheel centre heights in the body frame while driving (0.51 - suspension length), lift: body over the road
+window.inspect = async ( id, wc, lift, opt = {} ) => {
+
+	await carModel( id );
+	const car = buildCar( id, opt.color || 0 );
+	scene.add( car.root );
+	car.root.position.y = 0.56 + lift; // root = centre of mass; body ground = root - 0.56
+	// opt.up: the wheels pushed up that far (a kerb, the lowest ride height); the game never draws them above wheelTop
+	if ( wc ) car.wheels.forEach( ( w, i ) => { w.pivot.position.y = Math.min( car.wheelTop ? car.wheelTop[ i ] : Infinity, wc[ i ] + ( opt.up || 0 ) ); } );
+	scene.add( road ); road.position.y = 0;
+	const lamps = ( b, r ) => { for ( let i = 0; i < 40; i ++ ) { car.setBrake( b ); car.setReverse( r ); } };
+	lamps( 1, 1 );
+	car.root.updateMatrixWorld( true );
+	const box = new THREE.Box3().setFromObject( car.body ); const c = box.getCenter( new THREE.Vector3() ), s = box.getSize( new THREE.Vector3() );
+	const lampSheet = opt.sheet === 'lamps';
+	const views = lampSheet ? [
+		[ [ 0, 0, - 1 ], new THREE.Vector3( 0, 0.7, c.z ), 0.55, [ 0, 0 ] ], // from behind, lamps off
+		[ [ 0, 0, - 1 ], new THREE.Vector3( 0, 0.7, c.z ), 0.55, [ 1, 0 ] ], // brake
+		[ [ 0, 0, - 1 ], new THREE.Vector3( 0, 0.7, c.z ), 0.55, [ 0, 1 ] ], // reversing
+		[ [ 0.75, 0.15, - 0.66 ], new THREE.Vector3( 0, 0.7, c.z - s.z * 0.3 ), 0.75, [ 1, 0 ] ],
+		[ [ 0.75, 0.15, - 0.66 ], new THREE.Vector3( 0, 0.7, c.z - s.z * 0.3 ), 0.75, [ 0, 1 ] ],
+		[ [ 0, 0, 1 ], new THREE.Vector3( 0, 0.55, c.z ), 0.6, [ 0, 0 ] ], // front, plate
+	] : [
+		// [ dir, target, ortho half height ]
+		[ [ 1, 0, 0 ], c, s.z * 0.32 ], // the left side, whole car
+		[ [ 0, 0.02, - 1 ], new THREE.Vector3( 0, 0.65, c.z ), 0.75 ], // straight from behind
+		[ [ 0, 0.02, 1 ], new THREE.Vector3( 0, 0.55, c.z ), 0.75 ], // front
+		[ [ 1, 0.05, 0 ], new THREE.Vector3( c.x, 0.45, car.wheels[ 0 ].pivot.position.z ), 0.55 ], // front wheel close
+		[ [ 1, 0.05, 0 ], new THREE.Vector3( c.x, 0.45, car.wheels[ 2 ].pivot.position.z ), 0.55 ], // rear wheel close
+		[ [ 0.7, 0.25, - 0.7 ], new THREE.Vector3( 0, 0.6, c.z - s.z * 0.25 ), 0.9 ], // rear 3/4
+	];
+	const sheet = document.createElement( 'canvas' ); sheet.width = 3 * W; sheet.height = 2 * H; const g = sheet.getContext( '2d' );
+	for ( const [ k, [ dv, tgt, hh, L ] ] of views.entries() ) {
+
+		if ( L ) lamps( ...L );
+		const cam = new THREE.OrthographicCamera( - hh * W / H, hh * W / H, hh, - hh, 0.1, 50 );
+		const dir = new THREE.Vector3( ...dv ).normalize();
+		cam.position.copy( tgt ).addScaledVector( dir, 15 ); cam.lookAt( tgt ); cam.updateMatrixWorld( true );
+		renderer.setClearColor( 0x9aa3ad, 1 ); renderer.render( scene, cam );
+		const ox = ( k % 3 ) * W, oy = Math.floor( k / 3 ) * H;
+		g.drawImage( renderer.domElement, ox, oy );
+		// a 10 cm grid in the body frame over the straight views from behind and in front (x: + = the car's left)
+		if ( opt.grid && dv[ 0 ] === 0 && Math.abs( dv[ 2 ] ) === 1 ) {
+
+			const ppm = H / 2 / hh, sgn = dv[ 2 ] < 0 ? - 1 : 1; // from behind the car's left is on the screen's left
+			g.save(); g.beginPath(); g.rect( ox, oy, W, H ); g.clip(); g.font = '13px monospace';
+			for ( let x = - 1.2; x <= 1.21; x += 0.1 ) { const px = ox + W / 2 - sgn * x * ppm * - 1; g.strokeStyle = Math.abs( x ) < 0.01 ? 'rgba(255,255,0,.9)' : 'rgba(255,255,0,.35)'; g.beginPath(); g.moveTo( px, oy ); g.lineTo( px, oy + H ); g.stroke(); if ( Math.round( x * 10 ) % 2 === 0 ) { g.fillStyle = '#ff0'; g.fillText( x.toFixed( 1 ), px + 2, oy + H - 4 ); } }
+			for ( let y = 0; y <= 1.6; y += 0.1 ) { const py = oy + H / 2 - ( y + lift - tgt.y ) * ppm; g.strokeStyle = 'rgba(0,255,255,.35)'; g.beginPath(); g.moveTo( ox, py ); g.lineTo( ox + W, py ); g.stroke(); g.fillStyle = '#0ff'; g.fillText( y.toFixed( 1 ), ox + 4, py - 2 ); }
+			g.restore();
+
+		}
+
+	}
+	g.fillStyle = '#fff'; g.font = '28px sans-serif'; g.fillText( id, 10, 32 );
+	scene.remove( car.root ); scene.remove( road );
+	return sheet.toDataURL( 'image/jpeg', 0.85 );
+
+};
+
+// numbers: the model's hub of every wheel, the wheel's size, and how far up the arch is from the hub in the wheel's
+// outer plane (rays from the hub up and to the sides, the first hit on the body that is not the wheel)
+window.measure = async ( id ) => {
+
+	await carModel( id );
+	const car = buildCar( id, 0 );
+	scene.add( car.root ); car.root.updateMatrixWorld( true );
+	const out = { wheels: [] };
+	const rc = new THREE.Raycaster();
+	const wheelMeshes = new Set(); car.wheels.forEach( w => w.pivot.traverse( o => wheelMeshes.add( o ) ) );
+	const inv = new THREE.Matrix4().copy( car.body.matrixWorld ).invert();
+	for ( const w of car.wheels ) {
+
+		const b = new THREE.Box3().setFromObject( w.pivot ).applyMatrix4( inv ), sz = b.getSize( new THREE.Vector3() ), hub = w.pivot.position.clone();
+		const sx = Math.sign( hub.x ), arch = [];
+		// sample the arch at the tyre's outer face and at its middle
+		for ( const xo of [ sz.x / 2 - 0.02, 0 ] ) for ( let a = 10; a <= 170; a += 20 ) {
+
+			const ang = a * Math.PI / 180, o = new THREE.Vector3( hub.x + sx * xo, hub.y, hub.z ).applyMatrix4( car.body.matrixWorld );
+			const d = new THREE.Vector3( 0, Math.sin( ang ), Math.cos( ang ) ).transformDirection( car.body.matrixWorld );
+			rc.set( o, d ); rc.far = 1.2;
+			const h = rc.intersectObject( car.body, true ).find( q => q.object.isMesh && ! wheelMeshes.has( q.object ) && ! q.object.userData.sh && ! q.object.material.transparent );
+			arch.push( h ? +h.distance.toFixed( 3 ) : null );
+
+		}
+		out.wheels.push( { hub: hub.toArray().map( v => +v.toFixed( 3 ) ), size: sz.toArray().map( v => +v.toFixed( 3 ) ), arch } );
+
+	}
+	const bb = new THREE.Box3().setFromObject( car.body ).applyMatrix4( inv );
+	out.body = [ bb.min.toArray(), bb.max.toArray() ].map( a => a.map( v => +v.toFixed( 3 ) ) );
+	scene.remove( car.root );
+	return out;
+
+};
+// plates( id ): where each plate's panel really is behind it. Rays from outside at the plate's centre column (top and bottom
+// edge) and its four corners; the plate is put on the panel ( z, tilt ) and moved out until no corner is inside it.
+window.plates = async ( id ) => {
+
+	await carModel( id );
+	const car = buildCar( id, 0 );
+	scene.add( car.root ); car.root.updateMatrixWorld( true );
+	const plates = car.body.children.filter( o => o.userData.plate );
+	for ( const m of plates ) car.body.remove( m );
+	car.root.updateMatrixWorld( true );
+	const inv = new THREE.Matrix4().copy( car.body.matrixWorld ).invert(), rc = new THREE.Raycaster(), out = {};
+	for ( const m of plates ) {
+
+		const back = m.userData.plate === 'r', x = m.position.x, y = m.position.y, dir = new THREE.Vector3( 0, 0, back ? 1 : - 1 ).transformDirection( car.body.matrixWorld );
+		const at = ( dx, dy ) => {
+
+			rc.set( new THREE.Vector3( x + dx, y + dy, back ? - 4 : 4 ).applyMatrix4( car.body.matrixWorld ), dir ); rc.far = 6;
+			const h = rc.intersectObject( car.body, true ).find( q => q.object.isMesh && ! q.object.userData.sh && ! q.object.material.transparent );
+			return h ? h.point.applyMatrix4( inv ).z : null;
+
+		};
+		const zt = at( 0, 0.045 ), zb = at( 0, - 0.045 );
+		if ( zt === null || zb === null ) { out[ m.userData.plate ] = null; continue; }
+		let tilt = Math.atan2( zt - zb, 0.09 );
+		if ( Math.abs( tilt ) > 0.6 ) tilt = 0;
+		let zc = ( zt + zb ) / 2, push = 0;
+		const pts = [ [ 0, 0.045, zt ], [ 0, - 0.045, zb ] ];
+		for ( const dx of [ - 0.24, 0.24, - 0.12, 0.12 ] ) for ( const dy of [ - 0.045, 0.045 ] ) pts.push( [ dx, dy, at( dx, dy ) ] );
+		// the plate's plane at ( dx, dy ): zc + dy tan( tilt ); outside means further back (rear) / forward (front) than the panel
+		for ( const [ dx, dy, hz ] of pts ) if ( hz !== null ) { const pz = zc + dy * Math.tan( tilt ); push = back ? Math.min( push, hz - 0.004 - pz ) : Math.max( push, hz + 0.004 - pz ); }
+		zc += push;
+		out[ m.userData.plate ] = { y, x, z: +zc.toFixed( 3 ), tilt: +tilt.toFixed( 3 ), was: +m.position.z.toFixed( 3 ), push: +push.toFixed( 3 ), pts: pts.map( p => p[ 2 ] === null ? null : +p[ 2 ].toFixed( 3 ) ) };
+
+	}
+	scene.remove( car.root );
+	return out;
+
+};
+window.ready = true;
+</script>

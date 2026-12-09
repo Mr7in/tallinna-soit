@@ -1460,3 +1460,25 @@
   landed. The park is about 80 000 triangles in 31 meshes, shown within 2.3 km, built from 1.5 km.
 - Test drive headless: put the car on a jump's run-up with `stuntpark.runUp( f, back )` and
   `game.goTo( x, z, yaw, true )`, hold KeyW, read `game.jump`, `game.hpBest`).
+
+## Plates, brake / reversing lamps, wheels in the arches (9 Dec 2026)
+- Martin: on many cars the wheels showed through the arches and the body, brake lamps and reversing lamps were in the wrong place.
+- Check sheets: `node scripts/models/settle.mjs > settle.json` (each car settled on flat ground: centre of mass height, wheel lengths,
+  wheel centres in the body frame), `npx vite --port 5199`, then `python3 scripts/icons/carcheck.py settle.json out [id ...]`:
+  six views per car with the wheels where the suspension holds them. `OPT="{sheet:'lamps',grid:1}"`: straight rear views with
+  the lamps off, the brake lamps on, the reversing lamps on, and the front, with a 10 cm grid in the body frame (the views must be
+  exactly level: a 0.02 tilt moved the grid 4.5 cm on the bumpers). `OPT="{up:0.18}"`: wheels pushed 18 cm up (lowest ride
+  height + a kerb), as the game clamps them. `MEASURE=1` writes arch distances.
+- Wheels: the suspension lifts a wheel up to ~10 cm over a kerb and the ride height setting ("Väga madal") another 8 cm, while
+  most models have 0..5 cm between the tyre and the arch at the hub. car.js `archRoom` (rays from the hub over the arch at the
+  tyre's outer face, a quarter in and the middle; hits inside the tyre are calipers) gives `car.wheelTop[ i ]`, the highest the
+  wheel's centre may be drawn (main.js clamps the pivot there); `car.lowRoom` caps how far the ride height comes down in the game
+  (wheels stand ~0.265 up in the body frame at rest) and `car.showRoom` how far the shell drops over the wheels in the garage.
+  Cached per car id (`ROOM`); parked cars (`still`) skip it.
+- Lamps: `LAMPS` (brake: the red section only, never the amber indicator) and `REV` (the clear lens of the reversing lamp) are
+  read off the lamp sheets for every car; the old rule (reversing lamp = inner end of the brake box) lit the boot lid or the
+  bumper on most cars. 22B: brake upper red band, reversing lower inner; 850: the clear band between the red ones; E30, Sierra,
+  930, E36, M5, 190E, Supra, Celica: the clear section / ring; R34 and F40 in the bumper.
+- Plates: `PLATES` is [ y, z, x, tilt ] (`placePlate`); z and tilt come from carcheck.html `plates( id )` (rays at the plate's
+  edges and corners: on the panel, never with a corner inside it). The 22B's rear plate is in the bumper recess, the 930's in
+  the bumper recesses front and rear, the Evo's front pad moved in off the fog lamp. Run plates() again after moving a plate.
