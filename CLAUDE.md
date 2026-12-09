@@ -1517,3 +1517,12 @@
   h 0.6. All tyre walls now use `TYRE_H` (raceway.js, 1.3 m) as their collision height. A new low solid thing a car must not pass
   needs h over 0.7.
 - tabasalu.js `buildTyres` leaves a gap where the two paddock aprons (PAVED[ 1 ], PAVED[ 2 ]) meet the track.
+- First fixes from the sweep (9 Dec 2026, evening): (1) public/harbour.json had a 1 m line of "water" round every harbour zone
+  (build-harbour.py's 0.6 m inward buffer of the land polygons left the zone's border row wet): a 4 m deep trench across every
+  street it met (Ahtri, Viimsi, Muuga). Fixed in the generator; scripts/harbour/clean-water.py cleaned the published file
+  (12 915 cells). (2) prepare-extra keeps OSM's short underpasses (< 130 m) on the ground; where one runs under an arterial
+  (Lagedi tee, Tallinna ringtee at Kanama, Peterburi tee at Loo) its cells cut a trench across the arterial. roads.js fillSeg:
+  two ground streets crossing (over ~30 deg) more than 2 m apart in height are not a junction: the upper one keeps its cells.
+  The proper fix (keep such underpasses as tunnels) needs a map build. (3) The first run's "seams" were the probe's own:
+  the street chunks beyond a tile were not loaded; probe.js now raises roads.radius to 3. Sweep a fixed build, not the dev
+  server: `npx vite build`, serve dist elsewhere (python3 -m http.server 4173), `URL=http://127.0.0.1:4173/`.

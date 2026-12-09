@@ -903,8 +903,8 @@ export class Roads {
 		const TW = c.wl && ( ( c.wl.s && c.wl.s.length ) || ( c.wl.c && c.wl.c.length ) || ( c.wl.m && c.wl.m.length ) ) ? prepWalls( c, c.wl, ox, oz ) : null, TC = TW ? TW.C : null;
 		if ( TW ) liftData( d, TW, ( x, z ) => W.smoothAt( x, z ) );
 		const wallCut = TW && TW.n ? ( ax, az, bx, bz ) => crossW( TW, ax, az, bx, bz ) : null;
-		const LV = [ null, null, null ], LD = [ null, null, null ];
-		const level = t => LV[ t ] || ( LD[ t ] = new Float32Array( N * N ).fill( 1e9 ), LV[ t ] = new Float32Array( N * N ).fill( NaN ) );
+		const LV = [ null, null, null ], LD = [ null, null, null ], LA = [ null, null, null ];
+		const level = t => LV[ t ] || ( LD[ t ] = new Float32Array( N * N ).fill( 1e9 ), LA[ t ] = new Float32Array( N * N ).fill( NaN ), LV[ t ] = new Float32Array( N * N ).fill( NaN ) );
 		const fillSeg = ( ax, az, bx, bz, hw, code, lv, ya, yb ) => {
 
 			const [ ai, aj ] = cell( ax, az ), [ bi, bj ] = cell( bx, bz );
@@ -912,7 +912,11 @@ export class Roads {
 			const j0 = Math.max( 0, Math.floor( Math.min( aj, bj ) - hw ) ), j1 = Math.min( N - 1, Math.ceil( Math.max( aj, bj ) + hw ) );
 			if ( i0 > i1 || j0 > j1 ) return;
 			const dx = bi - ai, dy = bj - aj, l2 = dx * dx + dy * dy || 1;
-			const V = lv === undefined ? null : level( lv ), D = V && LD[ lv ];
+			const V = lv === undefined ? null : level( lv ), D = V && LD[ lv ], A = V && LA[ lv ];
+			// the direction of the segment (mod 180 deg; NaN for a junction disc): two ground streets that cross at heights more than
+			// 2 m apart are not a junction but an underpass the map left on the ground (OSM's short tunnels under Tallinna ringtee at
+			// Kanama, Lagedi tee, Peterburi tee at Loo): the upper street keeps its cells, or a trench is cut across it (map sweep, 9 Dec 2026)
+			const dir = l2 > 0.01 && ( dx || dy ) ? Math.atan2( dy, dx ) : NaN;
 			for ( let j = j0; j <= j1; j ++ ) for ( let i = i0; i <= i1; i ++ ) {
 
 				const px = i + 0.5, py = j + 0.5;
@@ -922,7 +926,20 @@ export class Roads {
 				// (a street running along the foot of a wall is drawn a little wider than it is: its cells beyond the wall are not street)
 				if ( wallCut && e2 > 0.2 && wallCut( ox + px, oz - py, ox + px + ex, oz - py - ey ) ) continue;
 				const k = j * N + i;
-				if ( V && e2 < D[ k ] ) { D[ k ] = e2; V[ k ] = ya + ( yb - ya ) * t; }
+				if ( V ) {
+
+					const y = ya + ( yb - ya ) * t, o = V[ k ];
+					let cross = false;
+					if ( lv === 0 && o === o && Math.abs( y - o ) > 2 && dir === dir && A[ k ] === A[ k ] ) {
+
+						let da = Math.abs( dir - A[ k ] ) % Math.PI; if ( da > Math.PI / 2 ) da = Math.PI - da;
+						cross = da > 0.5;
+
+					}
+
+					if ( cross ? y > o : e2 < D[ k ] ) { D[ k ] = e2; V[ k ] = y; A[ k ] = dir; }
+
+				}
 				if ( code && ( ras[ k ] === 0 || code === 1 ) ) ras[ k ] = code;
 
 			}
