@@ -1510,3 +1510,10 @@
 - Fix by cause, not by place: one generator fix (prepare-extra, roads.js) clears hundreds of finds. After a fix, run the tiles
   again (`python3 scripts/sweep/sweep.py x,z ...`) and look at the place with view.py before pushing.
 - Never edit src/ while a sweep runs on the vite dev server: the page reloads and every tile after that fails.
+
+## Tyre walls and the kart track's way in (9 Dec 2026)
+- Martin: city circuits' tyre walls let the car through; at Tabasalu a tyre wall stood across the way onto the track.
+- vehicle.collide skips a post whose top (`y + h`) is under a body sphere's centre, and the spheres sit 0.62 m up: tyre walls had
+  h 0.6. All tyre walls now use `TYRE_H` (raceway.js, 1.3 m) as their collision height. A new low solid thing a car must not pass
+  needs h over 0.7.
+- tabasalu.js `buildTyres` leaves a gap where the two paddock aprons (PAVED[ 1 ], PAVED[ 2 ]) meet the track.

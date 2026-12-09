@@ -19,6 +19,10 @@ import DATA from './raceway-data.json';
 // car; advertising boards, braking boards, marshal huts and flag poles go down flat when hit (src/knock.js).
 
 const CELL = 220, BUILD_R = 430, SHOW_R = 760;
+// a tyre wall is 0.6 m high, but the car's body spheres sit 0.62 m over the ground (vehicle.js), and collide() skips a post whose
+// top is under a sphere's centre: at 0.6 the car drove straight through every tyre wall (Martin, 9 Dec 2026). The wall's
+// collision height is a car's height, so it stops the car as a wall does; the picture is unchanged
+export const TYRE_H = 1.3;
 const hash = ( a, b ) => { const h = Math.sin( a * 12.9898 + b * 78.233 ) * 43758.5453; return h - Math.floor( h ); };
 const ONE = new THREE.Vector3( 1, 1, 1 ), UP = new THREE.Vector3( 0, 1, 0 );
 
@@ -274,7 +278,7 @@ export class Raceway {
 
 			const mesh = new THREE.InstancedMesh( tyreStack( 3 ), M.tyre, spots.length ), m = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color();
 			mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true; mesh.userData.sh = 1;
-			spots.forEach( ( s, i ) => { const y = this.ground( s[ 0 ], s[ 1 ] ); m.compose( new THREE.Vector3( s[ 0 ], y, s[ 1 ] ), q.setFromAxisAngle( UP, hash( s[ 0 ], s[ 1 ] ) * 6.28 ), ONE ); mesh.setMatrixAt( i, m ); mesh.setColorAt( i, col.setHex( s[ 2 ] ) ); this.post( s[ 0 ], s[ 1 ], y, 0.6, 0.34 ); } );
+			spots.forEach( ( s, i ) => { const y = this.ground( s[ 0 ], s[ 1 ] ); m.compose( new THREE.Vector3( s[ 0 ], y, s[ 1 ] ), q.setFromAxisAngle( UP, hash( s[ 0 ], s[ 1 ] ) * 6.28 ), ONE ); mesh.setMatrixAt( i, m ); mesh.setColorAt( i, col.setHex( s[ 2 ] ) ); this.post( s[ 0 ], s[ 1 ], y, TYRE_H, 0.34 ); } );
 			c.group.add( mesh );
 
 		}

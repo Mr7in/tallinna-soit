@@ -6,6 +6,7 @@ import { layout, at, headingAt, STEP, HALF, PAVED, ISLANDS } from './tabasalu-la
 import { buildFlags, tickFlags } from './flags.js';
 import { Batch, item, fall } from './knock.js';
 import { planLine, rubberStrip } from './racingline.js';
+import { TYRE_H } from './raceway.js';
 
 // Tabasalu kardirada (Harku tee 67): the karting circuit as a mode and as a place to drive around.
 //   - the circuit "Tabasalu kardirada" joins the circuits (about 1 km, 7 corners, forward and reverse)
@@ -420,12 +421,31 @@ export class Tabasalu {
 
 		const L = this.L, T = L.T, spots = []; // { x, z, tall, color }
 		const BLACK = 0x1b1b1c, WHITE = 0xe9e9e4, RED = 0xc3231c;
+		// the two strips of paving that join the paddock to the track are the way in (Martin, 9 Dec 2026: the white wall along
+		// the start straight and the south west corner's wall stood across them and the car could not get onto the track)
+		const aprons = this.pavedPolys.slice( 1 ), gap = ( x, z ) => {
+
+			for ( const P of aprons ) for ( const [ dx, dz ] of [ [ 0, 0 ], [ 1.6, 0 ], [ - 1.6, 0 ], [ 0, 1.6 ], [ 0, - 1.6 ] ] ) {
+
+				const px = x + dx, pz = z + dz;
+				if ( px < P.x0 || px > P.x1 || pz < P.z0 || pz > P.z1 ) continue;
+				const Q = P.q;
+				let c = false;
+				for ( let i = 0, j = Q.length - 1; i < Q.length; j = i ++ ) if ( ( Q[ i ][ 1 ] > pz ) !== ( Q[ j ][ 1 ] > pz ) && px < ( Q[ j ][ 0 ] - Q[ i ][ 0 ] ) * ( pz - Q[ i ][ 1 ] ) / ( Q[ j ][ 1 ] - Q[ i ][ 1 ] ) + Q[ i ][ 0 ] ) c = ! c;
+				if ( c ) return true;
+
+			}
+
+			return false;
+
+		};
 		for ( const w of L.tyres ) {
 
 			const cnt = Math.floor( w.m * STEP / 0.7 );
 			for ( let q = 0; q < cnt; q ++ ) {
 
 				const i = w.a + q * 0.7 / STEP, [ x, z ] = at( T, i, w.side * w.off );
+				if ( gap( x, z ) ) continue;
 				const col = w.white ? ( hash( q, 1 ) < 0.55 ? WHITE : BLACK ) : [ BLACK, WHITE, BLACK, RED ][ Math.floor( q / 3 ) % 4 ];
 				spots.push( { x, z, tall: w.high === 2, color: col } );
 				if ( w.high === 2 ) { const [ x2, z2 ] = at( T, i + 0.35 / STEP, w.side * ( w.off + 0.62 ) ); spots.push( { x: x2, z: z2, tall: false, color: col } ); }
@@ -458,7 +478,7 @@ export class Tabasalu {
 				const y = this.ground( s.x, s.z );
 				m.compose( new THREE.Vector3( s.x, y, s.z ), q.setFromAxisAngle( new THREE.Vector3( 0, 1, 0 ), hash( s.x, s.z ) * 6.28 ), ONE );
 				mesh.setMatrixAt( i, m ); mesh.setColorAt( i, c.setHex( s.color ) );
-				this.post( s.x, s.z, y, tall ? 1.0 : 0.6, 0.34 );
+				this.post( s.x, s.z, y, TYRE_H, 0.34 ); // as raceway.js: a lower top let the car through the walls
 
 			} );
 			this.group.add( mesh );
