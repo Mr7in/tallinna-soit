@@ -47,7 +47,8 @@ export class Pacer {
 		let best = RATES[ 0 ];
 		for ( const r of RATES ) if ( Math.abs( r - hz ) < Math.abs( best - hz ) ) best = r;
 		if ( Math.abs( best - hz ) / hz > 0.06 ) best = Math.round( hz ); // an odd screen: take it as measured
-		if ( best !== this.hz ) { this.hz = best; this.vs = 1000 / best; this.settle(); }
+		// a new rate keeps n inside the rules (an n of 4 from 240 Hz on a rate measured as 120 was 30 FPS: telemetry p30)
+		if ( best !== this.hz ) { this.hz = best; this.vs = 1000 / best; this.n = Math.min( this.maxN(), Math.max( this.minN(), this.n ) ); this.settle(); }
 
 	}
 
@@ -129,18 +130,46 @@ export class Pacer {
 // (Safari, Firefox, most phones) `ms` stays 0 and the callers fall back to the frame time.
 export class GpuTimer {
 
+	// Results arrive a few frames late. Until 9 Dec 2026 they were collected only in end(), and begin() refused a new query
+	// while five were waiting: one moment when the card ran five frames behind (a loading hitch) and no query was ever
+	// collected again. The last value stayed for the whole session (telemetry: g29.8 and g37.2 for an hour), the pacer
+	// took every frame as 37 ms of work and held 60 FPS or less on a 240 Hz screen, and the resolution sat on its floor.
+	// Now: collected every frame, a query not answered within 30 frames is dropped, and a value older than 1.5 s is not used.
+
 	constructor( gl ) {
 
 		this.gl = gl;
 		this.ext = gl && gl.getExtension ? gl.getExtension( 'EXT_disjoint_timer_query_webgl2' ) : null;
-		this.q = []; this.cur = null; this.ms = 0; this.samples = [];
+		this.q = []; this.cur = null; this.ms = 0; this.samples = []; this.at = 0;
+
+	}
+
+	collect() {
+
+		const gl = this.gl, e = this.ext;
+		if ( ! e ) return;
+		if ( gl.getParameter( e.GPU_DISJOINT_EXT ) ) { for ( const o of this.q ) gl.deleteQuery( o.q ); this.q.length = 0; return; }
+		while ( this.q.length && gl.getQueryParameter( this.q[ 0 ].q, gl.QUERY_RESULT_AVAILABLE ) ) {
+
+			const o = this.q.shift();
+			const ns = gl.getQueryParameter( o.q, gl.QUERY_RESULT );
+			gl.deleteQuery( o.q );
+			this.ms = ns / 1e6; this.at = performance.now();
+			this.samples.push( this.ms ); if ( this.samples.length > 240 ) this.samples.splice( 0, 120 );
+
+		}
+
+		for ( const o of this.q ) o.age ++;
+		while ( this.q.length && this.q[ 0 ].age > 30 ) gl.deleteQuery( this.q.shift().q );
 
 	}
 
 	begin() {
 
 		const gl = this.gl, e = this.ext;
-		if ( ! e || this.cur || this.q.length > 4 ) return;
+		if ( ! e || this.cur ) return;
+		this.collect();
+		if ( this.q.length > 6 ) return;
 		const q = gl.createQuery();
 		gl.beginQuery( e.TIME_ELAPSED_EXT, q );
 		this.cur = q;
@@ -152,21 +181,14 @@ export class GpuTimer {
 		const gl = this.gl, e = this.ext;
 		if ( ! this.cur ) return;
 		gl.endQuery( e.TIME_ELAPSED_EXT );
-		this.q.push( this.cur ); this.cur = null;
-		// collect what is ready
-		const dis = gl.getParameter( e.GPU_DISJOINT_EXT );
-		while ( this.q.length && gl.getQueryParameter( this.q[ 0 ], gl.QUERY_RESULT_AVAILABLE ) ) {
-
-			const q = this.q.shift();
-			const ns = gl.getQueryParameter( q, gl.QUERY_RESULT );
-			gl.deleteQuery( q );
-			if ( ! dis ) { this.ms = ns / 1e6; this.samples.push( this.ms ); if ( this.samples.length > 240 ) this.samples.splice( 0, 120 ); }
-
-		}
+		this.q.push( { q: this.cur, age: 0 } ); this.cur = null;
 
 	}
 
-	get ok() { return !! this.ext && this.samples.length > 0; }
+	// a value from the last 1.5 s
+	get fresh() { return !! this.ext && this.at > 0 && performance.now() - this.at < 1500; }
+	get ok() { return this.fresh && this.samples.length > 0; }
+	get last() { return this.fresh ? this.ms : 0; }
 
 	// median GPU ms of the last k samples
 	median( k = 60 ) {

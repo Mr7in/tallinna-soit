@@ -4725,7 +4725,7 @@ function loop( now ) {
 		// what the drawn frame cost: the longer of its JS and the GPU's time (the pacer picks the rate by it)
 		if ( frameT0 ) {
 
-			pacer.cost( Math.max( stall.end - frameT0, gpuTimer.ms ) ); frameT0 = 0;
+			pacer.cost( Math.max( stall.end - frameT0, gpuTimer.last ) ); frameT0 = 0;
 			// the time until the next frame the pacer draws goes to the loading (idle.js)
 			idleSlot( pacer.lastDraw, pacer.n * pacer.vs );
 
