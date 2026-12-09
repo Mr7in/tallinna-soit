@@ -1493,9 +1493,9 @@ export class World {
 
 	}
 
-	fellTree( tree, dirX, dirZ ) {
+	fellTree( tree, dirX, dirZ, speed ) {
 
-		if ( tree.fell ) return tree.fell( dirX, dirZ );
+		if ( tree.fell ) return tree.fell( dirX, dirZ, speed );
 		const T = tree.c.treeData, i = tree.i;
 		if ( T.fallen[ i ] ) return;
 		T.fallen[ i ] = 1;

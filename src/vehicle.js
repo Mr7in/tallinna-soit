@@ -271,7 +271,7 @@ export class Vehicle {
 				if ( ! tr.solid && ( - vn > 2.5 + tr.h * 0.25 || tr.r < 0.27 && - vn > 1.5 ) ) { // parked cars are solid: they never fall over
 
 					const sp = Math.hypot( this.vel.x, this.vel.z ) || 1;
-					world.fellTree( tr, this.vel.x / sp, this.vel.z / sp );
+					world.fellTree( tr, this.vel.x / sp, this.vel.z / sp, sp );
 					this.vel.multiplyScalar( 1 - ( tr.loss !== undefined ? tr.loss : tr.r < 0.27 ? 0.03 : 0.2 * Math.min( 1, tr.h / 20 ) ) );
 					this.impact = Math.max( this.impact, 0.35 ); this.hitKind = this._kind;
 

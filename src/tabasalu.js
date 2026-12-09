@@ -7,6 +7,7 @@ import { buildFlags, tickFlags } from './flags.js';
 import { Batch, item, fall } from './knock.js';
 import { planLine, rubberStrip } from './racingline.js';
 import { TYRE_H } from './raceway.js';
+import { stackPost } from './tyrescatter.js';
 
 // Tabasalu kardirada (Harku tee 67): the karting circuit as a mode and as a place to drive around.
 //   - the circuit "Tabasalu kardirada" joins the circuits (about 1 km, 7 corners, forward and reverse)
@@ -478,7 +479,7 @@ export class Tabasalu {
 				const y = this.ground( s.x, s.z );
 				m.compose( new THREE.Vector3( s.x, y, s.z ), q.setFromAxisAngle( new THREE.Vector3( 0, 1, 0 ), hash( s.x, s.z ) * 6.28 ), ONE );
 				mesh.setMatrixAt( i, m ); mesh.setColorAt( i, c.setHex( s.color ) );
-				this.post( s.x, s.z, y, TYRE_H, 0.34 ); // as raceway.js: a lower top let the car through the walls
+				this.solid( stackPost( mesh, i, s.x, y, s.z, tall ? 5 : 3, s.color, TYRE_H, 0.34 ) ); // knocked apart when hit (tyrescatter.js)
 
 			} );
 			this.group.add( mesh );

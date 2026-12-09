@@ -1512,77 +1512,11 @@
 - Never edit src/ while a sweep runs on the vite dev server: the page reloads and every tile after that fails.
 
 ## Tyre walls and the kart track's way in (9 Dec 2026)
-- Martin: city circuits' tyre walls let the car through; at Tabasalu a tyre wall stood across the way onto the track.
-- vehicle.collide skips a post whose top (`y + h`) is under a body sphere's centre, and the spheres sit 0.62 m up: tyre walls had
-  h 0.6. All tyre walls now use `TYRE_H` (raceway.js, 1.3 m) as their collision height. A new low solid thing a car must not pass
-  needs h over 0.7.
+- Martin: the point of a tyre wall is that you drive through it and the tyres fly apart. src/tyrescatter.js: every stack (raceway
+  sites, Tabasalu) is a soft post (`stackPost`) with collision height `TYRE_H` 1.3 m (the body spheres sit 0.62 m up and
+  vehicle.collide skips a post whose top is under them: at 0.6 m the car passed through as if nothing stood there). Under ~10 km/h
+  it is a wall; faster the stack's instance is hidden and its 3 (or 5) tyres are thrown into one shared InstancedMesh (384 loose
+  tyres, the oldest reused), fly, tumble, bounce on world.ground and settle lying flat for the session. Only moving tyres are
+  stepped; nothing is uploaded on frames where none moves. The car loses 3.5 % of its speed per stack. world.fellTree passes
+  the car's speed to `fell( dx, dz, speed )`. `node scripts/scatter-test.mjs` throws three stacks at 90 km/h on flat ground.
 - tabasalu.js `buildTyres` leaves a gap where the two paddock aprons (PAVED[ 1 ], PAVED[ 2 ]) meet the track.
-- First fixes from the sweep (9 Dec 2026, evening): (1) public/harbour.json had a 1 m line of "water" round every harbour zone
-  (build-harbour.py's 0.6 m inward buffer of the land polygons left the zone's border row wet): a 4 m deep trench across every
-  street it met (Ahtri, Viimsi, Muuga). Fixed in the generator; scripts/harbour/clean-water.py cleaned the published file
-  (12 915 cells). (2) prepare-extra keeps OSM's short underpasses (< 130 m) on the ground; where one runs under an arterial
-  (Lagedi tee, Tallinna ringtee at Kanama, Peterburi tee at Loo) its cells cut a trench across the arterial. roads.js fillSeg:
-  two ground streets crossing (over ~30 deg) more than 2 m apart in height are not a junction: the upper one keeps its cells.
-  The proper fix (keep such underpasses as tunnels) needs a map build. (3) The first run's "seams" were the probe's own:
-  the street chunks beyond a tile were not loaded; probe.js now raises roads.radius to 3. Sweep a fixed build, not the dev
-  server: `npx vite build`, serve dist elsewhere (python3 -m http.server 4173), `URL=http://127.0.0.1:4173/`.
-- Tyres, third pass (9 Dec 2026, evening; Martin: "the squeal is a hiss now, redo it with 10..30 real clips: fast drift, slow drift,
-  drift on grass"). The made scrub (`scrub`, band noise) is gone; every tyre sound is a recording (Freesound, CC0 / CC BY),
-  37 takes in fx.json: `tsq0..11` steady squeal loops for a fast drift (Chrysler LHS, Volvo 740 handbrake turns, a burnout, a long
-  squeal, a car park corner, screeching tyres), `tsl0..3` lower, rougher loops for a slow drift / donut, `tch0..11` one-shot
-  chirps and short skids, `tdt0..3` a tyre sliding in dirt / gravel (loops), `tdk0..4` short skids on loose ground.
-  main.js `update`: three slots (`slot` / `slotRun`): each plays one looped take, switches to another take at a random place every
-  2.5..5 s and on every new slide (0.25 s crossfade), so a long drift never repeats. Squeal from slide 0.12 (full by 0.62), level
-  q ^ 1.3 x speed; fast and slow share it by speed (slow under ~30 km/h, fast over ~70). On loose ground (gravel, sand, earth, grass)
-  only the dirt slot plays, low-passed to 1.6 kHz on grass. A slide that starts quickly (or a wheel that locks) adds a `tch` /
-  `tdk` one-shot. Add more takes by name: a new `tsq12` etc. joins its group by itself.
-
-
-## Body motion on the suspension (9 Dec 2026)
-- Martin: from the bonnet camera the nose must lift on the throttle, dive under braking and the body lean in a corner; three
-  settings stiff / medium / soft. src/bodymotion.js `BodyMotion`: a picture layer only (the Jolt springs, handling and
-  leaderboard times are the same on every setting). Pitch and roll are damped springs driven by the smoothed acceleration
-  along / across the car (deg per g, Hz, damping in `SUSP`); car.body turns about a point 0.22 m under the centre of mass,
-  mid wheelbase; the wheel pivots are moved back so they stay where the physics has them, upright (clamped to `wheelTop`).
-  The bonnet and bumper cameras ride on the shell (`bodyMotion.point`, `bodyMotion.q`). Setting `S.susp` (store `susp`,
-  default 1 = Keskmine) in Seaded, the pause menu's car settings and the garage. Nothing when no wheel touches the ground.
-
-## Back onto the wheels, and a limiter that hammers (9 Dec 2026, night)
-- Martin: a car on its side stayed on its side; it should roll back onto its wheels by itself. drive.js, block "back onto the
-  wheels" (`RIGHT`): tilt over 0.6 rad (34 deg) with two wheels or fewer on the ground and the car nearly still (under 2.5 m/s,
-  angular speed under 1.5 rad/s) for 1 s (`v.rightT` counts down, not to zero, while it rocks) starts `v.rightOn`: a torque
-  turns the body's up to the sky along the shortest way (on the roof over the side it leans to) at up to 2.2 rad/s, gravity
-  fed forward, every other turn damped, a lift of 0.35 x weight and the sliding damped; it ends at 0.22 rad or after 4 s.
-  The air levelling is off while it runs. `node scripts/flip-test.mjs` (in npm test): every car on both sides, the roof and
-  nose down is back on its wheels within 5 s (sides ~2..2.5 s, roof ~3.3 s, including the 1 s wait).
-- Martin: flat out on the limiter the engine went quiet; a real limiter hammers the last revs (tõng-tõng-tõng). Cause: the page
-  sent `cut` the whole time the revs sat at the limit, the voice played every firing at `cutAmp` 0.3, and the physics' load fell
-  to nothing (no torque above the limit), so the level dropped to a quarter. Now the worklet bounces the limiter itself
-  (`limOn`, `limPh`, `limCut`): `limHz` 11 a second, half of it cut (`limCutAmp` 0.12, pops by `pops`), the revs falling
-  `limDrop` (5 % of the redline, at least 250) and climbing back with a bark (`limBark` 1.0); the load is the throttle while on
-  it. The physics is unchanged (revs held at the limit). The tacho needle bounces the same way (main.js `shownRpm`), and the
-  recorded loops dip in pitch and level with it. engine-render's limiter stretch is now what the game sends (rpm at the limit,
-  cut 1, load 0.05) and CHECK fails when the limiter is under 55 % of the full-load level (it was ~28 %).
-## Outdoor adverts: billboards, LED screens, shelters (9 Dec 2026)
-- Martin: his album "Pillerkaar" (Lil Pilla Palla) on billboards, bus stops and LED screens round the city, seen here and there but
-  never dominating, readable, and easy to swap. src/ads.js `Ads` (main.js `ads`, `__game.ads`, `roads.ads`).
-- Places: `python3 scripts/ads/build-ads.py <Tallinn.osm.pbf>` (bbbike extract; pip osmium pyproj shapely) -> public/ads/places.json:
-  OSM's real advertising=* sites inside the play area: billboard (6 x 3 m on one pole, 3.6..6.8 m), billboard + animated=screen and
-  digital poster boxes (big LED 16:9, the JCDecaux screens on Pirita tee etc.), screen (upright LED slab), poster_box (JCDecaux
-  city-light showcase), column (poster column). Totems (fuel prices), tarps and wall-mounted boards are left out. Two-sided sites
-  stand square to the road they serve (bigger roads win), one-sided ones face it turned 30 deg to the traffic on their side; a site
-  whose panel would reach over a carriageway is moved out up to 5 m, else dropped.
-- Plus the game's own furniture: the advert box of bus shelters (props.js model 3, both ends of the box) and a 30 x 30 cm sticker on
-  litter bins (model 6). roads.js buildProps calls `ads.furniture()`; the pictures are instanced on the furniture's own matrices, fall
-  with it (`p.ad` in the falling loop) and show only within one chunk ring (`userData.ad` in propLod).
-- What shows where: public/ads/campaign.json (`campaigns`: id, on, from / to dates, `share` per kind: billboard, led, showcase,
-  column, shelter, bin). A site's number (hash of kind + OSM id, or of the furniture's position) picks the campaign whose share
-  range it falls in; sites with no campaign are not built at all. Shares now: billboard 0.33, led 0.5, showcase 0.35, column 0.25,
-  shelter 0.22, bin 0.1 (about 83 billboards, 12 screens, 37 showcases, 53 columns).
-- New pictures: `python3 scripts/ads/make-creatives.py <media pack.zip | folder> <campaign id>` finds the formats by file name
-  (billboard / 6x3, citylight / bussipeat, plakat / 50x70, laiuti, pusti, kleebis) and writes public/ads/<id>/{billboard, citylight,
-  poster, wide, tall, sticker}.webp; a missing format is cut from the nearest shape. Then edit campaign.json, bump `version` (it is
-  the pictures' cache key), push. A second campaign takes the next slice of each kind's range.
-- Built per 250 m cell within 700 m (dropped at 950) after a drawn frame (nextIdle) and staggered; one steel mesh + one mesh per
-  picture a cell. Poles, columns and showcases are solid (own treesNear hook). Pictures: Lambert with the picture as emissive map
-  (`GLOW`: print 0.16, city-light 0.5, LED 0.9).

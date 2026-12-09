@@ -7,6 +7,7 @@ import { buildFlags, tickFlags, TEAMS, teamMark } from './flags.js';
 import { Batch, item, fall } from './knock.js';
 import { rubberStrip } from './racingline.js';
 import { Rails } from './guardrail.js';
+import { stackPost } from './tyrescatter.js';
 import { buildLampFlags } from './flags.js';
 import DATA from './raceway-data.json';
 
@@ -20,8 +21,8 @@ import DATA from './raceway-data.json';
 
 const CELL = 220, BUILD_R = 430, SHOW_R = 760;
 // a tyre wall is 0.6 m high, but the car's body spheres sit 0.62 m over the ground (vehicle.js), and collide() skips a post whose
-// top is under a sphere's centre: at 0.6 the car drove straight through every tyre wall (Martin, 9 Dec 2026). The wall's
-// collision height is a car's height, so it stops the car as a wall does; the picture is unchanged
+// top is under a sphere's centre: at 0.6 the car passed through the stacks as if they were not there. With a car's height the
+// car meets every stack: slowly it is a wall, faster than ~10 km/h the stack is knocked apart and its tyres fly (tyrescatter.js)
 export const TYRE_H = 1.3;
 const hash = ( a, b ) => { const h = Math.sin( a * 12.9898 + b * 78.233 ) * 43758.5453; return h - Math.floor( h ); };
 const ONE = new THREE.Vector3( 1, 1, 1 ), UP = new THREE.Vector3( 0, 1, 0 );
@@ -125,6 +126,8 @@ export class Raceway {
 		};
 
 	}
+
+	cell( p ) { const k = Math.floor( p.x / 16 ) + ',' + Math.floor( p.z / 16 ); let c = this.cells.get( k ); if ( ! c ) this.cells.set( k, c = [] ); c.push( p ); }
 
 	post( x, z, y, h, r ) { const k = Math.floor( x / 16 ) + ',' + Math.floor( z / 16 ); let c = this.cells.get( k ); if ( ! c ) this.cells.set( k, c = [] ); c.push( { type: - 1, solid: true, x, z, y, h, r, fallen: false, fell() {} } ); }
 
@@ -278,7 +281,7 @@ export class Raceway {
 
 			const mesh = new THREE.InstancedMesh( tyreStack( 3 ), M.tyre, spots.length ), m = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color();
 			mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true; mesh.userData.sh = 1;
-			spots.forEach( ( s, i ) => { const y = this.ground( s[ 0 ], s[ 1 ] ); m.compose( new THREE.Vector3( s[ 0 ], y, s[ 1 ] ), q.setFromAxisAngle( UP, hash( s[ 0 ], s[ 1 ] ) * 6.28 ), ONE ); mesh.setMatrixAt( i, m ); mesh.setColorAt( i, col.setHex( s[ 2 ] ) ); this.post( s[ 0 ], s[ 1 ], y, TYRE_H, 0.34 ); } );
+			spots.forEach( ( s, i ) => { const y = this.ground( s[ 0 ], s[ 1 ] ); m.compose( new THREE.Vector3( s[ 0 ], y, s[ 1 ] ), q.setFromAxisAngle( UP, hash( s[ 0 ], s[ 1 ] ) * 6.28 ), ONE ); mesh.setMatrixAt( i, m ); mesh.setColorAt( i, col.setHex( s[ 2 ] ) ); this.cell( stackPost( mesh, i, s[ 0 ], y, s[ 1 ], 3, s[ 2 ], TYRE_H, 0.34 ) ); } );
 			c.group.add( mesh );
 
 		}

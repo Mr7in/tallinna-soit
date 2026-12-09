@@ -42,6 +42,7 @@ import { SkiJump, clearAt as skiClear, ownAt as skiOwn } from './skijump.js';
 import { StuntPark, clearAt as stuntClear } from './stuntpark.js';
 import { Raceway } from './raceway.js';
 import { tickKnock } from './knock.js';
+import { initScatter, tickScatter } from './tyrescatter.js';
 import { applyPoi } from './poi.js';
 import { telemetry, track } from './telemetry.js';
 import { TIERS, TIER_NAMES, gpuName, guessTier, Governor } from './quality.js';
@@ -459,6 +460,7 @@ roads.parked.skip = isMeetLot;
 const warmUp = root => { renderer.setRenderTarget( lite ? null : lookRT ); let p; try { p = renderer.compileAsync( root, camera, scene ); } catch { p = Promise.resolve(); } renderer.setRenderTarget( null ); return p; };
 setWarm( o => { const v = o.layers.mask; o.layers.mask = o.userData.rv; const p = warmUp( o ); o.layers.mask = v; return p; } );
 const cityCars = new CityCars( roads.parked, scene, c => setEnv( c, envTex, 0.9 ), c => warmUp( c.root ) ); // the game's own cars among the parked ones
+initScatter( scene, world ); // loose tyres of knocked tyre walls: one shared mesh
 const tabasalu = new Tabasalu( world, scene, c => setEnv( c, envTex, 0.9 ) );
 const lauluvaljak = new Lauluvaljak( world, scene ); // the song stage, its arch and the fire tower
 const vabaduse = new Vabaduse( world, scene ); // Vabaduse väljak: the Victory Column, the square, Jaani kirik, the flags on Vabaduse väljak 10
@@ -5123,7 +5125,7 @@ function frame( now ) {
 
 	}
 
-	tickKnock( dt );
+	tickKnock( dt ); tickScatter( dt );
 	roads.names.update( dt, at.x, at.z );
 	wall.material.uniforms.uCar.value.copy( vehicle.pos );
 
