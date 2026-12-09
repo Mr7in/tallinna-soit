@@ -262,25 +262,26 @@
   "cyl": 4,
   "source": "Wikimedia Commons / Freesound, chosen by hand: Ford Fiesta Rally3 Jyväskylän Talviralli 2023 Kuohu, Ford Fiesta Rally4 Jyväskylän Talviralli 2023 Kuohu, Rally Car Pulls away comes back.wav"
  },
- "crosskart": {
+ "cuda": {
   "q": [
-   "kartcross",
-   "crosskart",
-   "yamaha mt-09",
-   "motorcycle engine revving",
-   "sport bike rev",
-   "superbike engine",
-   "motorcycle idle rev",
-   "three cylinder motorcycle",
-   "motorcycle onboard"
+   "hemi cuda",
+   "426 hemi",
+   "plymouth hemi",
+   "hemi engine",
+   "plymouth cuda",
+   "dodge challenger hemi",
+   "mopar v8",
+   "muscle car v8",
+   "muscle car",
+   "v8 engine"
   ],
-  "cyl": 3,
-  "bike": true,
-  "source": "Openverse: freesound:543985, freesound:450034, freesound:405016",
-  "top": 11000,
-  "conf": 4,
+  "cyl": 8,
   "skip": [
-   "freesound:407437"
-  ]
+   "freesound:650639",
+   "freesound:276477",
+   "freesound:505321",
+   "freesound:760153"
+  ],
+  "source": "Openverse: freesound:750729, freesound:794264, freesound:326425"
  }
 }

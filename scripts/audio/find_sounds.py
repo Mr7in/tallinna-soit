@@ -19,7 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 MASTERS = os.path.join(HERE, 'masters')
 UA = 'TallinnRacingSounds/1.0 (https://tallinn.racing)'
 BAD = re.compile(r'electric|tesla|truck|bus|motorcycle|motorbike|scooter|boat|plane|train|lawn|trimmer|toy|synth|music|song|loop kit|interior radio', re.I)
-# cars with a motorbike engine ("bike": true in cars.json, the crosskart) may use motorcycle recordings
+# cars with a motorbike engine ("bike": true in cars.json) may use motorcycle recordings
 BAD_BIKE = re.compile(r'electric|tesla|truck|bus|scooter|boat|plane|train|lawn|trimmer|toy|synth|music|song|loop kit|interior radio', re.I)
 
 

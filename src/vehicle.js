@@ -51,7 +51,7 @@ export const CAR_SPECS = [
 		curve: [ [ 800, 200 ], [ 2000, 380 ], [ 3000, 520 ], [ 4500, 560 ], [ 5500, 540 ], [ 6500, 500 ], [ 7500, 440 ], [ 8500, 360 ] ], hp: 500, grip: 1.08, lsd: 0.5, cda: 0.46, arb: [ 15000, 18500 ], arc: { aGrip: 17, aDrift: 11.5, b0: 20, b1: 14, power: 1.25, powerDrift: 0 } },
 	// Liberty Walk F40: 2.9 twin-turbo V8 F120A, rear drive, five-speed (shorter final drive than the factory 2.7)
 	{ id: 'f40', name: 'Ferrari F40 LB-Works', drive: 'rwd', split: 0, mass: 1250, axle: [ 1.42, - 1.03 ], track: 0.8, r: 0.33, turbo: true, redline: 7750, limit: 8000, final: 3.4, gears: [ 2.769, 1.722, 1.227, 0.963, 0.794 ],
-		curve: [ [ 800, 180 ], [ 2000, 300 ], [ 3000, 450 ], [ 4000, 577 ], [ 5500, 560 ], [ 6500, 520 ], [ 7250, 470 ], [ 8000, 400 ] ], hp: 478, grip: 1.12, lsd: 0.4, cda: 0.36, arb: [ 22000, 13000 ], arc: { aGrip: 17.4, aDrift: 10.5, b0: 25, b1: 20, power: 1.0, powerDrift: 1 } },
+		curve: [ [ 800, 180 ], [ 2000, 300 ], [ 3000, 450 ], [ 4000, 577 ], [ 5500, 560 ], [ 6500, 520 ], [ 7250, 470 ], [ 8000, 400 ] ], hp: 478, grip: 1.12, lsd: 0.4, cda: 0.36, arb: [ 22000, 13000 ], arc: { aGrip: 17.4, aDrift: 10.5, b0: 25, b1: 20, power: 1.3, powerDrift: 1 } },
 	// ---- opened with XP levels (src/badges.js XP_UNLOCKS). Factory figures; game power and grip as the other cars ----
 	// VW Golf GTI 16V (Mk2, 1992): 1.8 16V KR, 136 hp, close-ratio five-speed
 	{ id: 'golf2', name: 'VW Golf GTI 16V Mk2', drive: 'fwd', split: 1, mass: 960, axle: [ 0.94, - 1.535 ], track: 0.714, r: 0.29, turbo: false, redline: 7000, limit: 7200, final: 3.67, gears: [ 3.45, 2.12, 1.44, 1.13, 0.91 ],
@@ -80,11 +80,12 @@ export const CAR_SPECS = [
 	// Peugeot 205 T16 Pikes Peak (1988, Vatanen's car): 1.9 turbo, mid engine, about 600 hp
 	{ id: 'pikes', name: 'Peugeot 205 T16 Pikes Peak', drive: 'awd', split: 0.35, mass: 1000, axle: [ 1.4, - 1.14 ], track: 0.75, r: 0.319, turbo: true, redline: 7500, limit: 8000, final: 4.4, gears: [ 2.8, 1.9, 1.45, 1.15, 0.95 ],
 		curve: [ [ 800, 200 ], [ 2500, 400 ], [ 4000, 580 ], [ 5000, 600 ], [ 6000, 580 ], [ 7000, 520 ], [ 8000, 430 ] ], hp: 600, grip: 1.1, lsd: 0.6, cda: 0.5, arb: [ 17000, 15000 ], arc: { aGrip: 17.4, aDrift: 12, b0: 20, b1: 14, power: 1.05, powerDrift: 0 } },
-	// Crosskart Xtreme, the top class of the Estonian crosskart rally sprint (Cross Car 2026 rules): tube frame, driver in
-	// the middle, Yamaha MT-09 890 cc triple from a road bike behind the seat, six-speed sequential bike box, chain to a
-	// solid rear axle, 10-inch wheels. 425 kg with the driver (the rules' minimum), 2.6 m long, 1.6 m wide.
-	{ id: 'crosskart', name: 'Crosskart Xtreme', drive: 'rwd', split: 0, mass: 425, axle: [ 1.18, - 0.86 ], track: 0.66, r: 0.27, turbo: false, redline: 10500, limit: 11000, final: 7.2, gears: [ 2.571, 1.947, 1.619, 1.381, 1.19, 1.037 ],
-		curve: [ [ 1500, 50 ], [ 3000, 68 ], [ 5000, 82 ], [ 7000, 93 ], [ 8500, 91 ], [ 10000, 84 ], [ 11000, 72 ] ], hp: 119, grip: 1.1, lsd: 1, cda: 0.55, arb: [ 6000, 5000 ], arc: { aGrip: 17.4, aDrift: 11.5, b0: 25, b1: 20, power: 1.4, powerDrift: 1 } },
+	// Plymouth Hemi 'Cuda (1971): 426 Hemi, 7.0 l cross-plane V8 with hemispherical chambers, two Carter AFB four-barrels,
+	// 425 hp gross at 5000, 490 lb-ft (664 Nm) at 4000. A833 four-speed (2.44 / 1.77 / 1.34 / 1.00), Dana 60 axle with
+	// Sure-Grip on 3.54, F60-15 Polyglas tyres, 1720 kg with the driver, ~57 % on the nose. 0-100 about 5.8 s.
+	// `wheelie`: on full throttle off the line the nose lifts (drive.js), as the drag-strip Hemi cars did.
+	{ id: 'cuda', name: 'Plymouth Hemi ’Cuda', drive: 'rwd', split: 0, mass: 1720, axle: [ 1.18, - 1.563 ], track: 0.766, r: 0.357, turbo: false, redline: 6000, limit: 6300, final: 3.54, gears: [ 2.44, 1.77, 1.34, 1.0 ],
+		curve: [ [ 800, 430 ], [ 2000, 580 ], [ 3000, 640 ], [ 4000, 664 ], [ 5000, 605 ], [ 5600, 545 ], [ 6300, 460 ] ], hp: 425, grip: 0.88, lsd: 0.5, cda: 0.52, arb: [ 15000, 7000 ], wheelie: 1, arc: { aGrip: 16.2, aDrift: 10.5, b0: 25, b1: 20, power: 1.3, powerDrift: 1 } },
 	// Ford Fiesta WRC (M-Sport, 2017 to 2019): 1.6 turbo on a 36 mm restrictor, 380 hp, six-speed sequential.
 	// Ott Tänak won his first world championship rallies in one (Sardinia and Germany 2017).
 	{ id: 'fiesta', name: 'Ford Fiesta WRC (Tänak)', drive: 'awd', split: 0.42, mass: 1190, axle: [ 1.05, - 1.44 ], track: 0.8, r: 0.318, turbo: true, redline: 8000, limit: 8500, final: 4.6, gears: [ 2.8, 2.05, 1.6, 1.32, 1.12, 0.96 ],

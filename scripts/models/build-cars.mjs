@@ -116,6 +116,14 @@ const CARS = [
 	// "Ford Fiesta WRC" (2017 M-Sport WRC car; the export has no textures: plain paint)
 	{ id: 'fiesta', src: 'raw/fiesta.glb', wheelbase: 2.49, axle: [ 1.05, - 1.44 ], tris: 75000, err: 0.02, wheelVol: /^ac3dmat126$/,
 		drop: /SPAREWHEEL|SPARETRAP|RIM_BLUR|rim_blur/i, paint: [ 'WCCARBODY' ] },
+	// ---- replaces the crosskart (Martin, 9 Dec 2026) ----
+	// "Plymouth Hemi Cuda 1971 | www.vecarz.com" (ddiaz-design's 1971 Hemi 'Cuda, Real Racing 3 layout like the Evo and R34).
+	// Wheelbase 108 in; a Hemi car carries ~57 % on the nose. CarPaint is a flat Vitamin C orange atlas with the black hood
+	// patch: paintKey turns the orange to white so the game tints it, the black stays black. 'colour' is the chrome atlas.
+	{ id: 'cuda', src: 'raw/tr-cuda71.glb', wheelbase: 2.743, axle: [ 1.18, - 1.563 ], tris: 75000, err: 0.02,
+		wheelMat: /^(material|material_28)$/,
+		paint: [ 'CarPaint' ], paintKey: true, paintColor: [ 0.86, 0.11, 0.005 ], paintPBR: [ 0.2, 0.3 ],
+		pbr: { paint: /^CarPaint$/, tyre: /^material_28$/, metal: /^(colour|material|mirror|Engine_Badge|Badge)$/ } },
 ];
 const ONLY = process.env.CARS ? process.env.CARS.split( ',' ) : null;
 
@@ -491,10 +499,11 @@ for ( const C of CARS ) {
 		if ( C.paint.includes( n ) ) {
 
 			if ( C.paintMask === n ) await paintMask( m );
+			if ( C.paintKey ) await paintKey( m );
 			if ( C.paintColor ) m.setBaseColorFactor( [ ...C.paintColor, 1 ] );
 			if ( C.paintPBR ) { m.setMetallicFactor( C.paintPBR[ 0 ] ); m.setRoughnessFactor( C.paintPBR[ 1 ] ); }
 			else if ( C.paintMask ) { m.setMetallicFactor( 0.2 ); m.setRoughnessFactor( 0.35 ); m.setMetallicRoughnessTexture( null ); }
-			m.setName( C.paintMask ? 'paint_tint' : 'paint' );
+			m.setName( C.paintMask || C.paintKey ? 'paint_tint' : 'paint' );
 
 		}
 
@@ -595,6 +604,23 @@ async function paintMask( m ) {
 
 		const l = 0.3 * data[ i ] + 0.5 * data[ i + 1 ] + 0.2 * data[ i + 2 ];
 		if ( l < 26 ) { const v = 255 - l * 2.2; data[ i ] = data[ i + 1 ] = data[ i + 2 ] = v; }
+
+	}
+
+	t.setImage( new Uint8Array( await sharp( data, { raw: info } ).png().toBuffer() ) ).setMimeType( 'image/png' );
+
+}
+
+// a flat coloured paint atlas (the Cuda's orange): the paint's own hue becomes white (keeping its shading) so the
+// material colour paints it; dark stripes, panels and anything not of that hue keep their own colours
+async function paintKey( m ) {
+
+	const t = m.getBaseColorTexture();
+	const { data, info } = await sharp( Buffer.from( t.getImage() ) ).ensureAlpha().raw().toBuffer( { resolveWithObject: true } );
+	for ( let i = 0; i < data.length; i += 4 ) {
+
+		const r = data[ i ], g = data[ i + 1 ], b = data[ i + 2 ];
+		if ( r > 120 && r > g * 1.6 && r > b * 3 ) { const v = Math.min( 255, Math.round( 255 * r / 228 ) ); data[ i ] = data[ i + 1 ] = data[ i + 2 ] = v; }
 
 	}
 

@@ -613,6 +613,32 @@ export function driveStep( sim, J, dt, inp ) {
 
 	}
 
+	// ---------- wheelie (spec.wheelie: the Hemi 'Cuda, Martin 9 Dec 2026) ----------
+	// Flat out off the line in first or second the nose comes up and the front wheels leave the road, as a drag-strip Hemi
+	// does. Our own lift, not Jolt's: a road car's tyres cannot lift the nose by themselves. It holds the body at a pitch
+	// (PD on the angle with the weight on the front axle as feed-forward), the higher the harder the rear tyres pull; it fades
+	// with speed (gone by 95 km/h), drops at every shift (the clutch is out) and never pushes the nose down.
+	if ( spec.wheelie ) {
+
+		const rearOn = W[ 2 ].contact && W[ 3 ].contact, kmh = vF * 3.6;
+		const go = rearOn && v.gear >= 1 && v.gear <= 2 && throttle > 0.9 && k.clutch > 0.9 && ! hand && vF > - 0.5 && kmh < 95;
+		const fade = clamp( ( 95 - kmh ) / 45, 0, 1 ) * k.tcK;
+		v.wheelieK = go ? Math.min( fade, ( v.wheelieK || 0 ) + dt / 0.35 ) : Math.max( 0, ( v.wheelieK || 0 ) - dt / 0.3 );
+		if ( v.wheelieK > 0 ) {
+
+			const L = spec.axle[ 0 ] - spec.axle[ 1 ], m = spec.mass;
+			const Ip = m / 12 * ( 4.6 * 4.6 + 1.3 * 1.3 );
+			const pitch = Math.asin( clamp( fwd.y, - 1, 1 ) ), rate = - v.angVel.dot( left ); // + = nose up
+			const aim = 0.13 * spec.wheelie * v.wheelieK; // ~0.35 m of air under the front tyres at the top
+			const ff = m * 9.81 * - spec.axle[ 1 ] * Math.cos( pitch ) * 0.85 * v.wheelieK * ( pitch < aim ? 1 : 0.6 );
+			const T = Math.max( 0, ff + Ip * ( 55 * ( aim - pitch ) - 11 * rate ) );
+			sim.tv.Set( - left.x * T, - left.y * T, - left.z * T ); bi.AddTorque( id, sim.tv, J.EActivation_Activate );
+			v.wheelieUp = ! W[ 0 ].contact && ! W[ 1 ].contact;
+
+		} else v.wheelieUp = false;
+
+	}
+
 	// ---------- step ----------
 	sim.jolt.Step( dt, 1 );
 	sim.read();

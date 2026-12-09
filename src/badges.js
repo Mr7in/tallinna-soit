@@ -28,7 +28,7 @@ export const EARLY = [
 	{ id: 'porsche', lv: 2 },
 	{ id: 'evo', lv: 3 },
 	{ id: 'zx', lv: 4 },
-	{ id: 'crosskart', lv: 6 },
+	{ id: 'cuda', lv: 6 },
 ];
 let early = false;
 // called once at start: false = this player has the full garage from before (nothing changes for them)

@@ -10,8 +10,8 @@ const ctl = () => ( { throttle: 0, brake: 0, steer: 0, handbrake: false, analog:
 const kmh = v => v.speed * 3.6, sig = v => Math.abs( v.slide ) * 180 / Math.PI, yawd = v => v.angVel.y * 180 / Math.PI;
 const finite = v => [ v.pos.x, v.pos.y, v.pos.z, v.vel.x, v.angVel.y ].every( Number.isFinite );
 const upTo = ( v, c, k ) => { let t = 0; c.throttle = 1; while ( kmh( v ) < k && t < 40 ) { v.update( DT, c ); t += DT; } c.throttle = 0; return t; };
-const REAL = { rally: 4.7, touring: 6.9, coupe: 6.7, sierra: 6.2, porsche: 5.5, evo: 4.7, zx: 5.6, celica: 4.6, r34: 4.9, gryaris: 3.6, f40: 4.4, golf2: 8.3, m3e36: 6.0, evo190: 7.1, rs2: 4.8, m5e39: 5.3, supra: 5.1, delta: 4.8, quattro: 3.6, pikes: 3.0, fiesta: 3.8, crosskart: 3.8 };
-const VMAX = { crosskart: 135 }; // geared short: a crosskart tops out near 150 km/h
+const REAL = { rally: 4.7, touring: 6.9, coupe: 6.7, sierra: 6.2, porsche: 5.5, evo: 4.7, zx: 5.6, celica: 4.6, r34: 4.9, gryaris: 3.6, f40: 4.4, golf2: 8.3, m3e36: 6.0, evo190: 7.1, rs2: 4.8, m5e39: 5.3, supra: 5.1, delta: 4.8, quattro: 3.6, pikes: 3.0, fiesta: 3.8, cuda: 5.8 };
+const VMAX = {};
 let fail = 0;
 const check = ( ok, msg ) => { console.log( ( ok ? '  ok   ' : '  FAIL ' ) + msg ); if ( ! ok ) fail ++; };
 const only = process.argv[ 2 ];

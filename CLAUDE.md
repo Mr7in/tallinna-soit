@@ -897,16 +897,24 @@
 - Terminals drawn (malls pipeline, `SITES` in build-malls.py): D-terminal with its car park, A-terminal (its main block is not in
   OSM: `poly`, traced off the lidar), Kruiisiterminal. `ONLY=d-terminal,a-terminal,kruiisiterminal`, lidar sheets 589542..590544.
 
-## The crosskart (6 Dec 2026)
-- `crosskart` (CAR_SPECS): Crosskart Xtreme, the top class of the Estonian crosskart rally sprint (Cross Car 2026 rules:
-  425 kg with the driver, 2.6 x 1.6 m, 10-inch wheels; Yamaha MT-09 890 cc triple, six-speed bike box, chain to a solid
-  rear axle). Open from the start. drive-test has `VMAX` per car: it is geared for about 148 km/h, not 180.
-- No downloadable crosskart model exists (Sketchfab Dec 2026: two bare chassis, CC BY-NC): the model is our own,
-  `node scripts/models/build-crosskart.mjs` writes public/models/crosskart.glb from primitives (tub, cage, nets, wing,
-  open wishbones, cycle wings, driver). Colour 0..4 repaint the material `paint`; the white swoosh stays.
-- `python3 scripts/icons/views.py <id> out.jpg [colour]` (vite on :5199): six views of a car in one sheet. Look before shipping.
-- Sounds: cars.json `bike: true` lets motorcycle recordings through, `top` (rpm) and `conf` set engine.py's range
-  for that car. The crosskart: a kartcross race (BY) and two CC0 motorbike recordings.
+## The Hemi 'Cuda (9 Dec 2026; replaced the crosskart)
+- Martin, 9 Dec 2026: the crosskart is out of the game, a 1971 Plymouth Hemi 'Cuda in its place (same slot: EARLY level 6 for new
+  players, open for legacy players). The crosskart's model, build script and icon are deleted; old saves holding `crosskart`
+  fall back like any unknown car id.
+- `cuda` (CAR_SPECS): 426 Hemi, 425 hp gross at 5000, 664 Nm at 4000, redline 6000; A833 four-speed 2.44 / 1.77 / 1.34 / 1.00,
+  Dana 60 on 3.54, 1720 kg, ~57 % on the nose, grip 0.88 (bias-ply F60-15). Name uses a typographic apostrophe (’Cuda):
+  find_sounds.py reads names in single quotes.
+- Model: raw/tr-cuda71.glb (Sketchfab "Plymouth Hemi Cuda 1971 | www.vecarz.com", Martin's Downloads). build-cars.mjs `paintKey`:
+  the flat orange paint atlas turns white so the game tints it, the black rear-quarter stripe stays black. Colours: Vitamin C,
+  Plum Crazy, Lemon Twist, Sassy Grass, B5 Blue, black. Model's own `cuda plate kept (no PLATES entry: no Estonian plate).
+  Lamps from the lamp sheet: red outer lamps, clear reversing lamps inboard; two exhaust outlets in the rear valance (±0.36, 0.505).
+- Wheelie (`spec.wheelie`, drive.js): full throttle in gear 1 or 2, rear wheels down, clutch in, no handbrake, under 95 km/h:
+  a PD on body pitch (aim 0.13 rad x wheelie x ramp) plus the front axle's weight as feed-forward lifts the nose; it fades
+  with speed and with traction control (`k.tcK`), drops at every shift, never pushes the nose down. Measured: ~8 deg, front
+  wheels up ~1.9 s from a standstill. Any car can get it with `wheelie: 1`.
+- Engine voice `cuda`: layout `v8chrysler` (1-8-4-3-6-5-7-2, odd cylinders left bank: L R R L R L L R per pipe), long lope at
+  idle (solid-lifter cam), big intake roar (two four-barrels), long twin pipes, low bangs. Recorded fallback loops: Freesound
+  muscle-car / V8 recordings (no free recording of a 426 Hemi exists; Commons has none).
 
 ## Harbours, second pass: flat quays, straight edges, Silja's car deck, yard paint (6 Dec 2026, afternoon)
 - Martin: quays are flat asphalt, edges straight lines, Admirali sild drivable end to end, Silja Europa at the linkspan with the
@@ -1081,7 +1089,7 @@
   start the prompt (#cprompt) offers it: Enter, pad D-pad down (after the car unlock notice), or a tap.
 - Onboarding (`onb` 0..4, 99 done): a new player starts with the tank at 20 % at Kristiine: fill up, a badge, a viewpoint, a sprint,
   food. Players from before (store `played`) skip it.
-- Cars for new players: badges.js `setNewPlayer` adds `EARLY` (porsche 2, evo 3, zx 4, crosskart 6) to XP_UNLOCKS; the starters are
+- Cars for new players: badges.js `setNewPlayer` adds `EARLY` (porsche 2, evo 3, zx 4, cuda 6) to XP_UNLOCKS; the starters are
   career.js `STARTERS`. Decided once per device in store `starter` ('legacy' when the device had played before 7 Dec 2026).
 - Food ("Kõht tühi"): from public/shopsigns.json (chains by style 13 / 14 / 22 and names, kebab / döner / burger / grill, Staap,
   Räägupesa), key = 10 m grid cell (`keyOf`, < 2^24). Stop (4 km/h) within 16 m for 1.4 s after driving 60 m (the start is beside

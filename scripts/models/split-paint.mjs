@@ -33,7 +33,7 @@ function defOf( id ) {
 
 // cars whose inside should not be the body colour (the model's paint is white: a white cabin looks unfinished)
 const INNER = { fiesta: [ 0.13, 0.135, 0.145 ], touring: null };
-const ALL = [ 'rally', 'touring', 'coupe', 'sierra', 'porsche', 'evo', 'zx', 'golf2', 'm3e36', 'rs2', 'm5e39', 'supra', 'fiesta', 'crosskart' ];
+const ALL = [ 'rally', 'touring', 'coupe', 'sierra', 'porsche', 'evo', 'zx', 'golf2', 'm3e36', 'rs2', 'm5e39', 'supra', 'fiesta', 'cuda' ];
 const ids = process.argv.slice( 2 ).length ? process.argv.slice( 2 ) : ALL;
 
 await MeshoptDecoder.ready; await MeshoptEncoder.ready;

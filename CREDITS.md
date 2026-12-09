@@ -20,6 +20,7 @@
   - "Nissan R34 Brians Fast Furious | www.vecarz.com" by heynic (after ddiaz-design and DRIVER-FIRE), https://sketchfab.com/3d-models/nissan-r34-brians-fast-furious-wwwvecarzcom-412aa249c2f548eebf64bdb35f3553af
   - "Toyota GR Yaris Rally WRC | www.vecarz.com" by heynic (after BOOST7), https://sketchfab.com/3d-models/toyota-gr-yaris-rally-wrc-wwwvecarzcom-1c2ce5ff548f4ab49d72183d1e0f2afe
   - "LB-Works Ferrari F40 | www.vecarz.com" by heynic (after bohmerang), https://sketchfab.com/3d-models/lb-works-ferrari-f40-wwwvecarzcom-011cad3526e945799d6e98dde6390182
+  - "Plymouth Hemi Cuda 1971 | www.vecarz.com" by heynic (after Ddiaz Design's "1971 Plymouth Hemi Cuda"), https://sketchfab.com/3d-models/plymouth-hemi-cuda-1971-wwwvecarzcom-6ec34e5a16214b37811611b2ebb1601c
   - Cars opened with XP levels (simplified, wheels separated, some recoloured):
     - "1992 Volkswagen Golf GTI Mk2" by ddiaz-design, https://sketchfab.com/3d-models/1fb8f26b105445fbaa98ca2577f7067e
     - "1993 BMW M3 Coupe (E36)" by ddiaz-design, https://sketchfab.com/3d-models/76401039fa80419ab036bea09acb898d
@@ -77,6 +78,7 @@ The models in public/models were prepared with scripts/models/build-cars.mjs, bu
   - "Tires on Gravel Road 1" by OBXJohn (Creative Commons 0), https://freesound.org/people/OBXJohn/sounds/251661/
   - "Seagull single call" by steaq (Creative Commons 0 1.0), https://freesound.org/s/263786/
   - "Diesel V8 Engine Start.wav" by vanishing_points (Attribution NonCommercial), https://freesound.org/people/vanishing_points/sounds/276477/
+  - "MUSCLE car- loud revving engine noises (SFX).wav" by mickfire (Attribution NonCommercial), https://freesound.org/people/mickfire/sounds/326425/
   - "Fast Collision" by qubodup (Creative Commons 0 1.0), https://freesound.org/s/332056/
   - "Collision" by qubodup (Creative Commons 0 1.0), https://freesound.org/s/332058/
   - "idle_mitsubishi_lancer_exhaust_rear_side.wav" by gladkiy (Creative Commons 0), https://freesound.org/people/gladkiy/sounds/332387/
@@ -87,14 +89,12 @@ The models in public/models were prepared with scripts/models/build-cars.mjs, bu
   - "Birds in a forest.wav" by Tumbleweed3288 (Creative Commons 0 1.0), https://freesound.org/s/381543/
   - "16_Car driving through burst water main on Wilton Way.MP3" by bengomori (Creative Commons 0 1.0), https://freesound.org/s/381698/
   - "S012_Engine_Backfire_Mono.wav" by Pól (Creative Commons 0), https://freesound.org/people/Pól/sounds/385935/
-  - "motorcycle real throaty revs pull up idle pull away slow Saravena, Colombia 2016.flac" by kyles (Creative Commons 0), https://freesound.org/people/kyles/sounds/405016/
   - "MitsubishiLancer_servicearea.wav" by jaromarsalek (Creative Commons 0), https://freesound.org/people/jaromarsalek/sounds/414250/
   - "BMWM3_02.wav" by ikbenraar (Attribution), https://freesound.org/people/ikbenraar/sounds/415275/
   - "BMWM3_01.wav" by ikbenraar (Attribution), https://freesound.org/people/ikbenraar/sounds/415276/
   - "Big Water Splash" by qubodup (Creative Commons 0), https://freesound.org/people/qubodup/sounds/442773/
   - "Backfire" by JustInvoke (Attribution 4.0), https://freesound.org/s/446101/
   - "Plastic hit" by Nicolas4677 (Creative Commons 0 1.0), https://freesound.org/s/446632/
-  - "motorcycle dirt bike motocross start idle, rev, stop, kick start, false start, drive off pull away pull up stop.wav" by kyles (Creative Commons 0), https://freesound.org/people/kyles/sounds/450034/
   - "plastic donk 1.wav" by deleted_user_4541234 (Creative Commons 0 1.0), https://freesound.org/s/455196/
   - "Wind in trees.WAV" by nickydunne (Creative Commons 0 1.0), https://freesound.org/s/463551/
   - "Glass Breaking" by AlterKartoffelsack (Creative Commons 0 1.0), https://freesound.org/s/465946/
@@ -106,7 +106,6 @@ The models in public/models were prepared with scripts/models/build-cars.mjs, bu
   - "Foley_Elements_Wood_Breaking-Ply_StereoSP_192000.wav" by Sonicquinn (Creative Commons 0 1.0), https://freesound.org/s/518791/
   - "Hitting metal pole" by colorsCrimsonTears (Creative Commons 0 1.0), https://freesound.org/s/531378/
   - "Rally_Bohemia_V2_Sportcar_Passby_Opel_Ascona_A_Distant.wav" by eklensounds (Creative Commons 0 1.0), https://freesound.org/s/536281/
-  - "KartCross race - Alto do Roçario.m4a" by lmartins (BY 4.0), https://freesound.org/people/lmartins/sounds/543985
   - "Water Puddle Splash" by cookies+policy (Creative Commons 0 1.0), https://freesound.org/s/563021/
   - "Porsche 911 GT3 Cup Car Engine Ticking Over" by FritzSounds (Attribution NonCommercial), https://freesound.org/people/FritzSounds/sounds/570258/
   - "Pressure Hiss" by magnuswaker (Creative Commons 0), https://freesound.org/people/magnuswaker/sounds/581083/
@@ -122,10 +121,12 @@ The models in public/models were prepared with scripts/models/build-cars.mjs, bu
   - "seagulls-sea" by mariancrsz (Creative Commons 0 1.0), https://freesound.org/s/712282/
   - "Chrysler LHS tire squeal 04 (04-25-2009).wav" by audible-edge (Creative Commons 0 1.0), https://freesound.org/s/71739/
   - "Impact on metal" by JoMungus (Creative Commons 0 1.0), https://freesound.org/s/726486/
+  - "Race Car Jalopy Muscle Car Dragster Hot Rod Supercharger Big Block Engine Burnout High Performance Automobile Sports Car Vehicle Engine" by fudgealtoid (Attribution), https://freesound.org/people/fudgealtoid/sounds/750729/
   - "V8 Dodge RAM 1500 Engine Starting, Idling, then Driving for around 1:30 minutes." by sketchy.dog (Attribution), https://freesound.org/people/sketchy.dog/sounds/760153/
   - "AE0090 Volvo 740 GLE handbrake turn 01.flac" by audible-edge (Creative Commons 0), https://freesound.org/people/audible-edge/sounds/76804/
   - "vehicle car porsche 911 revving engine motor boxer" by jerry.berumen (Attribution), https://freesound.org/people/jerry.berumen/sounds/772802/
   - "AMB-Afternoon,Forest,Wind,Birds,Cemetary,Tallinn,Estonia-05Jun2022-1705H" by soundandmelodies (Creative Commons 0 1.0), https://freesound.org/s/776136/
+  - "Muscle Car Revving Engine in the distance" by logancircle2 (Creative Commons 0), https://freesound.org/people/logancircle2/sounds/794264/
   - "Car Antilag (No cleanup, 32float)" by modusmogulus (Creative Commons 0 1.0), https://freesound.org/s/797835/
   - "car crash short 1" by Logicogonist (Creative Commons 0 1.0), https://freesound.org/s/807438/
   - "NorthSeaWaves2.wav" by derjuli (Creative Commons 0 1.0), https://freesound.org/s/824105/

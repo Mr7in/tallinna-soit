@@ -30,7 +30,10 @@ const LAYOUT = {
 	// flat-plane V8: the banks take turns, each bank an even four-cylinder (the scream)
 	v8flat: { order: [ 1, 5, 3, 7, 4, 8, 2, 6 ], banks: [ 0, 0, 0, 0, 1, 1, 1, 1 ] },
 	// cross-plane V8: each bank gets its pulses unevenly (the burble)
-	v8cross: { order: [ 1, 5, 4, 8, 6, 3, 7, 2 ], banks: [ 0, 0, 0, 0, 1, 1, 1, 1 ] }
+	v8cross: { order: [ 1, 5, 4, 8, 6, 3, 7, 2 ], banks: [ 0, 0, 0, 0, 1, 1, 1, 1 ] },
+	// Chrysler cross-plane V8 (426 Hemi): 1-8-4-3-6-5-7-2, odd cylinders on the left bank, even on the right. Each bank's
+	// pipe gets L R R L R L L R: two pulses in a row on one side, the American V8 burble
+	v8chrysler: { order: [ 1, 8, 4, 3, 6, 5, 7, 2 ], banks: [ 0, 1, 0, 1, 0, 1, 0, 1 ] }
 };
 
 const BASE = {
@@ -87,9 +90,14 @@ export const VOICES = {
 		bovType: 'flutter', flutF: 22, bov: 1.1, gain: 1.15, base: 0.42 },
 	pikes: { layout: 'i4', seed: 205, turbo: true, als: 0.9, pops: 0.7, rasp: 0.4, lp0: 400, lpRpm: 150, lpLoad: 1050, pulseMax: 0.0035, whistle: 1.3, whoosh: 1.2, whF: 0.9, spool: 0.35,
 		bovType: 'flutter', flutF: 24, bov: 1, gain: 1.15, base: 0.42 },
-	// Yamaha CP3 motorcycle triple: short pipes, a bright, ripping note
-	crosskart: { layout: 'i3', seed: 9, pipes: [ { len: 0.95, fb: - 0.4, damp: 0.55 } ], res: [ [ 140, 1.5, 0.6 ], [ 320, 2, 0.4 ], [ 800, 2.6, 0.2 ], [ 1900, 3, 0.1 ] ],
-		pulseMax: 0.0025, pulseDeg: 40, lp0: 520, lpRpm: 120, lpLoad: 1200, rasp: 0.45, intake: 0.5, intakeF: 800, intakeTone: 0.3, pops: 0.45, gain: 0.95, bangF: 220, mech: 0.035 },
+	// 426 Hemi (1971 'Cuda): 7.0 l cross-plane V8, solid-lifter cam with a long overlap (the lumpy idle that hunts), two Carter
+	// AFB four-barrels (a deep suck and roar when the secondaries open), cast iron manifolds into two long pipes with
+	// turbo mufflers. Low, heavy and loud, a short rev range (6000): bass and burble, no rasp up top; carburettor crackle
+	// on a lift, never the bangs of a turbo car
+	cuda: { bias: 0.2, layout: 'v8chrysler', seed: 426, pipes: TWO( 3.4, 3.62 ), res: [ [ 48, 1.2, 0.95 ], [ 110, 1.7, 0.6 ], [ 260, 2.3, 0.26 ], [ 700, 3, 0.08 ] ],
+		base: 0.4, roughIdle: 0.2, rough: 0.08, lope: 55, pulseDeg: 54, pulseMax: 0.006, floor: 0.24, roar: 0.65, roarF: 620, hiss: 0.22, hissF: 1300,
+		lp0: 240, lpRpm: 120, lpLoad: 700, intake: 0.6, intakeF: 380, intakeQ: 1.1, rasp: 0.1, raspF: 800, overrun: 0.55, pops: 0.22, bangF: 95, crack: 0.6,
+		idleVol: 0.48, gain: 1.12, mech: 0.03, tick: 0.035, tickF: 2600 },
 	fiesta: { layout: 'i4', seed: 2017, turbo: true, als: 0.8, pops: 0.65, rasp: 0.45, lp0: 420, lpRpm: 160, lpLoad: 1100, pulseMax: 0.003, whistle: 1.0, whF: 1.2, spool: 0.15,
 		bovType: 'flutter', flutF: 30, bov: 0.9, gain: 1.15, base: 0.42, idleVol: 0.38 }
 };
