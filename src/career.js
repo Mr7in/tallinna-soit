@@ -51,7 +51,7 @@ const slug = s => s.normalize( 'NFD' ).replace( /[̀-ͯ]/g, '' ).toLowerCase().r
 
 // what an event is, said on the start prompt (Martin: at the start he had no idea what to do)
 const EV_HELP = {
-	sprint: 'Sõida siit finišisse nii kiiresti kui saad. Kollane nool minikaardil näitab finiši suunda.',
+	sprint: 'Sõida siit finišisse nii kiiresti kui saad. Roheline nool minikaardil näitab finiši suunda.',
 	circuit: 'Sõida ringe läbi kõigi väravate. Iga ring on uus katse, parim aeg läheb tabelisse.',
 	gym: 'Sõida koonuste vahelt rada läbi nii kiiresti kui saad. Koonuseid ära maha sõida.',
 	drift: 'Sul on 4 minutit, et alas võimalikult palju driftipunkte koguda. Alast välja minnes katkeb kombo.',
@@ -177,7 +177,7 @@ export class Career {
 		d.views.forEach( ( q, i ) => it.push( { kind: 'view', i, x: q[ 1 ], z: q[ 2 ], name: q[ 0 ] } ) );
 		for ( const s of STATIONS ) it.push( { kind: 'fuel', k: s.k, x: s.x, z: s.z, name: s.chain } );
 		for ( const f of this.food ) it.push( { kind: 'food', k: f.k, x: f.x, z: f.z, name: f.name } );
-		d.tracks.forEach( ( T, i ) => { if ( T.pts && T.pts.length ) it.push( { kind: T.gym ? 'gym' : 'circuit', i, id: T.id, x: T.pts[ 0 ], z: T.pts[ 1 ], name: T.name } ); } );
+		d.tracks.forEach( ( T, i ) => { if ( T.pts && T.pts.length ) { const k = ( T.gates && T.gates[ 0 ] ) || 0; it.push( { kind: T.gym ? 'gym' : 'circuit', i, id: T.id, x: T.pts[ k * 3 ], z: T.pts[ k * 3 + 1 ], name: T.name } ); } } );
 		d.sprints.forEach( ( S, i ) => it.push( { kind: 'sprint', i, id: S.id || 'sprint.' + i, x: S.a[ 0 ], z: S.a[ 1 ], name: S.name } ) );
 		( d.zones || [] ).forEach( ( Z, i ) => it.push( { kind: 'drift', i, id: Z.id, x: Z.start[ 0 ], z: Z.start[ 1 ], name: Z.name } ) );
 		for ( const q of it ) q.d = this.districtOf( q.x, q.z );
@@ -398,7 +398,7 @@ export class Career {
 		if ( r ) return r.type === 'sprint' && r.state !== 'done' ? { x: r.S.b[ 0 ], z: r.S.b[ 1 ], kind: 'sprint' } : null;
 		if ( this.courier ) return { x: this.courier.x, z: this.courier.z, kind: 'courier' };
 		const G = this.goal;
-		if ( G && G.step ) return { x: G.x, z: G.z, kind: 'step' };
+		if ( G && G.step ) return { x: G.x, z: G.z, kind: G.kind || 'view' };
 		return null;
 
 	}
@@ -406,13 +406,14 @@ export class Career {
 	paintGoal( p, kmh ) {
 
 		const G = this.goal, E = this.el, c = this.c, g = c.game;
-		// the yellow pillar: onboarding steps, the courier's customer, an event's start (viewpoints and badges have their own)
-		const pill = G && ( G.step || G.kind === 'courier' || [ 'sprint', 'circuit', 'gym', 'drift', 'fuel', 'food' ].includes( G.kind ) ) && G.kind !== 'view' && G.kind !== 'token';
-		g.goalPillar( pill && ! g.run ? G.x : null, G ? G.z : 0 );
+		// the goal's pillar in its own colour (src/beacons.js): a fuel station yellow, food and the courier's customer orange; an event
+		// start or a viewpoint already has its pillar, which is lit up instead. Badges have their holograms.
+		g.goalPillar( G && ! g.run ? G : null );
 		// a sprint just started: say what to do, once per run
-		if ( g.run && g.run.type === 'sprint' && g.run !== this.hinted ) { this.hinted = g.run; setTimeout( () => { if ( g.run === this.hinted ) g.pop( t( 'SÕIDA FINIŠISSE' ), '', 4, t( 'Kollane nool minikaardil näitab finiši suunda. Väljas teelt jookseb aeg kiiremini.' ) ); }, 3800 ); }
+		if ( g.run && g.run.type === 'sprint' && g.run !== this.hinted ) { this.hinted = g.run; setTimeout( () => { if ( g.run === this.hinted ) g.pop( t( 'SÕIDA FINIŠISSE' ), '', 4, t( 'Roheline nool minikaardil näitab finiši suunda. Väljas teelt jookseb aeg kiiremini.' ) ); }, 3800 ); }
 		E.goal.classList.toggle( 'on', !! G );
-		if ( ! G ) return;
+		E.goal.dataset.k = G ? ( G.kind === 'step' ? 'view' : G.kind ) : '';
+		if ( ! G ) { this.eventOffer( p, kmh ); return; }
 		const d = Math.hypot( G.x - p.x, G.z - p.z );
 		E.gl.textContent = G.step ? t( 'Samm %n / 5' ).replace( '%n', G.step ) : G.kind === 'courier' ? t( 'Tellimus' ) : t( 'Järgmine' );
 		E.gt.textContent = G.label; E.gs.textContent = G.sub || '';
@@ -420,10 +421,26 @@ export class Career {
 		const rel = Math.atan2( G.x - p.x, G.z - p.z ) - c.vehicle.yaw;
 		E.ga.style.transform = `rotate(${( - rel * 180 / Math.PI ).toFixed( 0 )}deg)`;
 		E.goal.classList.toggle( 'near', d < 60 );
-		// at the start of an event: the offer to start it
-		const ev = [ 'sprint', 'circuit', 'gym', 'drift' ].includes( G.kind );
-		if ( ev && d < 50 && kmh < 70 && ! this.offer && ! c.game.run ) this.showOffer( { kind: 'event', q: G, t: 12 }, G.label, t( 'Alusta' ), EV_HELP[ G.kind ] ? t( EV_HELP[ G.kind ] ) : '' );
-		if ( this.offer && this.offer.kind === 'event' && ( d > 70 || this.offer.q.id !== G.id ) ) this.hidePrompt();
+		this.eventOffer( p, kmh );
+
+	}
+
+	// At the start of any event (every start has its pillar, driven or not, the goal or not): the offer to start it.
+	// Drift areas start by stopping inside them (modes.js), so they get no prompt.
+	eventOffer( p, kmh ) {
+
+		const it = this.items || this.build(), g = this.c.game;
+		let q = null, bd = 45;
+		if ( it && ! g.run ) for ( const e of it ) {
+
+			if ( e.kind !== 'sprint' && e.kind !== 'circuit' && e.kind !== 'gym' ) continue;
+			const d = Math.hypot( e.x - p.x, e.z - p.z );
+			if ( d < bd ) { bd = d; q = e; }
+
+		}
+
+		if ( q && kmh < 70 && ! this.offer ) this.showOffer( { kind: 'event', q, t: 12 }, this.labelOf( q ), t( 'Alusta' ), EV_HELP[ q.kind ] ? t( EV_HELP[ q.kind ] ) : '' );
+		if ( this.offer && this.offer.kind === 'event' && ( ! q || q.id !== this.offer.q.id ) ) this.hidePrompt();
 
 	}
 
@@ -486,7 +503,7 @@ export class Career {
 		} else if ( ( this.foodCool[ f.k ] || 0 ) < performance.now() ) { this.foodCool[ f.k ] = performance.now() + 600000; g.pop( t( 'TELLIMUS VÕETUD' ), '', 2, f.name ); }
 
 		// and a delivery to take, if none runs
-		if ( ! this.courier ) this.showOffer( { kind: 'courier', f, t: 10 }, t( 'Kuller: vii tellimus kliendile' ), t( 'Võta tellimus' ), t( 'Vii toit kliendile enne, kui see jahtub. Kollane nool minikaardil näitab suunda, hüpped loksutavad toitu.' ) );
+		if ( ! this.courier ) this.showOffer( { kind: 'courier', f, t: 10 }, t( 'Kuller: vii tellimus kliendile' ), t( 'Võta tellimus' ), t( 'Vii toit kliendile enne, kui see jahtub. Oranž nool minikaardil näitab suunda, hüpped loksutavad toitu.' ) );
 
 	}
 

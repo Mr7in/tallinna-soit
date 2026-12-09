@@ -1351,3 +1351,21 @@
   - scripts/audio/fx.json takes `hp` (Hz) now: the cut keeps only what lies above it (pack.py).
   - Still thin: one flutter take, no trumpet-valve recording. Better clips would be Martin's own (as with the first engines).
 
+
+## Light pillars and the kind colours (9 Dec 2026)
+- Martin: every pillar was yellow or blue and empty, you could not tell a race from a fuel station or a food place. Now one colour
+  per kind of place, the same everywhere (src/kinds.js `KINDS`): circuit purple, gymkhana teal, sprint green (also the daily
+  drive), drift pink, viewpoint and badge blue, fuel yellow, food and courier orange, visited grey (`DONE_COL`; viewpoints used to
+  turn green). Every kind also has its icon (`kindIcon`): colour is never the only cue. `kindCSS()` puts `--k-<kind>` on :root and
+  `[data-k=<kind>]` sets `--k`: discipline tiles, event cards, the detail pane's kind line, leaderboard tabs and rows, the
+  next-goal card (#goal) use it (ui.css, end). These are the only colours outside the design system tokens; add a new kind there.
+- src/beacons.js `Beacons` (game.beacons, built by modes.js setupPoi): a pillar at every viewpoint and every event start (circuits
+  and gymkhana at gate 0, sprints at `a`, drift areas at `start`, laid on the ground when the data has no height), drawn within
+  1.5 km (viewpoints 2.5 km) and not during a run; the career's goal (`setGoal`, from career.js paintGoal) gets its own pillar in
+  its colour only when it is a fuel station, food place or courier customer, otherwise the existing pillar is lit up (`hot`:
+  bigger, label always). `BeaconLabels` (#beacons in #hud): HTML labels projected from the pillars, at most 6, goal first then
+  nearest; far = icon + name, within 170 m = kind, distance, name and what to do (events: "Sõida ringi, alusta: <key>" + your
+  best); they fade out close up and towards their range, step up when they overlap, hide in a run, the menu, the map, pause.
+- Any circuit, gymkhana or sprint start within 45 m offers its start prompt (career.js `eventOffer`), not only the goal's.
+- Maps: event starts and viewpoints as kind-coloured discs with a white mark (map.js `events`; big map names them zoomed in);
+  the goal diamond and the minimap mission arrow take the goal's colour; drift areas are pink.

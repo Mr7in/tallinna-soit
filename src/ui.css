@@ -423,3 +423,37 @@ body.navkeys .opt.focus { box-shadow:none; background:var(--ui-surface-2); }
 .cr-dist .ds-row small { display:block; margin-top:.3rem; color:var(--ui-ink-2); font-size:.9rem; line-height:1.3; }
 .cr-dist .ds-more { display:flex; flex-wrap:wrap; gap:var(--ui-s3) var(--ui-s5); margin-top:var(--ui-s4); padding-top:var(--ui-s3); border-top:1px solid var(--ui-line); }
 .cr-dist .ds-more b { display:block; font-size:1.3rem; font-variant-numeric:tabular-nums; }
+
+/* ---------- light pillar labels (src/beacons.js) and the kind colours (src/kinds.js, Dec 2026) ----------
+   Every kind of place has one colour, the same on the pillar, its label, the maps, the discipline tiles, the event cards and the
+   leaderboards: circuit purple, gymkhana teal, sprint green, drift pink, viewpoint blue, fuel yellow, food / courier orange,
+   visited grey. Elements carry data-k="<kind>" and use var(--k). Colour is never alone: every kind has its icon too. */
+#beacons { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+#beacons .bk { position:absolute; left:0; top:0; display:flex; align-items:center; gap:.5rem; padding:.3rem .7rem .3rem .3rem; background:var(--ui-surface); color:var(--ui-ink); border-radius:var(--ui-r-sm); border:2px solid transparent; white-space:nowrap; will-change:transform,opacity; transition:opacity var(--ui-fast) linear; }
+#beacons .bk::after { content:''; position:absolute; left:50%; bottom:-.95rem; width:2px; height:.9rem; margin-left:-1px; background:var(--k); }
+#beacons .bk.hot { border-color:var(--k); }
+#beacons .ic { flex:none; width:1.9rem; height:1.9rem; border-radius:var(--ui-r-sm); background:var(--k); color:var(--ui-on-focus); display:flex; align-items:center; justify-content:center; }
+#beacons .ic svg { width:1.35rem; height:1.35rem; display:block; }
+#beacons .tx { display:flex; flex-direction:column; min-width:0; }
+#beacons small { display:none; font:600 .86rem/1.15 var(--ui-body); letter-spacing:.08em; color:var(--k); }
+#beacons b { font:600 1.15rem/1.1 var(--ui-display); letter-spacing:.02em; }
+#beacons em { display:none; font:400 .93rem/1.25 var(--ui-body); font-style:normal; color:var(--ui-ink-2); }
+#beacons .bk.full { padding:.45rem .9rem .45rem .45rem; }
+#beacons .bk.full .ic { width:2.7rem; height:2.7rem; }
+#beacons .bk.full .ic svg { width:1.9rem; height:1.9rem; }
+#beacons .bk.full small, #beacons .bk.full em { display:block; }
+#beacons .bk.full b { font-size:1.45rem; }
+#beacons .bk[data-k="done"] .ic { color:var(--ui-surface); }
+/* the menu in the same colours: discipline tiles, event cards, the detail pane, leaderboard rows and tabs */
+.disc[data-k] .ic { color:var(--k); }
+.disc[data-k]::before { content:''; position:absolute; left:0; right:0; top:0; height:.29rem; background:var(--k); border-radius:var(--ui-r-md) var(--ui-r-md) 0 0; }
+#ev-tabs .disc[data-k][aria-selected=true] .ic { color:var(--ui-on-focus); }
+#ev-list .ev[data-k], #lb-list .ev[data-k] { box-shadow:inset .29rem 0 0 var(--k); }
+#ev-list .ev[data-k] .thumb, #lb-list .ev[data-k] .thumb { color:var(--k); }
+#ev-list .ev[data-k][aria-pressed=true] .thumb { color:var(--k); }
+#in-kind[data-k], #lb-kind[data-k] { color:var(--k); }
+#in-kind[data-k]::before, #lb-kind[data-k]::before { content:''; display:inline-block; width:.6rem; height:.6rem; border-radius:50%; background:var(--k); margin-right:.45rem; vertical-align:.05rem; }
+#lb-tabs .tab[data-k]::before { content:''; display:inline-block; width:.55rem; height:.55rem; border-radius:50%; background:var(--k); margin-right:.4rem; vertical-align:.08rem; }
+/* the next-goal card takes its goal's colour */
+#goal[data-k] { border-left-color:var(--k); }
+#goal[data-k] small, #goal[data-k] .dir i { color:var(--k); }

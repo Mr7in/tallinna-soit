@@ -177,9 +177,9 @@ export class TileMap {
 			ctx.beginPath();
 			if ( r < 5 ) ctx.arc( x, y, 5, 0, 7 );
 			else for ( const R of z.rings ) { for ( let i = 0; i < R.length; i += 2 ) { const px = ( R[ i ] - this.E ) * k, py = ( this.N - R[ i + 1 ] ) * k; if ( i ) ctx.lineTo( px, py ); else ctx.moveTo( px, py ); } ctx.closePath(); }
-			ctx.fillStyle = 'rgba(255,150,40,.24)'; ctx.fill( 'evenodd' );
-			ctx.strokeStyle = 'rgba(255,170,70,.95)'; ctx.lineWidth = 2; ctx.setLineDash( [ 7, 5 ] ); ctx.stroke(); ctx.setLineDash( [] );
-			if ( r > 14 ) { ctx.font = '600 12px "Barlow Condensed", sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText( 'DRIFT', x, y + 4 ); ctx.fillStyle = '#ffd9a0'; ctx.fillText( 'DRIFT', x, y + 4 ); }
+			ctx.fillStyle = 'rgba(255,79,154,.2)'; ctx.fill( 'evenodd' );
+			ctx.strokeStyle = 'rgba(255,79,154,.95)'; ctx.lineWidth = 2; ctx.setLineDash( [ 7, 5 ] ); ctx.stroke(); ctx.setLineDash( [] );
+			if ( r > 14 ) { ctx.font = '600 12px "Barlow Condensed", sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText( 'DRIFT', x, y + 4 ); ctx.fillStyle = '#ffc2dc'; ctx.fillText( 'DRIFT', x, y + 4 ); }
 
 		}
 
@@ -241,12 +241,37 @@ export class TileMap {
 
 		}
 
-		// the career's next goal (minimap): a yellow diamond (the HUD arrow shows the way when it is off the map)
+		// event starts and viewpoints in their kind's colour (src/kinds.js), each with its own white mark so colour is not the
+		// only cue: circuit a ring, gymkhana a cone, sprint a flag-arrow, drift a swirl, viewpoint a dot (grey once visited)
+		for ( const q of this.events || [] ) {
+
+			const x = ( q.E - this.E ) * k, y = ( this.N - q.N ) * k;
+			if ( Math.abs( x ) > this.w / 2 + 12 || Math.abs( y ) > this.h / 2 + 12 ) continue;
+			const r = q.r || 7;
+			ctx.fillStyle = q.col; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+			ctx.beginPath(); ctx.arc( x, y, r, 0, 7 ); ctx.fill(); ctx.stroke();
+			ctx.fillStyle = ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6; ctx.beginPath();
+			const u = r * 0.5;
+			switch ( q.kind ) {
+
+				case 'circuit': ctx.arc( x, y, u, 0, 7 ); ctx.stroke(); break;
+				case 'gym': ctx.moveTo( x, y - u ); ctx.lineTo( x + u * 0.8, y + u * 0.8 ); ctx.lineTo( x - u * 0.8, y + u * 0.8 ); ctx.closePath(); ctx.fill(); break;
+				case 'sprint': ctx.moveTo( x - u * 0.7, y - u ); ctx.lineTo( x + u, y ); ctx.lineTo( x - u * 0.7, y + u ); ctx.closePath(); ctx.fill(); break;
+				case 'drift': ctx.arc( x, y, u, 0.4, 4.6 ); ctx.stroke(); break;
+				default: ctx.arc( x, y, u * 0.55, 0, 7 ); ctx.fill();
+
+			}
+
+			if ( q.label && this.mpp < 6 ) { ctx.font = '600 13px "Barlow Condensed", sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText( q.label, x, y - r - 5 ); ctx.fillStyle = '#fff'; ctx.fillText( q.label, x, y - r - 5 ); }
+
+		}
+
+		// the career's next goal (minimap): a diamond in the goal's colour (the HUD arrow shows the way when it is off the map)
 		if ( this.goal ) {
 
 			const x = ( this.goal.E - this.E ) * k, y = ( this.N - this.goal.N ) * k;
 			ctx.save(); ctx.translate( x, y ); ctx.rotate( Math.PI / 4 );
-			ctx.fillStyle = '#ffd400'; ctx.strokeStyle = '#111'; ctx.lineWidth = 2.5;
+			ctx.fillStyle = this.goal.col || '#ffd400'; ctx.strokeStyle = '#111'; ctx.lineWidth = 2.5;
 			ctx.fillRect( - 6, - 6, 12, 12 ); ctx.strokeRect( - 6, - 6, 12, 12 );
 			ctx.restore();
 

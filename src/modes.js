@@ -5,6 +5,7 @@ import { DriftScore } from './driftscore.js';
 import { makeLogoToken, logoTime } from './logo.js';
 import { STATIONS, CHAIN_TOTAL, stationAt, nearestStation } from './fuel-stations.js';
 import { inZone } from './poi.js';
+import { Beacons } from './beacons.js';
 
 // The drift challenge (Martin, 6 Dec 2026): stop inside a drift area (or start it from the menu), 3-2-1, then four minutes to
 // score as much as you can inside the area. Only combos banked inside count; leaving the area loses the running combo and
@@ -106,7 +107,7 @@ export class Game {
 		const arrowGeo = new THREE.ShapeGeometry( sh );
 		this.mats.arrow = new THREE.MeshBasicMaterial( { color: AMBER, transparent: true, opacity: 0.92, depthWrite: false, fog: false, side: THREE.DoubleSide } );
 		this.arrows = [ 0, 1, 2 ].map( () => { const m = new THREE.Mesh( arrowGeo, this.mats.arrow ); m.userData.sh = 1; m.renderOrder = 9; m.visible = false; this.group.add( m ); return m; } );
-		this.views = []; // the pillars of the viewpoints, built by setupPoi()
+		this.beacons = null; // the light pillars (src/beacons.js), built by setupPoi()
 
 
 	}
@@ -119,78 +120,19 @@ export class Game {
 
 	}
 
-	// the 19 viewpoints: a tall blue pillar of light you can see from kilometres away, a disc on the road to stop on.
-	// A viewpoint you have been to turns green. Built once when the game data is in (after applyPoi).
+	// The light pillars (src/beacons.js): every viewpoint, every event start and the career's goal, each kind in its own colour
+	// (src/kinds.js) with a label. Built once when the game data is in (after applyPoi).
 	setupPoi() {
 
-		if ( ! this.vm ) {
-
-			const mat = col => new THREE.ShaderMaterial( {
-				uniforms: { uColor: { value: new THREE.Color( col ) }, uTime: { value: 0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
-				vertexShader: `varying float vH; varying vec3 vN; varying vec3 vV; void main() { vH = position.y / 320.0; vec4 mv = modelViewMatrix * vec4( position, 1.0 ); vN = normalize( normalMatrix * normal ); vV = normalize( - mv.xyz ); gl_Position = projectionMatrix * mv; }`,
-				fragmentShader: `uniform vec3 uColor; uniform float uTime; varying float vH; varying vec3 vN; varying vec3 vV;
-					void main() { float f = pow( 1.0 - abs( dot( normalize( vN ), normalize( vV ) ) ), 1.3 ); float a = pow( 1.0 - vH, 1.5 ) * 0.5 + 0.08; a *= 0.88 + 0.12 * sin( vH * 90.0 - uTime * 2.2 ); gl_FragColor = vec4( uColor + vec3( 0.25 ) * f, clamp( a * ( 0.55 + 0.9 * f ), 0.0, 0.9 ) );
- #include <tonemapping_fragment>
- #include <colorspace_fragment>
-}`,
-			} );
-			const flat = col => new THREE.MeshBasicMaterial( { color: col, transparent: true, opacity: 0.35, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 2 } );
-			const edge = col => new THREE.MeshBasicMaterial( { color: col, transparent: true, opacity: 0.95, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 2 } );
-			this.vm = { blue: { beam: mat( 0x2c9bff ), disc: flat( 0x2c9bff ), ring: edge( 0xcfeaff ) }, green: { beam: mat( 0x34d36b ), disc: flat( 0x34d36b ), ring: edge( 0xd6ffe2 ) },
-				yellow: { beam: mat( 0xffc400 ), disc: flat( 0xffd400 ), ring: edge( 0xfff3b0 ) } }; // the career's goal (career.js)
-			this.vGeo = { beam: new THREE.CylinderGeometry( 4.6, 4.6, 320, 28, 1, true ).translate( 0, 160, 0 ), disc: new THREE.CircleGeometry( 6.6, 40 ).rotateX( - Math.PI / 2 ), ring: new THREE.RingGeometry( 6.3, 6.9, 48 ).rotateX( - Math.PI / 2 ) };
-
-		}
-
-		for ( const v of this.views ) this.group.remove( v.g );
-		this.views = ( this.data ? this.data.views : [] ).map( w => {
-
-			const g = new THREE.Group(), beam = new THREE.Mesh( this.vGeo.beam ), disc = new THREE.Mesh( this.vGeo.disc ), ring = new THREE.Mesh( this.vGeo.ring );
-			g.position.set( w[ 1 ], w[ 3 ], w[ 2 ] ); disc.position.y = 0.2; ring.position.y = 0.22;
-			g.add( beam, disc, ring ); g.traverse( m => { m.userData.sh = 1; m.renderOrder = 9; m.frustumCulled = false; } );
-			this.group.add( g );
-			return { g, beam, disc, ring };
-
-		} );
-		this.paintViews();
+		if ( ! this.beacons ) this.beacons = new Beacons( this );
+		this.beacons.build();
 
 	}
 
-	// The career's goal (career.js): a yellow pillar of light where the next thing to do is (an onboarding step, an event's
-	// start, a courier's customer). null hides it. One pillar, moved; built on first use from the viewpoints' pieces.
-	goalPillar( x, z ) {
+	// The career's goal (career.js): G = { kind, x, z, label, sub, step, name } or null
+	goalPillar( G ) { if ( this.beacons ) this.beacons.setGoal( G ); }
 
-		if ( ! this.vGeo ) return;
-		if ( ! this.goalG ) {
-
-			const g = new THREE.Group(), m = this.vm.yellow;
-			const disc = new THREE.Mesh( this.vGeo.disc, m.disc ), ring = new THREE.Mesh( this.vGeo.ring, m.ring );
-			disc.position.y = 0.2; ring.position.y = 0.22;
-			g.add( new THREE.Mesh( this.vGeo.beam, m.beam ), disc, ring );
-			g.traverse( o => { o.userData.sh = 1; o.renderOrder = 9; o.frustumCulled = false; } );
-			g.scale.set( 0.8, 1, 0.8 );
-			this.group.add( g ); this.goalG = g;
-
-		}
-
-		const G = this.goalG;
-		if ( x === null || x === undefined ) { G.visible = false; return; }
-		if ( ! G.visible || Math.abs( G.position.x - x ) > 0.5 || Math.abs( G.position.z - z ) > 0.5 || ( this.t - ( G.userData.t || 0 ) ) > 2 ) {
-
-			G.userData.t = this.t;
-			G.position.set( x, this.world.ground( x, z, this.world.height( x, z ) + 30 ), z );
-
-		}
-
-		G.visible = true;
-
-	}
-
-	paintViews() {
-
-		this.views.forEach( ( v, i ) => { const m = this.vm[ this.found.views.has( i ) ? 'green' : 'blue' ]; v.beam.material = m.beam; v.disc.material = m.disc; v.ring.material = m.ring; } );
-
-	}
+	paintViews() { if ( this.beacons ) this.beacons.paintViews(); }
 
 	// what a signed-in player has found on the server joins what this device has found (both lists only ever grow)
 	mergeFound( views, tokens, fuel ) {
@@ -537,9 +479,8 @@ export class Game {
 		// spin the tokens, pulse the gates
 		logoTime( this.t );
 		for ( const m of this.near.tokens.values() ) { const h = m.userData.holo; h.rotation.y += dt * 1.5; h.position.y = 2.2 + Math.sin( this.t * 1.6 + m.userData.ph ) * 0.12; }
-		if ( this.vm ) { this.vm.blue.beam.uniforms.uTime.value = this.vm.green.beam.uniforms.uTime.value = this.vm.yellow.beam.uniforms.uTime.value = this.t; }
-		// a viewpoint's pillar is drawn only within 2.5 km: all 15 of them cost 45 draw calls a frame wherever the car was
-		{ const p = this.vehicle.pos; for ( const v of this.views ) v.g.visible = Math.hypot( v.g.position.x - p.x, v.g.position.z - p.z ) < 2500; }
+		// pillars are drawn only near the car (a viewpoint within 2.5 km, an event start within 1.5 km): 3 draw calls each
+		if ( this.beacons ) this.beacons.update();
 		this.mats.gate.opacity = 0.7 + 0.25 * Math.sin( this.t * 6 );
 		this.panelT = ( this.panelT || 0 ) - dt;
 		if ( this.panelT <= 0 ) { this.panel(); this.panelT = 0.1; }

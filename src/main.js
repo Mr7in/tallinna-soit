@@ -47,6 +47,8 @@ import { Pacer, GpuTimer } from './pacing.js';
 import { slot as idleSlot, starved } from './idle.js';
 import { CarShadow } from './carshadow.js';
 import { Career, STARTERS } from './career.js';
+import { kindCSS, kindCol } from './kinds.js';
+import { BeaconLabels } from './beacons.js';
 
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
@@ -1423,9 +1425,22 @@ async function leadersNow() {
 // the detail pane: map and route, a few numbers, what the thing is, and its leaderboard
 function openIntro( o ) { showDetail( o ); }
 const setInTab = initTabs( $( 'in-tabs' ), { info: $( 'in-text' ), lb: $( 'in-lb' ) } );
+// the kind (colour, src/kinds.js) of a leaderboard id: circuits, gymkhana, sprints and the daily drive, drift areas
+function boardKind( id ) {
+
+	if ( ! id || ! game.data ) return null;
+	if ( id.startsWith( 'sprint.' ) || id.startsWith( 'daily.' ) ) return 'sprint';
+	if ( id === 'drift' || id.startsWith( 'zone.' ) ) return 'drift';
+	if ( /^(jump|st)\.|^speed$/.test( id ) ) return null;
+	const T = game.data.tracks.find( x => x.id === id.replace( /\.r$/, '' ) );
+	return T ? ( T.gym ? 'gym' : 'circuit' ) : null;
+
+}
+
 function showDetail( o ) {
 
 	intro = o;
+	{ const k = o.k || boardKind( o.board ); if ( k ) $( 'in-kind' ).dataset.k = k; else delete $( 'in-kind' ).dataset.k; }
 	$( 'in-kind' ).textContent = o.kind; $( 'in-title' ).textContent = o.title; $( 'in-text' ).textContent = o.text;
 	$( 'in-stats' ).innerHTML = '';
 	for ( const [ v, l ] of o.stats || [] ) { const d = document.createElement( 'div' ); d.innerHTML = '<b></b><small></small>'; d.children[ 0 ].textContent = v; d.children[ 1 ].textContent = l; $( 'in-stats' ).append( d ); }
@@ -1542,7 +1557,7 @@ function evCatalog() {
 	// the drift areas: a four-minute session each, started here or by stopping inside the area in free roam
 	const fmtP = n => n ? Math.round( n ).toLocaleString( 'et-EE' ) : '-';
 	const areaTxt = a => a > 99000 ? ( a / 1e6 ).toFixed( 2 ).replace( '.', ',' ) + ' km²' : Math.round( a / 100 ) * 100 + ' m²';
-	d.zones.forEach( ( z, i ) => row( z.name, fmtP( game.dzBest[ z.id ] ), `${Math.round( DRIFT_SECS / 60 )} min · ${areaTxt( z.area )}`, () => openIntro( { kind: t( 'Driftiväljak' ), title: z.name, board: 'zone.dz.' + z.id, text: t( 'Neli minutit, et koguda võimalikult palju driftipunkte. Sõida oranžile alale ja peata auto (või vajuta siin Alusta), siis 3, 2, 1 ja kell käib. Punkte annab ainult ala sees lõpetatud kombo: nurk korda kiirus, kordaja kasvab hea drifti ja stiiliga (kiire sisenemine, üleminek, suur nurk, kiire drift, saba lähedal autodele või seinale). Alast välja sõites kaob pooleli kombo ja kui oled väljas üle 20 sekundi, sessioon lõpeb. Puudutus poolitab kordaja, kokkupõrge või spinn kaotab kombo.' ),
+	d.zones.forEach( ( z, i ) => row( z.name, fmtP( game.dzBest[ z.id ] ), `${Math.round( DRIFT_SECS / 60 )} min · ${areaTxt( z.area )}`, () => openIntro( { kind: t( 'Driftiväljak' ), title: z.name, board: 'zone.dz.' + z.id, text: t( 'Neli minutit, et koguda võimalikult palju driftipunkte. Sõida roosale alale ja peata auto (või vajuta siin Alusta), siis 3, 2, 1 ja kell käib. Punkte annab ainult ala sees lõpetatud kombo: nurk korda kiirus, kordaja kasvab hea drifti ja stiiliga (kiire sisenemine, üleminek, suur nurk, kiire drift, saba lähedal autodele või seinale). Alast välja sõites kaob pooleli kombo ja kui oled väljas üle 20 sekundi, sessioon lõpeb. Puudutus poolitab kordaja, kokkupõrge või spinn kaotab kombo.' ),
 		stats: [ [ fmtP( game.dzBest[ z.id ] ), t( 'rekord' ) ], [ Math.round( DRIFT_SECS / 60 ) + ' min', t( 'aega' ) ], [ areaTxt( z.area ), t( 'ala' ) ] ], marks: [ mk( z.start[ 0 ], z.start[ 1 ], '#ff9a2e', t( 'START' ), 7, true ) ], zones: true, focus: [ z.c[ 0 ], z.c[ 1 ], z.r * 1.25 + 40 ], go: () => { game.stop(); startGame(); game.startDrift( i ); } } ) ) );
 	head();
 	{
@@ -1568,19 +1583,19 @@ function evCatalog() {
 	row( t( 'Vaatekohad' ), `${P.views}/${P.viewsAll}`, '', () => {
 
 		const i = Math.max( 0, d.views.findIndex( ( _, k ) => ! game.found.views.has( k ) ) ), v = d.views[ i ];
-		openIntro( { kind: t( 'Avastused' ), title: t( 'Vaatekohad' ), text: t( 'Sinised valgussambad on vaatekohad: 19 paika üle linna ja selle ümbruse, sambad paistavad kaugele. Sõida ketta sisse ja jää keskele seisma, siis tõuseb kaamera droonina õhku ja näitab vaadet. Koht, kus oled käinud, läheb roheliseks. Kaardil on leitud kohad rohelised ja leidmata sinised.' ),
-			stats: [ [ `${P.views}/${P.viewsAll}`, t( 'leitud' ) ] ], marks: d.views.map( ( q, k ) => mk( q[ 1 ], q[ 2 ], game.found.views.has( k ) ? '#3ecf6a' : '#6fd6ff', ( k + 1 ) + '. ' + q[ 0 ], k === i ? 10 : 7, k === i ) ), go: () => { game.stop(); startGame(); game.goTo( v[ 1 ], v[ 2 ] ); } } );
+		openIntro( { k: 'view', kind: t( 'Avastused' ), title: t( 'Vaatekohad' ), text: t( 'Sinised valgussambad on vaatekohad: 19 paika üle linna ja selle ümbruse, sambad paistavad kaugele. Sõida ketta sisse ja jää keskele seisma, siis tõuseb kaamera droonina õhku ja näitab vaadet. Koht, kus oled käinud, läheb halliks. Kaardil on leitud kohad hallid ja leidmata sinised.' ),
+			stats: [ [ `${P.views}/${P.viewsAll}`, t( 'leitud' ) ] ], marks: d.views.map( ( q, k ) => mk( q[ 1 ], q[ 2 ], kindCol( 'view', game.found.views.has( k ) ), ( k + 1 ) + '. ' + q[ 0 ], k === i ? 10 : 7, k === i ) ), go: () => { game.stop(); startGame(); game.goTo( v[ 1 ], v[ 2 ] ); } } );
 
 	} );
 	row( t( 'Tanklad' ), `${P.fuel}/${P.fuelAll}`, Object.keys( CHAIN_TOTAL ).filter( c => CHAIN_TOTAL[ c ] > 1 ).map( c => `${c} ${STATIONS.filter( q => q.chain === c && game.found.fuel.has( q.k ) ).length}/${CHAIN_TOTAL[ c ]}` ).slice( 0, 4 ).join( ' · ' ), () => {
 
 		const near = STATIONS.filter( q => ! game.found.fuel.has( q.k ) ).sort( ( a, b ) => Math.hypot( a.x - vehicle.pos.x, a.z - vehicle.pos.z ) - Math.hypot( b.x - vehicle.pos.x, b.z - vehicle.pos.z ) )[ 0 ] || STATIONS[ 0 ];
-		openIntro( { kind: t( 'Avastused' ), title: t( 'Tanklad' ), text: t( 'Linnas ja selle ümber on ligi sada tanklat. Vabasõidus kulub kütust: täis paak kestab umbes 35 kilomeetrit, võidusõidus kütust ei kulu. Kui paak saab tühjaks, roomab auto varuga 30 km/h, kuni tangid. Sõida varikatuse alla tankuri kõrvale ja jää hetkeks seisma: paak saab täis. Uus tankla läheb kogusse ja annab XP-d, terve keti kõik tanklad annavad lisaboonuse. Iga tankimine teeb viieks minutiks kogu teenitava XP veerandi võrra suuremaks. Kaardil on käimata tanklad kollased ja käidud hallid.' ),
+		openIntro( { k: 'fuel', kind: t( 'Avastused' ), title: t( 'Tanklad' ), text: t( 'Linnas ja selle ümber on ligi sada tanklat. Vabasõidus kulub kütust: täis paak kestab umbes 35 kilomeetrit, võidusõidus kütust ei kulu. Kui paak saab tühjaks, roomab auto varuga 30 km/h, kuni tangid. Sõida varikatuse alla tankuri kõrvale ja jää hetkeks seisma: paak saab täis. Uus tankla läheb kogusse ja annab XP-d, terve keti kõik tanklad annavad lisaboonuse. Iga tankimine teeb viieks minutiks kogu teenitava XP veerandi võrra suuremaks. Kaardil on käimata tanklad kollased ja käidud hallid.' ),
 			stats: [ [ `${P.fuel}/${P.fuelAll}`, t( 'leitud' ) ], [ '+25 %', t( 'XP 5 minutiks' ) ] ],
 			marks: STATIONS.map( q => mk( q.x, q.z, game.found.fuel.has( q.k ) ? '#8a8f98' : '#ffb400', q === near ? t( 'START' ) : '', q === near ? 9 : 5, q === near ) ), go: () => { game.stop(); startGame(); game.goTo( near.x, near.z ); } } );
 
 	} );
-	row( t( 'Tallinna märgid' ), `${P.tokens}/${P.tokensAll}`, '', () => openIntro( { kind: t( 'Avastused' ), title: t( 'Tallinna märgid' ), text: t( 'Üle kogu mängualal hõljub 100 Tallinna logo kujulist sinivalget hologrammi, peamiselt suurtel teedel. Märk ilmub minikaardile, kui oled sellest umbes 300 meetri kaugusel, ja suurel kaardil näed linnaosade kaupa, mitu on veel leidmata. Sõida märgist läbi, et see kokku korjata. 25 märki avab Toyota Celica GT-Four WRC, 50 Nissan Skyline GT-R R34, 75 Toyota GR Yaris Rally1 ja kõik 100 Ferrari F40 LB-Works.' ),
+	row( t( 'Tallinna märgid' ), `${P.tokens}/${P.tokensAll}`, '', () => openIntro( { k: 'token', kind: t( 'Avastused' ), title: t( 'Tallinna märgid' ), text: t( 'Üle kogu mängualal hõljub 100 Tallinna logo kujulist sinivalget hologrammi, peamiselt suurtel teedel. Märk ilmub minikaardile, kui oled sellest umbes 300 meetri kaugusel, ja suurel kaardil näed linnaosade kaupa, mitu on veel leidmata. Sõida märgist läbi, et see kokku korjata. 25 märki avab Toyota Celica GT-Four WRC, 50 Nissan Skyline GT-R R34, 75 Toyota GR Yaris Rally1 ja kõik 100 Ferrari F40 LB-Works.' ),
 		stats: [ [ `${P.tokens}/${P.tokensAll}`, t( 'leitud' ) ] ], marks: [ mk( vehicle.pos.x, vehicle.pos.z, '#ffb400', t( 'START' ), 8 ) ], go: () => { game.stop(); startGame(); } } ) );
 
 	return cats;
@@ -1608,6 +1623,8 @@ function evItems( cat ) {
 
 // The disciplines: picture tiles across the top of Sõida (free roam first, it starts at once), each with how far you are in it.
 const DISC_ICON = { free: SVG( '<circle cx="24" cy="24" r="17"/><circle cx="24" cy="24" r="4.5"/><path d="M24 28.5V41M19.8 22.5 8.5 19M28.2 22.5 39.5 19"/>' ), gym: SVG( '<path d="M19 9h10l8 27H11zM15.5 21h17M13 30h22M6 40h36"/>' ) };
+// the colour of each discipline (src/kinds.js); jumps have no pillar and keep the plain look
+const DISC_KIND = { circuit: 'circuit', gym: 'gym', sprint: 'sprint', drift: 'drift', find: 'view' };
 function buildEvTabs() {
 
 	const tabs = $( 'ev-tabs' ), d = game.data, P = game.progress();
@@ -1626,6 +1643,7 @@ function buildEvTabs() {
 
 		const b = tile( { circuit: GICON.circuit, sprint: GICON.sprint, drift: ICON.zone, gym: DISC_ICON.gym, jump: ICON.jump, find: ICON.view }[ id ], t( name ), sub[ id ] );
 		b.classList.add( 'tab' ); b.setAttribute( 'role', 'tab' ); b.dataset.t = id;
+		if ( DISC_KIND[ id ] ) b.dataset.k = DISC_KIND[ id ];
 		b.setAttribute( 'aria-selected', id === evCat );
 		b.onclick = () => { evCat = id; store.set( 'evcat', id ); for ( const x of tabs.children ) if ( x.dataset.t ) x.setAttribute( 'aria-selected', x === b ); renderEvList( false ); };
 
@@ -1641,6 +1659,16 @@ function buildModeList( focusSel ) {
 
 }
 
+// the kind (colour) of an event card: its discipline; under Avastused each row its own (cameras, viewpoints, fuel, badges)
+function evKindOf( it ) {
+
+	const [ cat, i ] = it.key.split( ':' );
+	if ( cat === 'circuit' ) { const T = game.data.tracks[ + i ]; return T && T.gym ? 'gym' : 'circuit'; }
+	if ( cat === 'find' ) return [ null, 'view', 'fuel', 'token' ][ + i ] || null;
+	return DISC_KIND[ cat ] || null;
+
+}
+
 function renderEvList( focusSel ) {
 
 	const el = $( 'ev-list' ), items = evItems( evCat );
@@ -1651,6 +1679,7 @@ function renderEvList( focusSel ) {
 		if ( it.head ) { const h = document.createElement( 'div' ); h.className = 'mhead'; h.textContent = it.head; el.append( h ); continue; }
 		const b = document.createElement( 'button' );
 		b.className = 'ev nav'; b.dataset.key = it.key; b.dataset.board = it.board || '';
+		{ const k = evKindOf( it ); if ( k ) b.dataset.k = k; }
 		b.innerHTML = `<span class="thumb">${it.thumb}</span><b></b><em></em><small></small>`;
 		b.children[ 1 ].textContent = it.title; b.children[ 2 ].textContent = it.right; b.children[ 3 ].textContent = it.sub;
 		b.onclick = () => { openDetail(); selectEvent( b, it ); focusOn( $( 'in-go' ) ); };
@@ -1930,6 +1959,7 @@ function lbStart( title, sub, kind ) {
 	lbSub = sub;
 	$( 'lb-h' ).textContent = title;
 	$( 'lb-kind' ).textContent = kind || t( 'Edetabel' );
+	{ const k = sub && sub.board ? boardKind( sub.board ) : null; if ( k ) $( 'lb-kind' ).dataset.k = k; else delete $( 'lb-kind' ).dataset.k; }
 	lbEl().innerHTML = '';
 	$( 'lb-detail' ).querySelector( '.dbody' ).scrollTop = 0;
 	return ++ lbGen;
@@ -1953,6 +1983,7 @@ function buildLbTabs() {
 
 		const b = document.createElement( 'button' );
 		b.className = 'tab nav'; b.setAttribute( 'role', 'tab' ); b.dataset.t = id; b.textContent = name;
+		{ const g = allBoards()[ + id ], k = g && g[ 1 ].length ? boardKind( g[ 1 ][ 0 ] ) : null; if ( id !== 'overall' && k ) b.dataset.k = k; }
 		b.setAttribute( 'aria-selected', id === lbGroup );
 		b.onclick = () => { lbGroup = id; store.set( 'lbgroup', id ); for ( const x of tabs.children ) x.setAttribute( 'aria-selected', x === b ); renderBoardList( false, true ); };
 		tabs.append( b );
@@ -1982,6 +2013,7 @@ async function renderBoardList( focusSel, autoOpen ) {
 
 		const b = document.createElement( 'button' );
 		b.className = 'ev nav' + ( mine ? ' mine' : '' ); b.dataset.key = key;
+		{ const k = boardKind( key ); if ( k ) b.dataset.k = k; }
 		b.innerHTML = `<span class="thumb">${thumb}</span><b></b><em></em><small></small>`;
 		b.children[ 1 ].textContent = title; b.children[ 2 ].textContent = right; b.children[ 3 ].textContent = sub;
 		b.onclick = () => { open( false ); focusOn( $( 'lb-detail' ).querySelector( '.nav:not(.dback)' ) || b ); };
@@ -3800,6 +3832,8 @@ hub = initHub( { $, game, xp, account, store, specOf, tokensFound, tokensAll, pa
 	career: () => career, startDaily: () => { if ( ! career.dailyOf() || career.dailyOf().left <= 0 ) return; startGame(); career.startDaily(); } } );
 
 // ---------- the career (src/career.js): districts, the next goal, onboarding, food, courier, street records, daily drive ----------
+kindCSS();
+const beaconLabels = new BeaconLabels( $( 'hud' ) || document.body );
 const career = new Career( { store, game, xp, account, vehicle, worldToEN, toLest, $, track, toast, isTouch, padSeen: () => padSeen, carOpen, specOf,
 	selectCar: id => selectCar( id ), carId: () => S.car, fmtTime, hudSlot: () => hudSlot(),
 	openAccount: () => { if ( ! paused && started && ! inMenu ) setPaused( true ); showView( 'settings', { tab: 'acct', push: true } ); },
@@ -4064,6 +4098,24 @@ function districtBadges() {
 const miniCar = $( 'minicar' );
 let miniE = 0, miniN = 0, miniGen = - 1, miniDrawT = 0, miniFW = 0;
 let miniN_el = null, miniG_el = null, miniGoalKey = '';
+// event starts and viewpoints for the maps, in their kind's colours (src/kinds.js); the big map names them when zoomed in
+const KIND_OF = { step: 'view', courier: 'courier' };
+function mapEvents( x, z, R, named = false ) {
+
+	const B = game.beacons, out = [];
+	if ( ! B ) return out;
+	for ( const e of [ ...B.views, ...B.events ] ) {
+
+		if ( Math.abs( e.x - x ) > R || Math.abs( e.z - z ) > R ) continue;
+		const p = worldToEN( e.x, e.z ), done = e.kind === 'view' && e.done;
+		out.push( { E: p.E, N: p.N, kind: e.kind, col: kindCol( e.kind, done ), r: e.kind === 'view' ? 6 : 7, label: named ? e.name : null } );
+
+	}
+
+	return out;
+
+}
+
 function renderMinimap( dt ) {
 
 	const { E, N } = worldToEN( vehicle.pos.x, vehicle.pos.z );
@@ -4081,7 +4133,8 @@ function renderMinimap( dt ) {
 		mini.tokens = nearBadges( E, N, 300 );
 		mini.fuel = fuelMarks( E, N, 420 );
 		mini.food = career.food.filter( f => Math.abs( f.x - vehicle.pos.x ) < 420 && Math.abs( f.z - vehicle.pos.z ) < 420 ).map( f => { const p = worldToEN( f.x, f.z ); return { E: p.E, N: p.N, done: career.found.food.has( f.k ) }; } );
-		const G = career.goal; mini.goal = G ? worldToEN( G.x, G.z ) : null;
+		const G = career.goal; mini.goal = G ? { ...worldToEN( G.x, G.z ), col: kindCol( KIND_OF[ G.kind ] || G.kind ) } : null;
+		mini.events = mapEvents( vehicle.pos.x, vehicle.pos.z, 650 );
 		mini.draw();
 		miniDrawT = 0.25;
 
@@ -4099,6 +4152,7 @@ function renderMinimap( dt ) {
 	if ( ! miniG_el ) { miniG_el = document.createElement( 'div' ); miniG_el.id = 'mm-goal'; miniG_el.innerHTML = '<svg viewBox="0 0 34 34"><path d="M17 2 L30.5 16 L21.5 16 L21.5 31 L12.5 31 L12.5 16 L3.5 16 Z" fill="#ffd400" stroke="#111" stroke-width="2.5" stroke-linejoin="round"/></svg><em></em>'; $( 'mapframe' ).appendChild( miniG_el ); }
 	const MT = started && ! inMenu ? career.missionTarget() : null;
 	miniG_el.classList.toggle( 'on', !! MT );
+	if ( MT && miniG_el.dataset.k !== MT.kind ) { miniG_el.dataset.k = MT.kind; const c = kindCol( KIND_OF[ MT.kind ] || MT.kind ); miniG_el.querySelector( 'path' ).setAttribute( 'fill', c ); miniG_el.lastChild.style.color = c; }
 	if ( MT ) {
 
 		const T = worldToEN( MT.x, MT.z ), a = - h, dx = ( T.E - E ) / mini.mpp, dy = ( N - T.N ) / mini.mpp;
@@ -4128,6 +4182,7 @@ function openMap() {
 	big.districts = career.districts();
 	big.food = career.food.map( f => { const p = worldToEN( f.x, f.z ); return { E: p.E, N: p.N, done: career.found.food.has( f.k ) }; } );
 	big.fuel = fuelMarks( E, N, 1e9 );
+	big.events = mapEvents( 0, 0, 1e9, true );
 	clearTimeout( mapNoteT ); delete $( 'bm-tip' ).dataset.was; $( 'bm-tip' ).classList.remove( 'warn' );
 	$( 'bigmap' ).querySelector( '.title small' ).textContent = t( isTouch ? 'Puuduta kohta, kuhu tahad sõita' : 'Kliki kohta, kuhu tahad sõita' );
 	$( 'bm-tip' ).innerHTML = t( isTouch ? 'Lohista · näpista suumiks · <b>puuduta kohta</b> = teleport' : padSeen ? 'Kang liigutab · RT/LT suumib · <b>A</b> = teleport · <b>B</b> sulgeb' : 'Lohista · rullik suumib · <b>kliki</b> = teleport · <b>M</b> sulgeb' );
@@ -5055,6 +5110,8 @@ function frame( now ) {
 	if ( ! ( spawning && booted && ( ++ travelFrame % 8 ) ) ) present( scene, camera );
 	stage( 'hud' );
 	if ( ! spawning && ! inMenu ) { renderMinimap( dt ); updateStreet( dt ); }
+	// the words on the light pillars (src/beacons.js): what each one is and what to do there
+	if ( ! spawning && ! inMenu && ! mapOpen && ! paused && started && game.beacons ) beaconLabels.frame( camera, game.beacons.labelItems(), career.keyName(), dt ); else beaconLabels.hide();
 	updateBadges( dt );
 	if ( ! inMenu || menuView === 'settings' ) drawTacho(); // settings: the rev counter shows as a live preview
 
