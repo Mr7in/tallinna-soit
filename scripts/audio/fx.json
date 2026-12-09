@@ -526,27 +526,6 @@
   "fade": 0.3,
   "gain": 0.9
  },
- "skid0": {
-  "src": "freesound:76804",
-  "t0": 7.8,
-  "t1": 9.3,
-  "loop": true,
-  "gain": 0.85
- },
- "skid1": {
-  "src": "freesound:71739",
-  "t0": 11.0,
-  "t1": 13.5,
-  "loop": true,
-  "gain": 0.85
- },
- "skid2": {
-  "src": "freesound:850041",
-  "t0": 1.0,
-  "t1": 4.0,
-  "loop": true,
-  "gain": 0.85
- },
  "spray": {
   "src": "freesound:381698",
   "t0": 5.0,
@@ -601,5 +580,264 @@
   "loop": true,
   "gain": 0.8,
   "sprite": "amb"
+ },
+ "tsq0": {
+  "src": "freesound:71739",
+  "t0": 3.0,
+  "t1": 5.0,
+  "loop": true,
+  "gain": 0.85
+ },
+ "tsq1": {
+  "src": "freesound:71739",
+  "t0": 6.4,
+  "t1": 8.4,
+  "loop": true,
+  "gain": 0.85
+ },
+ "tsq2": {
+  "src": "freesound:71739",
+  "t0": 10.9,
+  "t1": 12.9,
+  "loop": true,
+  "gain": 0.85
+ },
+ "tsq3": {
+  "src": "freesound:850041",
+  "t0": 1.0,
+  "t1": 3.0,
+  "loop": true,
+  "gain": 0.85
+ },
+ "tsq4": {
+  "src": "freesound:850041",
+  "t0": 9.4,
+  "t1": 11.4,
+  "loop": true,
+  "gain": 0.85
+ },
+ "tsq5": {
+  "src": "freesound:850041",
+  "t0": 28.3,
+  "t1": 30.3,
+  "loop": true,
+  "gain": 0.85
+ },
+ "tsq6": {
+  "src": "freesound:76804",
+  "t0": 7.7,
+  "t1": 9.5,
+  "loop": true,
+  "gain": 0.85
+ },
+ "tsq7": {
+  "src": "freesound:76806",
+  "t0": 7.4,
+  "t1": 9.1,
+  "loop": true,
+  "gain": 0.85
+ },
+ "tsq8": {
+  "src": "freesound:71740",
+  "t0": 3.3,
+  "t1": 5.5,
+  "loop": true,
+  "gain": 0.85
+ },
+ "tsq9": {
+  "src": "freesound:614627",
+  "t0": 27.3,
+  "t1": 29.0,
+  "loop": true,
+  "gain": 0.85
+ },
+ "tsq10": {
+  "src": "freesound:178889",
+  "t0": 0.15,
+  "t1": 1.9,
+  "loop": true,
+  "gain": 0.85
+ },
+ "tsq11": {
+  "src": "freesound:614627",
+  "t0": 38.2,
+  "t1": 40.0,
+  "loop": true,
+  "gain": 0.85
+ },
+ "tsl0": {
+  "src": "freesound:178889",
+  "t0": 4.3,
+  "t1": 6.8,
+  "loop": true,
+  "gain": 0.85
+ },
+ "tsl1": {
+  "src": "freesound:71738",
+  "t0": 8.3,
+  "t1": 10.4,
+  "loop": true,
+  "gain": 0.85
+ },
+ "tsl2": {
+  "src": "freesound:438638",
+  "t0": 26.8,
+  "t1": 28.8,
+  "loop": true,
+  "gain": 0.85
+ },
+ "tsl3": {
+  "src": "freesound:165076",
+  "t0": 25.3,
+  "t1": 27.3,
+  "loop": true,
+  "gain": 0.85
+ },
+ "tch0": {
+  "src": "freesound:71736",
+  "t0": 4.1,
+  "t1": 4.75,
+  "fade": 0.15,
+  "gain": 0.85
+ },
+ "tch1": {
+  "src": "freesound:71736",
+  "t0": 6.0,
+  "t1": 6.55,
+  "fade": 0.15,
+  "gain": 0.85
+ },
+ "tch2": {
+  "src": "freesound:71737",
+  "t0": 4.1,
+  "t1": 4.85,
+  "fade": 0.15,
+  "gain": 0.85
+ },
+ "tch3": {
+  "src": "freesound:71737",
+  "t0": 5.85,
+  "t1": 6.45,
+  "fade": 0.15,
+  "gain": 0.85
+ },
+ "tch4": {
+  "src": "freesound:71738",
+  "t0": 6.15,
+  "t1": 6.65,
+  "fade": 0.15,
+  "gain": 0.85
+ },
+ "tch5": {
+  "src": "freesound:71741",
+  "t0": 6.2,
+  "t1": 7.35,
+  "fade": 0.4,
+  "gain": 0.85
+ },
+ "tch6": {
+  "src": "freesound:76805",
+  "t0": 2.85,
+  "t1": 3.95,
+  "fade": 0.4,
+  "gain": 0.85
+ },
+ "tch7": {
+  "src": "freesound:104026",
+  "t0": 0.0,
+  "t1": 1.8,
+  "fade": 0.6,
+  "gain": 0.85
+ },
+ "tch8": {
+  "src": "freesound:233558",
+  "t0": 0.03,
+  "t1": 1.07,
+  "fade": 0.3,
+  "gain": 0.85
+ },
+ "tch9": {
+  "src": "freesound:774265",
+  "t0": 0.0,
+  "t1": 0.5,
+  "fade": 0.2,
+  "gain": 0.85
+ },
+ "tch10": {
+  "src": "freesound:454747",
+  "t0": 6.8,
+  "t1": 8.9,
+  "fade": 0.6,
+  "gain": 0.85
+ },
+ "tch11": {
+  "src": "freesound:481715",
+  "t0": 5.1,
+  "t1": 6.1,
+  "fade": 0.3,
+  "gain": 0.85
+ },
+ "tdt0": {
+  "src": "freesound:728817",
+  "t0": 0.3,
+  "t1": 3.9,
+  "loop": true,
+  "gain": 0.8
+ },
+ "tdt1": {
+  "src": "freesound:385934",
+  "t0": 0.05,
+  "t1": 1.45,
+  "loop": true,
+  "gain": 0.8
+ },
+ "tdt2": {
+  "src": "freesound:637161",
+  "t0": 0.1,
+  "t1": 1.05,
+  "loop": true,
+  "gain": 0.8
+ },
+ "tdt3": {
+  "src": "freesound:251662",
+  "t0": 3.0,
+  "t1": 7.0,
+  "loop": true,
+  "gain": 0.7
+ },
+ "tdk0": {
+  "src": "freesound:815441",
+  "t0": 0.15,
+  "t1": 0.72,
+  "fade": 0.2,
+  "gain": 0.85
+ },
+ "tdk1": {
+  "src": "freesound:815441",
+  "t0": 1.85,
+  "t1": 2.38,
+  "fade": 0.2,
+  "gain": 0.85
+ },
+ "tdk2": {
+  "src": "freesound:815441",
+  "t0": 3.95,
+  "t1": 4.48,
+  "fade": 0.2,
+  "gain": 0.85
+ },
+ "tdk3": {
+  "src": "freesound:385934",
+  "t0": 0.05,
+  "t1": 1.45,
+  "fade": 0.6,
+  "gain": 0.85
+ },
+ "tdk4": {
+  "src": "freesound:637161",
+  "t0": 0.05,
+  "t1": 1.08,
+  "fade": 0.4,
+  "gain": 0.85
  }
 }
