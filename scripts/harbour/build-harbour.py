@@ -172,9 +172,15 @@ for name, E0, N0, E1, N1, THIN in ZONES:
 	LAND = unary_union( polys ) if polys else Polygon()
 	# a cell is land only well inside the line: no ground juts past the quay wall (the wall's cap covers the steps inland)
 	inner = LAND.buffer( - 0.6, join_style = 2 )
+	M0 = M.copy()
 	M = np.ones_like( M )
 	shp = [ ( g, 1 ) for g in ( inner.geoms if hasattr( inner, 'geoms' ) else [ inner ] ) if not g.is_empty ]
 	if shp: M = rfeatures.rasterize( shp, out_shape = M.shape, transform = rasterio.transform.Affine( 1, 0, E0, 0, - 1, N1 ), fill = 0, all_touched = False ) == 0
+	# the land polygons end at the zone's border and the 0.6 m buffer pulled them off it: the border's outer two cells keep what
+	# the photo said, or every zone had a 1 m line of "water" round it, a trench across every street (map sweep, 9 Dec 2026)
+	for e in ( 0, 1 ): M[ e, : ] = M0[ e, : ]; M[ - 1 - e, : ] = M0[ - 1 - e, : ]; M[ :, e ] = M0[ :, e ]; M[ :, - 1 - e ] = M0[ :, - 1 - e ]
+	# and no water narrower than 3 m anywhere (rasterising slivers between two polygons)
+	M &= nd.binary_dilation( nd.binary_opening( M, np.ones( ( 3, 3 ) ) ), np.ones( ( 3, 3 ) ) )
 	# ---- flat quays: every node of the port's land within 300 m of the water is laid on a smooth surface (a robust median over
 	# 45 m, then smoothed over 20 m): the quays are flat asphalt, the terrain model had humps and the old shore in them
 	flatzone = ( nd.distance_transform_edt( ~ M ) < 300 ) & ~ M

@@ -23,7 +23,10 @@ else:
 	todo = list( tiles )
 	ox, oz = 0, 0  # Kristiine is near the game origin
 	todo.sort( key = lambda t: math.hypot( box( *t )[ 0 ] + 375 - ox, box( *t )[ 1 ] + 375 - oz ) )
-if not os.environ.get( 'FORCE' ): todo = [ t for t in todo if not os.path.exists( '%s/%d_%d.json' % ( OUT, *t ) ) ]
+# SINCE=<unix time>: tiles written before it count as not done (a new run over an old one)
+SINCE = float( os.environ.get( 'SINCE', 0 ) )
+done_ = lambda t: os.path.exists( '%s/%d_%d.json' % ( OUT, *t ) ) and os.path.getmtime( '%s/%d_%d.json' % ( OUT, *t ) ) > SINCE
+if not os.environ.get( 'FORCE' ): todo = [ t for t in todo if not done_( t ) ]
 todo = todo[ : int( os.environ.get( 'LIMIT', 100000 ) ) ]
 PROBE = open( os.path.join( os.path.dirname( os.path.abspath( __file__ ) ), 'probe.js' ) ).read()
 STOP = time.time() + 60 * float( os.environ.get( 'MINUTES', 100000 ) )

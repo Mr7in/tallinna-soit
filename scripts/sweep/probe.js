@@ -20,15 +20,16 @@ async ( [ x0, z0, size, drops, seed, tx, tz ] ) => {
 	const cx = x0 + size / 2, cz = z0 + size / 2;
 	const t0 = performance.now();
 	g.freeze = false; g.loadBudget = 400;
+	R.radius = Math.max( R.radius, 3 ); // the street chunks round the tile must be there too: a road leaving the tile reads them
 	g.teleport( ( tx ?? cx ) + 542000, 6589000 - ( tz ?? cz ) ); // a street chunk of the tile: the tile's middle can be sea or outside the play area
 	const mine = c => { const x = c.e0 - 542000 + 125, z = 6589000 - c.n0 - 125; return x >= x0 && x < x0 + size && z >= z0 && z < z0 + size; };
 	const px0 = tx ?? cx, pz0 = tz ?? cz; // the street chunks within 500 m of where the car went are loaded and shaped
-	const want = () => [ ...R.chunks.values() ].filter( c => c.e0 !== undefined && Math.abs( c.e0 + 125 - 542000 - px0 ) < 510 && Math.abs( 6589000 - c.n0 - 125 - pz0 ) < 510 );
+	const want = () => [ ...R.chunks.values() ].filter( c => c.e0 !== undefined && Math.abs( c.e0 + 125 - 542000 - px0 ) < 760 && Math.abs( 6589000 - c.n0 - 125 - pz0 ) < 760 );
 	await sleep( 600 );
 	// outside the play area the game refuses the trip: nothing to drive there
 	if ( ! g.spawning && Math.hypot( v.pos.x - px0, v.pos.z - pz0 ) > 400 ) return { tile: [ x0, z0 ], loadMs: 0, ways: 0, metres: 0, issues: [], outside: true, ms: Math.round( performance.now() - t0 ) };
 	let k = 0;
-	for ( ; k < 200; k ++ ) { const c = want(); if ( ! g.spawning && c.length && c.every( c => c.group && c.shaped ) ) break; await sleep( 200 ); }
+	for ( ; k < 300; k ++ ) { const c = want(); if ( ! g.spawning && c.length && c.every( c => c.group && c.shaped ) ) break; await sleep( 200 ); }
 	await sleep( 1500 );
 	g.freeze = true;
 	const loadMs = performance.now() - t0;
@@ -42,7 +43,7 @@ async ( [ x0, z0, size, drops, seed, tx, tz ] ) => {
 
 	for ( const c of chunks ) for ( const w of c.data.w || [] ) {
 
-		const kind = w[ 0 ], deck = w[ 4 ] === 1, way = w[ 12 ] || 0;
+		const kind = w[ 0 ], deck = w[ 4 ] === 1 || w[ 4 ] === 2, way = w[ 12 ] || 0; // decks and tunnels: the way's own heights say which level
 		if ( kind > 3 || ( deck && w[ 10 ] ) ) continue;
 		const f = w[ 7 ], ys = w[ 9 ], hw = w[ 1 ] / 2;
 		if ( ! f || f.length < 4 ) continue;
@@ -65,8 +66,8 @@ async ( [ x0, z0, size, drops, seed, tx, tz ] ) => {
 			const [ px, pz, , , yd ] = S[ i ];
 			const H = W.height( px, pz );
 			const ref = yd !== null ? yd + 0.5 : yPrev !== null ? Math.min( yPrev + 1, H + 2 ) : H + 1; // a ground street never picks up the deck over it
-			let y = W.ground( px, pz, ref );
-			if ( yd !== null && ( ! ( y === y ) || Math.abs( y - yd ) > 0.6 ) ) { const key = 'h' + way + '_' + Math.round( px / 6 ) + '_' + Math.round( pz / 6 ); if ( inTile( px, pz ) && ! seen.has( key ) ) { seen.add( key ); put( 'hole', px, pz, y === y ? y - yd : - 99, way, kind ); } }
+			let y = W.ground( px, pz, w[ 4 ] === 2 && yd !== null ? yd + 1 : ref );
+			if ( yd !== null && ( ! ( y === y ) || Math.abs( y - yd ) > ( w[ 4 ] === 2 ? 2 : 0.6 ) ) ) { const key = 'h' + way + '_' + Math.round( px / 6 ) + '_' + Math.round( pz / 6 ); if ( inTile( px, pz ) && ! seen.has( key ) ) { seen.add( key ); put( 'hole', px, pz, y === y ? y - yd : - 99, way, kind ); } }
 			Y[ i ] = y; yPrev = y === y ? y : null;
 
 		}
