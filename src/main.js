@@ -282,7 +282,10 @@ const _cineO = new THREE.Vector3(), _cineD = new THREE.Vector3(); // the viewpoi
 camera.layers.enable( 2 );
 
 // ---------- the look: full resolution, 4x MSAA, filmic tone curve, a light summer grade ----------
-const lookRT = new THREE.WebGLRenderTarget( 1, 1, { type: THREE.HalfFloatType, samples: TIERS[ S.detail ].msaa || 4, stencilBuffer: true } ); // stencil: the car's projected shadow (carshadow.js)
+// stencil: the car's projected shadow (carshadow.js), used inside the pass only. Never resolve depth or stencil out of
+// the multisampled target (9 Dec 2026, Martin's RTX 4060 at 5120 x 1440): three.js blits them by default, and the blit
+// of a multisampled stencil took the scene pass from ~11 to ~53 ms of GPU time. The post pass reads the colour only.
+const lookRT = new THREE.WebGLRenderTarget( 1, 1, { type: THREE.HalfFloatType, samples: TIERS[ S.detail ].msaa || 4, stencilBuffer: true, resolveDepthBuffer: false, resolveStencilBuffer: false } );
 const postScene = new THREE.Scene(), postCam = new THREE.OrthographicCamera( - 1, 1, 1, - 1, 0, 1 );
 const postMat = new THREE.ShaderMaterial( {
 	depthTest: false, depthWrite: false,
