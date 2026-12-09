@@ -66,7 +66,7 @@ export class EngineVoice {
 
 		this.sr = sr; this.c = null; this.r = rnd( 99 );
 		// what the page sends: rpm, throttle, load, boost (0..1), ignition cut, shift cut, sport exhaust, turbo level
-		this.p = { rpm: 850, thr: 0, load: 0, boost: 0, on: 1, cut: 0, shift: 0, redline: 7000, idle: 850, vol: 1, sport: 0, turboVol: 1 };
+		this.p = { rpm: 850, thr: 0, load: 0, boost: 0, on: 1, cut: 0, shift: 0, redline: 7000, idle: 850, vol: 1, sport: 0, turboVol: 1, fx: 1 };
 		this.rpm = 850; this.thr = 0; this.load = 0; this.boost = 0; this.spin = 0; this.on = 0; this.theta = 0;
 		this.pulses = []; this.env = 0; this.cutN = 0; this.tick = 0; this.t = 0;
 		this.crk = 0; this.crkS = 0; this.popQ = 0; this.bigQ = 0; this.bigK = 1;
@@ -154,6 +154,9 @@ export class EngineVoice {
 	bang( e, k ) {
 
 		const c = this.c, r = this.r, sr = this.sr, lv = c.bang ?? 1;
+		// `fx` 0 (the game since 9 Dec 2026): the voice only says when and how hard; the page plays a recording of a real
+		// bang. Martin heard the made ones as an oscillator at once.
+		if ( ! this.p.fx ) { if ( k > 0.25 || this.evT > 0.05 ) { this.evT = 0; this.tell( 'pop', k ); } return; }
 		// the thump: a burst of pressure in the pipe; the crack: the flame front at the tailpipe, a burst of noise that
 		// dies in two stages (the shot, then its tail), as on recordings of real afterfire
 		const amp = ( 0.9 + 1.9 * k ) * ( 0.8 + 0.4 * r() ) * lv;
@@ -256,6 +259,7 @@ export class EngineVoice {
 
 		}
 
+		if ( ! P.fx ) { wl = 0; woo = 0; this.bovT = 9; }
 		// the blow-off, by kind: 'vta' vents to the air (pssh), 'chirp' a trumpet valve (pssh + a falling whistle),
 		// 'flutter' no valve to speak of: the compressor stalls against the shut throttle (stu-tu-tu), 'soft' recirculates
 		let bl = 0, bch = 0, bflut = 0; const bk = this.bovK, kind = c.bovType || 'vta';

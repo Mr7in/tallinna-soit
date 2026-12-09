@@ -377,6 +377,92 @@
   "fade": 0.3,
   "gain": 0.9
  },
+ "shot4": {
+  "src": "freesound:385935",
+  "t0": 0.2,
+  "t1": 0.46,
+  "fade": 0.12,
+  "gain": 0.9
+ },
+ "shot5": {
+  "src": "freesound:105351",
+  "t0": 0.0,
+  "t1": 1.25,
+  "fade": 0.5,
+  "gain": 0.9
+ },
+ "crk0": {
+  "src": "freesound:385935",
+  "t0": 0.2,
+  "t1": 0.33,
+  "fade": 0.07,
+  "gain": 0.8
+ },
+ "crk1": {
+  "src": "freesound:873008",
+  "t0": 4.172,
+  "t1": 4.29,
+  "fade": 0.06,
+  "gain": 0.8
+ },
+ "crk2": {
+  "src": "freesound:446101",
+  "t0": 0.0,
+  "t1": 0.15,
+  "fade": 0.08,
+  "gain": 0.8
+ },
+ "crk3": {
+  "src": "freesound:873008",
+  "t0": 4.582,
+  "t1": 4.72,
+  "fade": 0.08,
+  "gain": 0.8
+ },
+ "bov0": {
+  "src": "freesound:581083",
+  "t0": 0.01,
+  "t1": 0.8,
+  "fade": 0.25,
+  "gain": 0.9
+ },
+ "bov1": {
+  "src": "freesound:835267",
+  "t0": 0.04,
+  "t1": 0.27,
+  "fade": 0.08,
+  "gain": 0.9
+ },
+ "bov2": {
+  "src": "freesound:511853",
+  "t0": 0.0,
+  "t1": 1.15,
+  "fade": 0.35,
+  "gain": 0.9
+ },
+ "bov3": {
+  "src": "freesound:131934",
+  "t0": 0.42,
+  "t1": 1.7,
+  "fade": 0.6,
+  "gain": 0.9
+ },
+ "flut0": {
+  "src": "freesound:659544",
+  "t0": 0.9,
+  "t1": 1.45,
+  "fade": 0.12,
+  "gain": 0.9,
+  "hp": 1800
+ },
+ "turbo": {
+  "src": "freesound:496171",
+  "t0": 13.3,
+  "t1": 15.0,
+  "loop": true,
+  "gain": 0.9,
+  "hp": 4500
+ },
  "gull0": {
   "src": "freesound:263786",
   "t0": 0.006,

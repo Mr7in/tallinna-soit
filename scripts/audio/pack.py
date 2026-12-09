@@ -7,6 +7,7 @@ MP3 adds a few ms of encoder delay. Also rewrites the sound section of CREDITS.m
 Run: python3 scripts/audio/pack.py"""
 import json, os, re, glob
 import numpy as np
+from scipy.signal import butter, sosfiltfilt
 from lib import SR, XFADE, PUB, CACHE, ROOT, load, fade, rms, with_tail, write_sprite, fetch, jload
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -28,6 +29,9 @@ def fx_segments(sources, sprite='fx'):
     for name, c in spec.items():
         if c.get('sprite', 'fx') != sprite: continue
         x = source(c['src'], sources)
+        # 'hp' (Hz): keep only what lies above it (the turbo's whistle and air out of a dyno recording, a blow-off without
+        # the cabin's rumble)
+        if c.get('hp'): x = sosfiltfilt(butter(6, c['hp'], 'highpass', fs=SR, output='sos'), x)
         a = int(c.get('t0', 0) * SR); b = int(c['t1'] * SR) if 't1' in c else len(x)
         if c.get('loop'):
             y = x[a:min(len(x), b + X)]
