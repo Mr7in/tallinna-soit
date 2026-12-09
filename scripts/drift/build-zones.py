@@ -80,7 +80,7 @@ zone( 'oismae', 'Õismäe ring', unary_union( [ r for r in roads_in( oc, 4 ) ] +
 
 # 5. Tondi ringid: Tondi tänav from Tammsaare tee to Linnu tee, its four roundabouts, the Selver car park and the Neste
 tc = line( [ ( - 1660, 3850 ), ( - 1380, 3638 ), ( - 1142, 3446 ), ( - 950, 3280 ), ( - 760, 3157 ) ], 60 ).union( circle( - 760, 3157, 70 ) ).union( circle( - 1430, 3770, 110 ) )
-zone( 'tondi', 'Tondi ringid', unary_union( [ track_line( 'tondiringid', 12 ), *roads_in( tc.intersection( track_line( 'tondiringid', 45 ) ), 3 ), *parking_in( circle( - 1430, 3770, 120 ) ) ] ), None )
+zone( 'tondi', 'Tondi ringid', unary_union( [ track_line( 'tondiringid2', 12 ), *roads_in( tc.intersection( track_line( 'tondiringid2', 45 ) ), 3 ), *parking_in( circle( - 1430, 3770, 120 ) ) ] ), None )
 
 # 6. Pärnu maantee / Järvevana tee: the whole interchange, every level, the loops and slip roads
 #    (the whole ground between the loops and ramps, read off the plan: "terve see ala")

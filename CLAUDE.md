@@ -952,25 +952,23 @@
   higher than 5 m; silja.js drops the decks along the ramp's line. Found by hiding scene groups one by one in view.py `PRE`.
 - drive-view.py takes `LAP=<json of x, z, y>` for a lap built in the game (dump it from `__game.game.data.tracks`).
 
-## Tondiringid (6 Dec 2026)
-- Martin's lap from the Tondi Selver car park over Tondi tänav's four roundabouts: `python3 scripts/tracks/tondiringid.py` (needs
-  public/city; reuses linnaring.py's graph / via / lap). Forward: the car park road by Tammsaare tee (start), up the east side, the
-  aisle in front of the store, the west side, the road behind Selver, left onto Sõjakooli, right at the Tondi roundabout, over the
-  Pöialpoisi and Kajaka roundabouts, all the way round the Linnu tee roundabout (U-turn, gate ON it, `gws` 12), back down Tondi,
-  left at the lights into the Neste (the mapped left-turn link), through it into the car park. The reverse is routed on its own
-  (out through the Neste exit onto the northbound carriageway, round the Tondi roundabout onto Sõjakooli).
-- Roundabouts: the map's ring pieces meet the arms in nodes off the ring, so the shortest path spiked into the arms. `arcs()`
-  replaces every passage by an anticlockwise arc round the fitted ring centre (ccw = compass angle increasing; a sweep under 40 deg
-  is taken as a full U-turn). Gates are matched in order along the lap (`seq`): the lap passes the same points twice between
-  Pöialpoisi and Kajaka (one carriageway, both ways).
-- check-tracks: forward "wrong way 40 m" is the Neste access road: in reality two lanes, the game has only its exit piece (OSM's
-  entry lane 488194423 is not in the map). Reverse 0 m.
-- dress.py: SITES `tondiringid` with `rings` (`ringIsland`: island radius from 72 casts to the carriageway, a full kerb round its
-  edge facing the lap, a solid tyre ring 1.6 m inside it; auto kerbs / tyres / fences on the island dropped), paddock on the sand
-  field beside Tondi (440..525 m), `gantry = 'if-free'` (a start in a car park: no gantry when a leg would stand on a yard; the
-  open side's edge comes from the road's own width). raceway.js accepts a dressing without a gantry.
-- Driven with drive-view.py (70 m frames, all clear) and a solids / ground-step pass along both laps (0 solids within 1.2 m,
-  worst step 8 cm).
+## Tondiringid (second layout, 9 Dec 2026; the first one of 6 Dec is gone)
+- Martin drew it over the map: Tondi tänav only, out and back. `python3 scripts/tracks/tondiringid.py` (needs public/city) -> id
+  `tondiringid2` (new id: the first layout ran through the Selver car park and the Neste, its times stay under `tondiringid`, unlisted).
+  Start between the Pöialpoisi and Kajaka roundabouts on the north-east-bound half, over Kajaka, all the way round the Linnu tee
+  roundabout, back down Tondi, all the way round the Tondi roundabout by Selver, up again. 1.72 km.
+- Where Tondi is one carriageway the lap keeps to its own half (`keepRight`: a quarter of the width right of the middle, from the
+  two-way pieces under it). Every roundabout is an anticlockwise arc round its fitted centre (`arcs()`). Gates as drawn: the line,
+  Rivi, Tuve (each on both passes), and ON each U-turn on the ring's far side (`gws` 13 / 11). Gates are matched in order (`seq`).
+- "Reverse" (`r`): backwards the loop is against traffic on every metre, so `r` is the same legal loop started from the line's
+  other half. check-tracks: 0 m wrong way both.
+- dress.py SITES `tondiringid2`: two grandstands right of the line (7 m beyond the asphalt, facing the track), tape in front of
+  them and along the paddock (`tapes`: (from, to, metres beyond the edge) on the site's side, posts every 4 m), the paddock where the
+  first layout had it (sand field beside Tondi between the Tondi and Pöialpoisi roundabouts), `rings` (kerb round every island,
+  tyres on it), `loop`: nothing (tyres, fences, tape, boards, flags, posts) may stand between the lap's two passes (medians,
+  splitter islands are track), `hand` clear at the house south-east of the Linnu tee roundabout (a tyre wall ran into it:
+  dress.py does not know buildings; check against OSM buildings when a new site sits among houses).
+- Driven with drive-view.py (60 m frames) and a solids / ground-step pass along both: 0 solids within 1.2 m, worst step 11 cm.
 
 ## Drift areas: the timed drift mode (6 Dec 2026, night)
 - Martin: every round drift zone is gone from the city (Haabersti ring, Viru ring, Kristiine ristmik, Terminali plats, the airport

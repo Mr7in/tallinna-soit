@@ -42,10 +42,12 @@ SITES = {
 	'kloostrimetsa3': dict( name = 'KLOOSTRIMETSA RING', side = 1, tents = ( 0, 0, 0 ), lorries = [], stands = [], pad = None, flagrow = ( - 30, 10, 2.6 ), style = 'forest', gantry = 'if-free' ),
 	# Õismäe ring: no paddock (the oval runs between blocks of flats), only what every circuit gets; flags beside the start
 	'oismae': dict( name = 'ÕISMÄE RING', side = 1, tents = ( 0, 0, 0 ), lorries = [], stands = [], pad = None, flagrow = ( - 30, 10, 2.6 ) ),
-	# Tondiringid (Martin, 6 Dec 2026): start on the Selver car park's road by Tammsaare tee; the paddock on the sand field beside
-	# Tondi tänav between the Tondi and Pöialpoisi roundabouts (right of the outbound lap, 440..520 m). The four roundabouts are
-	# passed round their islands, never over them: `rings` walls every island off (kerb round its edge, tyres on it).
-	'tondiringid': dict( name = 'TONDIRINGID', side = 1, tents = ( 440, 525, 6 ), lorries = [ ( 432, 13 ), ( 452, 13 ) ], stands = [], pad = ( 425, 530, 3, 26 ), flagrow = ( - 30, 12, 2.4 ), gantry = 'if-free',
+	# Tondiringid (Martin, 9 Dec 2026, his drawing): Tondi tänav out and back. Start between the Pöialpoisi and Kajaka roundabouts on
+	# the north-east-bound half, two grandstands on the grass right of the line facing the track, tape in front of them; the paddock
+	# stays where the first layout had it (the sand field beside Tondi between the Tondi and Pöialpoisi roundabouts, right of the
+	# north-east-bound lap 335..420 m before the line). Every island is walled off (`rings`: kerb round its edge, tyres on it).
+	'tondiringid2': dict( name = 'TONDIRINGID', side = 1, tents = ( - 420, - 335, 6 ), lorries = [ ( - 428, 13 ), ( - 408, 13 ) ], stands = [ ( - 52, - 16, 7 ), ( 14, 50, 7 ) ], pad = ( - 435, - 330, 3, 26 ), flagrow = ( - 30, 12, 2.4 ), gantry = 'if-free', loop = True, hand = [ dict( clear = ( - 738, 3190, 9 ) ) ], # a tyre wall ran into the house south-east of the Linnu tee roundabout
+		tapes = [ ( - 60, 58, 3.4 ), ( - 440, - 325, 2.2 ) ],
 		rings = [ ( - 1378.2, 3640.4 ), ( - 1139.4, 3444.0 ), ( - 949.8, 3282.8 ), ( - 757.5, 3159.5 ) ] ),
 }
 TEAMS = 10; CARS = [ 'rally', 'evo', 'celica', 'gryaris', 'fiesta', 'delta', 'pikes' ]
@@ -428,6 +430,39 @@ for tid, S in SITES.items():
 		right = [ v for k, ( x, z, nx, nz ) in enumerate( right ) for v in ( r2( x + nx * deep[ k ] ), r2( z + nz * deep[ k ] ) ) ]
 		print( '  pad depth', min( deep ), max( deep ) )
 		R[ 'pads' ].append( [ left, right ] )
+	for a, b, off in S.get( 'tapes', [] ): # plastic tape on thin posts between the spectators / paddock and the track
+		cur = []
+		for i in range( g0 + a, g0 + b + 1, 4 ):
+			p = at( i, sd, off )
+			if p is None or not free( p[ 0 ], p[ 1 ], p[ 2 ], 0.4 ):
+				if len( cur ) >= 8: R[ 'tape' ].append( cur )
+				cur = []; continue
+			cur += [ r2( p[ 0 ] ), r2( p[ 1 ] ) ]
+		if len( cur ) >= 8: R[ 'tape' ].append( cur )
+	if S.get( 'loop' ): # an out-and-back lap: nothing stands between its two passes (medians, splitter islands): that is track
+		def between( x, z ):
+			near = [ i for i in range( 0, n, 2 ) if abs( Q[ i ][ 0 ] - x ) < 16 and abs( Q[ i ][ 1 ] - z ) < 16 and math.hypot( Q[ i ][ 0 ] - x, Q[ i ][ 1 ] - z ) < 16 ]
+			if not near: return False
+			groups = [ [ near[ 0 ] ] ] # one group per pass of the lap, its nearest point decides the side
+			for i in near[ 1: ]:
+				if i - groups[ - 1 ][ - 1 ] > 20: groups.append( [ i ] )
+				else: groups[ - 1 ].append( i )
+			if len( groups ) > 1 and groups[ 0 ][ 0 ] + n - groups[ - 1 ][ - 1 ] <= 20: groups[ 0 ] += groups.pop() # the lap is closed
+			if len( groups ) < 2: return False
+			side = lambda i: ( x - Q[ i ][ 0 ] ) * nrm( i, 1 )[ 0 ] + ( z - Q[ i ][ 1 ] ) * nrm( i, 1 )[ 1 ]
+			return all( side( min( g, key = lambda i: math.hypot( Q[ i ][ 0 ] - x, Q[ i ][ 1 ] - z ) ) ) < 0 for g in groups )
+		for key in ( 'tyres', 'fences', 'tape' ):
+			kept = []
+			for l in R[ key ]:
+				cur = []
+				for q in range( 0, len( l ), 2 ):
+					if between( l[ q ], l[ q + 1 ] ):
+						if len( cur ) >= 6: kept.append( cur )
+						cur = []
+					else: cur += l[ q:q + 2 ]
+				if len( cur ) >= 6: kept.append( cur )
+			R[ key ] = kept
+		for key in ( 'boards', 'brake', 'flags', 'posts' ): R[ key ] = [ v for v in R[ key ] if not between( v[ 0 ], v[ 1 ] ) ]
 	for H in S.get( 'hand', [] ): handCorner( H, R, Q, ED, nrm )
 	for cx, cz in S.get( 'rings', [] ): ringIsland( cx, cz, R, Q )
 	xs = [ q[ 0 ] for q in Q ]; zs = [ q[ 1 ] for q in Q ]; R[ 'box' ] =[ r2( min( xs ) ), r2( min( zs ) ), r2( max( xs ) ), r2( max( zs ) ) ]
