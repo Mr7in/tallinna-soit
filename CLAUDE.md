@@ -1458,6 +1458,16 @@
   park and a row per jump (the go button puts the car 70 m before the toe), the HUD shows the live distance and the jump's record.
 - Measured headless (rally car, keys flat out): k2 at 95 km/h 27.2 m, 1.15 s; the mega jump at 134 km/h 107 m, 3.4 s, 17.6 m over its lip,
   landed. The park is about 80 000 triangles in 31 meshes, shown within 2.3 km, built from 1.5 km.
+- Second pass (9 Dec 2026, evening; Martin: jumps go 100 m and more, so no landing ramps; more jumps, also off the quarry's own heaps;
+  the tape ran over Harku tee and the gate stood askew; a jump over the house). 13 jumps, every one onto the open floor with a long
+  clear runout (plan.py checks it: `bad` must be 0): kickers 1.2..8 m (`what` + `ob`: containers, the bus, wrecks, the mega jump's
+  container wall, set `ob` m past the lip), `maja` over the house on the floor (lip 22 m before it, ~110 km/h clears the roof), and
+  `mound` jumps: a run-in up a heap (`ul` = toe to lip; stuntpark.js `moundProfile`: the heap filled to at most `g`, only climbing,
+  crests rounded to 130 m, a lip of H over the crest). The mega jump's run-in is a drop-in off the big heap (`runin`, a Path no
+  steeper than 22 %, never climbing, crests rounded): from a standing start 101 m. The way in (`path`: a polyline off Harku tee at a
+  right angle, its height the ground's upper envelope no steeper than 11 %) and the gate across it (`gd`) are parallel to the road;
+  nothing stands on the road. Distance lines run to 40..160 m by the jump's size, skipped over heaps, under the house and on other
+  jumps. Measured (rally, keys flat out): maja 90 m, mega 101.7 m, m2 95.8 m.
 - Test drive headless: put the car on a jump's run-up with `stuntpark.runUp( f, back )` and
   `game.goTo( x, z, yaw, true )`, hold KeyW, read `game.jump`, `game.hpBest`).
 

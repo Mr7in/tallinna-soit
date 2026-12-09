@@ -11,10 +11,11 @@ import DATA from './stuntpark-data.json';
 // park does not lay new ground: everything it builds is earth heaped on the floor, a height that wins over the ground where it is
 // higher (hooks on world.ground / surface / plane / airUp), so the car, the jumps, the drift combos and the tyre marks work as
 // anywhere else.
-//   - the way in: a gate with flags on Harku tee, a gravel road along the rim, an earth ramp down into the quarry
-//   - nine jumps (kickers, tables, gaps with a container, a bus or wrecks in them, the mega jump), a row of rollers, two banked
-//     turns, concrete pillars and containers to drift round; distance lines on the floor and the landings
-//   - the paddock below the ramp (tents, WRC cars, transporters, flags, tape): a raceway site (src/raceway.js plan())
+//   - the way in: off Harku tee at a right angle, the gate parallel to the road, over the rim's earth bank and down into the quarry
+//   - thirteen jumps onto the open floor (no landing ramps: they go 100 m and more): kickers from 1.2 to 8 m, one over a container,
+//     a bus, wrecks, one over the house that stands on the floor, and four off the quarry's own heaps (the run-in up the heap, a lip
+//     on its crest); a row of rollers, two banked turns, concrete pillars, containers, grandstands; distance lines drawn on the gravel
+//   - the paddock below the way in (tents, WRC cars, transporters, flags, tape): a raceway site (src/raceway.js plan())
 //   - the quarry floor drawn as gravel (world.patchClass) and driven as hard gravel (surface 7), no trees on it
 // Modes (src/modes.js): the floor is a drift area with jumps that score (the freestyle session, zone id 'harku', started at its
 // pillar in front of the paddock), and every jump keeps its own record (`jump.harku.<id>`, kickerAt / distance).
@@ -31,7 +32,7 @@ const RING = DATA.ring;
 let BX0 = Infinity, BZ0 = Infinity, BX1 = - Infinity, BZ1 = - Infinity;
 for ( let i = 0; i < RING.length; i += 2 ) { BX0 = Math.min( BX0, RING[ i ] ); BX1 = Math.max( BX1, RING[ i ] ); BZ0 = Math.min( BZ0, RING[ i + 1 ] ); BZ1 = Math.max( BZ1, RING[ i + 1 ] ); }
 // the box also takes the way in on the rim (the gate is west of the floor)
-BX0 = Math.min( BX0, DATA.gate[ 0 ] - 20, DATA.drive[ 0 ] - 10 ) - 30; BX1 += 30; BZ0 -= 30; BZ1 += 30;
+BX0 = Math.min( BX0, DATA.gate[ 0 ] - 20, DATA.road[ 0 ] - 10 ) - 30; BX1 += 30; BZ0 -= 30; BZ1 += 30;
 const CS = 2, FW = Math.ceil( ( BX1 - BX0 ) / CS ), FH = Math.ceil( ( BZ1 - BZ0 ) / CS ), FLOOR = new Uint8Array( FW * FH );
 for ( let j = 0; j < FH; j ++ ) {
 
@@ -44,19 +45,27 @@ for ( let j = 0; j < FH; j ++ ) {
 
 const inBox = ( x, z ) => x > BX0 && x < BX1 && z > BZ0 && z < BZ1;
 export function onFloor( x, z ) { if ( ! inBox( x, z ) ) return false; const i = Math.floor( ( x - BX0 ) / CS ), j = Math.floor( ( z - BZ0 ) / CS ); return FLOOR[ j * FW + i ] === 1; }
-// the gravel road on the rim and the ramp down: a corridor along the line drive[0] -> the ramp's bottom
-const R0 = DATA.drive, RT = DATA.ramp, REND = [ RT.top[ 0 ] + RT.d[ 0 ] * RT.L, RT.top[ 1 ] + RT.d[ 1 ] * RT.L ];
-function onWayIn( x, z, pad = 0 ) {
+// the way in: a polyline from Harku tee over the rim to the quarry floor
+const WP = DATA.path.p;
+function wayDist( x, z ) {
 
-	const ax = R0[ 0 ], az = R0[ 1 ], bx = REND[ 0 ], bz = REND[ 1 ], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
-	const t = ( ( x - ax ) * dx + ( z - az ) * dz ) / L2;
-	if ( t < - 0.01 || t > 1.01 ) return false;
-	return Math.hypot( x - ax - dx * t, z - az - dz * t ) < RT.w / 2 + 2 + pad;
+	let best = Infinity;
+	for ( let i = 0; i + 3 < WP.length; i += 2 ) {
+
+		const ax = WP[ i ], az = WP[ i + 1 ], dx = WP[ i + 2 ] - ax, dz = WP[ i + 3 ] - az, L2 = dx * dx + dz * dz;
+		const t = Math.max( 0, Math.min( 1, ( ( x - ax ) * dx + ( z - az ) * dz ) / L2 ) );
+		best = Math.min( best, Math.hypot( x - ax - dx * t, z - az - dz * t ) );
+
+	}
+
+	return best;
 
 }
+// (not on Harku tee itself: the way starts 6 m off the road's middle)
+const onWayIn = ( x, z, pad = 0 ) => wayDist( x, z ) < DATA.path.w / 2 + 2 + pad && Math.hypot( x - WP[ 0 ], z - WP[ 1 ] ) > 6;
 
 // no trees or street furniture on the floor, on the way in and round the gate
-export function clearAt( x, z ) { return inBox( x, z ) && ( onFloor( x, z ) || onWayIn( x, z, 3 ) || Math.hypot( x - DATA.gate[ 0 ], z - DATA.gate[ 1 ] ) < 16 ); }
+export function clearAt( x, z ) { return inBox( x, z ) && ( onFloor( x, z ) || onWayIn( x, z, 3 ) || Math.hypot( x - DATA.gate[ 0 ], z - DATA.gate[ 1 ] ) < 20 ); }
 
 // ---------- the things built on the floor ----------
 // A line thing (jump, rollers, the ramp) has an axis: u along it from the toe, v to the left. Its height is given above a plane fitted
@@ -84,10 +93,10 @@ class Line {
 			this.land = P; this.len = u; this.hw = Math.max( f.w, f.lw ) / 2;
 
 		} else if ( t === 'roll' ) { this.len = f.n * f.s; this.hw = f.w / 2; }
-		else if ( t === 'ramp' ) { this.len = f.L; this.hw = f.w / 2; }
-		this.isJump = t === 'kick' || t === 'table' || t === 'gap';
+		else if ( t === 'mound' ) { this.Ll = f.L; this.L = f.ul; this.len = f.ul; this.hw = f.w / 2; this.prof = null; } // the lip at u = ul; its curve the last Ll metres
+		this.isJump = t === 'kick' || t === 'table' || t === 'gap' || t === 'mound';
 		// the box: the axis and the banks beside it
-		const m = this.hw + ( f.H || f.Hk || 12 ) + 2, ends = [ [ - 2, - m ], [ - 2, m ], [ this.len + 2, - m ], [ this.len + 2, m ] ].map( ( [ u, v ] ) => this.at( u, v ) );
+		const m = this.hw + ( f.t === 'mound' ? 16 : f.H || f.Hk || 12 ) + 2, ends = [ [ - 2, - m ], [ - 2, m ], [ this.len + 2, - m ], [ this.len + 2, m ] ].map( ( [ u, v ] ) => this.at( u, v ) );
 		this.box = [ Math.min( ...ends.map( e => e[ 0 ] ) ), Math.min( ...ends.map( e => e[ 1 ] ) ), Math.max( ...ends.map( e => e[ 0 ] ) ), Math.max( ...ends.map( e => e[ 1 ] ) ) ];
 
 	}
@@ -131,24 +140,57 @@ class Line {
 	y( x, z ) {
 
 		const [ u, v ] = this.uv( x, z );
-		if ( this.t === 'ramp' ) {
+		if ( this.t === 'mound' ) {
 
-			if ( u < 0 || u > this.len ) return - Infinity;
-			const r = this.rampY( u ) - Math.max( 0, Math.abs( v ) - this.hw ) * SIDE;
-			return r;
+			if ( u < 0 || u > this.len || ! this.prof ) return - Infinity;
+			const P = this.prof, k = Math.min( P.length - 2, Math.floor( u * 2 ) ), f = u * 2 - k;
+			return P[ k ] + ( P[ k + 1 ] - P[ k ] ) * f - Math.max( 0, Math.abs( v ) - this.hw ) * SIDE;
 
 		}
 		const r = this.rel( u, v );
 		return r > 0 ? this.plane[ 0 ] + this.plane[ 1 ] * u + this.plane[ 2 ] * v + r : - Infinity;
 
 	}
-	// the way down: flat at the rim's height until the rim ends, then evenly down to the floor, the corners rounded
-	rampY( u ) {
 
-		const { u0, yT, yB } = this.prof, L = this.len;
-		if ( u <= u0 ) return yT;
-		const k = ( u - u0 ) / ( L - u0 ), e = 0.12, s = k < e ? k * k / ( 2 * e ) / ( 1 - e ) : k > 1 - e ? 1 - ( 1 - k ) * ( 1 - k ) / ( 2 * e ) / ( 1 - e ) : ( k - e / 2 ) / ( 1 - e );
-		return yT + ( yB - yT ) * s;
+}
+
+// the way in: a polyline over the rim and down into the quarry, its height the ground's own upper envelope no steeper than g
+// (so it fills over the rim's earth bank and runs evenly down the quarry's side; fill only, it never cuts), earth banks beside it
+class Path {
+
+	constructor( P ) {
+
+		this.t = 'path'; this.w = P.w; this.g = P.g; this.hw = P.w / 2; this.prof = null;
+		const Q = P.p; this.seg = []; let s = 0;
+		for ( let i = 0; i + 3 < Q.length; i += 2 ) { const ax = Q[ i ], az = Q[ i + 1 ], bx = Q[ i + 2 ], bz = Q[ i + 3 ], l = Math.hypot( bx - ax, bz - az ); this.seg.push( { ax, az, dx: ( bx - ax ) / l, dz: ( bz - az ) / l, l, s } ); s += l; }
+		this.len = s;
+		const m = this.hw + 16, xs = Q.filter( ( _, i ) => i % 2 === 0 ), zs = Q.filter( ( _, i ) => i % 2 );
+		this.box = [ Math.min( ...xs ) - m, Math.min( ...zs ) - m, Math.max( ...xs ) + m, Math.max( ...zs ) + m ];
+
+	}
+
+	at( s, v = 0 ) { let k = this.seg.length - 1; for ( let q = 0; q < this.seg.length; q ++ ) if ( s <= this.seg[ q ].s + this.seg[ q ].l ) { k = q; break; } const g = this.seg[ k ], t = s - g.s; return [ g.ax + g.dx * t + g.dz * v, g.az + g.dz * t - g.dx * v ]; }
+	sv( x, z ) {
+
+		let best = null;
+		for ( let k = 0; k < this.seg.length; k ++ ) {
+
+			const g = this.seg[ k ], a = x - g.ax, b = z - g.az, t0 = a * g.dx + b * g.dz, t = Math.max( 0, Math.min( g.l, t0 ) );
+			const ex = a - g.dx * t, ez = b - g.dz * t, d2 = ex * ex + ez * ez;
+			if ( ! best || d2 < best.d2 ) best = { d2, s: g.s + t, v: a * g.dz - b * g.dx, off: ( k === 0 && t0 < 0 ) || ( k === this.seg.length - 1 && t0 > g.l ) };
+
+		}
+
+		return best;
+
+	}
+	y( x, z ) {
+
+		if ( ! this.prof ) return - Infinity;
+		const q = this.sv( x, z );
+		if ( q.off ) return - Infinity;
+		const P = this.prof, k = Math.min( P.length - 2, Math.floor( q.s ) ), f = q.s - k;
+		return P[ k ] + ( P[ k + 1 ] - P[ k ] ) * f - Math.max( 0, Math.abs( q.v ) - this.hw ) * SIDE;
 
 	}
 
@@ -218,7 +260,8 @@ const lipTex = () => canvasTex( 256, 32, ( x, w, h ) => { x.fillStyle = '#f2c200
 // a container's corrugated side (white, tinted by the vertex colour), doors at the ends are the same sheet
 const corrTex = () => canvasTex( 256, 64, ( x, w, h ) => { x.fillStyle = '#e8e8e4'; x.fillRect( 0, 0, w, h ); for ( let i = 0; i < w; i += 8 ) { x.fillStyle = 'rgba(0,0,0,0.22)'; x.fillRect( i, 0, 3, h ); x.fillStyle = 'rgba(255,255,255,0.25)'; x.fillRect( i + 4, 0, 2, h ); } x.fillStyle = 'rgba(0,0,0,0.35)'; x.fillRect( 0, 0, w, 3 ); x.fillRect( 0, h - 3, w, 3 ); speckle( x, w, h, 500, 0.25, false ); for ( let i = 0; i < 18; i ++ ) { x.fillStyle = `rgba(120,60,20,${ Math.random() * 0.3 })`; x.fillRect( Math.random() * w, Math.random() * h, 2 + Math.random() * 10, 1 + Math.random() * 4 ); } } );
 // numbers painted on the floor: 10 .. 120 m
-const NUMS = [ 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120 ];
+const RO = new THREE.Vector3(), DOWN = new THREE.Vector3( 0, - 1, 0 );
+const NUMS = [ 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160 ];
 const numTex = () => canvasTex( 1024, 256, ( x, w, h ) => { x.clearRect( 0, 0, w, h ); x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = 'bold 76px Arial'; x.fillStyle = '#f4f4ef'; NUMS.forEach( ( n, i ) => x.fillText( String( n ), ( i % 4 + 0.5 ) * w / 4, ( Math.floor( i / 4 ) + 0.5 ) * h / 3 + 4 ) ); }, false );
 const numUV = n => { const i = NUMS.indexOf( n ); return [ ( i % 4 ) / 4, 1 - ( Math.floor( i / 4 ) + 1 ) / 3, ( i % 4 + 1 ) / 4, 1 - Math.floor( i / 4 ) / 3 ]; };
 
@@ -265,9 +308,11 @@ export class StuntPark {
 		this.state = 0; this.data = DATA; this.at = [ 0, 0 ];
 		this.cx = ( BX0 + BX1 ) / 2; this.cz = ( BZ0 + BZ1 ) / 2;
 		this.lines = DATA.feats.map( f => new Line( f ) ).concat( DATA.rolls.map( r => new Line( { ...r, t: 'roll' } ) ) );
-		this.ramp = new Line( { id: 'ramp', t: 'ramp', o: RT.top, d: RT.d, L: RT.L, w: RT.w } );
+		this.way = new Path( DATA.path );
+		// a jump with a run-in (the mega jump): an earth drop-in from the big heap down to its toe, no steeper than 22 %
+		this.runins = this.lines.filter( f => f.runin ).map( f => new Path( { p: [ ...f.at( - f.runin, 0 ), ...f.at( 0, 0 ) ], w: f.w, g: 0.22 } ) );
 		this.berms = DATA.berms.map( b => new Berm( b ) );
-		this.all = [ ...this.lines, this.ramp, ...this.berms ];
+		this.all = [ ...this.lines, this.way, ...this.runins, ...this.berms ];
 		this.jumps = this.lines.filter( f => f.isJump );
 		this.hook();
 		// the paddock, tents, flags, boards, tyres and tape are a raceway site (built near the car like the circuits' ones)
@@ -301,7 +346,8 @@ export class StuntPark {
 	distance( f, x, z ) { const [ u ] = f.uv( x, z ); return Math.max( 0, Math.floor( ( u - f.L ) * 10 ) / 10 ); }
 	// where to start a run at a jump: on the floor before its toe, facing it
 	runUp( f, back = 70 ) { const [ x, z ] = f.at( - back, 0 ); return { x, z, yaw: Math.atan2( f.dx, f.dz ) }; }
-	get entrance() { return { x: R0[ 0 ] + 12, z: R0[ 1 ], yaw: Math.atan2( RT.d[ 0 ], RT.d[ 1 ] ) }; }
+	// where a trip to the park puts the car: on the way in, 30 m off Harku tee, facing the gate
+	get entrance() { const d = DATA.gd; return { x: WP[ 0 ] + d[ 0 ] * 30, z: WP[ 1 ] + d[ 1 ] * 30, yaw: Math.atan2( d[ 0 ], d[ 1 ] ) }; }
 
 	// ---------- physics ----------
 	featY( x, z ) {
@@ -317,7 +363,7 @@ export class StuntPark {
 		const W = this.world, me = this;
 		const ground = W.ground.bind( W ), surface = W.surface.bind( W ), closest = W.closest.bind( W ), raycast = W.raycast.bind( W );
 		const plane = W.plane, airUp = W.airUp;
-		this.base = ( x, z ) => ground( x, z, W.height( x, z ) + 3 );
+		this.base = ( x, z ) => ground( x, z, W.height( x, z ) + 20 ); // (the walls lift the quarry's heaps metres over the 5 m terrain)
 		W.ground = ( x, z, yRef ) => {
 
 			const g = ground( x, z, yRef );
@@ -435,15 +481,25 @@ export class StuntPark {
 		// the street chunks near the car (the walls shape the ground there); the rest of the park, far off, stands on the terrain
 		const near = pts.filter( ( [ x, z ] ) => Math.hypot( x - this.at[ 0 ], z - this.at[ 1 ] ) < 450 );
 		for ( let t = 0; t < 60 && ! ( W.roads && near.every( ( [ x, z ] ) => W.roads.rasterAt( x, z ) ) ); t ++ ) await new Promise( r => setTimeout( r, 250 ) );
-		// the plane under each thing, the base along the banks, the ramp's heights
-		for ( const f of this.lines ) this.fit( f );
+		// the plane under each thing, the heaps' run-ins, the base along the banks, the way in
+		for ( const f of this.lines ) if ( f.t === 'mound' ) this.moundProfile( f ); else this.fit( f );
 		for ( const b of this.berms ) for ( let i = 0; i < b.base.length; i ++ ) b.base[ i ] = this.base( b.p[ i * 2 ], b.p[ i * 2 + 1 ] );
 		{
 
-			const r = this.ramp, at = u => this.base( ...r.at( u, 0 ) );
-			let yT = - Infinity; for ( let u = 0; u <= 30; u += 1 ) yT = Math.max( yT, at( u ) );
-			let u0 = 0; for ( let u = 0; u <= r.len; u += 1 ) if ( at( u ) > yT - 0.6 ) u0 = u;
-			r.prof = { u0: Math.min( u0, r.len * 0.4 ), yT: yT + 0.15, yB: at( r.len ) };
+			// the way in: the highest ground across it every metre, then no steeper than g either way
+			for ( const w of [ this.way, ...this.runins ] ) {
+
+			const N = Math.ceil( w.len ) + 1, P = new Float32Array( N );
+			for ( let i = 0; i < N; i ++ ) { let m = - Infinity; for ( const v of [ - w.hw, 0, w.hw ] ) m = Math.max( m, this.base( ...w.at( Math.min( i, w.len ), v ) ) ); P[ i ] = m + 0.05; }
+			for ( let i = 1; i < N; i ++ ) P[ i ] = Math.max( P[ i ], P[ i - 1 ] - w.g );
+			for ( let i = N - 2; i >= 0; i -- ) P[ i ] = Math.max( P[ i ], P[ i + 1 ] - w.g );
+			// a drop-in rounds every crest over a radius of 130 m (fill only): over a sharp one a car at 100 km/h takes off
+			// (and never climbs: the heap's lumps on the way would be kickers)
+			if ( w !== this.way ) for ( let i = N - 2; i >= 0; i -- ) P[ i ] = Math.max( P[ i ], P[ i + 1 ] );
+			if ( w !== this.way ) for ( let i = 2; i < N; i ++ ) P[ i ] = Math.max( P[ i ], P[ i - 1 ] + Math.max( - w.g, P[ i - 1 ] - P[ i - 2 ] - 1 / 130 ) );
+			w.prof = P;
+
+			}
 
 		}
 
@@ -496,6 +552,27 @@ export class StuntPark {
 
 	}
 
+	// a jump off one of the quarry's heaps: the run-in follows the heap where it is gentle and is heaped up to at most g where it is
+	// steep; the last Ll metres are a kicker's curve from there to H over the crest, at the lip angle th. Absolute heights, every 0.5 m.
+	moundProfile( f ) {
+
+		const N = Math.ceil( f.len * 2 ) + 1, b = new Float32Array( N ), e = new Float32Array( N );
+		for ( let k = 0; k < N; k ++ ) { const u = Math.min( k / 2, f.len ); let m = - Infinity; for ( const v of [ - f.hw / 2, 0, f.hw / 2 ] ) m = Math.max( m, this.base( ...f.at( u, v ) ) ); b[ k ] = m + 0.03; }
+		// a little lumpy: the highest within a metre either way
+		for ( let k = 0; k < N; k ++ ) { let m = b[ k ]; for ( let q = Math.max( 0, k - 2 ); q <= Math.min( N - 1, k + 2 ); q ++ ) m = Math.max( m, b[ q ] ); e[ k ] = m; }
+		let crest = - Infinity; for ( let k = Math.max( 0, N - 7 ); k < N; k ++ ) crest = Math.max( crest, e[ k ] );
+		const k0 = Math.max( 2, Math.round( ( f.len - f.Ll ) * 2 ) ), yL = crest + f.H;
+		const lip = () => { const y0 = e[ k0 ], y1 = Math.max( yL, y0 + f.H * 0.6 ), p = Math.max( 1, f.Ll * Math.tan( f.th * D2R ) / Math.max( 0.1, y1 - y0 ) ); for ( let k = k0; k < N; k ++ ) e[ k ] = Math.max( e[ k ], y0 + ( y1 - y0 ) * Math.pow( ( k - k0 ) / ( N - 1 - k0 ), p ) ); };
+		lip();
+		for ( let k = N - 2; k >= 0; k -- ) e[ k ] = Math.max( e[ k ], e[ k + 1 ] - f.g * 0.5 );
+		// the run-in only climbs (the heap's dips filled) and bends over its crests no tighter than 130 m: a lump would launch the car
+		for ( let k = 1; k <= k0; k ++ ) e[ k ] = Math.max( e[ k ], e[ k - 1 ] );
+		for ( let k = 2; k <= k0; k ++ ) e[ k ] = Math.max( e[ k ], e[ k - 1 ] + Math.max( 0, e[ k - 1 ] - e[ k - 2 ] - 0.25 / 130 ) );
+		lip();
+		f.prof = e; f.H0 = yL - b[ 0 ]; // (how high the lip stands over the floor at the toe: for the board and the menu)
+
+	}
+
 	// the plane under a line thing: a least-squares fit of the ground along it and across it
 	fit( f ) {
 
@@ -526,15 +603,21 @@ export class StuntPark {
 			for ( let s = 0; s <= f.len; s += 2 ) us.push( s ); us.push( f.len );
 			for ( let v = - 1; v <= f.w + 2 + f.H + 1; v += 1 ) vs.push( v );
 
+		} else if ( f.t === 'path' ) {
+
+			for ( let s = 6; s <= f.len; s += 2 ) us.push( s ); us.push( f.len );
+			for ( let v = - f.hw - 12; v <= f.hw + 12.01; v += 1.5 ) vs.push( v );
+			vs.push( - f.hw, f.hw ); vs.sort( ( a, b ) => a - b );
+
 		} else {
 
-			const span = f.hw + ( f.t === 'ramp' ? 14 : ( f.H || f.Hk || 2 ) + 1.5 );
-			for ( let u = - 0.5; u <= f.len + 0.5; u += ( f.L && u > f.L * 0.45 && u < f.L + 1 ) || f.t === 'roll' ? 0.5 : f.t === 'ramp' ? 2 : 1 ) us.push( u );
-			if ( f.L ) us.push( f.L - 0.001, f.L + 0.001 );
+			const mound = f.t === 'mound', span = f.hw + ( mound ? 12 : ( f.H || f.Hk || 2 ) + 1.5 );
+			for ( let u = - 0.5; u <= f.len + 0.5; u += ( f.L && u > f.L - ( mound ? f.Ll + 1 : f.L * 0.55 ) && u < f.L + 1 ) || f.t === 'roll' ? 0.5 : 1 ) us.push( u );
+			if ( f.L ) us.push( f.L - 0.001, Math.min( f.len + 0.5, f.L + 0.001 ) );
 			if ( f.land ) for ( const [ u ] of f.land ) us.push( u - 0.001, u + 0.001 );
 			if ( f.u1 ) us.push( f.u1 - f.face, f.u1 );
 			us.sort( ( a, b ) => a - b );
-			for ( let v = - span; v <= span + 0.01; v += f.t === 'ramp' ? 1.5 : 1 ) vs.push( v );
+			for ( let v = - span; v <= span + 0.01; v += mound ? 1.5 : 1 ) vs.push( v );
 			for ( const s of [ - 1, 1 ] ) for ( const h of [ f.w / 2, ( f.lw || f.w ) / 2 ] ) vs.push( s * h );
 			vs.sort( ( a, b ) => a - b );
 
@@ -552,6 +635,12 @@ export class StuntPark {
 				x = g.ax + g.dx * t + g.dz * f.side * v; z = g.az + g.dz * t - g.dx * f.side * v; // ( left = ( dz, -dx ), the bank's side is side x left )
 				const r = f.rel( u, v ), b = f.base[ k ] + ( f.base[ k + 1 ] - f.base[ k ] ) * ( t / g.l );
 				y = r > 0 ? b + r : this.base( x, z ) - 0.35; top = v > 0.3 && v <= f.w + 2;
+
+			} else if ( f.t === 'path' ) {
+
+				[ x, z ] = f.at( u, v );
+				const fy = f.y( x, z ), b = this.base( x, z );
+				y = fy > b - 0.02 ? Math.max( fy, b + 0.02 ) : b - 0.35; top = Math.abs( v ) <= f.hw + 0.01;
 
 			} else {
 
@@ -574,7 +663,7 @@ export class StuntPark {
 		g.setAttribute( 'uv', new THREE.Float32BufferAttribute( UV, 2 ) );
 		g.setIndex( I ); g.computeVertexNormals();
 		// the triangles' winding depends on the axis' handedness: draw both sides of the earth
-		const m = this.add( g, this.mats.dirt, f.t !== 'ramp' );
+		const m = this.add( g, this.mats.dirt, f.t !== 'path' );
 		m.material.side = THREE.DoubleSide;
 
 	}
@@ -586,7 +675,7 @@ export class StuntPark {
 		for ( const f of this.jumps ) {
 
 			const u0 = Math.max( 0, f.L - Math.max( 2.5, f.L * 0.35 ) ), hw = f.w / 2 - 0.25, NU = Math.ceil( ( f.L - u0 ) / 0.4 );
-			const pt = ( u, v, dy ) => { const [ x, z ] = f.at( u, v ); return [ x, f.plane[ 0 ] + f.plane[ 1 ] * u + f.plane[ 2 ] * v + f.rel( Math.min( u, f.L ), v ) + dy, z ]; };
+			const pt = ( u, v, dy ) => { const [ x, z ] = f.at( u, v ); return [ x, ( f.t === 'mound' ? f.y( ...f.at( Math.min( u, f.L - 0.01 ), v ) ) : f.plane[ 0 ] + f.plane[ 1 ] * u + f.plane[ 2 ] * v + f.rel( Math.min( u, f.L ), v ) ) + dy, z ]; };
 			let base = P.length / 3;
 			for ( let i = 0; i <= NU; i ++ ) { const u = u0 + ( f.L - u0 ) * i / NU; for ( const v of [ - hw, hw ] ) { P.push( ...pt( u, v, 0.03 ) ); U.push( v, u ); } }
 			for ( let i = 0; i < NU; i ++ ) { const a = base + i * 2; I.push( a, a + 2, a + 1, a + 1, a + 2, a + 3 ); }
@@ -609,11 +698,15 @@ export class StuntPark {
 		const gy = ( x, z ) => W.ground( x, z, W.height( x, z ) + 12 );
 		for ( const f of this.jumps ) {
 
-			const max = { kick: f.H < 1.2 ? 25 : 35, table: 55, gap: f.H > 6 ? 120 : 80 }[ f.t ], hw = ( f.lw || f.w ) / 2 + ( f.t === 'kick' ? 1.5 : 0.5 );
+			// the lines run as far as a car can fly off it (they are paint on the gravel: not over a heap, the house or another jump)
+			const max = f.t === 'mound' ? 70 : f.H < 1.5 ? 40 : f.H < 2.5 ? 60 : f.H < 3.5 ? 90 : f.H < 5 ? 120 : 160, hw = f.w / 2 + 2.5;
+			const [ fx, fz ] = f.at( f.L + 6, 0 ), floor0 = gy( fx, fz );
 			for ( let d = 5; d <= max; d += 5 ) {
 
-				const u = f.L + d;
-				if ( f.t === 'gap' && u > f.u1 - f.face - 0.5 && u < f.u1 + 0.5 ) continue; // not on the landing's face
+				const u = f.L + d, [ cx, cz ] = f.at( u, 0 );
+				if ( Math.abs( gy( cx, cz ) - floor0 ) > 1.6 || this.featY( cx, cz ) > - Infinity || ! onFloor( cx, cz ) ) continue;
+				const roof = W.raycast( RO.set( cx, floor0 + 40, cz ), DOWN, 39 ); // (not under the house)
+				if ( roof && roof.point.y > floor0 + 1.5 ) continue;
 				const half = d % 10 ? 0.06 : 0.12, NS = 6;
 				const strip = [];
 				for ( let k = 0; k <= NS; k ++ ) { const v = - hw + 2 * hw * k / NS; for ( const du of [ - half, half ] ) { const [ x, z ] = f.at( u + du, v ); strip.push( [ x, gy( x, z ) + 0.05, z ] ); } }
@@ -696,10 +789,16 @@ export class StuntPark {
 		for ( const [ x, z, yaw, ci ] of DATA.containers ) container( x, z, yaw, ci );
 		for ( const f of this.jumps ) {
 
-			if ( f.t !== 'gap' ) continue;
-			const um = f.L + f.back + ( f.u1 - f.face - f.L - f.back ) / 2, [ x, z ] = f.at( um, 0 ), yaw = Math.atan2( f.lx, f.lz ), y = this.base( x, z );
-			if ( f.what === 'containers' ) container( x, z, yaw, 1 );
-			else if ( f.what === 'pit' ) { const [ ax, az ] = f.at( um, - 4 ), [ bx, bz ] = f.at( um, 4 ); container( ax, az, Math.atan2( f.dx, f.dz ), 3 ); container( bx, bz, Math.atan2( f.dx, f.dz ), 0 ); }
+			// what a kicker flies over: ob metres past the lip, across the lane, on the open floor (no landing ramp: they land on the floor)
+			if ( ! f.what || ! f.ob ) continue;
+			const um = f.L + f.ob, [ x, z ] = f.at( um, 0 ), yaw = Math.atan2( f.lx, f.lz ), y = this.base( x, z );
+			if ( f.what === 'containers' ) { container( x, z, yaw, 1 ); const [ bx, bz ] = f.at( um + 2.6, 0 ); container( bx, bz, yaw, 2 ); }
+			else if ( f.what === 'pit' ) {
+
+				// the mega jump: a wall of containers two high and three deep across the lane
+				for ( let k = 0; k < 3; k ++ ) { const [ ax, az ] = f.at( um + k * 2.6, 0 ); const top = container( ax, az, yaw, k ); container( ax, az, yaw, k + 3, top ); }
+
+			}
 			else if ( f.what === 'bus' ) {
 
 				// an old coach across the gap, its length across the lane: body, window band, wheels
@@ -735,7 +834,7 @@ export class StuntPark {
 	// ---------- the gate on Harku tee: two lattice towers and a banner over the way in ----------
 	buildGate() {
 
-		const [ gx, gz ] = DATA.gate, d = RT.d, lx = d[ 1 ], lz = - d[ 0 ], G = new Geo(), S = this.solid, y = this.base( gx, gz ), hw = 6.2, top = 7.2;
+		const [ gx, gz ] = DATA.gate, d = DATA.gd, lx = d[ 1 ], lz = - d[ 0 ], G = new Geo(), S = this.solid, y = this.base( gx, gz ), hw = 6.2, top = 7.2;
 		const yaw = Math.atan2( d[ 0 ], d[ 1 ] );
 		for ( const s of [ - 1, 1 ] ) {
 

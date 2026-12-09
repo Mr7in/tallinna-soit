@@ -1538,10 +1538,11 @@ $( 'in-go' ).onclick = () => { const o = intro; if ( ! o ) return; document.body
 	c.addEventListener( 'wheel', e => { e.preventDefault(); const r = c.getBoundingClientRect(); introMap.zoomAt( e.deltaY > 0 ? 1.2 : 1 / 1.2, e.clientX - r.left, e.clientY - r.top ); }, { passive: false } );
 
 }
-const STUNT_TEXT = 'Harku paekarjäär Harku tee ääres on stuntpark: sisse saad Harku teelt läbi lippudega värava ja mööda kallast alla karjääri põhja. All on üheksa hüpet (kikkerid, lauad, konteineri, bussi ja autoromude kohal hüpped ning megahüpe), rull-lainete rida, kaks kaldkurvi ja sambad, mille ümber driftida. Igal hüppel on oma rekord: kaugus mõõdetakse hüppe servast maandumiskohani. Freestyle: sõida paddocki ees roosasse ringi ja peata auto, siis 3, 2, 1 ja neli minutit. Punkte annavad driftid ja hüpped koos: hüpe lisab punkte käimasolevale kombole ja kordajale, drift kohe pärast maandumist hoiab kombo elus. Kukkumine kaotab kombo.';
+const STUNT_TEXT = 'Harku paekarjäär Harku tee ääres on stuntpark: Harku teelt keerad läbi lippudega värava ja üle valli alla karjääri põhja. All on kolmteist hüpet: kikkerid 1,2 kuni 8 meetrit (konteinerite, bussi ja autoromude kohal, megahüpe üle konteinerimüüri ja hüpe üle maja) ning neli hüpet karjääri enda kuhjadelt. Suurtelt lendab üle saja meetri, maandud lagedale põhjale. Lisaks rull-lainete rida, kaks kaldkurvi, sambad, mille ümber driftida, ja tribüünid. Igal hüppel on oma rekord: kaugus mõõdetakse hüppe servast maandumiskohani. Freestyle: sõida paddocki ees roosasse ringi ja peata auto, siis 3, 2, 1 ja neli minutit. Punkte annavad driftid ja hüpped koos: hüpe lisab punkte käimasolevale kombole ja kordajale, drift kohe pärast maandumist hoiab kombo elus. Kukkumine kaotab kombo.';
 const JUMP_TEXT = {
-	kick: 'Kikker Harku stuntpargis: mullast rada, mille lõpus on terasest serv. Sõida otse ja kiirusega peale, maandud karjääri põhjale. Kaugus mõõdetakse serva kollasest triibust maandumiskohani, põhjal on joon iga viie meetri tagant. Hüpe läheb kirja, kui maandud ratastele.',
+	kick: 'Kikker Harku stuntpargis: mullast rada, mille lõpus on terasest serv. Sõida otse ja kiirusega peale, maandud karjääri põhjale. Suurtelt lendab üle saja meetri. Kaugus mõõdetakse serva kollasest triibust maandumiskohani, põhjal on joon iga viie meetri tagant. Hüpe läheb kirja, kui maandud ratastele.',
 	table: 'Laud Harku stuntpargis: üles kikker, pealt lame laud ja teisel pool laskumine. Liiga aeglaselt maandud lauale, õige kiirusega laskumisele ja liiga kiiresti põhjale. Kaugus mõõdetakse serva kollasest triibust maandumiskohani. Hüpe läheb kirja, kui maandud ratastele.',
+	mound: 'Künkahüpe Harku stuntpargis: karjääri enda kuhja otsa kaevatud rada, harjal mullast serv. Sõida mäest üles ja lenda üle serva karjääri põhjale. Kaugus mõõdetakse serva kollasest triibust maandumiskohani. Hüpe läheb kirja, kui maandud ratastele.',
 	gap: 'Hüpe üle augu Harku stuntpargis: kikker, siis tühimik, mille keskel on takistus, ja teisel pool maandumismägi. Liiga aeglaselt jääd lühikeseks ja sõidad maandumismäe nõlva sisse. Õhus tõstab gaas nina ja pidur langetab. Kaugus mõõdetakse serva kollasest triibust maandumiskohani. Hüpe läheb kirja, kui maandud ratastele.',
 };
 function evCatalog() {
@@ -1608,7 +1609,7 @@ function evCatalog() {
 		{
 
 			const en = stuntpark.entrance, zi = d.zones.findIndex( z => z.stunt ), Z = d.zones[ zi ];
-			row( t( 'Harku stuntpark' ), Z ? fmtP( game.dzBest[ Z.id ] ) : '-', t( 'Karjäär Harku tee ääres: 9 hüpet, kaldkurvid, freestyle' ), () => openIntro( { kind: t( 'Stuntpark' ), title: t( 'Harku stuntpark' ), board: Z ? 'zone.dz.' + Z.id : undefined, text: t( STUNT_TEXT ),
+			row( t( 'Harku stuntpark' ), Z ? fmtP( game.dzBest[ Z.id ] ) : '-', t( 'Karjäär Harku tee ääres: 13 hüpet, kaldkurvid, freestyle' ), () => openIntro( { kind: t( 'Stuntpark' ), title: t( 'Harku stuntpark' ), board: Z ? 'zone.dz.' + Z.id : undefined, text: t( STUNT_TEXT ),
 				stats: [ [ String( stuntpark.jumps.length ), t( 'hüpet' ) ], [ Z ? fmtP( game.dzBest[ Z.id ] ) : '-', t( 'freestyle rekord' ) ], [ Object.keys( game.hpBest ).length + '/' + stuntpark.jumps.length, t( 'hüppel tulemus' ) ] ],
 				marks: [ mk( en.x, en.z, '#3ecf6a', t( 'VÄRAV' ), 9, true ), ...stuntpark.jumps.map( f => { const [ x, z ] = f.at( f.L, 0 ); return mk( x, z, '#f4f7fb', t( f.name ), 6 ); } ) ], focus: [ stuntpark.cx, stuntpark.cz, 1100 ], go: () => { game.stop(); startGame(); game.goTo( en.x, en.z, en.yaw ); } } ) );
 			for ( const f of stuntpark.jumps ) {
