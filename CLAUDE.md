@@ -1506,7 +1506,8 @@
   sweep.py runs probe.js in one headless page per 750 m tile (rendering off): every car road rolled at 0.5 m on world.ground()
   and the street hooks (step, seam, crest, dip, tilt, solid, narrow, low, water, hole, grass) plus 6 physics drops a tile
   (fell, flip, stuck, launch). report.mjs clusters and scores them. First full run (map 2026-12-05a, ~2.5 h on 2 cores):
-  4 317 km of road, 4 620 drops, 3 336 places worth fixing, 749 serious; the latest list is in scripts/sweep/latest.
+  4 321 km of road, 4 640 drops; second run (probe fixed, harbour trench gone): 1 037 places worth fixing, 191 serious (the first
+  run's 3 336 were mostly probe seams). The latest list is in scripts/sweep/latest.
 - Fix by cause, not by place: one generator fix (prepare-extra, roads.js) clears hundreds of finds. After a fix, run the tiles
   again (`python3 scripts/sweep/sweep.py x,z ...`) and look at the place with view.py before pushing.
 - Never edit src/ while a sweep runs on the vite dev server: the page reloads and every tile after that fails.
