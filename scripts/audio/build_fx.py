@@ -26,17 +26,17 @@ SHOTS = {
 		( 'freesound:797835', 4, 0.35, ( 0.2, 10.2 ), 0.6 ) ],
 	# big bangs (anti-lag, a shift on a rally car)
 	'bang': [ ( 'freesound:675723', 5, 0.9, None, 0.8 ), ( 'freesound:105351', 1, 1.1, None, 1 ), ( 'freesound:446101', 1, 0.6, None, 1 ) ],
-	# blow-off: a Peugeot 406 Turbo's HKS valve (each lift), and a turbo's flutter
-	'bov': [ ( 'freesound:659544', 1, 0.9, ( 0.9, 1.3 ), 1 ) ],
 	'gull': [ ( 'freesound:263786', 1, 1.2, None, 1 ), ( 'freesound:507380', 4, 1.3, None, 1.5 ), ( 'freesound:510917', 4, 1.3, None, 1.5 ) ],
 }
-# takes cut by hand (seconds), read off spectrograms: the Peugeot's five lifts
-CUTS = { 'bov': [ ( 'commons:peugeot406', t, t + 0.8 ) for t in ( 9.75, 32.2, 41.9, 66.35, 67.95 ) ] }
+# takes cut by hand (seconds), read off spectrograms. 'shot': real afterfire, a tuned car passing with a crackle map (four
+# bangs with their street tail); the engine voice lays one over each of its big bangs. The blow-off and the turbo are
+# no longer recordings (9 Dec 2026): the Peugeot valve takes were a dull whoosh and the "whistle" loop a 40 Hz rumble;
+# public/engine-worklet.js makes both.
+CUTS = { 'shot': [ ( 'freesound:873008', 4.172, 4.3 ), ( 'freesound:873008', 4.292, 4.59 ), ( 'freesound:873008', 4.582, 5.15 ), ( 'freesound:873008', 5.194, 5.95 ) ] }
 MINLEN = { 'wood': 0.45, 'metal': 0.45, 'plastic': 0.25, 'glass': 0.6 }
 # loops: (source, length s, search window or None)
 LOOPS = {
 	'skid0': ( 'freesound:76804', 1.5, ( 7.8, 9.3 ) ), 'skid1': ( 'freesound:71739', 2.5, None ), 'skid2': ( 'freesound:850041', 3, None ),
-	'whistle': ( 'freesound:181165', 1.6, ( 10.2, 11.9 ) ),
 	'spray': ( 'freesound:381698', 3, None ),
 }
 AMB = {  # ambience: long loops in their own sprite (public/audio/amb.mp3), loaded once the game runs
@@ -99,7 +99,7 @@ if __name__ == '__main__':
 	fx = jload( os.path.join( HERE, 'fx.json' ) )
 	keep = { k: v for k, v in fx.items() if k.startswith( '_' ) or k in ( 'gravel', 'treefall', 'shift' ) }
 	out = dict( keep )
-	for g, lst in SHOTS.items():
+	for g, lst in { **SHOTS, **{ g: [] for g in CUTS if g not in SHOTS } }.items():
 		n = 0
 		for src, k, mx, win, gap in lst:
 			x = source( src, sources ); P = int( 0.08 * SR )
