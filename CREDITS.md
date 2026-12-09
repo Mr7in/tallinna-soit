@@ -55,7 +55,6 @@ The models in public/models were prepared with scripts/models/build-cars.mjs, bu
   - "Lancia Delta Integrale - engine and exhaust sound (YouTube sZjyzjk3m9E)" by Lancia Thema Semiz (YouTube) (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Lancia_Delta_Integrale_-_engine_and_exhaust_sound_(YouTube_sZjyzjk3m9E).opus
   - "Mercedes-Benz 190E - engine and exhaust sound (YouTube hqtXFWBBU64)" by Luciano's Classics (YouTube) (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Mercedes-Benz_190E_-_engine_and_exhaust_sound_(YouTube_hqtXFWBBU64).webm
   - "Peugeot 208 Rally4 Jyväskylän Talviralli 2023 Kuohu" by Antti Leppänen (CC BY 4.0), https://commons.wikimedia.org/wiki/File:Peugeot_208_Rally4_Jyv%C3%A4skyl%C3%A4n_Talviralli_2023_Kuohu.opus
-  - "Peugeot 406 Turbo (turbocharged, HKS blow-off valve) - engine and exhaust sound (YouTube kx0Tvu4 K04)" by nick7100 (YouTube) (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Peugeot_406_Turbo_(turbocharged,_HKS_blow-off_valve)_-_engine_and_exhaust_sound_(YouTube_kx0Tvu4_K04).opus
   - "Audi Sport Quattro S1 (1985)" by Edvvc (CC BY-SA 3.0), https://commons.wikimedia.org/wiki/File:Audi_Sport_Quattro_S1_(1985).ogg
   - "Slovenija - Hill climb car race - Gorjanci - Audi quattro S1 - 22.6.2014 (audio)" by Jan Šefran (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Slovenija_-_Hill_climb_car_race_-_Gorjanci_-_Audi_quattro_S1_-_22.6.2014.webm
   - "Ford Sierra - engine and exhaust sound (YouTube AB1nUdTS4JA)" by LordTheodore04 (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Ford_Sierra_-_engine_and_exhaust_sound_%28YouTube_AB1nUdTS4JA%29.opus
@@ -71,7 +70,6 @@ The models in public/models were prepared with scripts/models/build-cars.mjs, bu
   - "porsche 911 carrera s autobahn.mp3" by mrpeet (Attribution NonCommercial), https://freesound.org/people/mrpeet/sounds/148780/
   - "Plastic Hit 2.wav" by bellick (Creative Commons 0 1.0), https://freesound.org/s/151466/
   - "Clank Car Crash Collision" by qubodup (Creative Commons 0), https://freesound.org/people/qubodup/sounds/151624/
-  - "audiwhistle.mp3" by fredless (Creative Commons 0 1.0), https://freesound.org/s/181165/
   - "Interior Rally Racing Car.wav" by efksound (Attribution), https://freesound.org/people/efksound/sounds/193679/
   - "breaking_glass1.wav" by reg7783 (Creative Commons 0 1.0), https://freesound.org/s/204185/
   - "Car Crash" by squareal (Creative Commons 0), https://freesound.org/people/squareal/sounds/237375/
@@ -128,6 +126,7 @@ The models in public/models were prepared with scripts/models/build-cars.mjs, bu
   - "tire-squeal" by JeffPearson (Creative Commons 0 1.0), https://freesound.org/s/850041/
   - "Hard Glass Break 2" by ElevatorFan2020 (Creative Commons 0 1.0), https://freesound.org/s/861043/
   - "Plastic Hit" by G.M_Isaac (Creative Commons 0 1.0), https://freesound.org/s/866030/
+  - "car pass by - afterfire crackle-tune crackle map anti-lag street - Chr. Huygensweg ‘s-Hertogenbosch -Netherlands 1025 am 261002_00036" by klankbeeld (Attribution), https://freesound.org/people/klankbeeld/sounds/873008/
   - "metal.wav" by MisterTood (Creative Commons 0 1.0), https://freesound.org/s/9024/
   - "metalBoom.wav" by MisterTood (Creative Commons 0 1.0), https://freesound.org/s/9025/
   - "metalBoom5.wav" by MisterTood (Creative Commons 0 1.0), https://freesound.org/s/9029/

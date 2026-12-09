@@ -166,10 +166,19 @@ export function driveStep( sim, J, dt, inp ) {
 	}
 
 	if ( inp.park ) { throttle = 0; brake = 1; }
-	if ( v.throttle > 0.5 && throttle < 0.15 ) {
+	// a lift: the foot was down within the last half second and is off now. (It used to need both in one 120 Hz step,
+	// which only a key does: a pad's trigger takes several steps to come up, so a pad driver never got the blow-off or the
+	// pops.) These events only sound with the recorded engine; the engine voice hears the lift itself.
+	if ( throttle > 0.5 ) { v.hiT = 0; v.lifted = false; v.boostHi = sim.boost; } else v.hiT = ( v.hiT ?? 9 ) + dt;
+	if ( v.lifted === false && throttle < 0.15 ) {
 
-		if ( sim.boost > 0.45 ) v.events.push( [ 'bov', sim.boost ] );
-		if ( v.rpm > 3600 ) v.popT = 0.5 + Math.random() * 0.8;
+		v.lifted = true;
+		if ( v.hiT < 0.5 ) {
+
+			if ( v.boostHi > 0.45 ) v.events.push( [ 'bov', v.boostHi ] );
+			if ( v.rpm > 3600 ) v.popT = 0.5 + Math.random() * 0.8;
+
+		}
 
 	}
 

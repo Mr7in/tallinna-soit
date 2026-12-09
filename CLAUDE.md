@@ -1,6 +1,10 @@
 # Tallinn Racing: notes for Claude
 
 ## Sounds (always)
+- **The engine a player hears is the engine voice** (public/engine-worklet.js + src/engine-voices.js, see "Engine voice, second
+  pass" at the end). A new car needs its entry in `VOICES`: the real layout and firing order, turbo or not, the blow-off kind,
+  how readily it bangs. `npm test` fails without one (`CHECK=1 node scripts/audio/engine-render.mjs`). The recorded loops below are
+  only the old-recordings setting and the fallback where there is no AudioWorklet; still build them for a new car.
 - **Every time a car is added to `CAR_SPECS` (src/vehicle.js), find its engine sound in the same change:**
   `npm run sounds` (scripts/audio/find_sounds.py). It searches Openverse (falls back to Freesound, Openverse's
   audio source, when Openverse rate-limits), picks the best recordings, cuts pitch-flattened loops and repacks
@@ -986,7 +990,7 @@
 - Trees: wind sway and leaf / needle flutter (foliage.js `patchWind`, `windTick`; far crowns and the near models); far conifers of
   10 m and more are mostly drawn as Scots pines (world.js `pineAt`: long trunk, a rounded crown in the top quarter, dark green),
   the rest stay spruce cones (`coneAt`).
-- Engine sound (7 Dec 2026, Martin: the oscillator layer was "a wasp", nothing like a real car): the default is now a physical
+- Engine sound (7 Dec 2026; reworked on 9 Dec 2026, see "Engine voice, second pass" at the end. Martin: the oscillator layer was "a wasp", nothing like a real car): the default is now a physical
   model in an AudioWorklet, public/engine-worklet.js (`tr-engine`, class EngineVoice): the crank turns through 720 deg, every
   cylinder fires at its angle in firing order, each firing sends a pressure pulse (sharp rise, blowdown, partly turbulent noise)
   down its bank, per-cylinder header delays (boxer burble), banks ring as damped feedback pipes, silencer resonances, a low-pass
@@ -1007,7 +1011,8 @@
   roundabout disc at every roundabout entry 7 m before the ring). OSM give_way / stop nodes: the approach is towards the nearer end
   of the way (or `direction`); the sign stands on the right-hand verge of the game's carriageway (snapped, half width + 1 m), facing
   the cars that come. 1 422 signs. Knock-down posts like the circuits' boards.
-- Sound pass (7 Dec 2026, Martin: "real sounds, not synth; one loop on repeat is the worst; design it like a game sound designer"):
+- Sound pass (7 Dec 2026, Martin: "real sounds, not synth; one loop on repeat is the worst; design it like a game sound designer"; the
+  engine, turbo, blow-off, pops and tyres of this pass were replaced on 9 Dec 2026, see "Engine voice, second pass" at the end):
   - Engine: the real recordings again (default), but read by public/grain-worklet.js (`tr-grain`): 85 ms Hann grains, two
     overlapping, each new grain a random WHOLE number of firing cycles away from the other (the loops are pitch-flattened to a
     whole number of cycles), so grains stay in phase and the material never repeats in order. main.js posts the loops in
@@ -1283,3 +1288,49 @@
 - Phones held upright: the dial stands over the gear buttons (it lay under the steering track and the brake), the new-car
   row follows `hudSlot()` every frame and the next-goal card hides while it is up (`body.ul-on`).
 - scripts/bridges/view.py takes `TIER=0..4`.
+
+## Engine voice, second pass: what was wrong with the recordings and what plays now (9 Dec 2026)
+- Martin (pad driver, 300ZX): at low revs the engine sounded "like a person saying mull", every car carried a harsh squeal, turbo
+  cars had no spool, exhausts did not bang, the blow-off was not a blow-off, and each car should sound like its own engine.
+- What the measurements said (spectrograms of scripts/audio/masters and of the game's own output):
+  - The recorded loops are a patchwork: for one car, eleven loops of 0.2 to 0.9 s from different clips with different microphones
+    and bandwidths, half of them labelled an octave off, some with tyre squeal or music in them (R34). Crossfading them as the revs
+    rise is a row of different vowels: that is the "mull". No player can fix that; free recordings of a clean rev sweep per car do
+    not exist. So the recordings are no longer the default.
+  - The "harsh squeal on every car" was the tyres: three squeal recordings with a 900 Hz tone that came in at four degrees of
+    slip. The turbo "whistle" loop was a 40 Hz rumble (no spool at all), the Peugeot blow-off takes a dull whoosh, the pops thuds
+    with nothing above 1 kHz.
+  - Blow-off and pops only fired when the throttle went from over 0.5 to under 0.15 within one 120 Hz physics step: a key does
+    that, a pad's trigger never. drive.js now remembers the last half second (`hiT`, `lifted`, `boostHi`).
+- The engine voice (public/engine-worklet.js, the default: `S.engsnd` 'synth', store key `engsnd3` moved everyone onto it once;
+  'rec' is "Salvestis" in Seaded > Heli). Against real recordings the 7 Dec version was clean harmonic lines up to 6 kHz with
+  nothing between them. Now:
+  - cylinders differ (`bias` 0.24, 0.14 on the smooth sixes and the V8; `spread` ms of runner length): the bands between the
+    firing harmonics sit 15 to 20 dB under them as on recordings, not 30;
+  - the tone stays low and the gas is noise that breathes with the firing: `floor` (rumble down the pipes), `roar` (mids), `hiss`
+    (top), plus `mech` and the intake (`intake` noise, `intakeTone` the tract's note on throttle-body engines);
+  - turbo: `spin` is the wheel with its own inertia (`spool` s up, 0.75 s down). The whistle is a band of noise (Q 8, never a sine)
+    at ( 1000 + 3800 x spin ^ 1.2 ) x `whF` Hz, loud while the wheel gains speed and well under the engine at steady boost (a
+    steady narrow band up there is the harsh whistle again), over a rush of air (`whoosh`). Seaded > Heli > Turbohääl
+    (`S.turbo`: quiet 0.5, normal 1, loud 1.6);
+  - blow-off by `bovType`: 'vta' (pssh), 'chirp' (pssh and a whistle falling from 5.6 kHz x whF: Evo, R34, Supra), 'flutter'
+    (bursts starting at `flutF` a second and slowing: the rally cars, 22B, Sierra, 930, F40), 'soft';
+  - afterfire: the voice finds the lift itself (throttle over 0.5 within the last 0.5 s, now under 0.12) and an upshift with the
+    foot down, and bangs by `pops` x ( sport exhaust 1.9 ) x how high the revs were: one to three shots, then crackle; `als` cars
+    bang in runs for 3 s; the limiter pops. A bang = a pressure burst in the pipe (thump at `bangF`) + a crack of noise dying in
+    two stages (11 ms, 85 ms), outside the engine's own level so it is loudest with the throttle shut.
+  - The voice posts `{ ev: 'pop' | 'bov', k }`; main.js `audio.voiceEvent` fires the flames (`car.pop`) and lays a recorded shot
+    (`shot0..3`: real afterfire with its street tail, Freesound 873008, CC BY) over a bang above 0.5. With the voice on, the
+    physics' own `bov` / `pop` events are skipped in the loop.
+  - The sport exhaust (`sport`): tone 22 % further up, more rasp, pops x 1.9.
+- Tyres (main.js `update`): a slide is first a scrub (`scrub`, band noise rising with the slide), the squeal recordings join from
+  slide 0.4 (it was 0.13), at half the level, through a 3.4 kHz low-pass.
+- Recorded loops are fetched only when they play (`audio.recOn()`): a car change no longer downloads an MP3.
+- Tools: `node scripts/audio/engine-render.mjs [car ...]` renders a short drive per car (idle, blips, three gears with shift cuts,
+  a lift as a pad does it, half throttle, limiter) into .cache/engine/<id>.wav with levels; `STEADY=rpm,throttle[,s]`, `SPORT=1`,
+  `TURBO=x`, `EV=1` (events with times), `CHECK=1` (in npm test). Judge by spectrograms next to a real recording (third-octave
+  levels and how peaky the fine spectrum is in 60 to 500 Hz: real 8 to 18 dB, the voice 14 to 17, the 7 Dec version 20 to 25).
+  Whole-game capture: a ScriptProcessor on `audio.comp` in headless Chrome (`--autoplay-policy=no-user-gesture-required`), hold
+  KeyW, write the samples out; `localStorage tsoit2.starter = "legacy"` opens every car for the test.
+- Nobody has listened to this pass before it shipped (a cloud session has no ears): levels of the whistle, the bangs and the
+  scrub were set from measurements. When Martin says what is too loud or too thin, the knobs are the keys above.

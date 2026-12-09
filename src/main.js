@@ -120,8 +120,10 @@ const S = {
 	height: store.get( 'height', 0 ),
 	rims: store.get( 'rims', {} ),
 	exhaust: store.get( 'exhaust', 0 ),
-	// engine sound (Dec 2026): 'synth' (the physical model, default) or 'rec' (the recorded loops)
-	engsnd: store.get( 'engsnd2', 'rec' ),
+	// engine sound: 'synth' (the engine model in public/engine-worklet.js, the default since 9 Dec 2026: key engsnd3 moved
+	// everyone onto it once) or 'rec' (the old recorded loops). turbo: how loud the turbo is, 0 quiet / 1 normal / 2 loud
+	engsnd: store.get( 'engsnd3', 'synth' ),
+	turbo: store.get( 'turbosnd', 1 ),
 	tacho: store.get( 'tacho', 0 ),
 	// frame limit: 'auto' (pacing.js: an even share of the screen's refresh, 120 on a 240 Hz screen, lower when the frames
 	// do not fit), 0 (none), 120 or 60. fpsv 2 (8 Dec 2026) moved every device onto 'auto' once (phones had a fixed 60 since fpsv 1,
@@ -713,12 +715,13 @@ const OPTS = {
 	fps: { label: 'Kaadrilimiit', values: [ 'auto', 0, 120, 60 ], get names() { return [ t( 'Auto' ) + ' · ' + Math.round( pacer.fps ), 'Piiramata', '120', '60' ]; }, get: () => S.fps, set: v => { S.fps = v; store.set( 'fps', v ); pacer.setLimit( v ); } },
 	// Auto: the governor (quality.js) moves the tier to hold 60 FPS; the row shows the tier in use ("Auto · Madal")
 	detail: { label: 'Graafika', values: [ 'auto', 0, 1, 2, 3, 4 ], get names() { return [ t( 'Auto' ) + ' · ' + t( TIER_NAMES[ S.detail ] ), ...TIER_NAMES ]; }, get: () => S.gfx, set: v => { S.gfx = v; store.set( 'gfx', v ); governor.cap = 0; governor.trial = null; if ( v !== 'auto' ) setTier( v, 'hand' ); else { const k = store.get( 'gfxtier', null ); setTier( TIERS[ k ] ? k : guessTier( GPU, isTouch ), 'hand' ); governor.settle( 2 ); } } },
-	engsnd: { label: 'Mootorihääl', values: [ 'rec', 'synth' ], names: [ 'Salvestis', 'Süntees' ], get: () => S.engsnd, set: v => { S.engsnd = v; store.set( 'engsnd2', v ); } },
+	engsnd: { label: 'Mootorihääl', values: [ 'synth', 'rec' ], names: [ 'Mootorimudel', 'Salvestis' ], get: () => S.engsnd, set: v => { S.engsnd = v; store.set( 'engsnd3', v ); audio.setCar( S.car ); } },
+	turbo: { label: 'Turbohääl', values: [ 0, 1, 2 ], names: [ 'Vaikne', 'Tavaline', 'Valju' ], get: () => S.turbo, set: v => { S.turbo = v; store.set( 'turbosnd', v ); } },
 	sfx: { label: 'Mänguheli', values: [ 0, 0.25, 0.5, 0.75, 1 ], names: [ 'Väljas', '25%', '50%', '75%', '100%' ], get: () => S.sfx, set: v => { S.sfx = v; store.set( 'sfx', v ); audio.unlock(); audio.sfxLevel(); } },
 	music: { label: 'Muusika', values: [ 0, 0.25, 0.5, 0.75, 1 ], names: [ 'Väljas', '25%', '50%', '75%', '100%' ], get: () => S.music, set: v => { S.music = v; store.set( 'music', v ); audio.unlock(); audio.musicLevel(); } },
 };
 // analytics: every settings change by hand (the aids, car and colour report themselves)
-for ( const k of [ 'rim', 'height', 'exhaust', 'place', 'cam', 'rush', 'tacho', 'fps', 'detail', 'sfx', 'music', 'engsnd' ] ) {
+for ( const k of [ 'rim', 'height', 'exhaust', 'place', 'cam', 'rush', 'tacho', 'fps', 'detail', 'sfx', 'music', 'engsnd', 'turbo' ] ) {
 
 	const o = OPTS[ k ], set = o.set;
 	o.set = v => { set( v ); track( 'set', k, k === 'place' ? PLACES[ v ] && PLACES[ v ].name !== 'Kodu' ? PLACES[ v ].name : 'other' : v ); };
@@ -842,13 +845,13 @@ function buildOpts( el, keys ) {
 const AIDS = [ 'model', 'aid', 'abs', 'tc', 'esc', 'steer', 'brake', 'box' ];
 buildOpts( $( 'maids' ), AIDS );
 buildOpts( $( 'mopts' ), [ 'cam', 'rush', 'tacho' ] );
-buildOpts( $( 'msound' ), [ 'music', 'sfx', 'engsnd' ] );
+buildOpts( $( 'msound' ), [ 'music', 'sfx', 'engsnd', 'turbo' ] );
 buildOpts( $( 'mgfx' ), [ 'lang', 'detail', 'fps' ] );
 buildOpts( $( 'paids' ), AIDS );
 buildOpts( $( 'pdrive' ), [ 'cam', 'rush', 'tacho' ] );
 buildOpts( $( 'popts' ), [ 'car', 'color', 'rim', 'height', 'exhaust' ] );
 buildOpts( $( 'pgfx' ), [ 'lang', 'detail', 'fps' ] );
-buildOpts( $( 'psound' ), [ 'music', 'sfx', 'engsnd' ] );
+buildOpts( $( 'psound' ), [ 'music', 'sfx', 'engsnd', 'turbo' ] );
 buildOpts( $( 'hopts' ), [ 'place' ] );
 buildOpts( $( 'gopts-c' ), [ 'color' ] );
 buildOpts( $( 'gopts' ), [ 'rim', 'height', 'exhaust' ] );
@@ -2497,16 +2500,11 @@ const audio = {
 			const len = ctx.sampleRate, nb = ctx.createBuffer( 1, len, ctx.sampleRate ), d = nb.getChannelData( 0 );
 			for ( let i = 0; i < len; i ++ ) d[ i ] = Math.random() * 2 - 1;
 			this.noiseBuf = nb;
-			this.tw = ctx.createOscillator(); this.tw.type = 'sine'; this.tw.frequency.value = 2000;
-			this.twG = ctx.createGain(); this.twG.gain.value = 0;
-			this.tw.connect( this.twG ).connect( this.master ); this.tw.start();
-			const wn = ctx.createBufferSource(); wn.buffer = nb; wn.loop = true;
-			this.twBp = ctx.createBiquadFilter(); this.twBp.type = 'bandpass'; this.twBp.frequency.value = 3000; this.twBp.Q.value = 4;
-			this.twN = ctx.createGain(); this.twN.gain.value = 0;
-			wn.connect( this.twBp ).connect( this.twN ).connect( this.master ); wn.start();
 			// tyre roar and wind: they grow with speed and give the sense of going fast; a rumble on cobbles and gravel
 			const mk = ( type, f, q ) => { const src = ctx.createBufferSource(); src.buffer = nb; src.loop = true; const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = ctx.createGain(); g.gain.value = 0; src.connect( fl ).connect( g ).connect( this.master ); src.start( 0, Math.random() ); return { fl, g }; };
 			this.roar = mk( 'lowpass', 220, 0.6 ); this.rough = mk( 'lowpass', 120, 1.2 );
+			// a sliding tyre is mostly a scrub: noise that grows and rises with the slide (the squeal recordings come in late)
+			this.scrub = mk( 'bandpass', 800, 0.7 );
 			// the recorded engine, read in phase-locked grains (public/grain-worklet.js): no audible loop
 			if ( ctx.audioWorklet && typeof AudioWorkletNode === 'function' ) ctx.audioWorklet.addModule( './grain-worklet.js' ).then( () => {
 
@@ -2521,9 +2519,12 @@ const audio = {
 				this.voice = new AudioWorkletNode( ctx, 'tr-engine', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [ 1 ] } );
 				this.voiceG = ctx.createGain(); this.voiceG.gain.value = 0;
 				this.voice.connect( this.voiceG ).connect( this.carBus );
+				// the voice makes its own blow-off and afterfire and says when a bang went off
+				this.voice.port.onmessage = ( { data: d } ) => { if ( d.ev ) this.voiceEvent( d.ev, d.k ); };
 				this.voiceCar = null; this.voiceCfg( S.car );
 
-			} ).catch( () => {} );
+			} ).catch( () => { this.voiceFail = true; this.setCar( S.car ); } );
+			else this.voiceFail = true;
 
 			this.load();
 			this.musicInit();
@@ -2694,10 +2695,10 @@ const audio = {
 		this.setCar( S.car );
 		const loop = ( n, g ) => { const src = this.ctx.createBufferSource(); src.buffer = this.bufs[ n ]; src.loop = true; src.connect( g ).connect( this.master ); src.start( 0, Math.random() * src.buffer.duration ); return src; };
 		// tyres: three squeal recordings; each new slide picks another one and starts it somewhere else
-		this.skid = this.ctx.createGain(); this.skid.gain.value = 0; this.skid.connect( this.carBus );
+		this.skid = this.ctx.createGain(); this.skid.gain.value = 0;
+		this.skidLp = this.ctx.createBiquadFilter(); this.skidLp.type = 'lowpass'; this.skidLp.frequency.value = 3400; this.skidLp.Q.value = 0.5;
+		this.skid.connect( this.skidLp ).connect( this.carBus );
 		this.skidOn = false; this.skidSrc = null;
-		// turbo: a recorded compressor whistle, pitched with the boost
-		if ( this.bufs.whistle ) { this.whG = this.ctx.createGain(); this.whG.gain.value = 0; const s = this.ctx.createBufferSource(); s.buffer = this.bufs.whistle; s.loop = true; s.connect( this.whG ).connect( this.carBus ); s.start(); this.whSrc = s; }
 		if ( this.bufs.spray ) { this.spray = this.ctx.createGain(); this.spray.gain.value = 0; loop( 'spray', this.spray ); }
 		this.loadAmb();
 		if ( this.bufs.gravel ) { this.gravel = this.ctx.createGain(); this.gravel.gain.value = 0; this.gravelSrc = loop( 'gravel', this.gravel ); }
@@ -2706,7 +2707,8 @@ const audio = {
 	// one engine per car: pitch-flattened loops at several engine speeds, on-throttle and off-throttle sets
 	async setCar( id ) {
 
-		if ( ! this.ctx || ! this.am || ( this.car && this.car.id === id ) ) return;
+		// the recorded loops are only fetched when they are what plays (the old-recordings setting, or no AudioWorklet)
+		if ( ! this.ctx || ! this.am || ! this.recOn() || ( this.car && this.car.id === id ) ) return;
 		this.want = id;
 		const e = this.am.engines[ id ];
 		if ( ! e ) return;
@@ -2800,14 +2802,24 @@ const audio = {
 		} else {
 
 			this.o1.frequency.setTargetAtTime( rpm / 30, t, 0.02 );
-			this.syn.gain.setTargetAtTime( ( 0.05 + throttle * 0.07 ) * mute * ( this.synthOn() ? 0 : 1 ), t, 0.05 );
+			this.syn.gain.setTargetAtTime( ( 0.05 + throttle * 0.07 ) * mute * ( this.recOn() ? 1 : 0 ), t, 0.05 );
 
 		}
 
 		if ( this.voice ) this.voiceSet( rpm, throttle, mute );
 		if ( this.skid ) {
 
-			const hard = surf === 1 || surf === 2 || surf === 4, sk = hard ? Math.min( 0.28, slide * Math.min( 1, speed / 5 ) * 0.3 ) * mute : 0, on = sk > 0.04;
+			// Tyres (9 Dec 2026, Martin: every car carried a harsh squeal). The recordings are a 900 Hz tone and came in at four
+			// degrees of slip, so every corner sang. Now a slide is first a scrub (noise that grows and rises with it), and the
+			// squeal only joins well into a slide, quieter and with its top taken off.
+			const hard = surf === 1 || surf === 2 || surf === 4, sl = Math.min( 1, slide );
+			if ( this.scrub ) {
+
+				this.scrub.g.gain.setTargetAtTime( hard ? Math.min( 1, sl * 1.5 ) * Math.min( 1, speed / 6 ) * 0.4 * mute : 0, t, 0.07 );
+				this.scrub.fl.frequency.setTargetAtTime( 600 + 500 * sl + Math.min( 1, speed / 40 ) * 350, t, 0.1 );
+
+			}
+			const q = Math.max( 0, Math.min( 1, ( sl - 0.4 ) / 0.5 ) ), sk = hard ? q * Math.sqrt( q ) * Math.min( 1, speed / 8 ) * 0.14 * mute : 0, on = sk > 0.02;
 			if ( on && ! this.skidOn ) {
 
 				// a new slide: another squeal recording, from another place in it
@@ -2816,31 +2828,15 @@ const audio = {
 
 					if ( this.skidSrc ) { const old = this.skidSrc; old.g.gain.setTargetAtTime( 0, t, 0.08 ); old.stop( t + 0.5 ); }
 					const src = this.ctx.createBufferSource(), g = this.ctx.createGain(); src.buffer = this.bufs[ k ]; src.loop = true; g.gain.value = 1;
-					src.connect( g ).connect( this.skid ); src.start( t, Math.random() * src.buffer.duration ); src.g = g; src.base = 0.92 + Math.random() * 0.16;
+					src.connect( g ).connect( this.skid ); src.start( t, Math.random() * src.buffer.duration ); src.g = g; src.base = 0.86 + Math.random() * 0.14;
 					this.skidSrc = src;
 
 				}
 
 			}
-			this.skidOn = sk > 0.02 ? true : sk < 0.01 ? false : this.skidOn;
-			this.skid.gain.setTargetAtTime( sk, t, 0.06 );
-			if ( this.skidSrc ) this.skidSrc.playbackRate.setTargetAtTime( this.skidSrc.base * ( 0.88 + Math.min( 1, slide ) * 0.2 + Math.min( 1, speed / 40 ) * 0.1 ), t, 0.1 );
-
-		}
-		if ( this.whG ) {
-
-			const b = vehicle.spec && vehicle.spec.turbo && ! this.synthOn() ? Math.max( 0, Math.min( 1, boost ) ) : 0;
-			this.whG.gain.setTargetAtTime( b * b * ( 0.25 + 0.75 * Math.min( 1, throttle ) ) * 0.16 * mute, t, 0.08 );
-			this.whSrc.playbackRate.setTargetAtTime( 0.55 + 0.6 * b + rpm / 40000, t, 0.12 );
-
-		}
-		if ( this.tw ) {
-
-			const b = boost * mute * 0; // the old sine whistle stays silent: a recorded whistle (whG) or the engine voice does it
-			this.tw.frequency.setTargetAtTime( 1700 + b * 4200 + rpm * 0.15, t, 0.08 );
-			this.twG.gain.setTargetAtTime( b * b * 0.035 * ( 0.3 + throttle * 0.7 ), t, 0.08 );
-			this.twBp.frequency.setTargetAtTime( 2200 + b * 3000, t, 0.1 );
-			this.twN.gain.setTargetAtTime( b * 0.05 * throttle, t, 0.08 );
+			this.skidOn = sk > 0.012 ? true : sk < 0.005 ? false : this.skidOn;
+			this.skid.gain.setTargetAtTime( sk, t, 0.09 );
+			if ( this.skidSrc ) this.skidSrc.playbackRate.setTargetAtTime( this.skidSrc.base * ( 0.88 + sl * 0.14 + Math.min( 1, speed / 40 ) * 0.08 ), t, 0.1 );
 
 		}
 
@@ -2981,8 +2977,18 @@ const audio = {
 		} catch { this.ambLoading = false; }
 
 	},
-	// the synthesised engine (default) or the recorded loops (S.engsnd = 'rec')
+	// the engine model (default) or the recorded loops (S.engsnd = 'rec', and where there is no AudioWorklet)
 	synthOn() { return !! this.voice && S.engsnd !== 'rec'; },
+	recOn() { return S.engsnd === 'rec' || !! this.voiceFail; },
+	// from the voice: a bang went off in the exhaust (flames, the pad, and for a big one a recorded shot on top with its
+	// own tail), or the blow-off opened
+	voiceEvent( kind, k ) {
+
+		if ( kind !== 'pop' || ! this.synthOn() || this.muted || inMenu || paused ) return;
+		car.pop( k );
+		if ( k > 0.5 ) this.vary( 'shot', 0.25 + 0.4 * k, 0.14, { lp: 9000 } );
+
+	},
 	voiceCfg( id ) {
 
 		if ( ! this.voice || this.voiceCar === id ) return;
@@ -2994,12 +3000,12 @@ const audio = {
 	voiceSet( rpm, throttle, mute ) {
 
 		const t = this.ctx.currentTime, on = this.synthOn();
-		this.voiceG.gain.setTargetAtTime( on ? mute * ( this.exhaust ? 1.25 : 1 ) * 1.5 : 0, t, 0.05 );
+		this.voiceG.gain.setTargetAtTime( on ? mute * 1.5 : 0, t, 0.05 );
 		if ( ! on ) return;
 		this.voiceCfg( S.car );
 		const sp = vehicle.spec || {}, thr = Math.max( 0, Math.min( 1, throttle ) );
 		this.voice.port.postMessage( { set: { rpm, thr, load: Math.max( 0, Math.min( 1, vehicle.load ?? thr ) ), boost: sp.turbo ? vehicle.boost || 0 : 0,
-			cut: rpm >= ( sp.limit || 7500 ) - 80 && thr > 0.3 ? 1 : 0, shift: vehicle.shiftT > 0 && thr > 0.3 ? 1 : 0, redline: vehicle.redline || 7000, idle: IDLE, on: 1, vol: 1 } } );
+			cut: rpm >= ( sp.limit || 7500 ) - 80 && thr > 0.3 ? 1 : 0, shift: vehicle.shiftT > 0 && thr > 0.3 ? 1 : 0, redline: vehicle.redline || 7000, idle: IDLE, on: 1, vol: 1, sport: this.exhaust ? 1 : 0, turboVol: [ 0.5, 1, 1.6 ][ S.turbo ] ?? 1 } } );
 
 	},
 	voiceEv( kind, k ) { if ( this.synthOn() ) { this.voice.port.postMessage( { ev: kind, k } ); return true; } return false; },
@@ -3019,11 +3025,10 @@ const audio = {
 	splash() { if ( this.vary( 'splash', 0.85, 0.08 ) ) return; this.noise( 0.9, 'lowpass', 1800, 300, 0.7, 0.5 ); this.noise( 0.5, 'bandpass', 900, 250, 1.0, 0.35, 0.12 ); },
 	shift( k ) { if ( this.bufs.shift ) return this.play( 'shift', 0.35 * k, 0.9 + Math.random() * 0.2 ); this.clack( k ); },
 	clack( k ) { this.noise( 0.07, 'bandpass', 900, 400, 1.6, 0.22 * k ); },
-	bov( k ) { if ( this.voiceEv( 'bov', k ) ) return; if ( this.vary( 'bov', 0.5 + 0.5 * k, 0.07 ) ) return; this.noise( 0.35 + k * 0.25, 'bandpass', 4200, 1400, 1.2, 0.22 * k ); this.noise( 0.12, 'highpass', 6000, 3000, 0.7, 0.08 * k ); },
+	bov( k ) { if ( this.vary( 'bov', 0.5 + 0.5 * k, 0.07 ) ) return; this.noise( 0.35 + k * 0.25, 'bandpass', 4200, 1400, 1.2, 0.22 * k ); this.noise( 0.12, 'highpass', 6000, 3000, 0.7, 0.08 * k ); },
 	pop( k ) {
 
 		if ( ! this.ctx || this.muted ) return;
-		if ( this.voiceEv( 'pop', k ) ) return;
 		// a rally car with anti-lag now and then bangs; everything else pops and crackles
 		const v = voiceFor( S.car, vehicle.spec || {} );
 		if ( v.als && Math.random() < 0.25 * v.als && this.vary( 'bang', 0.5 + 0.4 * k, 0.1 ) ) return;
@@ -4973,8 +4978,9 @@ function frame( now ) {
 	for ( const [ kind, k ] of vehicle.events ) {
 
 		if ( inMenu ) break;
-		if ( kind === 'bov' ) audio.bov( k );
-		else if ( kind === 'shift' ) audio.shift( 1 );
+		if ( kind === 'shift' ) audio.shift( 1 );
+		else if ( audio.synthOn() ) continue; // the engine voice hears the lift itself and makes the blow-off and the afterfire (audio.voiceEvent)
+		else if ( kind === 'bov' ) audio.bov( k );
 		else { audio.pop( k ); car.pop( k ); }
 
 	}

@@ -983,14 +983,6 @@
   "page": "https://freesound.org/s/637365/",
   "via": "Freesound"
  },
- "commons:peugeot406": {
-  "title": "Peugeot 406 Turbo (turbocharged, HKS blow-off valve) - engine and exhaust sound (YouTube kx0Tvu4 K04)",
-  "creator": "nick7100 (YouTube)",
-  "license": "CC BY 3.0",
-  "url": "https://upload.wikimedia.org/wikipedia/commons/e/e3/Peugeot_406_Turbo_%28turbocharged%2C_HKS_blow-off_valve%29_-_engine_and_exhaust_sound_%28YouTube_kx0Tvu4_K04%29.opus",
-  "page": "https://commons.wikimedia.org/wiki/File:Peugeot_406_Turbo_(turbocharged,_HKS_blow-off_valve)_-_engine_and_exhaust_sound_(YouTube_kx0Tvu4_K04).opus",
-  "via": "Wikimedia Commons"
- },
  "commons:subaru-wrx-sti": {
   "title": "Subaru WRX STI - engine and exhaust sound (YouTube--bynUdphkbc)",
   "creator": "Hungarian Supercar Spotters (YouTube)",
@@ -1118,5 +1110,13 @@
   "url": "https://upload.wikimedia.org/wikipedia/commons/8/8f/Volkswagen_Golf_GTI_-_engine_and_exhaust_sound_%28YouTube_NrA1GgbjFRg%29.opus",
   "page": "https://commons.wikimedia.org/wiki/File:Volkswagen_Golf_GTI_-_engine_and_exhaust_sound_(YouTube_NrA1GgbjFRg).opus",
   "via": "Wikimedia Commons"
+ },
+ "freesound:873008": {
+  "title": "car pass by - afterfire crackle-tune crackle map anti-lag street - Chr. Huygensweg ‘s-Hertogenbosch -Netherlands 1025 am 261002_00036",
+  "creator": "klankbeeld",
+  "license": "Attribution",
+  "url": "https://cdn.freesound.org/previews/873/873008_1648170-hq.mp3",
+  "page": "https://freesound.org/people/klankbeeld/sounds/873008/",
+  "via": "Freesound"
  }
 }
