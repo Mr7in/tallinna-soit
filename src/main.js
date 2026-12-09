@@ -589,7 +589,7 @@ function makeShowCar() {
 
 }
 
-// Ahead of the player: the cars of the group on screen, nearest to the one shown first. One car per idle moment: load the
+// Ahead of the player: the cars of the grid, nearest to the one shown first. One car per idle moment: load the
 // model (the XP cars come over the network), build it, send its textures to the video card and compile its shaders.
 let warmRun = 0;
 const idle = () => new Promise( r => ( window.requestIdleCallback ? requestIdleCallback( r, { timeout: 400 } ) : setTimeout( r, 60 ) ) );
@@ -597,7 +597,7 @@ async function warmGarage() {
 
 	const run = ++ warmRun;
 	if ( ! inMenu || menuView !== 'garage' ) return;
-	const ids = groupCars( ggroup ), i = ids.indexOf( viewId() ), order = []; // i = -1: the car shown is from another group, start at the first card
+	const ids = garageCars(), i = Math.max( 0, ids.indexOf( viewId() ) ), order = [];
 	for ( let d = 1; d <= ids.length; d ++ ) for ( const id of [ ids[ ( i + d ) % ids.length ], ids[ ( i - d + ids.length * 2 ) % ids.length ] ] ) if ( id !== viewId() && ! order.includes( id ) ) order.push( id );
 	for ( const id of order.slice( 0, SHOW_KEEP - 1 ) ) carModel( id ); // every download starts now, side by side
 	for ( const id of order.slice( 0, SHOW_KEEP - 1 ) ) {
@@ -638,14 +638,13 @@ function menuContent() {
 		// phone: below the title (and the car's name in the garage), above the car strip and the sheet
 		let top = tb, bottom = r.top;
 		if ( gi && gi.height ) top = gi.bottom + 4;
-		if ( gc && gc.height ) bottom = Math.min( bottom, gc.top - 2, ( $( 'ggroups' ).getBoundingClientRect().top || H ) - 2 );
+		if ( gc && gc.height ) bottom = Math.min( bottom, gc.top - 2 );
 		return { x: 0, y: top, w: W, h: Math.max( 120, bottom - top ) };
 
 	}
 
-	// the garage: the car stands between the setup panel and the info panel, above the groups and the car strip
-	const gg = menuView === 'garage' ? $( 'ggroups' ).getBoundingClientRect() : null;
-	const bottom = gg && gg.height ? gg.top - 6 : gc && gc.height ? gc.top - 6 : H;
+	// the garage: the car stands between the setup panel and the info panel, above the car grid
+	const bottom = gc && gc.height ? gc.top - 6 : H;
 	const right = gi && gi.width && gi.left > r.right + 160 ? gi.left : W;
 	return { x: r.right, y: tb, w: Math.max( 160, right - r.right ), h: Math.max( 160, bottom - tb ) };
 
@@ -679,7 +678,7 @@ function renderShowroom( dt ) {
 	const c = frameContent( showCam, dt ), H = innerHeight;
 	const fov = c.w < c.h * 1.15 ? 40 : 30;
 	if ( showCam.fov !== fov ) { showCam.fov = fov; showCam.updateProjectionMatrix(); }
-	const tn = Math.tan( fov * Math.PI / 360 ), d = Math.max( 8.6, 2.35 / ( tn * c.w / H ), 1.35 / ( tn * c.h / H ) ), k = d / 8.6;
+	const tn = Math.tan( fov * Math.PI / 360 ), d = Math.max( 8.6, 2.8 / ( tn * c.w / H ), 1.5 / ( tn * c.h / H ) ), k = d / 8.6;
 	showCam.position.set( 0, ( 1.55 + showPitch * 8 ) * k, ( 8.6 - showPitch * 3 ) * k );
 	showCam.lookAt( 0, 0.55, 0 );
 	present( show, showCam );
@@ -861,27 +860,40 @@ buildOpts( $( 'hopts' ), [ 'place' ] );
 buildOpts( $( 'gopts-c' ), [ 'color' ] );
 buildOpts( $( 'gopts' ), [ 'rim', 'height', 'exhaust' ] );
 
-// the garage's car strip: three groups (yours from the start, opened with XP, opened with TLN badges), one shown at a time
+// the garage: every car on one grid, no groups to open (Martin, 9 Dec 2026: the cars were hidden in three tabs). Each card
+// says which progression it belongs to (from the start, the XP road with its level, the Tallinn badges with their count).
+// Order: the cars open from the start, then the XP road by level, then the badge cars by count.
 const groupOf = id => levelFor( id ) ? 'xp' : UNLOCKS.some( u => u.id === id ) ? 'badge' : 'own';
-const groupCars = g => CAR_SPECS.filter( c => groupOf( c.id ) === g ).map( c => c.id );
-let ggroup = 'own';
+const GORDER = { own: 0, xp: 1, badge: 2 };
+const garageCars = () => CAR_SPECS.map( ( c, i ) => ( { id: c.id, i } ) )
+	.sort( ( a, b ) => ( GORDER[ groupOf( a.id ) ] - GORDER[ groupOf( b.id ) ] ) || ( levelFor( a.id ) - levelFor( b.id ) ) || ( needFor( a.id ) - needFor( b.id ) ) || a.i - b.i )
+	.map( c => c.id );
 for ( const spec of CAR_SPECS ) {
 
 	const b = document.createElement( 'button' );
 	b.className = 'gcard nav';
 	b.dataset.car = spec.id;
-	b.innerHTML = `<img src="./cars/${spec.id}.webp" alt="" loading="lazy"><b>${spec.name}</b><small></small><span class="ui-bar"><i></i></span>`;
-	b.onclick = () => { garagePick( spec.id ); focusOn( b ); };
+	b.innerHTML = `<img src="./cars/${spec.id}.webp" alt="" loading="lazy"><b>${spec.name}</b><em class="gtrk"></em><span class="ui-bar"><i></i></span>`;
+	// a click picks the car; a second click (A again) on the car already picked drives it
+	b.onclick = () => { if ( b.getAttribute( 'aria-pressed' ) === 'true' && carOpen( spec.id ) ) return garageGo(); garagePick( spec.id ); focusOn( b ); };
+	b._peek = () => garagePick( spec.id ); // the pad or the arrows on a card show that car at once
 	$( 'gcars' ).append( b );
 
 }
-// a group chip only changes which cards the strip shows; focus goes to the group's chosen card, or its first
-for ( const b of $( 'ggroups' ).children ) b.onclick = () => { ggroup = b.dataset.g; refreshUI(); const c = document.querySelector( '.gcard[aria-pressed=true]:not([hidden])' ) || document.querySelector( '.gcard:not([hidden])' ); if ( c ) { c.scrollIntoView( { block: 'nearest', inline: 'start' } ); focusOn( c ); } warmGarage(); };
-$( 'g-go' ).onclick = () => $( 'go' ).click();
+// the info panel and the loading picture keep above the grid, however many rows it wraps into
+if ( window.ResizeObserver ) new ResizeObserver( () => $( 'v-garage' ).style.setProperty( '--gch', $( 'gcars' ).offsetHeight / ( parseFloat( getComputedStyle( document.documentElement ).fontSize ) || 14 ) + 'rem' ) ).observe( $( 'gcars' ) );
+function sortGarage() { const g = $( 'gcars' ); for ( const id of garageCars() ) g.append( g.querySelector( `[data-car="${id}"]` ) ); }
+sortGarage();
+// The garage opened from a drive (pause menu or results screen): driving off, or Back, puts you straight back on the
+// street where you stopped, with the car you picked. From the main menu the button starts the drive as before.
+let garageFromDrive = false;
+function garageGo() { if ( ! carOpen( viewId() ) ) return; if ( viewId() !== S.car ) selectCar( viewId() ); garageFromDrive ? resumeDrive() : startGame(); }
+function resumeDrive() { garageFromDrive = false; startGame( { resume: true } ); }
+function openGarageFromDrive() { openMenu(); showView( 'garage' ); garageFromDrive = true; refreshUI(); focusContent(); }
+$( 'g-go' ).onclick = garageGo;
 // garage: an open car becomes the one you drive, a locked one is only shown (with what is still missing)
 function garagePick( id ) {
 
-	ggroup = groupOf( id );
 	if ( carOpen( id ) ) selectCar( id );
 	else { gview = id; track( 'set', 'peek', id ); refreshUI(); }
 	warmGarage();
@@ -945,9 +957,11 @@ function refreshUI() {
 		const id = b.dataset.car, open = carOpen( id ), sp = specOf( id );
 		b.setAttribute( 'aria-pressed', id === vid );
 		b.classList.toggle( 'locked', ! open );
-		b.hidden = groupOf( id ) !== ggroup;
-		if ( b.hidden ) b.classList.remove( 'focus' );
-		b.querySelector( 'small' ).textContent = open ? `${sp.hp} HJ · ${DRIVE[ sp.drive ]}` : levelFor( id ) ? `${t( 'Tase' )} ${levelFor( id )}` : `${needFor( id, nAll )} ${t( 'märki' )}`;
+		// the progression the car belongs to, on every card, open or not
+		const g = groupOf( id ), tk = b.querySelector( '.gtrk' );
+		tk.className = 'gtrk ' + g + ( open ? ' open' : '' );
+		tk.textContent = g === 'xp' ? `XP · ${t( 'tase' )} ${levelFor( id )}` : g === 'badge' ? `${t( 'Märgid' )} · ${needFor( id, nAll )}` : t( 'Algusest' );
+		b.title = `${sp.name} · ${sp.hp} ${t( 'hj' )} · ${DRIVE[ sp.drive ]}`;
 		// the next car to open in its group shows how far it is
 		const nextUp = ! open && ( levelFor( id ) ? ( XP_UNLOCKS.find( u => u.lv > xp.level && specOf( u.id ) ) || {} ).id === id : ( UNLOCKS.find( u => nF < needFor( u.id, nAll ) && specOf( u.id ) ) || {} ).id === id );
 		const br = b.querySelector( '.ui-bar' );
@@ -957,13 +971,7 @@ function refreshUI() {
 
 	}
 
-	for ( const b of $( 'ggroups' ).children ) {
-
-		const ids = groupCars( b.dataset.g ), n = ids.filter( carOpen ).length;
-		b.setAttribute( 'aria-selected', b.dataset.g === ggroup );
-		b.textContent = `${t( { own: 'Sinu autod', xp: 'XP autod', badge: 'Märgiautod' }[ b.dataset.g ] )} · ${b.dataset.g === 'own' ? ids.length : n + ' / ' + ids.length}`;
-
-	}
+	$( 'g-go' ).textContent = t( garageFromDrive ? 'Sõida edasi' : 'Sõida selle autoga' );
 
 	const lockv = ! carOpen( vid );
 	$( 'v-garage' ).classList.toggle( 'lockv', lockv );
@@ -1126,7 +1134,7 @@ function navSide( d ) {
 	}
 
 	if ( el.classList.contains( 'disc' ) ) return moveDir( d, 0 ); // the free-roam tile beside the discipline tabs
-	if ( el.dataset.car ) { const ids = groupCars( ggroup ), i = Math.max( 0, ids.indexOf( el.dataset.car ) ); garagePick( ids[ ( i + d + ids.length ) % ids.length ] ); focusOn( document.querySelector( '.gcard[aria-pressed=true]' ) ); return; }
+	if ( el.dataset.car ) return moveDir( d, 0 ); // the car grid: the card reached shows its car (_peek)
 	// races and leaderboards: right goes from the list to the detail, left comes back
 	const md = el.closest( '.md-list, .md-detail' );
 	if ( md && md.classList.contains( 'md-list' ) && d > 0 ) { const x = [ ...md.parentElement.querySelector( '.md-detail' ).querySelectorAll( '.nav' ) ].filter( isShown ).find( e => ! e.classList.contains( 'dback' ) ); if ( x ) focusOn( x ); }
@@ -1141,7 +1149,7 @@ function cycleTabs( d ) {
 
 	let list = null;
 	if ( paused ) list = pauseAt === 'settings' ? $( 'ps-tabs' ) : null;
-	else if ( inMenu ) list = { modes: $( 'ev-tabs' ), boards: $( 'lb-tabs' ), settings: $( 'st-tabs' ), garage: $( 'ggroups' ) }[ menuView ] || null;
+	else if ( inMenu ) list = { modes: $( 'ev-tabs' ), boards: $( 'lb-tabs' ), settings: $( 'st-tabs' ) }[ menuView ] || null;
 	if ( ! list || ! isShown( list ) ) return;
 	const tabs = [ ...list.querySelectorAll( '[role=tab]' ) ], i = Math.max( 0, tabs.findIndex( b => b.getAttribute( 'aria-selected' ) === 'true' ) );
 	tabs[ ( i + d + tabs.length ) % tabs.length ].click();
@@ -1261,7 +1269,7 @@ $( 'p-back' ).onclick = () => pauseBack();
 $( 'p-resume' ).onclick = () => setPaused( false );
 $( 'p-reset' ).onclick = () => { setPaused( false ); resetCar(); };
 $( 'p-menu' ).onclick = () => { setPaused( false ); openMenu(); };
-$( 'p-garage' ).onclick = () => { setPaused( false ); game.stop(); openMenu(); showView( 'garage' ); };
+$( 'p-garage' ).onclick = () => { setPaused( false ); game.stop(); openGarageFromDrive(); };
 $( 'p-stop' ).onclick = () => { if ( game.run && game.run.type === 'drift' && game.run.state === 'run' ) { setPaused( false ); game.endDrift( 'stop' ); return; } const o = circuitResult( game.run ); game.stop(); setPaused( false ); if ( o ) openResults( o ); else toast( t( 'Vaba sõit' ) ); };
 
 // ---------- results: after a sprint's finish line, or when a circuit session is ended from the pause menu ----------
@@ -1291,7 +1299,7 @@ function closeResults() { document.body.classList.remove( 'rs-open' ); hub.close
 function resultsEnd() { closeResults(); game.stop(); toast( t( 'Vaba sõit' ) ); }
 $( 'rs-again' ).onclick = () => { const again = hub.again; closeResults(); skids.lift(); pendingPlace = null; again && again(); };
 $( 'rs-races' ).onclick = () => { closeResults(); game.stop(); openMenu(); showView( 'modes' ); };
-$( 'rs-garage' ).onclick = () => { closeResults(); game.stop(); openMenu(); showView( 'garage' ); };
+$( 'rs-garage' ).onclick = () => { closeResults(); game.stop(); openGarageFromDrive(); };
 $( 'rs-free' ).onclick = resultsEnd;
 $( 'p-restart' ).onclick = () => { pendingPlace = null; setPaused( false ); skids.lift(); game.restart(); };
 $( 'pbtn' ).onclick = () => { setPaused( ! paused ); $( 'pbtn' ).blur(); }; // touch screens only: with a keyboard ESC pauses
@@ -1323,7 +1331,8 @@ function showView( v, o = {} ) {
 	if ( v === 'boards' ) buildBoards();
 	if ( v === 'home' && hub ) hub.home();
 	if ( v === 'career' && hub ) hub.career();
-	if ( v === 'garage' ) { showIdle = 99; ggroup = groupOf( viewId() ); refreshUI(); warmGarage(); }
+	if ( v !== 'garage' ) garageFromDrive = false;
+	if ( v === 'garage' ) { showIdle = 99; sortGarage(); refreshUI(); warmGarage(); }
 	if ( v === 'settings' ) { setStTab( o.tab || stTab ); placeWidgets(); } // the rev counter is on screen here as a preview
 	refreshUI();
 	if ( v !== 'modes' ) focusContent();
@@ -1359,6 +1368,7 @@ $( 'u-acct' ).onclick = () => showView( 'settings', { tab: 'acct' } );
 // back: a detail page on a phone closes, a player goes back to its board, anything else to the main menu
 function menuBack() {
 
+	if ( menuView === 'garage' && garageFromDrive ) { resumeDrive(); return; } // opened from a drive: Back is back on the street
 	if ( menuView === 'boards' && lbSub && lbSub.player && lbPrev ) { lbPrev(); return; }
 	if ( document.body.classList.contains( 'detail-open' ) ) { closeDetail(); return; }
 	if ( viewStack.length ) showView( viewStack.pop(), { back: true } ); else if ( menuView !== 'home' ) showView( 'home' );
@@ -4754,13 +4764,14 @@ async function boot() {
 
 }
 
-function startGame() {
+function startGame( o = {} ) {
 
 	if ( ! started ) return;
+	garageFromDrive = false;
 	syncCar();
 	audio.unlock();
-	audio.nextTrack( true ); // a new song every time the drive starts
-	track( 'drive', S.car, presetOf( S.aid ), S.place );
+	if ( ! o.resume ) audio.nextTrack( true ); // a new song every time the drive starts (back from the garage the song plays on)
+	track( 'drive', S.car, presetOf( S.aid ), o.resume ? 'garage' : S.place );
 	// the first drive of a new player is the onboarding (career.js); a third visit without an account gets the account card
 	career.startOnboarding( isNewPlayer() && xp.total === 0 && ! store.get( 'played', false ) );
 	if ( career.sess >= 3 ) setTimeout( () => career.askAccount( 'session' ), 90000 );
@@ -4779,7 +4790,7 @@ function startGame() {
 
 }
 
-$( 'go' ).onclick = startGame;
+$( 'go' ).onclick = () => startGame();
 
 // ---------- loop ----------
 let last = performance.now();

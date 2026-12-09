@@ -433,7 +433,14 @@
 - Menu check without a GPU: `npx vite build && npx vite preview --port 4173`, then Playwright with Chrome
   (`--use-angle=swiftshader --enable-unsafe-swiftshader`), set `__game.loadBudget = 400`, wait for #loading to hide or get the class
   `gate` (then press a key); about 3.5 minutes to load. `__game.showView( id )`, `__game.openResults( o )`, `__game.hub`.
-- Garage (stage 2): the strip shows one of three groups (`groupOf`: own, xp, badge; chips #ggroups, LT / RT), cards carry the
+- Garage, one grid (9 Dec 2026, Martin: the cars were hidden in three tabs, and from a drive he had to go Back, Menu, Continue):
+  every car is on one grid (#gcars, no group chips), ordered own, XP by level, badges by count (`garageCars`); each card says its
+  progression road (`.gtrk`: "Algusest" grey, "XP · tase N" yellow, "Märgid · N" blue). The pad / arrows move on the grid with
+  `moveDir` and the card reached shows its car (`_peek`); A / click on the card already picked drives it (`garageGo`). Opened from
+  the pause menu or the results screen (`openGarageFromDrive`, `garageFromDrive`): the button reads "Sõida edasi" and it, the
+  second A and Back / ESC all go straight back to the street where the car stopped (`startGame( { resume: true } )`, the song plays
+  on). `--gch` (the grid's height, a ResizeObserver) keeps #gi and #gthumb above the grid. Phones: one row scrolling sideways.
+- (Superseded by the grid above.) Garage (stage 2): the strip shows one of three groups (`groupOf`: own, xp, badge; chips #ggroups, LT / RT), cards carry the
   thumbnail public/cars/<id>.webp (every car needs one: `npx vite --port 5199` + `python3 scripts/icons/render.py [id ...]` renders
   the missing ones from the real model, 355 x 198, cropped to the car). The info panel (#gi) is on the right with the one primary
   button; a locked car is compared with the one you drive. `makeShowCar` keeps the last 7 built cars (`showCache`), never shows the
