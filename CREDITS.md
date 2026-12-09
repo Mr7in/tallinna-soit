@@ -67,6 +67,7 @@ The models in public/models were prepared with scripts/models/build-cars.mjs, bu
   - "Nissan 300ZX with modified exhaust - engine and exhaust sound (YouTube 7K9V2Wqq1WA)" by coor_custom (CC BY 3.0), https://commons.wikimedia.org/wiki/File:Nissan_300ZX_with_modified_exhaust_-_engine_and_exhaust_sound_%28YouTube_7K9V2Wqq1WA%29.opus
   - "BACKFIRE.ogg" by CeebFrack (Creative Commons 0 1.0), https://freesound.org/s/105351/
   - "wood breaking.aiff" by SoundCollectah (Creative Commons 0 1.0), https://freesound.org/s/109359/
+  - "Slips air release v1" by mcpable (Creative Commons 0), https://freesound.org/people/mcpable/sounds/131934/
   - "porsche 911 carrera s autobahn.mp3" by mrpeet (Attribution NonCommercial), https://freesound.org/people/mrpeet/sounds/148780/
   - "Plastic Hit 2.wav" by bellick (Creative Commons 0 1.0), https://freesound.org/s/151466/
   - "Clank Car Crash Collision" by qubodup (Creative Commons 0), https://freesound.org/people/qubodup/sounds/151624/
@@ -85,6 +86,7 @@ The models in public/models were prepared with scripts/models/build-cars.mjs, bu
   - "Glass breaking_northern87" by northern87 (Creative Commons 0 1.0), https://freesound.org/s/369987/
   - "Birds in a forest.wav" by Tumbleweed3288 (Creative Commons 0 1.0), https://freesound.org/s/381543/
   - "16_Car driving through burst water main on Wilton Way.MP3" by bengomori (Creative Commons 0 1.0), https://freesound.org/s/381698/
+  - "S012_Engine_Backfire_Mono.wav" by Pól (Creative Commons 0), https://freesound.org/people/Pól/sounds/385935/
   - "motorcycle real throaty revs pull up idle pull away slow Saravena, Colombia 2016.flac" by kyles (Creative Commons 0), https://freesound.org/people/kyles/sounds/405016/
   - "MitsubishiLancer_servicearea.wav" by jaromarsalek (Creative Commons 0), https://freesound.org/people/jaromarsalek/sounds/414250/
   - "BMWM3_02.wav" by ikbenraar (Attribution), https://freesound.org/people/ikbenraar/sounds/415275/
@@ -97,18 +99,22 @@ The models in public/models were prepared with scripts/models/build-cars.mjs, bu
   - "Wind in trees.WAV" by nickydunne (Creative Commons 0 1.0), https://freesound.org/s/463551/
   - "Glass Breaking" by AlterKartoffelsack (Creative Commons 0 1.0), https://freesound.org/s/465946/
   - "Big Tree Fall in Forest" by Kinoton (Creative Commons 0), https://freesound.org/people/Kinoton/sounds/494071/
+  - "Import car revs on Chassis Dyno with Turbo.wav" by editboy23 (Creative Commons 0), https://freesound.org/people/editboy23/sounds/496171/
   - "Seagulls in Kiel.wav" by svenne2000 (Creative Commons 0 1.0), https://freesound.org/s/507380/
   - "Seagulls_short.wav" by Lydmakeren (Creative Commons 0 1.0), https://freesound.org/s/510917/
+  - "Truck, air release." by SoundLover16 (Attribution), https://freesound.org/people/SoundLover16/sounds/511853/
   - "Foley_Elements_Wood_Breaking-Ply_StereoSP_192000.wav" by Sonicquinn (Creative Commons 0 1.0), https://freesound.org/s/518791/
   - "Hitting metal pole" by colorsCrimsonTears (Creative Commons 0 1.0), https://freesound.org/s/531378/
   - "Rally_Bohemia_V2_Sportcar_Passby_Opel_Ascona_A_Distant.wav" by eklensounds (Creative Commons 0 1.0), https://freesound.org/s/536281/
   - "KartCross race - Alto do Roçario.m4a" by lmartins (BY 4.0), https://freesound.org/people/lmartins/sounds/543985
   - "Water Puddle Splash" by cookies+policy (Creative Commons 0 1.0), https://freesound.org/s/563021/
   - "Porsche 911 GT3 Cup Car Engine Ticking Over" by FritzSounds (Attribution NonCommercial), https://freesound.org/people/FritzSounds/sounds/570258/
+  - "Pressure Hiss" by magnuswaker (Creative Commons 0), https://freesound.org/people/magnuswaker/sounds/581083/
   - "Car Crash (with Glass)" by magnuswaker (Creative Commons 0), https://freesound.org/people/magnuswaker/sounds/592388/
   - "Metal Pole Smack" by adh.dreaming (Creative Commons 0 1.0), https://freesound.org/s/617148/
   - "gear select.wav" by greatsoundstube (Creative Commons 0), https://freesound.org/people/greatsoundstube/sounds/629324/
   - "AMB CITY DAWN DISTANT TRAFFIC BIRDS" by tferrino (Creative Commons 0 1.0), https://freesound.org/s/631479/
+  - "Turbo Spooling and Blow Off.WAV" by EwanPenman11 (Creative Commons 0 1.0), https://freesound.org/s/659544/
   - "Metal Pole Hit" by alegemaate (Creative Commons 0 1.0), https://freesound.org/s/667282/
   - "SFX_wood_cracking.wav" by EricsSoundschmiede (Creative Commons 0 1.0), https://freesound.org/s/669457/
   - "S41-25 Car backfires; reverberant.wav" by craigsmith (Creative Commons 0 1.0), https://freesound.org/s/675723/
@@ -123,6 +129,7 @@ The models in public/models were prepared with scripts/models/build-cars.mjs, bu
   - "Car Antilag (No cleanup, 32float)" by modusmogulus (Creative Commons 0 1.0), https://freesound.org/s/797835/
   - "car crash short 1" by Logicogonist (Creative Commons 0 1.0), https://freesound.org/s/807438/
   - "NorthSeaWaves2.wav" by derjuli (Creative Commons 0 1.0), https://freesound.org/s/824105/
+  - "Gas/Pressure Releasing" by NoTomorrow12 (Creative Commons 0), https://freesound.org/people/NoTomorrow12/sounds/835267/
   - "tire-squeal" by JeffPearson (Creative Commons 0 1.0), https://freesound.org/s/850041/
   - "Hard Glass Break 2" by ElevatorFan2020 (Creative Commons 0 1.0), https://freesound.org/s/861043/
   - "Plastic Hit" by G.M_Isaac (Creative Commons 0 1.0), https://freesound.org/s/866030/

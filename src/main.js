@@ -2699,6 +2699,15 @@ const audio = {
 		this.skidLp = this.ctx.createBiquadFilter(); this.skidLp.type = 'lowpass'; this.skidLp.frequency.value = 3400; this.skidLp.Q.value = 0.5;
 		this.skid.connect( this.skidLp ).connect( this.carBus );
 		this.skidOn = false; this.skidSrc = null;
+		// the turbo is a recording: a real compressor's whistle and air, cut out of a dyno run above the engine and pitched
+		// with the turbine (voiceSet)
+		if ( this.bufs.turbo ) {
+
+			this.tb = this.ctx.createGain(); this.tb.gain.value = 0; this.tbSrc = this.ctx.createBufferSource();
+			this.tbSrc.buffer = this.bufs.turbo; this.tbSrc.loop = true; this.tbSrc.playbackRate.value = 0.3;
+			this.tbSrc.connect( this.tb ).connect( this.carBus ); this.tbSrc.start( 0 ); this.spin = 0; this.spinV = 0; this.tbT = 0;
+
+		}
 		if ( this.bufs.spray ) { this.spray = this.ctx.createGain(); this.spray.gain.value = 0; loop( 'spray', this.spray ); }
 		this.loadAmb();
 		if ( this.bufs.gravel ) { this.gravel = this.ctx.createGain(); this.gravel.gain.value = 0; this.gravelSrc = loop( 'gravel', this.gravel ); }
@@ -2984,9 +2993,40 @@ const audio = {
 	// own tail), or the blow-off opened
 	voiceEvent( kind, k ) {
 
-		if ( kind !== 'pop' || ! this.synthOn() || this.muted || inMenu || paused ) return;
-		car.pop( k );
-		if ( k > 0.5 ) this.vary( 'shot', 0.25 + 0.4 * k, 0.14, { lp: 9000 } );
+		if ( ! this.synthOn() || this.muted || inMenu || paused ) return;
+		const c = this.voiceC || {}, tv = [ 0.5, 1, 1.6 ][ S.turbo ] ?? 1;
+		if ( kind === 'bov' ) {
+
+			// the blow-off is real compressed air let go, picked and pitched by the car's valve: a vent's pssh, a trumpet valve
+			// (shorter, higher), the compressor's flutter (the one real recording of it, then a few short puffs dying away)
+			const v = ( 0.45 + 0.55 * k ) * ( c.bov ?? 1 ) * tv, ty = c.bovType || 'vta';
+			if ( ty === 'flutter' ) {
+
+				this.vary( 'flut', v * 1.1, 0.08, { rate: ( c.flutF || 24 ) / 24 } );
+				const n = 2 + Math.round( 3 * k ); let at = 0.42 / ( ( c.flutF || 24 ) / 24 );
+				for ( let i = 0; i < n; i ++ ) { this.play1( 'bov1', v * 0.5 * Math.pow( 0.72, i ), ( 0.8 - 0.05 * i ) * ( c.whF || 1 ), at ); at += 0.075 + 0.02 * i; }
+
+			} else if ( ty === 'chirp' ) this.vary( 'bov', v, 0.06, { rate: 1.25 * ( c.whF || 1 ) } );
+			else if ( ty === 'soft' ) this.vary( 'bov', v * 0.5, 0.06, { rate: 0.85, lp: 3500 } );
+			else this.vary( 'bov', v, 0.07, { rate: 0.95 * ( c.whF || 1 ) } );
+			return;
+
+		}
+		if ( kind !== 'pop' ) return;
+		// a bang in the exhaust: flames and the pad for the ones worth it, and a recording of a real one: a shot with its
+		// tail for a big one, a short dry crack for the crackle after it
+		if ( k > 0.25 ) car.pop( k );
+		const lv = c.bang ?? 1, lo = ( c.bangF || 150 ) / 150;
+		if ( k > 0.5 ) this.vary( 'shot', ( 0.5 + 0.55 * k ) * lv, 0.12, { rate: 0.92 + 0.12 * lo } );
+		else this.vary( 'crk', ( 0.16 + 0.9 * k ) * lv, 0.18, { rate: 1.05 + 0.25 * lo, lp: 5000 + 9000 * k } );
+
+	},
+	// one named take at a time and rate
+	play1( name, vol, rate, delay ) {
+
+		const b = this.bufs[ name ]; if ( ! b || ! this.ctx || this.muted ) return;
+		const src = this.ctx.createBufferSource(), g = this.ctx.createGain(); src.buffer = b; src.playbackRate.value = rate; g.gain.value = vol;
+		src.connect( g ).connect( this.carBus || this.master ); src.start( this.ctx.currentTime + delay );
 
 	},
 	voiceCfg( id ) {
@@ -2994,18 +3034,32 @@ const audio = {
 		if ( ! this.voice || this.voiceCar === id ) return;
 		this.voiceCar = id;
 		const spec = CAR_SPECS.find( s => s.id === id ) || {};
-		this.voice.port.postMessage( { cfg: voiceFor( id, spec ) } );
+		this.voiceC = voiceFor( id, spec );
+		this.voice.port.postMessage( { cfg: this.voiceC } );
 
 	},
 	voiceSet( rpm, throttle, mute ) {
 
 		const t = this.ctx.currentTime, on = this.synthOn();
 		this.voiceG.gain.setTargetAtTime( on ? mute * 1.5 : 0, t, 0.05 );
-		if ( ! on ) return;
+		if ( ! on ) { if ( this.tb ) this.tb.gain.setTargetAtTime( 0, t, 0.05 ); return; }
 		this.voiceCfg( S.car );
 		const sp = vehicle.spec || {}, thr = Math.max( 0, Math.min( 1, throttle ) );
+		if ( this.tb ) {
+
+			// the turbine has its own inertia: it spins up behind the boost and runs down slowly after a lift. The recording is
+			// pitched with it (its own whistle sits near 6.8 kHz) and is loudest while the wheel gains speed
+			const c = this.voiceC || {}, dt = Math.min( 0.1, Math.max( 0.001, t - this.tbT ) ); this.tbT = t;
+			const b = sp.turbo && c.turbo ? vehicle.boost || 0 : 0, want = thr > 0.05 ? b : b * 0.6, s0 = this.spin;
+			this.spin += ( want - this.spin ) * ( 1 - Math.exp( - dt / ( want > this.spin ? c.spool ?? 0.3 : 0.75 ) ) );
+			this.spinV += ( Math.max( 0, ( this.spin - s0 ) / dt ) - this.spinV ) * Math.min( 1, dt * 12 );
+			const sn = this.spin, lev = sn * ( 0.2 * sn + 0.3 * sn * thr + Math.min( 1.1, this.spinV * 0.75 ) );
+			this.tb.gain.setTargetAtTime( 0.6 * lev * ( c.whistle ?? 1 ) * ( [ 0.5, 1, 1.6 ][ S.turbo ] ?? 1 ) * mute, t, 0.04 );
+			this.tbSrc.playbackRate.setTargetAtTime( Math.max( 0.2, Math.min( 1.3, ( 0.3 + 0.5 * Math.pow( sn, 1.2 ) ) * ( c.whF || 1 ) ) ), t, 0.04 );
+
+		}
 		this.voice.port.postMessage( { set: { rpm, thr, load: Math.max( 0, Math.min( 1, vehicle.load ?? thr ) ), boost: sp.turbo ? vehicle.boost || 0 : 0,
-			cut: rpm >= ( sp.limit || 7500 ) - 80 && thr > 0.3 ? 1 : 0, shift: vehicle.shiftT > 0 && thr > 0.3 ? 1 : 0, redline: vehicle.redline || 7000, idle: IDLE, on: 1, vol: 1, sport: this.exhaust ? 1 : 0, turboVol: [ 0.5, 1, 1.6 ][ S.turbo ] ?? 1 } } );
+			cut: rpm >= ( sp.limit || 7500 ) - 80 && thr > 0.3 ? 1 : 0, shift: vehicle.shiftT > 0 && thr > 0.3 ? 1 : 0, redline: vehicle.redline || 7000, idle: IDLE, on: 1, vol: 1, sport: this.exhaust ? 1 : 0, fx: 0, turboVol: [ 0.5, 1, 1.6 ][ S.turbo ] ?? 1 } } );
 
 	},
 	voiceEv( kind, k ) { if ( this.synthOn() ) { this.voice.port.postMessage( { ev: kind, k } ); return true; } return false; },

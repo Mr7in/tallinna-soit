@@ -1334,3 +1334,20 @@
   KeyW, write the samples out; `localStorage tsoit2.starter = "legacy"` opens every car for the test.
 - Nobody has listened to this pass before it shipped (a cloud session has no ears): levels of the whistle, the bangs and the
   scrub were set from measurements. When Martin says what is too loud or too thin, the knobs are the keys above.
+- Third pass, the same evening (Martin after listening: engine better, but the turbo whistle, the blow-off and the bangs "are
+  plainly made with an oscillator; use real clips from the free library"). Now they are recordings (all Freesound) and the
+  voice only keeps the time: main.js sends `fx: 0`, the worklet then makes no turbo, blow-off or bang sound and only posts
+  `bov` / `pop` (every bang, small ones at most 20 a second). `fx: 1` (the default in the worklet, what engine-render.mjs and
+  CHECK use) still renders the made ones.
+  - Turbo: `turbo`, a loop cut from a dyno run of a turbo car (496171) above 4.5 kHz, where only the compressor's whistle
+    (6.8 kHz) and its air are left. main.js `voiceSet` keeps the turbine (`spin`, `spool` from the car's voice) and pitches the
+    loop ( 0.3 + 0.5 x spin ^ 1.2 ) x `whF`, loudest while the wheel gains speed.
+  - Blow-off (`voiceEvent`): `bov0..3` are real compressed air let go (a pressure hiss, a short one, a truck's air release, a
+    long one): Freesound has no clean car blow-off, and a vent is exactly this. By `bovType`: vta as it is, chirp 1.25 x
+    faster, soft slower and low-passed, flutter = `flut0` (the one real compressor flutter there is, from inside a car, kept
+    above 1.8 kHz) followed by a few short puffs (`bov1`) dying away.
+  - Bangs: over 0.5 a `shot0..5` (real afterfire with its tail: 873008, 385935, 105351), under it a `crk0..3` (the first
+    0.13 s of real bangs, played faster and low-passed by strength). Flames for k over 0.25.
+  - scripts/audio/fx.json takes `hp` (Hz) now: the cut keeps only what lies above it (pack.py).
+  - Still thin: one flutter take, no trumpet-valve recording. Better clips would be Martin's own (as with the first engines).
+
