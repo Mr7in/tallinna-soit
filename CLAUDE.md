@@ -1384,8 +1384,8 @@
   and gymkhana at gate 0, sprints at `a`, drift areas at `start`, laid on the ground when the data has no height), drawn within
   1.5 km (viewpoints 2.5 km) and not during a run; the career's goal (`setGoal`, from career.js paintGoal) gets its own pillar in
   its colour only when it is a fuel station, food place or courier customer, otherwise the existing pillar is lit up (`hot`:
-  bigger, label always). `BeaconLabels` (#beacons in #hud): HTML labels projected from the pillars, at most 6, goal first then
-  nearest; far = icon + name, within 170 m = kind, distance, name and what to do (events: "Sõida ringi, alusta: <key>" + your
+  bigger). `BeaconLabels` (#beacons in #hud): HTML labels projected from the pillars, only within 110 m of the car (Martin: labels
+  from far away and six at once got in the way of driving), at most 2, goal first then nearest: kind, distance, name and what to do (events: "Sõida ringi, alusta: <key>" + your
   best); they fade out close up and towards their range, step up when they overlap, hide in a run, the menu, the map, pause.
 - Any circuit, gymkhana or sprint start within 45 m offers its start prompt (career.js `eventOffer`), not only the goal's.
 - Maps: event starts and viewpoints as kind-coloured discs with a white mark (map.js `events`; big map names them zoomed in);

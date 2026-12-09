@@ -20,9 +20,11 @@ import { KINDS, kindCol, kindIcon } from './kinds.js';
 const BEAM_H = 320;
 const EV_SHOW = 1500; // event pillars are drawn within this distance (3 draw calls each)
 const VIEW_SHOW = 2500;
-const LABEL = { view: 1400, event: 900, goal: 4000 }; // labels beyond these distances are not drawn
-const NEAR_FULL = 170; // closer than this: the full label (kind, distance, name, what to do)
-const MAX_LABELS = 6;
+// Martin, 9 Dec 2026 (after the first try): labels from far away and many at once got in the way of driving. Now a label
+// appears only when the car is about 100 m from its pillar, at most two at a time; far away the coloured pillar says enough.
+const LABEL = { view: 110, event: 110, goal: 110 }; // labels beyond these distances are not drawn
+const NEAR_FULL = 110; // closer than this: the full label (kind, distance, name, what to do)
+const MAX_LABELS = 2;
 
 function beamMat( col ) {
 
@@ -252,10 +254,10 @@ export class BeaconLabels {
 
 			if ( n >= MAX_LABELS ) break;
 			// fade: out close up (you are there and the start prompt speaks) and towards the far limit
-			const a = Math.min( 1, ( q.d - 14 ) / 16, ( q.max - q.d ) / ( q.max * 0.2 ) );
+			const a = Math.min( 1, ( q.d - 14 ) / 16, ( q.max - q.d ) / 25 );
 			if ( a <= 0.02 ) continue;
-			const full = q.d < NEAR_FULL || ( q.hot && q.d < 600 );
-			this.v.set( q.x, q.y + ( full ? 9 : 14 ), q.z ).project( camera );
+			const full = q.d < NEAR_FULL;
+			this.v.set( q.x, q.y + 4.5, q.z ).project( camera ); // low on the pillar, near the ground: not in the middle of the view
 			if ( this.v.z > 1 || this.v.z < - 1 || Math.abs( this.v.x ) > 1.15 || Math.abs( this.v.y ) > 1.15 ) continue;
 			const L = this.el( n ++ );
 			const key = q.kind + ( q.done ? 'd' : '' ) + ( full ? 'f' : 'c' ) + ( q.hot ? 'h' : '' ) + q.title;
