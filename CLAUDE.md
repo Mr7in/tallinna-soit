@@ -1417,6 +1417,12 @@
   `distance()` (hill distance from the edge, down to 0.5 m) and goes to `skiResult`: local best in store `sj1`, board `jump.nomme`
   (worker SCORE_BOARDS 5..200), the scoreboard. Bounces after the result are not judged. The pillar (orange `vm.orange`, `jumpPillar`)
   stands at the outrun right of the axis (s 196, v 17): stop in it 0.8 s; armed again 12 m away. Sõida > Hüpped > Nõmme suusahüppemägi.
+- The structure as it really is (9 Dec 2026, Martin: "there is no scaffold, it is a solid concrete tower"; photos: Tallinn city 2022,
+  kaupokalda.com drone 2022 / 2026): three concrete pylons (`PIERS`: the tower under the start deck ~33 m, a second at s 26, a short
+  pier at s 50; weathered warm grey board-formed concrete, `pylonTex`), the inrun a steel girder of two green Warren trusses under
+  the deck (`buildTruss`), open railings (the car still meets a solid 1.05 m face), the graffiti-covered concrete base from the last
+  pier to the edge, a small glazed start cabin beside the lane on the stair side with a radio mast and the Estonian flag on top
+  (no roof over the lane any more). The lattice tower and trestle of the first version are gone.
 - What a car does (`node scripts/skijump/sim.mjs [cars] [throttle=1]`, the profile in Node, flat across): flat out from the top 100..150 km/h
   at the edge and 75..90 m, past the hill's end (d 80, s 146) onto the flat outrun, where hard landings fail (HIT / BODY); 60 % throttle
   65..78 m. In the game (rally, keys flat out): 128 km/h, 83.0 m, landed. Throttle is the style: more = further but harder.

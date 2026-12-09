@@ -27,6 +27,9 @@ const PIL_S = 196, PIL_V = 17; // the pillar: at the outrun, right of the axis
 const NEAR = 900, SHOW = 1800;
 const LINES = []; for ( let d = 5; d <= 110; d += 5 ) LINES.push( d );
 const K_POINT = 50, HS = 60;
+// the three concrete pylons under the inrun, read off the photos against the lidar's inrun (s centre, length along, width across):
+// the tower under the start deck (~33 m), the second a third of the way down (~19 m), a short pier (~6 m) before the base
+const PIERS = [ { s: - 3.2, l: 5.6, w: 4.6 }, { s: 26, l: 4.4, w: 4.2 }, { s: 50, l: 3.6, w: 4.0 } ];
 
 export const sv = ( x, z ) => { const dx = x - OX, dz = z - OZ; return [ dx * UX + dz * UZ, dx * LX + dz * LZ ]; };
 export const at = ( s, v ) => [ OX + UX * s + LX * v, OZ + UZ * s + LZ * v ];
@@ -101,6 +104,32 @@ const trackTex = () => canvasTex( 256, 256, ( x, w, h ) => {
 
 } );
 const concreteTex = () => canvasTex( 256, 256, ( x, w, h ) => { x.fillStyle = '#b4b3ad'; x.fillRect( 0, 0, w, h ); noise( x, w, h, 6000, 0.1, false ); noise( x, w, h, 3000, 0.08 ); for ( let j = 0; j < h; j += 64 ) { x.fillStyle = 'rgba(0,0,0,0.12)'; x.fillRect( 0, j, w, 2 ); } } );
+// the pylons: weathered warm grey concrete, board-formed in 1.2 m lifts, rain streaks, a recessed vertical groove (4 x 8 m tile)
+const pylonTex = () => canvasTex( 256, 512, ( x, w, h ) => {
+
+	x.fillStyle = '#cfc8bc'; x.fillRect( 0, 0, w, h );
+	for ( let j = 0; j < h; j += 77 ) { x.fillStyle = 'rgba(0,0,0,0.16)'; x.fillRect( 0, j, w, 2 ); x.fillStyle = 'rgba(255,255,255,0.05)'; x.fillRect( 0, j + 2, w, 3 ); }
+	for ( let i = 0; i < 60; i ++ ) { const sx = Math.random() * w, sw = 2 + Math.random() * 10, sl = 40 + Math.random() * 300; const g = x.createLinearGradient( 0, 0, 0, sl ); g.addColorStop( 0, 'rgba(40,32,26,0.22)' ); g.addColorStop( 1, 'rgba(40,32,26,0)' ); x.fillStyle = g; x.fillRect( sx, Math.random() * h * 0.3, sw, sl ); }
+	x.fillStyle = 'rgba(0,0,0,0.25)'; x.fillRect( w * 0.47, 0, w * 0.06, h ); x.fillStyle = 'rgba(255,255,255,0.08)'; x.fillRect( w * 0.53, 0, 3, h );
+	noise( x, w, h, 9000, 0.1, false ); noise( x, w, h, 5000, 0.08 );
+
+} );
+// the base under the take-off: white-washed concrete covered in graffiti (one 6 m tile)
+const graffitiTex = () => canvasTex( 512, 256, ( x, w, h ) => {
+
+	x.fillStyle = '#d7d3c8'; x.fillRect( 0, 0, w, h ); noise( x, w, h, 6000, 0.1, false );
+	const cols = [ '#e8b91c', '#e0452e', '#2f86d6', '#2fb35a', '#f1f1f1', '#9b4bd1', '#111111' ];
+	for ( let k = 0; k < 9; k ++ ) {
+
+		x.save(); x.translate( Math.random() * w, h * 0.35 + Math.random() * h * 0.5 ); x.rotate( ( Math.random() - 0.5 ) * 0.25 );
+		x.font = `bold ${ 34 + Math.random() * 46 }px Arial Black, Arial`; x.lineWidth = 5; x.strokeStyle = '#151515';
+		const word = [ 'NMM', 'K50', 'TLN', 'ZEK', 'OMG', 'R4D', 'SKI', 'AKS', 'VIBE' ][ k ];
+		x.strokeText( word, 0, 0 ); x.fillStyle = cols[ k % cols.length ]; x.fillText( word, 0, 0 ); x.restore();
+
+	}
+	x.fillStyle = 'rgba(0,0,0,0.25)'; x.fillRect( 0, h - 14, w, 14 );
+
+} );
 // the side nets: green mesh on a white top rope (alpha)
 const netTex = () => canvasTex( 128, 128, ( x, w, h ) => {
 
@@ -201,7 +230,7 @@ class Geo {
 }
 
 const C = hex => new THREE.Color( hex );
-const GREEN = C( 0x23452e ), PALE = C( 0xc9d0ca ), WHITE = C( 0xf1f2ee ), STEEL = C( 0xaeb4b8 ), DARK = C( 0x2b2f33 ), CONC = C( 0xc4c2bb ), YELLOW = C( 0xf2c230 ), RED = C( 0xd22a22 ), WOOD = C( 0x9a7448 ), GLASSC = C( 0x7fa7c2 );
+const GREEN = C( 0x23452e ), TRUSS = C( 0x3f7d5c ), PALE = C( 0xc9d0ca ), WHITE = C( 0xf1f2ee ), STEEL = C( 0xaeb4b8 ), DARK = C( 0x2b2f33 ), CONC = C( 0xc4c2bb ), YELLOW = C( 0xf2c230 ), RED = C( 0xd22a22 ), WOOD = C( 0x9a7448 ), GLASSC = C( 0x7fa7c2 );
 const idle = () => new Promise( r => setTimeout( r, 0 ) );
 
 export class SkiJump {
@@ -374,6 +403,8 @@ export class SkiJump {
 			steel: new THREE.MeshStandardMaterial( { vertexColors: true, roughness: 0.6, metalness: 0.15, side: THREE.DoubleSide } ),
 			conc: new THREE.MeshStandardMaterial( { map: concreteTex(), vertexColors: true, roughness: 0.9, side: THREE.DoubleSide } ),
 			track: new THREE.MeshStandardMaterial( { map: trackTex(), roughness: 0.6, metalness: 0.05 } ),
+			pylon: new THREE.MeshLambertMaterial( { map: pylonTex(), vertexColors: true, emissive: 0x2a2724 } ),
+			graffiti: new THREE.MeshStandardMaterial( { map: graffitiTex(), vertexColors: true, roughness: 0.9, side: THREE.DoubleSide } ),
 			mat: new THREE.MeshStandardMaterial( { map: mattingTex(), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 2 } ),
 			paint: new THREE.MeshBasicMaterial( { vertexColors: true, polygonOffset: true, polygonOffsetFactor: - 4, polygonOffsetUnits: - 4 } ),
 			paintNum: new THREE.MeshLambertMaterial( { map: paintNumTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: - 5, polygonOffsetUnits: - 5 } ),
@@ -385,7 +416,7 @@ export class SkiJump {
 		this.buildGround(); await idle();
 		this.buildMatting(); await idle();
 		this.buildInrun(); await idle();
-		this.buildTower(); await idle();
+		this.buildTower(); this.buildTruss(); await idle();
 		this.buildStair(); await idle();
 		this.buildHut(); await idle();
 		this.buildSides(); await idle();
@@ -494,7 +525,7 @@ export class SkiJump {
 	// ---------- the inrun: the deck (track on top, green fascia, the underside), the parapets, the table's edge ----------
 	buildInrun() {
 
-		const T = [], TU = [], TI = [], G = new Geo(), S = this.solid, CG = new Geo();
+		const T = [], TU = [], TI = [], G = new Geo(), S = this.solid, CG = new Geo(), GF = new Geo();
 		const ss = []; for ( let s = BACK; s < EDGE; s += 0.5 ) ss.push( s ); ss.push( EDGE );
 		for ( const s of ss ) for ( const v of [ - DW, DW ] ) { const [ x, z ] = at( s, v ); T.push( x, inrunY( s ) + 0.02, z ); TU.push( v < 0 ? 0 : 1, s / 4 ); }
 		for ( let i = 0; i < ss.length - 1; i ++ ) { const a = i * 2; TI.push( a, a + 3, a + 2, a, a + 1, a + 3 ); }
@@ -504,26 +535,29 @@ export class SkiJump {
 		tg.setIndex( TI ); tg.computeVertexNormals();
 		this.add( tg, this.mats.track, false );
 		const P = ( s, v, dy = 0 ) => { const [ x, z ] = at( s, v ); return [ x, inrunY( s ) + dy, z ]; };
+		// the base under the take-off: the concrete block from the last pier to the edge, its walls covered in graffiti
+		const BASE0 = PIERS[ 2 ].s + PIERS[ 2 ].l / 2;
 		for ( let i = 0; i < ss.length - 1; i ++ ) {
 
 			const s0 = ss[ i ], s1 = ss[ i + 1 ];
-			const g0 = this.base( ...at( s0, 0 ) ), low = inrunY( s0 ) - g0 < 3.2;
 			for ( const sg of [ - 1, 1 ] ) {
 
 				const vi = sg * DW, vo = sg * DECK;
-				// the parapet: inner face, coping, outer face down to the slab's underside (green), a white top rail
-				const qi = [ P( s0, vi ), P( s1, vi ), P( s1, vi, 1.05 ), P( s0, vi, 1.05 ) ], qo = [ P( s0, vo, - 0.6 ), P( s1, vo, - 0.6 ), P( s1, vo, 1.05 ), P( s0, vo, 1.05 ) ];
-				if ( sg > 0 ) { G.quad( qi[ 0 ], qi[ 3 ], qi[ 2 ], qi[ 1 ], PALE ); G.quad( qo[ 0 ], qo[ 1 ], qo[ 2 ], qo[ 3 ], GREEN ); } else { G.quad( qi[ 0 ], qi[ 1 ], qi[ 2 ], qi[ 3 ], PALE ); G.quad( qo[ 0 ], qo[ 3 ], qo[ 2 ], qo[ 1 ], GREEN ); }
-				G.quad( P( s0, vi, 1.05 ), P( s1, vi, 1.05 ), P( s1, vo, 1.05 ), P( s0, vo, 1.05 ), WHITE );
-				S.quad( qi[ 0 ], qi[ 1 ], qi[ 2 ], qi[ 3 ], GREEN ); S.quad( qo[ 0 ], qo[ 1 ], qo[ 2 ], qo[ 3 ], GREEN );
-				// low down (the table and the end of the transition) the deck stands on a concrete wall to the ground
-				if ( low ) {
+				// the lane's edge: a steel kerb plate on the deck and the green box edge of the girder; the railing is drawn in
+				// buildTruss. The car meets a solid face 1.05 m high (the railing's height), as before.
+				const kp = [ P( s0, vi ), P( s1, vi ), P( s1, vi, 0.22 ), P( s0, vi, 0.22 ) ];
+				if ( sg > 0 ) G.quad( kp[ 0 ], kp[ 3 ], kp[ 2 ], kp[ 1 ], GREEN ); else G.quad( kp[ 0 ], kp[ 1 ], kp[ 2 ], kp[ 3 ], GREEN );
+				G.quad( P( s0, vi, 0.22 ), P( s1, vi, 0.22 ), P( s1, vo, 0.22 ), P( s0, vo, 0.22 ), GREEN );
+				const qo = [ P( s0, vo, - 0.6 ), P( s1, vo, - 0.6 ), P( s1, vo, 0.22 ), P( s0, vo, 0.22 ) ];
+				if ( sg > 0 ) G.quad( qo[ 0 ], qo[ 1 ], qo[ 2 ], qo[ 3 ], GREEN ); else G.quad( qo[ 0 ], qo[ 3 ], qo[ 2 ], qo[ 1 ], GREEN );
+				S.quad( P( s0, vi ), P( s1, vi ), P( s1, vi, 1.05 ), P( s0, vi, 1.05 ), GREEN );
+				if ( s0 >= BASE0 - 0.01 ) {
 
 					const [ xa, za ] = at( s0, vo ), [ xb, zb ] = at( s1, vo );
 					const ga = this.base( xa, za ) - 0.4, gb = this.base( xb, zb ) - 0.4;
 					const w = [ [ xa, ga, za ], [ xb, gb, zb ], P( s1, vo, - 0.6 ), P( s0, vo, - 0.6 ) ];
-					if ( sg > 0 ) CG.quad( w[ 0 ], w[ 1 ], w[ 2 ], w[ 3 ], CONC, [ [ s0 / 3, ga / 3 ], [ s1 / 3, gb / 3 ], [ s1 / 3, w[ 2 ][ 1 ] / 3 ], [ s0 / 3, w[ 3 ][ 1 ] / 3 ] ] );
-					else CG.quad( w[ 1 ], w[ 0 ], w[ 3 ], w[ 2 ], CONC, [ [ s1 / 3, gb / 3 ], [ s0 / 3, ga / 3 ], [ s0 / 3, w[ 3 ][ 1 ] / 3 ], [ s1 / 3, w[ 2 ][ 1 ] / 3 ] ] );
+					const uv = [ [ s0 / 6, ga / 6 ], [ s1 / 6, gb / 6 ], [ s1 / 6, w[ 2 ][ 1 ] / 6 ], [ s0 / 6, w[ 3 ][ 1 ] / 6 ] ];
+					if ( sg > 0 ) GF.quad( w[ 0 ], w[ 1 ], w[ 2 ], w[ 3 ], WHITE, uv ); else GF.quad( w[ 1 ], w[ 0 ], w[ 3 ], w[ 2 ], WHITE, [ uv[ 1 ], uv[ 0 ], uv[ 3 ], uv[ 2 ] ] );
 					S.quad( w[ 0 ], w[ 1 ], w[ 2 ], w[ 3 ], CONC );
 
 				}
@@ -535,15 +569,19 @@ export class SkiJump {
 
 		}
 
-		// the back wall of the start deck
-		{ const a = P( BACK, - DECK, - 0.6 ), b = P( BACK, DECK, - 0.6 ), c = P( BACK, DECK, 1.05 ), d = P( BACK, - DECK, 1.05 ); G.quad( a, b, c, d, GREEN ); G.quad( b, a, d, c, GREEN ); S.quad( a, b, c, d, GREEN ); }
-		// the front of the take-off: concrete from the hill up to the table's edge, and the edge itself painted
+		// the base's back wall (towards the tower) and the front of the take-off down to the hill
 		{
 
-			const [ xa, za ] = at( EDGE, - DECK ), [ xb, zb ] = at( EDGE, DECK ), ya = this.groundAt( ...at( EDGE + 0.05, - DECK + 0.1 ), 0 ) ?? hillY( EDGE ), yb = hillY( EDGE + 0.05 ) - 0.5;
-			CG.quad( [ xa, Math.min( ya, yb ) - 0.5, za ], [ xb, Math.min( ya, yb ) - 0.5, zb ], P( EDGE, DECK, 0.02 ), P( EDGE, - DECK, 0.02 ), CONC, [ [ 0, 0 ], [ 2, 0 ], [ 2, 1 ], [ 0, 1 ] ] );
+			const [ xa, za ] = at( BASE0, - DECK ), [ xb, zb ] = at( BASE0, DECK ), g = Math.min( this.base( xa, za ), this.base( xb, zb ) ) - 0.4;
+			GF.quad( [ xa, g, za ], [ xb, g, zb ], P( BASE0, DECK, - 0.6 ), P( BASE0, - DECK, - 0.6 ), WHITE, [ [ 0, 0 ], [ 0.9, 0 ], [ 0.9, 0.6 ], [ 0, 0.6 ] ] );
+			const ya = hillY( EDGE + 0.05 ) - 0.5;
+			const [ xc, zc ] = at( EDGE, - DECK ), [ xd, zd ] = at( EDGE, DECK );
+			CG.quad( [ xc, ya, zc ], [ xd, ya, zd ], P( EDGE, DECK, 0.02 ), P( EDGE, - DECK, 0.02 ), CONC, [ [ 0, 0 ], [ 2, 0 ], [ 2, 1 ], [ 0, 1 ] ] );
 
 		}
+		// the back of the start deck: solid for the car, a railing to look at (buildTruss)
+		S.quad( P( BACK, - DECK, - 0.6 ), P( BACK, DECK, - 0.6 ), P( BACK, DECK, 1.05 ), P( BACK, - DECK, 1.05 ), GREEN );
+		G.quad( P( BACK, - DECK, - 0.6 ), P( BACK, DECK, - 0.6 ), P( BACK, DECK, 0.22 ), P( BACK, - DECK, 0.22 ), GREEN );
 		const L = new Geo();
 		const band = ( s0, s1, col, v0 = - DW, v1 = DW ) => L.quad( P( s0, v0, 0.04 ), P( s0, v1, 0.04 ), P( s1, v1, 0.04 ), P( s1, v0, 0.04 ), col );
 		band( EDGE - 0.45, EDGE - 0.05, WHITE ); // the edge
@@ -552,46 +590,85 @@ export class SkiJump {
 		this.add( L.build(), this.mats.paint, false );
 		this.add( G.build(), this.mats.vc );
 		this.add( CG.build(), this.mats.conc );
+		this.add( GF.build(), this.mats.graffiti );
 
 	}
 
-	// ---------- the tower under the start and the trestle under the inrun ----------
+	// ---------- the concrete pylons: the tower under the start, a second one a third of the way down, a short pier ----------
+	// (photos of the jump from the drone and the hill: Tallinn city 2022, kaupokalda.com 2022 / 2026). The inrun is not on a
+	// scaffold: it is a steel girder on these three, the tower a hollow concrete shaft with its stair inside.
 	buildTower() {
 
 		const G = new Geo(), S = this.solid;
 		const pt = ( s, v, y ) => { const [ x, z ] = at( s, v ); return [ x, y, z ]; };
-		const gnd = ( s, v ) => this.base( ...at( s, v ) );
-		// the tower: four legs round the start deck, a ring of beams every 5 m, crosses on the faces
-		const TS = [ BACK + 0.6, PROFILE.crest + 4.5 ], TV = 3.4;
-		const top = s => inrunY( s ) - 0.6;
-		const legs = [];
-		for ( const s of TS ) for ( const v of [ - TV, TV ] ) { const g = gnd( s, v ) - 0.3; legs.push( [ s, v, g ] ); G.bar( pt( s, v, g ), pt( s, v, top( s ) ), 0.62, STEEL ); S.bar( pt( s, v, g ), pt( s, v, top( s ) ), 0.62, STEEL ); G.box( s, v, 1.4, 1.4, g, g + 0.7, CONC ); }
-		const yLo = Math.max( ...legs.map( l => l[ 2 ] ) ) + 1.5, yHi = Math.min( top( TS[ 0 ] ), top( TS[ 1 ] ) ) - 0.4;
-		const levels = []; for ( let y = yLo; y < yHi - 1; y += 5 ) levels.push( y ); levels.push( yHi );
-		const faces = [ [ [ TS[ 0 ], - TV ], [ TS[ 1 ], - TV ] ], [ [ TS[ 0 ], TV ], [ TS[ 1 ], TV ] ], [ [ TS[ 0 ], - TV ], [ TS[ 0 ], TV ] ], [ [ TS[ 1 ], - TV ], [ TS[ 1 ], TV ] ] ];
-		for ( let k = 0; k < levels.length; k ++ ) for ( const [ a, b ] of faces ) {
+		for ( const Q of PIERS ) {
 
-			G.bar( pt( a[ 0 ], a[ 1 ], levels[ k ] ), pt( b[ 0 ], b[ 1 ], levels[ k ] ), 0.32, STEEL );
-			if ( k ) { G.bar( pt( a[ 0 ], a[ 1 ], levels[ k - 1 ] ), pt( b[ 0 ], b[ 1 ], levels[ k ] ), 0.18, STEEL ); G.bar( pt( b[ 0 ], b[ 1 ], levels[ k - 1 ] ), pt( a[ 0 ], a[ 1 ], levels[ k ] ), 0.18, STEEL ); }
+			const s0 = Q.s - Q.l / 2, s1 = Q.s + Q.l / 2, h = Q.w / 2;
+			const C4 = [ [ s0, - h ], [ s1, - h ], [ s1, h ], [ s0, h ] ];
+			const g = Math.min( ...C4.map( ( [ s, v ] ) => this.base( ...at( s, v ) ) ) ) - 0.5;
+			const top = s => inrunY( Math.max( BACK, Math.min( EDGE, s ) ) ) - 0.6;
+			// four faces with texture coordinates in metres (the pylon texture is 4 m wide, 8 m high)
+			for ( let k = 0; k < 4; k ++ ) {
 
-		}
+				const [ sa, va ] = C4[ k ], [ sb, vb ] = C4[ ( k + 1 ) % 4 ], wd = Math.hypot( sb - sa, vb - va );
+				const a = pt( sa, va, g ), b = pt( sb, vb, g ), c = pt( sb, vb, top( sb ) ), d = pt( sa, va, top( sa ) );
+				const u0 = k * 2.3;
+				G.quad( b, a, d, c, WHITE, [ [ ( u0 + wd ) / 4, g / 8 ], [ u0 / 4, g / 8 ], [ u0 / 4, d[ 1 ] / 8 ], [ ( u0 + wd ) / 4, c[ 1 ] / 8 ] ] ); // (outward)
+				S.quad( a, b, c, d, WHITE );
 
-		// the trestle: a frame of two legs every 6 m under the inrun, a cross beam under the slab, bracing between frames
-		let prev = null;
-		for ( let s = TS[ 1 ] + 6; s < EDGE - 4; s += 6 ) {
-
-			const y = top( s ), gL = gnd( s, - 2.0 ), gR = gnd( s, 2.0 );
-			if ( y - Math.max( gL, gR ) < 3.2 ) break; // the concrete walls take over (buildInrun)
-			for ( const [ v, g ] of [ [ - 2.0, gL ], [ 2.0, gR ] ] ) { G.bar( pt( s, v, g - 0.3 ), pt( s, v, y ), 0.45, STEEL ); S.bar( pt( s, v, g - 0.3 ), pt( s, v, y - 1.8 ), 0.45, STEEL ); G.box( s, v, 1.0, 1.0, g - 0.3, g + 0.4, CONC ); } // (solid only well under the deck: a car on it must not feel them)
-			G.bar( pt( s, - DECK, y - 0.2 ), pt( s, DECK, y - 0.2 ), 0.4, STEEL );
-			for ( let h = Math.max( gL, gR ) + 4; h < y - 2; h += 5 ) G.bar( pt( s, - 2.0, h ), pt( s, 2.0, h ), 0.22, STEEL );
-			if ( y - Math.max( gL, gR ) > 7 ) { G.bar( pt( s, - 2.0, Math.max( gL, gR ) + 1 ), pt( s, 2.0, y - 1 ), 0.16, STEEL ); G.bar( pt( s, 2.0, Math.max( gL, gR ) + 1 ), pt( s, - 2.0, y - 1 ), 0.16, STEEL ); }
-			if ( prev ) for ( const v of [ - 2.0, 2.0 ] ) { const g = gnd( s, v ) + 1; G.bar( pt( prev.s, v, prev.y - 0.4 ), pt( s, v, Math.max( g + 1, ( g + y ) / 2 ) ), 0.16, STEEL ); }
-			prev = { s, y };
+			}
 
 		}
 
+		this.add( G.build(), this.mats.pylon );
+
+	}
+
+	// ---------- the inrun's girder: two green steel trusses under the deck, cross frames, railings on both sides ----------
+	buildTruss() {
+
+		const G = new Geo(), pt = ( s, v, y ) => { const [ x, z ] = at( s, v ); return [ x, y, z ]; };
+		const BASE0 = PIERS[ 2 ].s + PIERS[ 2 ].l / 2, D = 1.9; // the truss's depth under the slab
+		const yT = s => inrunY( s ) - 0.6, yB = s => inrunY( s ) - 0.6 - D;
+		const st = []; for ( let s = BACK + 0.4; s < BASE0; s += 2.6 ) st.push( s ); st.push( BASE0 );
+		for ( const v of [ - DECK + 0.12, DECK - 0.12 ] ) {
+
+			for ( let i = 0; i < st.length - 1; i ++ ) {
+
+				const a = st[ i ], b = st[ i + 1 ];
+				G.bar( pt( a, v, yB( a ) ), pt( b, v, yB( b ) ), 0.22, TRUSS ); // the bottom chord
+				G.bar( pt( a, v, yT( a ) ), pt( b, v, yT( b ) ), 0.2, TRUSS ); // the top chord
+				G.bar( pt( a, v, yT( a ) ), pt( a, v, yB( a ) ), 0.14, TRUSS ); // a vertical
+				if ( i % 2 ) G.bar( pt( a, v, yT( a ) ), pt( b, v, yB( b ) ), 0.12, TRUSS ); else G.bar( pt( a, v, yB( a ) ), pt( b, v, yT( b ) ), 0.12, TRUSS );
+
+			}
+
+		}
+
+		// cross frames under the deck at every second station
+		for ( let i = 0; i < st.length; i += 2 ) { const s = st[ i ]; G.bar( pt( s, - DECK + 0.12, yB( s ) ), pt( s, DECK - 0.12, yB( s ) ), 0.12, TRUSS ); G.bar( pt( s, - DECK + 0.12, yB( s ) ), pt( s, DECK - 0.12, yT( s ) ), 0.08, TRUSS ); }
+		// railings on both sides of the lane from the back of the start deck to the edge: posts every 2 m, top and middle rail;
+		// across the back of the deck too
+		const R = new Geo();
+		for ( const v of [ - DECK + 0.05, DECK - 0.05 ] ) {
+
+			let prev = null;
+			for ( let s = BACK; s <= EDGE + 0.01; s += 2 ) {
+
+				const y = inrunY( Math.min( s, EDGE ) ) + 0.22;
+				R.bar( pt( s, v, y ), pt( s, v, y + 0.85 ), 0.06, TRUSS );
+				if ( prev ) { R.bar( pt( prev[ 0 ], v, prev[ 1 ] + 0.85 ), pt( s, v, y + 0.85 ), 0.05, TRUSS ); R.bar( pt( prev[ 0 ], v, prev[ 1 ] + 0.42 ), pt( s, v, y + 0.42 ), 0.04, TRUSS ); }
+				prev = [ s, y ];
+
+			}
+
+		}
+
+		const yb = PROFILE.top + 0.22;
+		for ( const dy of [ 0.85, 0.42 ] ) R.bar( pt( BACK, - DECK, yb + dy ), pt( BACK, DECK, yb + dy ), 0.05, TRUSS );
+		for ( const v of [ - 1.2, 0, 1.2 ] ) R.bar( pt( BACK, v, yb ), pt( BACK, v, yb + 0.85 ), 0.06, TRUSS );
 		this.add( G.build(), this.mats.steel );
+		this.add( R.build(), this.mats.steel, false );
 
 	}
 
@@ -623,23 +700,33 @@ export class SkiJump {
 
 	}
 
-	// ---------- the start hut: white roof over the start deck, posts, glass sides, the start light ----------
+	// ---------- the top of the tower: a railed platform, the start cabin beside the lane, the start light, mast and flag ----------
 	buildHut() {
 
-		const G = new Geo(), S = this.solid, y0 = PROFILE.top, s0 = BACK - 0.3, s1 = PROFILE.crest + 1.2, hv = DECK + 1.1, ry = y0 + 5.0; // (the real roof is 3.1 m over the deck: higher here, the chase camera rides under it)
+		const G = new Geo(), S = this.solid, y0 = PROFILE.top;
 		const pt = ( s, v, y ) => { const [ x, z ] = at( s, v ); return [ x, y, z ]; };
-		G.box( ( s0 + s1 ) / 2, - 0.5, s1 - s0 + 0.6, hv * 2 + 1.0, ry, ry + 0.38, WHITE ); // the roof (and over the stair)
-		G.box( ( s0 + s1 ) / 2, - 0.5, s1 - s0 + 0.7, hv * 2 + 1.1, ry + 0.38, ry + 0.48, C( 0xd8dadc ) );
-		for ( const s of [ s0 + 0.2, s1 - 0.2 ] ) for ( const v of [ - DECK - 1.2, DECK + 0.25 ] ) { G.bar( pt( s, v, y0 - 0.2 ), pt( s, v, ry ), 0.18, STEEL ); S.bar( pt( s, v, y0 - 0.2 ), pt( s, v, ry ), 0.18, STEEL ); }
-		// glass on both sides above the parapets, framed
+		// the cabin over the stair's head, left of the lane, on brackets off the tower
+		const cs0 = BACK - 0.2, cs1 = BACK + 3.6, cv0 = - DECK - 0.15, cv1 = - DECK - 3.2, cs = ( cs0 + cs1 ) / 2, cv = ( cv0 + cv1 ) / 2;
+		G.box( cs, cv, cs1 - cs0, cv0 - cv1, y0 - 0.6, y0 + 0.22, DARK ); // its floor
+		G.box( cs, cv, cs1 - cs0, cv0 - cv1, y0 + 0.22, y0 + 1.1, C( 0xe4e4df ) ); // walls to the windows
+		G.box( cs, cv, cs1 - cs0 + 0.3, cv0 - cv1 + 0.3, y0 + 2.6, y0 + 2.85, C( 0xd8dadc ) ); // the flat roof
+		for ( const [ a, b ] of [ [ cs0, cv0 ], [ cs1, cv0 ], [ cs1, cv1 ], [ cs0, cv1 ] ] ) G.bar( pt( a, b, y0 + 1.1 ), pt( a, b, y0 + 2.6 ), 0.12, C( 0xe4e4df ) );
+		for ( const s of [ cs0 + 0.6, cs1 - 0.6 ] ) G.bar( pt( s, - DECK - 0.1, y0 - 3.5 ), pt( s, cv1 + 0.3, y0 - 0.6 ), 0.18, GREEN );
+		S.box( cs, cv, cs1 - cs0, cv0 - cv1, y0 - 0.6, y0 + 2.85, WHITE );
 		const Gl = new Geo();
-		for ( const v of [ - DECK - 1.25, DECK + 0.3 ] ) { Gl.quad( pt( s0 + 0.3, v, y0 + 1.05 ), pt( s1 - 0.3, v, y0 + 1.05 ), pt( s1 - 0.3, v, ry - 0.1 ), pt( s0 + 0.3, v, ry - 0.1 ), GLASSC ); G.bar( pt( s0 + 0.3, v, y0 + 1.05 ), pt( s1 - 0.3, v, y0 + 1.05 ), 0.08, STEEL ); }
-		// the sign over the front edge of the roof and the start light on the right front post
+		for ( const [ a, b, c, d ] of [ [ cs0, cv0, cs1, cv0 ], [ cs1, cv0, cs1, cv1 ], [ cs1, cv1, cs0, cv1 ], [ cs0, cv1, cs0, cv0 ] ] ) Gl.quad( pt( a, b, y0 + 1.1 ), pt( c, d, y0 + 1.1 ), pt( c, d, y0 + 2.6 ), pt( a, b, y0 + 2.6 ), GLASSC );
+		// the radio mast on the cabin and the Estonian flag on its own pole at the tower's front corner
+		G.bar( pt( cs0 + 0.4, cv1 + 0.4, y0 + 2.85 ), pt( cs0 + 0.4, cv1 + 0.4, y0 + 8.5 ), 0.08, STEEL );
+		for ( let k = 0; k < 3; k ++ ) G.bar( pt( cs0 + 0.1, cv1 + 0.4, y0 + 4 + k * 1.6 ), pt( cs0 + 0.7, cv1 + 0.4, y0 + 4 + k * 1.6 ), 0.04, STEEL );
+		{ const [ x, z ] = at( cs1 - 0.25, cv1 + 0.25 ); const f = buildFlags( [ { x, z, y: y0 + 2.85, code: 'ee', h: 6.5 } ] ); if ( f ) this.group.add( f.group ); }
+		// the sign along the cabin's front and the start light on the right-hand railing
 		const sign = canvasTex( 512, 64, ( x, w, h ) => { x.fillStyle = '#23452e'; x.fillRect( 0, 0, w, h ); x.fillStyle = '#fff'; x.font = 'bold 40px Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText( 'NÕMME  K50', w / 2, h / 2 + 2 ); }, false );
-		const sg = new THREE.PlaneGeometry( 5.2, 0.65 ), sm = new THREE.Mesh( sg, new THREE.MeshBasicMaterial( { map: sign, side: THREE.DoubleSide } ) );
-		const [ fx, fz ] = at( s1 + 0.32, - 0.5 ); sm.position.set( fx, ry + 0.2, fz ); sm.rotation.y = Math.atan2( UX, UZ ); sm.userData.sh = 1; this.group.add( sm );
+		const sm = new THREE.Mesh( new THREE.PlaneGeometry( 2.8, 0.42 ), new THREE.MeshBasicMaterial( { map: sign, side: THREE.DoubleSide } ) );
+		const [ fx, fz ] = at( cs1 + 0.17, cv ); sm.position.set( fx, y0 + 2.72, fz ); sm.rotation.y = Math.atan2( UX, UZ ); sm.userData.sh = 1; this.group.add( sm );
 		const box = new THREE.Mesh( new THREE.BoxGeometry( 0.35, 0.8, 0.3 ), new THREE.MeshStandardMaterial( { color: 0x15171a, roughness: 0.6 } ) );
-		const [ lx, lz ] = at( s1 - 0.1, DECK - 0.2 ); box.position.set( lx, y0 + 2.4, lz ); box.rotation.y = Math.atan2( UX, UZ ); this.group.add( box );
+		const s1 = PROFILE.crest + 1.2;
+		G.bar( pt( s1, DECK + 0.15, y0 ), pt( s1, DECK + 0.15, y0 + 2.0 ), 0.1, GREEN );
+		const [ lx, lz ] = at( s1, DECK + 0.15 ); box.position.set( lx, y0 + 2.4, lz ); box.rotation.y = Math.atan2( UX, UZ ); this.group.add( box );
 		this.lamps = { red: new THREE.MeshBasicMaterial( { color: 0x3a1210 } ), green: new THREE.MeshBasicMaterial( { color: 0x0f3018 } ) };
 		for ( const [ k, dy ] of [ [ 'red', 0.17 ], [ 'green', - 0.17 ] ] ) { const l = new THREE.Mesh( new THREE.CircleGeometry( 0.12, 16 ), this.lamps[ k ] ); l.position.set( 0, dy, - 0.16 ); l.rotation.y = Math.PI; box.add( l ); }
 		this.add( G.build(), this.mats.vc );
