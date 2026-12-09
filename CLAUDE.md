@@ -440,6 +440,8 @@
   the pause menu or the results screen (`openGarageFromDrive`, `garageFromDrive`): the button reads "Sõida edasi" and it, the
   second A and Back / ESC all go straight back to the street where the car stopped (`startGame( { resume: true } )`, the song plays
   on). `--gch` (the grid's height, a ResizeObserver) keeps #gi and #gthumb above the grid. Phones: one row scrolling sideways.
+- Quick car change (9 Dec 2026, Martin): the pause menu has Garaaž right under Jätka; in the garage up from a car card goes
+  straight to #g-go (`moveDir`); pad A held 2 s (pressed inside the garage) drives off with the car shown (`garageHold`), #g-go fills while held.
 - (Superseded by the grid above.) Garage (stage 2): the strip shows one of three groups (`groupOf`: own, xp, badge; chips #ggroups, LT / RT), cards carry the
   thumbnail public/cars/<id>.webp (every car needs one: `npx vite --port 5199` + `python3 scripts/icons/render.py [id ...]` renders
   the missing ones from the real model, 355 x 198, cropped to the car). The info panel (#gi) is on the right with the one primary

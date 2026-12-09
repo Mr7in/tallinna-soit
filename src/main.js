@@ -1086,6 +1086,8 @@ function moveDir( dx, dy ) {
 
 	const items = navItems(), cur = items[ focusIdx ];
 	if ( ! cur || ! cur.classList.contains( 'focus' ) ) return moveFocus( 0 );
+	// the garage: up from the car grid goes straight to the drive button (Martin, 9 Dec 2026: changing car must be quick)
+	if ( dy < 0 && cur.dataset.car && menuView === 'garage' && isShown( $( 'g-go' ) ) ) return focusOn( $( 'g-go' ) );
 	const a = cur.getBoundingClientRect();
 	let best = null, bc = Infinity;
 	for ( const el of items ) {
@@ -2241,6 +2243,24 @@ addEventListener( 'keydown', e => {
 addEventListener( 'keyup', e => keys.delete( e.code ) );
 addEventListener( 'blur', () => { keys.clear(); rumbleStop(); if ( started && ! inMenu && ! paused && ! mapOpen && ! photo ) setPaused( true ); } );
 
+// the garage: A held for 2 s drives off with the car on the turntable, wherever the focus is (Martin, 9 Dec 2026).
+// The drive button fills up while it is held; letting go before that does nothing more than the press did.
+const HOLD_MS = 2000;
+let holdT0 = 0;
+function garageHold( down, fresh, now ) {
+
+	const btn = $( 'g-go' ), here = inMenu && ! paused && menuView === 'garage';
+	if ( fresh && here ) holdArmed = true; // only a press made in the garage counts (not A still held from the pause menu)
+	if ( ! down ) holdArmed = false;
+	const on = down && holdArmed && here && carOpen( viewId() );
+	if ( ! on ) { if ( holdT0 ) { holdT0 = 0; btn.classList.remove( 'holding' ); btn.style.removeProperty( '--hold' ); } return; }
+	if ( ! holdT0 ) { holdT0 = now; btn.classList.add( 'holding' ); }
+	const k = Math.min( 1, ( now - holdT0 ) / HOLD_MS );
+	btn.style.setProperty( '--hold', ( k * 100 ).toFixed( 1 ) + '%' );
+	if ( k >= 1 ) { holdT0 = 0; btn.classList.remove( 'holding' ); btn.style.removeProperty( '--hold' ); holdArmed = false; garageGo(); }
+
+}
+let holdArmed = false;
 const padPrev = {};
 let padNavT = 0, padHeld = 0, padSeen = false;
 function pollPad( dt ) {
@@ -2281,6 +2301,7 @@ function pollPad( dt ) {
 		if ( v ) moveDir( 0, v );
 		if ( h ) navSide( h );
 		if ( ev[ 0 ] ) { audio.unlock(); navOk(); }
+		garageHold( b( 0 ).pressed, ev[ 0 ], now );
 		// main menu: LB / RB walk the sections, LT / RT the tabs inside one. Pause menu: LB / RB are its tabs
 		const menu = inMenu && ! paused;
 		if ( ev[ 4 ] ) menu ? cycleSection( - 1 ) : cycleTabs( - 1 );

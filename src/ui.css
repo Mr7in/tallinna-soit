@@ -455,3 +455,6 @@ body.navkeys .opt.focus { box-shadow:none; background:var(--ui-surface-2); }
 /* the next-goal card takes its goal's colour */
 #goal[data-k] { border-left-color:var(--k); }
 #goal[data-k] small, #goal[data-k] .dir i { color:var(--k); }
+/* the garage: A held for 2 s drives off; the drive button fills while it is held */
+#g-go { position:relative; overflow:hidden; }
+#g-go.holding::after { content:''; position:absolute; left:0; bottom:0; height:.32rem; width:var(--hold, 0%); background:var(--ui-on-focus); opacity:.55; }
