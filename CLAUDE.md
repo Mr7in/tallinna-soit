@@ -1510,3 +1510,12 @@
 - Fix by cause, not by place: one generator fix (prepare-extra, roads.js) clears hundreds of finds. After a fix, run the tiles
   again (`python3 scripts/sweep/sweep.py x,z ...`) and look at the place with view.py before pushing.
 - Never edit src/ while a sweep runs on the vite dev server: the page reloads and every tile after that fails.
+
+## Body motion on the suspension (9 Dec 2026)
+- Martin: from the bonnet camera the nose must lift on the throttle, dive under braking and the body lean in a corner; three
+  settings stiff / medium / soft. src/bodymotion.js `BodyMotion`: a picture layer only (the Jolt springs, handling and
+  leaderboard times are the same on every setting). Pitch and roll are damped springs driven by the smoothed acceleration
+  along / across the car (deg per g, Hz, damping in `SUSP`); car.body turns about a point 0.22 m under the centre of mass,
+  mid wheelbase; the wheel pivots are moved back so they stay where the physics has them, upright (clamped to `wheelTop`).
+  The bonnet and bumper cameras ride on the shell (`bodyMotion.point`, `bodyMotion.q`). Setting `S.susp` (store `susp`,
+  default 1 = Keskmine) in Seaded, the pause menu's car settings and the garage. Nothing when no wheel touches the ground.
