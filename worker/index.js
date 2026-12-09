@@ -35,10 +35,10 @@ const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
 // boards where more is better, with the values a real run can give
 const SCORE_BOARDS = [
 	[ /^jump\.dist$/, 8, 3000 ], [ /^jump\.nomme$/, 5, 200 ], [ /^jump\.harku\.[a-z0-9]{1,8}$/, 1, 400 ], [ /^jump\.air$/, 0.45, 30 ], [ /^jump\.h$/, 0, 500 ],
-	[ /^drift$/, 300, 1e7 ], [ /^zone\.[^\u0000-\u001f]{1,34}$/, 300, 1e7 ], [ /^speed$/, 40, 700 ],
+	[ /^drift$/, 300, 1e7 ], [ /^zone\.[^\u0000-\u001f]{1,34}$/, 300, 1e7 ], [ /^speed$/, 40, 700 ], [ /^courier$/, 1, 5 ],
 ];
 const scoreBoard = b => typeof b === 'string' && b.length <= 40 && SCORE_BOARDS.find( ( [ re ] ) => re.test( b ) );
-const isScoreBoard = b => /^(jump\.|drift$|zone\.|speed$)/.test( b );
+const isScoreBoard = b => /^(jump\.|drift$|zone\.|speed$|courier$)/.test( b );
 // overall standings: points for every top ten place on every board
 const POINTS = 'case r.rk when 1 then 25 when 2 then 18 when 3 then 15 when 4 then 12 when 5 then 10 when 6 then 8 when 7 then 6 when 8 then 4 when 9 then 2 when 10 then 1 else 0 end';
 // every player's best on every board, ranked (ties share a place); time boards hold milliseconds

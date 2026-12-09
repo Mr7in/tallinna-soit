@@ -1519,3 +1519,17 @@
   stepped; nothing is uploaded on frames where none moves. The car loses 3.5 % of its speed per stack. world.fellTree passes
   the car's speed to `fell( dx, dz, speed )`. `node scripts/scatter-test.mjs` throws three stacks at 90 km/h on flat ground.
 - tabasalu.js `buildTyres` leaves a gap where the two paddock aprons (PAVED[ 1 ], PAVED[ 2 ]) meet the track.
+
+## Courier: homes and offices, stars, the bag (9 Dec 2026)
+- Martin: food goes from a food place to a home, a block of flats or an office, never to another food place; the food cools
+  about twice as fast; every jump, hit, hard stop, kerb and drift spoils it; each delivery is marked 1.0..5.0 stars, the courier
+  rating is the average of the last 20 (store `courR`), the best rating from the 10th delivery on goes to the board `courier`
+  (worker SCORE_BOARDS 1..5, local best `courBest`), XP x stars / 5. A cancelled order (60 s late) counts as 1 star.
+- Customers: `python3 scripts/street/osm-load.py Tallinn.osm.gz osm.pkl`, then `python3 scripts/courier/build-addresses.py osm.pkl`
+  -> public/courier-addr.json (addressed OSM buildings in the play area: houses, flats, offices; the delivery point is the nearest
+  car road point; 1.7 MB, 0.6 MB gzipped, loaded when the first order is offered). Picked 45 % homes, 35 % flats, 20 % offices.
+- src/courier.js: menus per chain (the bag), 100 lines of what happens in it (tied to the knock and to a food in the bag), the
+  star losses per knock (`LOSS`), the cold (`COLD`, `HOT`, `LATE_S`). career.js `courierStep` detects the knocks: landing after
+  0.35 s in the air, `vehicle.impact` rising (not 'ground'), speed lost faster than 8.5 m/s2 over 0.4 s, a vertical kick over
+  1.1 m/s on the wheels, a slide over 0.38 rad held 0.7 s; each kind has its cool-down. Thresholds were set without playing.
+- Music: a drive no longer starts a new song (startGame); the menu's song plays on.

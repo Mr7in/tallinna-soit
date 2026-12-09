@@ -10,8 +10,9 @@
 //   onboarding   the first five minutes, five steps, no text walls: fill up, a badge, a viewpoint, a sprint, food
 //   food         "Kõht tühi": drive-throughs, burger and kebab places (public/shopsigns.json). Stop in front for a moment:
 //                a new place goes into the collection, every chain has its bonus
-//   courier      "Kuller": after an order, take the delivery to a customer across town against the clock; the food cools
-//                and a jump spills it. Pays XP by time and care.
+//   courier      "Kuller": after an order, take the delivery to a home or an office across town (public/courier-addr.json)
+//                against the clock; the food cools fast and every jump, hit, hard stop, kerb and drift does something to it
+//                (src/courier.js). Each delivery gets 1.0..5.0 stars; the rating is the average of the last 20; XP by stars.
 //   daily drive  "Päeva sõit": one sprint and one car a day, the same for everyone, three tries, its own leaderboard
 //   street       "Tänavarekordid": every long named street is a time record from end to end (both ways), the holder's
 //                name is on the street; the worker mails the holder when the record is taken
@@ -22,7 +23,8 @@
 
 import { DISTRICTS } from './badges.js';
 import { STATIONS } from './fuel-stations.js';
-import { t } from './i18n.js';
+import { t, getLang } from './i18n.js';
+import { makeBag, bagText, mishap, LOSS, MAX_LOSS, COLD, HOT, LATE_S, RATED, BOARD_MIN, starText, KIND_NAME } from './courier.js';
 
 export const CAREER_XP = { district: 500, food: 75, foodChain: 300, foodAll: 1000, step: 40, courier: [ 60, 2.2, 260 ], photo: 100, daily: 150, street: 120, streetRec: 60 };
 // where the Thursday meet is (the Ülemiste keskus car park) and when (local time)
@@ -91,8 +93,6 @@ export class Career {
 	loadFood( d ) {
 
 		const seen = new Set();
-		// the courier's customers: every named shop, office and café front on a street (a point a car can reach)
-		this.cust = d.filter( q => q[ 5 ] && q[ 5 ].length < 30 ).map( q => ( { x: q[ 0 ], z: q[ 1 ], name: q[ 5 ] } ) );
 		for ( const q of d ) {
 
 			const [ x, z, , , , name, style ] = q;
@@ -503,46 +503,177 @@ export class Career {
 		} else if ( ( this.foodCool[ f.k ] || 0 ) < performance.now() ) { this.foodCool[ f.k ] = performance.now() + 600000; g.pop( t( 'TELLIMUS VÕETUD' ), '', 2, f.name ); }
 
 		// and a delivery to take, if none runs
-		if ( ! this.courier ) this.showOffer( { kind: 'courier', f, t: 10 }, t( 'Kuller: vii tellimus kliendile' ), t( 'Võta tellimus' ), t( 'Vii toit kliendile enne, kui see jahtub. Oranž nool minikaardil näitab suunda, hüpped loksutavad toitu.' ) );
+		if ( ! this.courier ) {
+
+			this.loadAddr();
+			this.showOffer( { kind: 'courier', f, t: 10 }, t( 'Kuller: vii tellimus kliendile' ), t( 'Võta tellimus' ), t( 'Vii toit kliendi koju või kontorisse enne, kui see jahtub. Iga hüpe, kokkupõrge, järsk pidurdus, äärekivi ja drift rikub toitu. Hoia oma reiting 5 tärni lähedal.' ) );
+
+		}
 
 	}
 
 	// ---------- courier ----------
-	startCourier( f ) {
+	// the customers: homes, blocks of flats and offices with an address (public/courier-addr.json, scripts/courier/build-addresses.py),
+	// the point on the street in front of them is where the car stops
+	loadAddr() {
+
+		if ( ! this.addrP ) this.addrP = fetch( './courier-addr.json' ).then( r => r.json() ).then( d => {
+
+			const A = [], P = d.p;
+			for ( let i = 0; i < P.length; i += 6 ) A.push( { x: P[ i ], z: P[ i + 1 ], k: P[ i + 2 ], s: d.s[ P[ i + 3 ] ], n: P[ i + 4 ], name: P[ i + 5 ] >= 0 ? d.n[ P[ i + 5 ] ] : '' } );
+			return ( this.addr = A );
+
+		} ).catch( () => ( this.addrP = null, [] ) );
+		return this.addrP;
+
+	}
+
+	rating() {
+
+		const R = this.c.store.get( 'courR', [] );
+		return R.length ? { avg: R.reduce( ( a, b ) => a + b, 0 ) / R.length, n: R.length } : null;
+
+	}
+
+	async startCourier( f ) {
 
 		const c = this.c, p = c.vehicle.pos;
-		// a customer 800 m .. 2.6 km away, at a named shop or office front (a street point the car can reach)
-		const cand = ( this.cust || [] ).filter( q => { const d = Math.hypot( q.x - p.x, q.z - p.z ); return d > 800 && d < 2600; } );
-		if ( ! cand.length ) { c.game.pop( t( 'Siin pole praegu tellimusi' ), '', 2 ); return; }
-		const q = cand[ Math.floor( Math.random() * cand.length ) ], d = Math.hypot( q.x - p.x, q.z - p.z );
-		const limit = Math.round( d * 1.45 / 12 + 25 );
-		this.courier = { x: q.x, z: q.z, to: q.name, from: f.name, t: 0, limit, care: 1, spills: 0, d };
-		c.game.pop( t( 'KULLER' ), '', 3, `${t( 'Vii' )} ${f.name} → ${q.name} · ${limit} s` );
-		c.track( 'courier', 'start', f.chain, Math.round( d ) );
+		const A = this.addr || await this.loadAddr();
+		if ( this.courier || c.game.run ) return;
+		// 800 m .. 2.6 km away; a home most often, then a block of flats, sometimes an office
+		const near = ( A || [] ).filter( q => { const d = Math.hypot( q.x - p.x, q.z - p.z ); return d > 800 && d < 2600; } );
+		if ( ! near.length ) { c.game.pop( t( 'Siin pole praegu tellimusi' ), '', 2 ); return; }
+		let r = Math.random(), want = r < 0.45 ? 0 : r < 0.8 ? 1 : 2, pool = near.filter( q => q.k === want );
+		if ( ! pool.length ) pool = near;
+		const q = pool[ Math.floor( Math.random() * pool.length ) ], d = Math.hypot( q.x - p.x, q.z - p.z );
+		const en = getLang() === 'en';
+		let to = q.s + ' ' + q.n;
+		if ( q.k === 1 ) to += '-' + ( 1 + Math.floor( Math.random() * 60 ) );
+		if ( q.k === 2 && q.name ) to = q.name + ', ' + to;
+		const bag = makeBag( f.chain, f.name );
+		// the food is cold at the limit: well under the time it used to have (Martin, 9 Dec 2026: "a little urgency", about twice as fast)
+		const limit = Math.round( d * 1.45 / 20 + 15 );
+		this.courier = { x: q.x, z: q.z, to, kind: KIND_NAME[ q.k ][ en ? 1 : 0 ], from: f.name, bag, t: 0, limit, d,
+			knock: 0, n: 0, used: new Set(), stage: 0, msg: '', msgT: 0, airT: 0, airVy: 0, prevVy: 0, lastImp: 0, hist: [],
+			slideT: 0, cool: { jump: 0, crash: 0, brake: 0, kerb: 0, drift: 0 }, landT: 9, crashT: 9 };
+		c.game.pop( t( 'KULLER' ), '', 4, `${f.name} → ${to} (${KIND_NAME[ q.k ][ en ? 1 : 0 ]}) · ${bagText( bag )} · ${limit} s` );
+		c.track( 'courier', 'start', f.chain, Math.round( d ), q.k );
+
+	}
+
+	// one knock to the bag: stars off by its size, a line about what happened
+	knock( cat, size ) {
+
+		const C = this.courier, [ lo, hi ] = LOSS[ cat ];
+		const loss = Math.min( MAX_LOSS.knock - C.knock, lo + ( hi - lo ) * Math.max( 0, Math.min( 1, size ) ) );
+		C.cool[ cat ] = cat === 'drift' ? 2.5 : cat === 'kerb' || cat === 'brake' ? 1.8 : 0.9;
+		if ( loss <= 0.005 ) return;
+		C.knock += loss; C.n ++;
+		const line = mishap( cat, C.bag, C.used ) || '';
+		const minus = '−' + loss.toFixed( 1 ).replace( '.', getLang() === 'en' ? '.' : ',' ) + ' ★';
+		if ( cat === 'jump' || cat === 'crash' || loss >= 0.3 ) this.c.game.pop( cat === 'jump' ? t( 'TOIT LENDAS' ) : cat === 'crash' ? t( 'KOTT SAI PIHTA' ) : t( 'TOIT LOKSUB' ), '', 3, line + '  ' + minus );
+		C.msg = line + '  ' + minus; C.msgT = 4;
+
+	}
+
+	stars( C, left ) {
+
+		const warm = Math.max( 0, Math.min( 1, left / C.limit ) );
+		// the first third of the time the food is still hot; then it cools; late, a star every LATE_S seconds
+		const cold = left >= 0 ? COLD * Math.pow( Math.max( 0, ( HOT - warm ) / HOT ), 1.3 ) : Math.min( MAX_LOSS.cold, COLD - left / LATE_S );
+		return Math.round( Math.max( 1, Math.min( 5, 5 - C.knock - cold ) ) * 10 ) / 10;
 
 	}
 
 	courierStep( dt, p, kmh ) {
 
-		const C = this.courier, c = this.c, E = this.el.task;
+		const C = this.courier, c = this.c, E = this.el.task, v = c.vehicle;
 		C.t += dt;
-		if ( this.air > 0.45 && ! C.inAir ) { C.inAir = true; C.care = Math.max( 0, C.care - 0.25 ); C.spills ++; c.game.pop( t( 'KAST LÕI KÜLGE' ), '', 1.5, t( 'Toit loksub' ) ); }
-		if ( this.air === 0 ) C.inAir = false;
-		const left = C.limit - C.t, heat = Math.max( 0, left / C.limit );
-		E.classList.add( 'on' );
-		E.innerHTML = `<small>${t( 'Kuller' )} → ${esc( C.to )}</small><b>${Math.max( 0, Math.ceil( left ) )} s</b><span class="bars"><i style="width:${( heat * 100 ).toFixed( 0 )}%"></i></span><em>${t( 'Toit soe' )} · ${t( 'Hoolsus' )} ${Math.round( C.care * 100 )} %</em>`;
-		if ( Math.hypot( C.x - p.x, C.z - p.z ) < 18 && kmh < 12 ) {
+		for ( const k in C.cool ) C.cool[ k ] -= dt;
+		C.landT += dt; C.crashT += dt;
+		const vy = v.vel.y, hs = Math.hypot( v.vel.x, v.vel.z );
 
-			const [ base, perS, max ] = CAREER_XP.courier, xp = Math.round( Math.min( max, base + Math.max( 0, left ) * perS ) * ( 0.5 + 0.5 * C.care ) );
+		// jumps: judged on landing, by the time in the air and how hard it came down
+		if ( this.air > 0 ) { C.airT = this.air; C.airVy = Math.min( C.airVy, vy ); }
+		else if ( C.airT > 0 ) {
+
+			if ( C.airT > 0.35 && C.cool.jump <= 0 ) this.knock( 'jump', ( C.airT - 0.35 ) / 1.2 + Math.max( 0, - C.airVy - 5 ) / 20 );
+			C.airT = 0; C.airVy = 0; C.landT = 0;
+
+		}
+
+		// hits (walls, trees, rails, cars, poles); the ground is the landing's
+		const imp = v.impact || 0;
+		if ( imp > 0.2 && imp > C.lastImp + 0.12 && v.hitKind !== 'ground' && C.landT > 0.4 && C.cool.crash <= 0 ) { this.knock( 'crash', ( imp - 0.2 ) / 0.8 ); C.crashT = 0; }
+		C.lastImp = imp;
+
+		// hard braking: speed lost over 0.4 s, not from a hit
+		C.hist.push( [ C.t, hs ] );
+		while ( C.hist.length > 2 && C.t - C.hist[ 0 ][ 0 ] > 0.4 ) C.hist.shift();
+		const h0 = C.hist[ 0 ], span = C.t - h0[ 0 ];
+		if ( span > 0.3 && h0[ 1 ] > 8 && this.air === 0 && C.crashT > 0.6 && C.cool.brake <= 0 ) {
+
+			const dec = ( h0[ 1 ] - hs ) / span;
+			if ( dec > 8.5 ) this.knock( 'brake', ( dec - 8.5 ) / 6 );
+
+		}
+
+		// kerbs and bumps: a sudden kick of the body upwards while on the wheels
+		const kick = vy - C.prevVy;
+		if ( this.air === 0 && kmh > 15 && C.landT > 0.6 && C.crashT > 0.6 && Math.abs( kick ) > 1.1 && C.cool.kerb <= 0 ) this.knock( 'kerb', ( Math.abs( kick ) - 1.1 ) / 2 );
+		C.prevVy = vy;
+
+		// drifting: a slide held for a moment swings the bag
+		if ( this.air === 0 && kmh > 25 && Math.abs( v.slide || 0 ) > 0.38 ) C.slideT += dt; else C.slideT = Math.max( 0, C.slideT - dt );
+		if ( C.slideT > 0.7 && C.cool.drift <= 0 ) { this.knock( 'drift', ( Math.abs( v.slide ) - 0.38 ) / 0.4 ); C.slideT = 0; }
+
+		const left = C.limit - C.t, warm = Math.max( 0, left / C.limit );
+		// the food cooling: a line at half, a quarter and cold
+		const stage = warm <= 0 ? 3 : warm < 0.25 ? 2 : warm < 0.5 ? 1 : 0;
+		if ( stage > C.stage ) { C.stage = stage; const line = mishap( 'cold', C.bag, C.used, stage ); if ( line ) { C.msg = line; C.msgT = 4; } }
+		C.msgT -= dt;
+		const now = this.stars( C, left );
+		E.classList.add( 'on' );
+		E.innerHTML = `<small>${t( 'Kuller' )} → ${esc( C.to )}</small><b>${Math.max( 0, Math.ceil( left ) )} s · ${starText( now )}</b><span class="bars"><i style="width:${( warm * 100 ).toFixed( 0 )}%"></i></span><em>${esc( C.msgT > 0 ? C.msg : left < 0 ? t( 'Toit on külm, klient ootab' ) : t( 'Toit soe' ) + ' · ' + bagText( C.bag ) )}</em>`;
+
+		if ( Math.hypot( C.x - p.x, C.z - p.z ) < 22 && kmh < 12 ) {
+
 			this.courier = null; E.classList.remove( 'on' );
+			const R = this.rate( now );
+			const [ base, perS, max ] = CAREER_XP.courier, xp = Math.round( Math.min( max, base + Math.max( 0, left ) * perS ) * now / 5 );
 			c.xp.add( xp, t( 'Tellimus kohal' ), 'courier' );
 			const st = c.store.get( 'cour', { n: 0, day: '', dn: 0 } );
 			st.n ++; if ( st.day !== today() ) { st.day = today(); st.dn = 0; } st.dn ++;
 			c.store.set( 'cour', st );
-			c.game.pop( left > 0 ? t( 'KOHAL!' ) : t( 'HILJA, AGA KOHAL' ), left > 0 ? 'good' : '', 3, `${t( 'Täna' )} ${st.dn} ${t( 'tellimust' )} · ${t( 'kokku' )} ${st.n}` );
-			c.track( 'courier', 'done', '', Math.round( C.t ), Math.round( C.care * 100 ) );
+			c.game.pop( ( left > 0 ? t( 'KOHAL!' ) : t( 'HILJA, AGA KOHAL' ) ) + '  ' + starText( now ), now >= 4 ? 'good' : '', 4, `${t( 'Kulleri reiting' )} ${R.avg.toFixed( 2 ).replace( '.', getLang() === 'en' ? '.' : ',' )} ★ (${R.n}) · ${t( 'Täna' )} ${st.dn} ${t( 'tellimust' )}` );
+			c.track( 'courier', 'done', String( now ), Math.round( C.t ), Math.round( R.avg * 100 ) );
 
-		} else if ( left < - 60 ) { this.courier = null; E.classList.remove( 'on' ); c.game.pop( t( 'TELLIMUS TÜHISTATI' ), '', 2.5 ); }
+		} else if ( left < - 60 ) {
+
+			this.courier = null; E.classList.remove( 'on' );
+			const R = this.rate( 1 );
+			c.game.pop( t( 'TELLIMUS TÜHISTATI' ), '', 3, `${starText( 1 )} · ${t( 'Kulleri reiting' )} ${R.avg.toFixed( 2 ).replace( '.', getLang() === 'en' ? '.' : ',' )} ★` );
+			c.track( 'courier', 'cancel', '', Math.round( C.t ), Math.round( R.avg * 100 ) );
+
+		}
+
+	}
+
+	// a delivery's stars into the rating (the last 20); on the board from the 10th delivery on, the best rating counts
+	rate( v ) {
+
+		const S = this.c.store, R = S.get( 'courR', [] );
+		R.push( v ); while ( R.length > RATED ) R.shift();
+		S.set( 'courR', R );
+		const r = this.rating();
+		if ( r.n >= BOARD_MIN ) {
+
+			const best = S.get( 'courBest', 0 );
+			if ( r.avg > best ) { S.set( 'courBest', Math.round( r.avg * 100 ) / 100 ); this.c.score && this.c.score( 'courier', Math.round( r.avg * 100 ) / 100 ); }
+
+		}
+
+		return r;
 
 	}
 

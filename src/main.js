@@ -1464,6 +1464,7 @@ function boardKind( id ) {
 	if ( ! id || ! game.data ) return null;
 	if ( id.startsWith( 'sprint.' ) || id.startsWith( 'daily.' ) ) return 'sprint';
 	if ( id === 'drift' || id.startsWith( 'zone.' ) ) return 'drift';
+	if ( id === 'courier' ) return 'courier';
 	if ( /^(jump|st)\.|^speed$/.test( id ) ) return null;
 	const T = game.data.tracks.find( x => x.id === id.replace( /\.r$/, '' ) );
 	return T ? ( T.gym ? 'gym' : 'circuit' ) : null;
@@ -1924,6 +1925,7 @@ async function syncRecords() {
 	for ( const z of d.zones ) { const v = game.dzBest[ z.id ]; if ( v ) scores.push( { board: 'zone.dz.' + z.id, v, car: S.car } ); }
 	const top = Math.max( 0, ...Object.values( game.camBest ) );
 	if ( top ) scores.push( { board: 'speed', v: top, car: S.car } );
+	{ const cb = store.get( 'courBest', 0 ); if ( cb >= 1 ) scores.push( { board: 'courier', v: cb, car: S.car } ); }
 	account.sync( { times, scores } );
 	// what this device has found goes up, what the account found elsewhere comes down
 	account.found( [ ...game.found.views ], [ ...game.found.tokens ], [ ...game.found.fuel ], career ? { food: [ ...career.found.food ], photo: [ ...career.found.photo ] } : null ).then( r => { if ( r ) { game.mergeFound( r.views, r.tokens, r.fuel ); career && career.mergeFound( r.more ); refreshAccount(); checkUnlocks(); refreshUI(); } } );
@@ -1957,6 +1959,7 @@ function boardInfo( id ) {
 	if ( id.startsWith( 'zone.dz.' ) ) { const z = ( d.zones || [] ).find( q => 'zone.dz.' + q.id === id ); return { group: 'drift', name: z ? z.name : id.slice( 8 ), fmt: fmtN }; }
 	if ( id.startsWith( 'zone.' ) ) return { group: 'drift', name: id.slice( 5 ), fmt: fmtN };
 	if ( id === 'speed' ) return { group: 'speed', name: t( 'Suurim kiirus kaamera all' ), fmt: v => Math.round( v ) + ' km/h' };
+	if ( id === 'courier' ) return { group: 'courier', name: t( 'Kulleri reiting' ), fmt: v => v.toFixed( 2 ).replace( '.', getLang() === 'en' ? '.' : ',' ) + ' ★' };
 	const ms = v => fmtTime( v / 1000 );
 	// career.js: street records ('st.<street>.a|b') and the daily drive ('daily.<yyyymmdd>')
 	if ( id.startsWith( 'st.' ) ) return { group: 'street', name: career.streetName( id ), fmt: ms };
@@ -1979,6 +1982,7 @@ function allBoards() {
 		[ t( 'Hüpped' ), [ 'jump.nomme', ...stuntpark.jumps.map( f => 'jump.harku.' + f.id ), 'jump.dist', 'jump.air', 'jump.h' ] ],
 		[ t( 'Drift' ), [ 'drift', ...d.zones.map( z => 'zone.dz.' + z.id ) ] ],
 		[ t( 'Kiirus' ), [ 'speed' ] ],
+		[ t( 'Kuller' ), [ 'courier' ] ],
 	];
 
 }
@@ -3968,7 +3972,8 @@ const career = new Career( { store, game, xp, account, vehicle, worldToEN, toLes
 	googleStart: () => account.googleStart(), googleOn: () => acGoogle,
 	kmh: () => Math.abs( vehicle.speed ) * 3.6, busy: () => !! ( spawning || paused || mapOpen || photo || inMenu ),
 	submit: ( id, secs ) => account.submit( id, secs, S.car, presetOf( S.aid ), id.startsWith( 'st.' ) ? career.streetName( id ) : undefined ),
-	onFound: ( kind, k ) => account.found( [], [], [], { [ kind ]: [ k ] } ) } );
+	onFound: ( kind, k ) => account.found( [], [], [], { [ kind ]: [ k ] } ),
+	score: ( board, v ) => account.score( board, v, S.car, presetOf( S.aid ) ) } );
 xp.mult = () => career.mult();
 
 // ---------- XP: the bar under the level chip, the +XP lines, the level-up banner, the sync with the account ----------
@@ -4890,7 +4895,7 @@ function startGame( o = {} ) {
 	garageFromDrive = false;
 	syncCar();
 	audio.unlock();
-	if ( ! o.resume ) audio.nextTrack( true ); // a new song every time the drive starts (back from the garage the song plays on)
+	// the song playing in the menu plays on into the drive (Martin, 9 Dec 2026: no new song when a drive starts)
 	track( 'drive', S.car, presetOf( S.aid ), o.resume ? 'garage' : S.place );
 	// the first drive of a new player is the onboarding (career.js); a third visit without an account gets the account card
 	career.startOnboarding( isNewPlayer() && xp.total === 0 && ! store.get( 'played', false ) );
