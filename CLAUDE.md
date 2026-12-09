@@ -1500,3 +1500,13 @@
 - Plates: `PLATES` is [ y, z, x, tilt ] (`placePlate`); z and tilt come from carcheck.html `plates( id )` (rays at the plate's
   edges and corners: on the panel, never with a corner inside it). The 22B's rear plate is in the bumper recess, the 930's in
   the bumper recesses front and rear, the Evo's front pad moved in off the fog lamp. Run plates() again after moving a plate.
+
+## Map sweep: robot drivers find what is broken (9 Dec 2026)
+- Martin's "agent army" idea, stage 1: scripts find faults at no token cost, agents only fix them. scripts/sweep (README there):
+  sweep.py runs probe.js in one headless page per 750 m tile (rendering off): every car road rolled at 0.5 m on world.ground()
+  and the street hooks (step, seam, crest, dip, tilt, solid, narrow, low, water, hole, grass) plus 6 physics drops a tile
+  (fell, flip, stuck, launch). report.mjs clusters and scores them. First full run (map 2026-12-05a, ~2.5 h on 2 cores):
+  4 317 km of road, 4 620 drops, 3 336 places worth fixing, 749 serious; the latest list is in scripts/sweep/latest.
+- Fix by cause, not by place: one generator fix (prepare-extra, roads.js) clears hundreds of finds. After a fix, run the tiles
+  again (`python3 scripts/sweep/sweep.py x,z ...`) and look at the place with view.py before pushing.
+- Never edit src/ while a sweep runs on the vite dev server: the page reloads and every tile after that fails.

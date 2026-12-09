@@ -13,18 +13,22 @@
 //   low     less than 3.2 m of headroom over a ground street
 //   load    a chunk of the tile never finished building
 // and drops the car at a few road points with the real physics for 2.5 s (fell, flip, stuck, launch).
-async ( [ x0, z0, size, drops, seed ] ) => {
+async ( [ x0, z0, size, drops, seed, tx, tz ] ) => {
 
 	const g = window.__game, W = g.world, R = g.roads, v = g.vehicle, V3 = g.camera.position.constructor;
 	const sleep = ms => new Promise( r => setTimeout( r, ms ) );
 	const cx = x0 + size / 2, cz = z0 + size / 2;
 	const t0 = performance.now();
 	g.freeze = false; g.loadBudget = 400;
-	g.teleport( cx + 542000, 6589000 - cz );
+	g.teleport( ( tx ?? cx ) + 542000, 6589000 - ( tz ?? cz ) ); // a street chunk of the tile: the tile's middle can be sea or outside the play area
 	const mine = c => { const x = c.e0 - 542000 + 125, z = 6589000 - c.n0 - 125; return x >= x0 && x < x0 + size && z >= z0 && z < z0 + size; };
-	const want = () => [ ...R.chunks.values() ].filter( c => c.e0 !== undefined && Math.abs( c.e0 + 125 - 542000 - cx ) < size / 2 + 260 && Math.abs( 6589000 - c.n0 - 125 - cz ) < size / 2 + 260 );
+	const px0 = tx ?? cx, pz0 = tz ?? cz; // the street chunks within 500 m of where the car went are loaded and shaped
+	const want = () => [ ...R.chunks.values() ].filter( c => c.e0 !== undefined && Math.abs( c.e0 + 125 - 542000 - px0 ) < 510 && Math.abs( 6589000 - c.n0 - 125 - pz0 ) < 510 );
+	await sleep( 600 );
+	// outside the play area the game refuses the trip: nothing to drive there
+	if ( ! g.spawning && Math.hypot( v.pos.x - px0, v.pos.z - pz0 ) > 400 ) return { tile: [ x0, z0 ], loadMs: 0, ways: 0, metres: 0, issues: [], outside: true, ms: Math.round( performance.now() - t0 ) };
 	let k = 0;
-	for ( ; k < 600; k ++ ) { const c = want(); if ( ! g.spawning && c.length && c.every( c => c.group && c.shaped ) ) break; await sleep( 200 ); }
+	for ( ; k < 200; k ++ ) { const c = want(); if ( ! g.spawning && c.length && c.every( c => c.group && c.shaped ) ) break; await sleep( 200 ); }
 	await sleep( 1500 );
 	g.freeze = true;
 	const loadMs = performance.now() - t0;

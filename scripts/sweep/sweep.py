@@ -47,7 +47,11 @@ async def main():
 		for t in todo:
 			if time.time() > STOP: break
 			x0, z0 = box( *t )
-			try: r = await pg.evaluate( PROBE, [ x0, z0, T * CH, int( os.environ.get( 'DROPS', 6 ) ), t[ 0 ] * 7919 + t[ 1 ] ] )
+			# go to the street chunk nearest the tile's middle
+			cs = tiles.get( tuple( t ), [] )
+			best = min( cs, key = lambda c: ( c[ 0 ] - t[ 0 ] * T - 1 ) ** 2 + ( c[ 1 ] - t[ 1 ] * T - 1 ) ** 2 ) if cs else None
+			tx, tz = ( GE + best[ 0 ] * CH + CH / 2 - 542000, 6589000 - ( GN + best[ 1 ] * CH + CH / 2 ) ) if best else ( x0 + 375, z0 + 375 )
+			try: r = await pg.evaluate( PROBE, [ x0, z0, T * CH, int( os.environ.get( 'DROPS', 6 ) ), t[ 0 ] * 7919 + t[ 1 ], tx, tz ] )
 			except Exception as e:
 				print( 'tile', t, 'failed', str( e )[ :200 ], flush = True ); continue
 			r[ 'key' ] = list( t ); json.dump( r, open( '%s/%d_%d.json' % ( OUT, *t ), 'w' ) )
@@ -55,8 +59,8 @@ async def main():
 			c = {}
 			for i in r[ 'issues' ]: c[ i[ 0 ] ] = c.get( i[ 0 ], 0 ) + 1
 			print( done, t, 'ways', r[ 'ways' ], 'km', round( r[ 'metres' ] / 1000, 1 ), 'load', r[ 'loadMs' ], 'ms', r[ 'ms' ], c, flush = True )
-			# a fresh page every 60 tiles: three.js and the world keep memory after many teleports
-			if done % 60 == 0:
+			# a fresh page every RELOAD (50) tiles: three.js and the world keep memory after many teleports
+			if done % int( os.environ.get( "RELOAD", 50 ) ) == 0:
 				await pg.reload(); await pg.wait_for_timeout( 3000 )
 				for i in range( 300 ):
 					await pg.wait_for_timeout( 1000 )

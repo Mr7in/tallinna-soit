@@ -1,0 +1,243 @@
+{
+ "at": "2026-12-09T19:20:24.438Z",
+ "tiles": 1022,
+ "roadKm": 4317.3,
+ "drops": 4620,
+ "rawFinds": 9909,
+ "clusters": 4267,
+ "serious": 749,
+ "worthFixing": 3336,
+ "clean": 98.8,
+ "types": {
+  "crest": {
+   "label": "järsk küür (hüppab)",
+   "clusters": 230,
+   "bad": 230,
+   "raw": 782
+  },
+  "tilt": {
+   "label": "tee kaldu küljele",
+   "clusters": 88,
+   "bad": 88,
+   "raw": 217
+  },
+  "step": {
+   "label": "aste teekattes",
+   "clusters": 180,
+   "bad": 154,
+   "raw": 573
+  },
+  "seam": {
+   "label": "aste tükkide piiril",
+   "clusters": 2430,
+   "bad": 2078,
+   "raw": 4785
+  },
+  "solid": {
+   "label": "sein / post keset teed",
+   "clusters": 519,
+   "bad": 519,
+   "raw": 932
+  },
+  "water": {
+   "label": "tee all on vesi",
+   "clusters": 16,
+   "bad": 16,
+   "raw": 27
+  },
+  "stuck": {
+   "label": "auto jääb kinni",
+   "clusters": 11,
+   "bad": 11,
+   "raw": 11
+  },
+  "flip": {
+   "label": "auto läheb katuli",
+   "clusters": 1,
+   "bad": 1,
+   "raw": 1
+  },
+  "dip": {
+   "label": "järsk lohk",
+   "clusters": 23,
+   "bad": 23,
+   "raw": 64
+  },
+  "narrow": {
+   "label": "sein sõiduraja serval",
+   "clusters": 749,
+   "bad": 211,
+   "raw": 2300
+  },
+  "hole": {
+   "label": "auk sillatekis",
+   "clusters": 2,
+   "bad": 2,
+   "raw": 4
+  },
+  "low": {
+   "label": "liiga madal lagi",
+   "clusters": 3,
+   "bad": 3,
+   "raw": 194
+  },
+  "grass": {
+   "label": "muru keset teed",
+   "clusters": 15,
+   "bad": 0,
+   "raw": 19
+  }
+ },
+ "topStreets": [
+  {
+   "street": "Peterburi tee",
+   "clusters": 71,
+   "score": 565.5
+  },
+  {
+   "street": "Laagna tee",
+   "clusters": 39,
+   "score": 279.2
+  },
+  {
+   "street": "Pärnu mnt",
+   "clusters": 35,
+   "score": 218.8
+  },
+  {
+   "street": "Tallinna ringtee",
+   "clusters": 19,
+   "score": 191.7
+  },
+  {
+   "street": "Paldiski mnt",
+   "clusters": 30,
+   "score": 168.7
+  },
+  {
+   "street": "Loo — Loovälja",
+   "clusters": 11,
+   "score": 133.8
+  },
+  {
+   "street": "Lagedi tee",
+   "clusters": 11,
+   "score": 128
+  },
+  {
+   "street": "Tallinn — Tartu — Võru — Luhamaa",
+   "clusters": 15,
+   "score": 100.7
+  },
+  {
+   "street": "Järvevana tee",
+   "clusters": 11,
+   "score": 97.5
+  },
+  {
+   "street": "Tallinn — Rapla — Türi",
+   "clusters": 9,
+   "score": 77.6
+  },
+  {
+   "street": "Narva mnt",
+   "clusters": 17,
+   "score": 75.8
+  },
+  {
+   "street": "Rannamõisa tee",
+   "clusters": 12,
+   "score": 59.6
+  },
+  {
+   "street": "Randvere tee",
+   "clusters": 13,
+   "score": 58.9
+  },
+  {
+   "street": "Vabaduse pst",
+   "clusters": 11,
+   "score": 51.7
+  },
+  {
+   "street": "Juhan Smuuli tee",
+   "clusters": 6,
+   "score": 49.1
+  },
+  {
+   "street": "Tondi",
+   "clusters": 7,
+   "score": 43.5
+  },
+  {
+   "street": "Kurna — Tuhala",
+   "clusters": 8,
+   "score": 43.4
+  },
+  {
+   "street": "Viadukti",
+   "clusters": 5,
+   "score": 42.4
+  },
+  {
+   "street": "Lükati tee",
+   "clusters": 4,
+   "score": 40.6
+  },
+  {
+   "street": "Tartu mnt",
+   "clusters": 10,
+   "score": 40.4
+  },
+  {
+   "street": "Mustakivi tee",
+   "clusters": 7,
+   "score": 39.1
+  },
+  {
+   "street": "Veskiposti",
+   "clusters": 7,
+   "score": 38.2
+  },
+  {
+   "street": "Ahtri",
+   "clusters": 5,
+   "score": 38.1
+  },
+  {
+   "street": "Gonsiori",
+   "clusters": 5,
+   "score": 37.4
+  },
+  {
+   "street": "Järve tee",
+   "clusters": 7,
+   "score": 36.3
+  },
+  {
+   "street": "Vabaduse väljak",
+   "clusters": 4,
+   "score": 35.6
+  },
+  {
+   "street": "Tehnika",
+   "clusters": 5,
+   "score": 34.1
+  },
+  {
+   "street": "Ehitajate tee",
+   "clusters": 8,
+   "score": 30.8
+  },
+  {
+   "street": "Varraku",
+   "clusters": 6,
+   "score": 30.6
+  },
+  {
+   "street": "Põhja pst",
+   "clusters": 3,
+   "score": 29
+  }
+ ]
+}
