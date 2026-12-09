@@ -1530,6 +1530,27 @@
   those cells too. Re-sweep of the 108 tiles with height finds: steps 441 -> 274, step places worth fixing 130 -> 59, serious
   191 -> 158. No jump was found under the Endla rail viaduct at Kristiine keskus (every lane, 60 / 100 km/h, real physics).
 
+- Stage 2, what the eye sees (10 Dec 2026, Martin: crooked lines, pavements where there are none, bridges; the robots must find
+  them too). Offline, no browser:
+  - `OF=<10 cm sheets> python3 scripts/sweep/paint-photo.py [x0,z0,x1,z1]` (5 min, all 446 sheets: `scripts/paint/fetch-ortho.sh`,
+    25 min, 11 GB): every planned line sampled every 0.5 m against a 1.6 m photo profile across it: on (paint within 0.15 m), off
+    (paint 0.25..0.8 m beside: the line lies beside the real one), bare (clear sunlit asphalt, no paint; shadow counts as blind),
+    blind. Shifting the photo by 0.5 m drops the match from 49 % to 9..27 %: the georeference is right. Writes per-line scores.
+  - `python3 scripts/paint/photo-fix.py` (DRY=1 counts): drops lines the photo shows no paint for (70 % bare of what it sees,
+    12 m at least: phantom centre lines on residential streets, lines in tram corridors, dashes run on past their end) and moves a
+    line that lies steadily 0.25..0.8 m beside real paint onto it, eased in over 12 m from a chunk edge (a moved piece at a chunk
+    edge made side steps) and never onto a raised pavement (the line would sit under the slab). First run: 338 lines gone,
+    420 moved; paint on real paint 54.4 % -> 58.6 % of what the photo sees, phantom runs 583 -> 266. Run plan-paint, then
+    fix-crossings, then paint-photo + photo-fix.
+  - `python3 scripts/sweep/surface-check.py [box]` (40 s): paint geometry (zigzag, kink, side step at a chunk edge, off the
+    carriageway, on a pavement, two lines on top of each other) and pavement over a carriageway. walk-on-road is mostly real
+    junction islands that OSM ways cross (checked on the photo at Tulika / Endla): not a fix list on its own.
+  - `python3 scripts/sweep/walk-photo.py` (after paint-photo): pavement triangles with confirmed road paint inside. Around
+    Kristiine only 1: the pavements Martin sees in the wrong place are something else; ask him for a place.
+  - `python3 scripts/sweep/bridge-check.py`: deck spans without piers, free ends, kinks, steep decks. Spans need the ground
+    height under the deck (long OSM bridge ways run over their embankments): not a fix list yet.
+  - Tried and dropped: dropping every pavement triangle with two corners in a lane broke real junction islands into pieces.
+
 ## Tyre walls and the kart track's way in (9 Dec 2026)
 - Martin: the point of a tyre wall is that you drive through it and the tyres fly apart. src/tyrescatter.js: every stack (raceway
   sites, Tabasalu) is a soft post (`stackPost`) with collision height `TYRE_H` 1.3 m (the body spheres sit 0.62 m up and
