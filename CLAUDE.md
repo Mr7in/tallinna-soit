@@ -35,6 +35,14 @@
   the class's weaker rear tyres), wheelspin while asking 0.3; rwd: 100 % + 50 % while the driver asks for a slide (`ask`: more with the wheel let go broke the keys-flat-out check), wheelspin 0.55, and up to 1.6 under ~40 km/h on a lot
   of lock (`donut`: the car turns round its nose from a standstill). fwd untouched. Measured (pad, 80 km/h, stick 0.4, full
   throttle, 2.5 s): awd 36..39 deg -> 11..19, rwd 49..55 -> 52..57; keys tap-turn rwd 12..15 -> 18..22.
+- At speed (9 Dec 2026, Martin: at 150+ km/h on Sõpruse pst / Mustamäe tee the car never stays straight, micro corrections
+  overshoot until it hits a wall). Cause: a stick just past the dead zone at 150 km/h gave a 7 deg slide (coupe), 2.3 x the
+  simulation model's heading change. drive.js: (1) `AM.hsExpo` softens small stick inputs from 70 to 140 km/h (`hsKmh`), full
+  stick still gives full lock; stick only, keys unchanged. (2) `AM.hsDamp`: yaw beyond what the front wheels ask for
+  (kinematic rate vF tan(steer) / wheelbase) is damped on the body while the car is not sliding (fades out 3..7 deg) and the
+  handbrake is off. It never turns the wheels (no counter-steer), only takes out yaw the driver did not ask for. Measured at
+  150 km/h, coupe: stick 0.3 -> 0.30 g (was 1.66 g + 7 deg slide), stick 0.6 -> a 17 deg slide, full stick unchanged; a stick
+  pulse's heading change at 160 km/h 4.2 -> 0.2 deg. arcade-test and fast handbrake drifts at 110 / 140 km/h are unchanged.
 - Speed effects (same day, `S.rush` 0 / 1 / 2, Seaded > Kiiruseefektid, default light): the chase camera rolls up to ~2 deg into
   the turn with the side force, the view widens a little more under hard acceleration, the bonnet / bumper views widen with
   speed, and on the look pass (tiers 3..4) the picture's edges streak towards the middle from 90 km/h (`uRush` in postMat:

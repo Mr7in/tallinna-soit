@@ -81,6 +81,13 @@ export const AM = {
 	// never with the wheel let go, or a key driver flat out could not get the car straight); rear: the rear pair's side grip (four-wheel drive: evens out the class's
 	// weaker rear tyres, the car pulls itself straight); spin: wheelspin allowed while the driver asks for a slide;
 	// donut: wheelspin allowed at walking pace on a lot of lock and throttle (a rear-drive car turns round its nose)
+	// at speed (9 Dec 2026, Martin: at 150+ km/h on Sõpruse pst / Mustamäe tee the car never stays straight, every micro
+	// correction overshoots until it ends in a wall):
+	//  - hsExpo: small stick inputs are softened more the faster the car goes (full stick still gives full lock, so drifts and
+	//    counter-steer keep their range); 1 + hsExpo at hsKmh[ 1 ] and above
+	//  - hsDamp: straight-line stability. Not a wheel that turns by itself: while the car is not sliding, a yaw rate beyond what
+	//    the front wheels ask for (a bump, a lift, the tail stepping out a degree) is damped away on the body, 1/s
+	hsKmh: [ 70, 140 ], hsExpo: 0.9, hsDamp: 7,
 	cls: {
 		rwd: { power: 1, ask: 0.5, rear: 1, spin: 0.55, donut: 1.6 },
 		fwd: { power: 0, ask: 0, rear: 1, spin: 0.4, donut: 0.4 },
@@ -253,7 +260,9 @@ export function driveStep( sim, J, dt, inp ) {
 	// ---------- steering (speed-sensitive steering profile) ----------
 	{
 
-		const s = clamp( inp.steer, - 1, 1 );
+		let s = clamp( inp.steer, - 1, 1 );
+		const hsK = clamp( ( Math.abs( vF ) * 3.6 - AM.hsKmh[ 0 ] ) / ( AM.hsKmh[ 1 ] - AM.hsKmh[ 0 ] ), 0, 1 );
+		if ( ARC && hsK > 0 && inp.analog !== false ) s = Math.sign( s ) * Math.abs( s ) ** ( 1 + AM.hsExpo * hsK );
 		// where the front axle is going, relative to the nose (+ = to the left)
 		const ra = t.a.copy( fwd ).multiplyScalar( spec.axle[ 0 ] );
 		const vf = t.b.crossVectors( v.angVel, ra ).add( v.vel );
@@ -544,6 +553,21 @@ export function driveStep( sim, J, dt, inp ) {
 		const Fl = clamp( - m * kc * vL, - m * AM.carryMax, m * AM.carryMax ), Fp = m * AM.push * fwdIn * act * ( v.gear > 0 ? 1 : 0 );
 		sim.tv.Set( left.x * Fl + fwd.x * Fp, left.y * Fl + fwd.y * Fp, left.z * Fl + fwd.z * Fp );
 		bi.AddForce( id, sim.tv, J.EActivation_Activate );
+
+	}
+
+	// the arcade model at speed: yaw beyond what the front wheels ask for is damped while the car is not sliding (see AM.hsDamp)
+	if ( ARC && onGround >= 3 && vF > 15 && v.handT === 0 ) {
+
+		const k2 = clamp( ( vF * 3.6 - AM.hsKmh[ 0 ] ) / ( AM.hsKmh[ 1 ] - AM.hsKmh[ 0 ] ), 0, 1 ) * clamp( 1 - ( a - 0.05 ) / 0.07, 0, 1 );
+		if ( k2 > 0 ) {
+
+			const r = v.angVel.dot( up ), L = spec.axle[ 0 ] - spec.axle[ 1 ];
+			const rt = vF * Math.tan( v.steer ) / L; // the yaw rate the wheels ask for (sign as the body's: + = to the left)
+			const ex = r - clamp( r, Math.min( 0, rt ), Math.max( 0, rt ) );
+			if ( ex ) { const T = - Iy0( v ) * AM.hsDamp * ex * k2; sim.tv.Set( up.x * T, up.y * T, up.z * T ); bi.AddTorque( id, sim.tv, J.EActivation_Activate ); }
+
+		}
 
 	}
 
