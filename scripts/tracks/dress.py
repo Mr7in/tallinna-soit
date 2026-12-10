@@ -564,6 +564,26 @@ for tid, S in SITES.items():
 	for H in S.get( 'hand', [] ): handCorner( H, R, Q, ED, nrm )
 	for cx, cz in S.get( 'rings', [] ): ringIsland( cx, cz, R, Q )
 	xs = [ q[ 0 ] for q in Q ]; zs = [ q[ 1 ] for q in Q ]; R[ 'box' ] =[ r2( min( xs ) ), r2( min( zs ) ), r2( max( xs ) ), r2( max( zs ) ) ]
+	# Last pass over every kerb, also the hand-made ones and the rings round islands (Martin, 10 Dec 2026): a block stays only
+	# when the carriageway runs 0.3..1.5 m inside its line, it is not on a pavement and no post stands in its band. Runs are
+	# split where blocks go; pieces under 8 m are dropped (scripts/tracks/kerb-check.py is the same test, for the published data).
+	def kerbOk( x, z, y, nx, nz ):
+		if not any( carriage( x - nx * d, z - nz * d, y ) for d in ( 0.3, 0.6, 1.0, 1.5 ) ): return False
+		if not carriage( x - nx * 0.3, z - nz * 0.3, y ) and areaType( x - nx * 0.3, z - nz * 0.3 ) in ( 5, 6 ): return False
+		return not any( poleNear( x + nx * o, z + nz * o, 0.75 ) for o in ( - 0.2, 0.45, 1.1 ) )
+	kept = []; dropped = 0
+	for k in R[ 'kerbs' ]:
+		p = k[ 'p' ]; run = []
+		for i in range( 0, len( p ), 5 ):
+			if kerbOk( *p[ i:i + 5 ] ): run += p[ i:i + 5 ]; continue
+			dropped += 1
+			if len( run ) >= 40: kept.append( dict( k, p = run ) )
+			elif run: dropped += len( run ) // 5
+			run = []
+		if len( run ) >= 40: kept.append( dict( k, p = run ) )
+		elif run: dropped += len( run ) // 5
+	R[ 'kerbs' ] = kept
+	if dropped: print( f'  kerb blocks dropped by the last pass: {dropped}' )
 	out[ tid ] = R
 	print( tid, '%d m, %d corners (%s deg)' % ( LEN, len( corners ), ', '.join( '%d' % c[ 3 ] for c in corners ) ), ' '.join( '%s %d' % ( k, len( v ) ) for k, v in R.items() if isinstance( v, list ) and k not in ( 'gantry', 'line', 'box', 'rubber' ) ) )
 json.dump( out, open( os.path.join( ROOT, 'src', 'raceway-data.json' ), 'w' ), separators = ( ',', ':' ) )

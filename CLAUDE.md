@@ -619,7 +619,8 @@
 - Kerbs stand on the carriageway's own edge (`KE` in dress.py: car ways and the base map's street / carriageway surfaces, types
   3 and 4), never on or behind the pavement, and their band (0.4 m in .. 1.3 m out) is kept clear of the map's posts (`p` in the
   chunks: lamps, signal poles, signs): Martin, 10 Dec 2026, Sõpruse pst / Koskla. `ED` (over pavements and yards) still places
-  tyres, fences, boards and posts.
+  tyres, fences, boards and posts. A last pass in dress.py tests every kerb block (also hand corners and island rings) the same
+  way and drops what fails; `python3 scripts/tracks/kerb-check.py [site ...]` checks the published data (must print all zeros).
 - Paddock cars are light parked copies (`npm run cars:lod -- celica gryaris fiesta delta pikes`, in LOD_CARS; they load only there).
 - src/flags.js: one waving-cloth mesh per site from an atlas. Codes: ee, tln, harku (white over blue, the parish arms on the
   white), lv, lt, fi, se, dk, no, pl, t0..t9. The ten racing teams (`TEAMS`: names, colours, marks) are invented for the game:
