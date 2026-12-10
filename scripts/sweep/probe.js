@@ -41,6 +41,53 @@ async ( [ x0, z0, size, drops, seed, tx, tz ] ) => {
 	const p = new V3(), n = new V3();
 	const seen = new Set();
 
+	// clash (robot 1, 10 Dec 2026: a map building's corner stood 2 m up through the Pärnu mnt viaduct's outer lane): any drawn
+	// mesh but the streets' own between 0.3 and 2.6 m over the lane. Rays straight down through the meshes as drawn, so it
+	// finds what the collision does not know (photo blocks, hand-built places, scenery). Tagged by the scene branch it hit.
+	const THREE_ = await import( '/node_modules/three/build/three.module.js' );
+	const RC = new THREE_.Raycaster(), DOWN = new THREE_.Vector3( 0, - 1, 0 ), O = new THREE_.Vector3();
+	const tops = new Map();
+	for ( const k of Object.keys( g ) ) { const o = g[ k ]; if ( o && o.group && o.group.isObject3D ) tops.set( o.group, k ); }
+	const skip = new Set( [ R.group, g.car, g.car && g.car.parent !== g.scene ? null : null ].filter( Boolean ) );
+	const roots = g.scene.children.filter( o => o.visible && ! skip.has( o ) && ! o.isLight && ! o.isCamera );
+	const tagOf = o => { let t = o, last = o; while ( t && t.parent && t.parent !== g.scene ) { if ( tops.has( t ) ) return tops.get( t ); last = t; t = t.parent; } return tops.get( t ) || ( t && t.name ) || 'scene'; };
+	// the drawn meshes round the tile in an 8 m grid by their bounds (one ray tests only its cell's meshes)
+	const GRID = new Map(), BB = new THREE_.Box3();
+	const meshes = [];
+	for ( const r of roots ) r.traverseVisible( o => { if ( o.isMesh && o.geometry && ! o.isSprite ) meshes.push( o ); } );
+	for ( const m of meshes ) {
+
+		// instanced meshes (trees, street furniture: prop-check.mjs counts those on the carriageway) are left out
+		if ( m.isInstancedMesh ) continue;
+		if ( ! m.geometry.boundingBox ) m.geometry.computeBoundingBox(); BB.copy( m.geometry.boundingBox ).applyMatrix4( m.matrixWorld );
+		if ( BB.max.x < x0 - 20 || BB.min.x > x0 + size + 20 || BB.max.z < z0 - 20 || BB.min.z > z0 + size + 20 ) continue;
+		const i0 = Math.floor( Math.max( BB.min.x, x0 - 20 ) / 8 ), i1 = Math.floor( Math.min( BB.max.x, x0 + size + 20 ) / 8 );
+		const j0 = Math.floor( Math.max( BB.min.z, z0 - 20 ) / 8 ), j1 = Math.floor( Math.min( BB.max.z, z0 + size + 20 ) / 8 );
+		// a bounds tree for every mesh a ray may meet (three-mesh-bvh is on the prototype: main.js), or each ray walks every triangle
+		if ( ! m.geometry.boundsTree && m.geometry.computeBoundsTree && m.geometry.attributes.position && m.geometry.attributes.position.count > 60 ) { try { m.geometry.computeBoundsTree(); } catch ( e ) {} }
+		for ( let i = i0; i <= i1; i ++ ) for ( let j = j0; j <= j1; j ++ ) { const k = i * 100003 + j; let L = GRID.get( k ); if ( ! L ) GRID.set( k, L = [] ); L.push( m ); }
+
+	}
+
+	const clash = ( qx, qz, qy, way, kind ) => {
+
+		const tc = performance.now();
+		O.set( qx, qy + 2.6, qz ); RC.set( O, DOWN ); RC.far = 2.3;
+		const L = GRID.get( Math.floor( qx / 8 ) * 100003 + Math.floor( qz / 8 ) );
+		if ( ! L ) return;
+		const h = RC.intersectObjects( L, false ).find( h => h.object.visible && ! h.object.isSprite && ! ( h.object.isInstancedMesh && h.object.userData && h.object.userData.tree ) );
+		out.clashMs = ( out.clashMs || 0 ) + performance.now() - tc; out.clashN = ( out.clashN || 0 ) + 1;
+		if ( ! h ) return;
+		const key = 'c' + way + '_' + Math.round( qx / 4 ) + '_' + Math.round( qz / 4 );
+		if ( seen.has( key ) ) return; seen.add( key );
+		const hy = qy + 2.6 - h.distance - qy, tag = tagOf( h.object );
+		let mat = '';
+		if ( tag === 'roads' ) { for ( const k in R.mats ) if ( R.mats[ k ] === h.object.material ) mat = k; if ( hy < 0.5 ) return; } // the streets' own kerbs and footways are low
+		if ( h.object.userData && h.object.userData.prop !== undefined ) mat = 'prop' + h.object.userData.prop;
+		put( 'clash', qx, qz, hy, way, kind ); out.issues[ out.issues.length - 1 ].push( tag + ( mat ? ':' + mat : '' ) + ( h.object.name ? '/' + h.object.name : '' ) );
+
+	};
+
 	for ( const c of chunks ) for ( const w of c.data.w || [] ) {
 
 		const kind = w[ 0 ], deck = w[ 4 ] === 1 || w[ 4 ] === 2, way = w[ 12 ] || 0; // decks and tunnels: the way's own heights say which level
@@ -111,6 +158,14 @@ async ( [ x0, z0, size, drops, seed, tx, tz ] ) => {
 					if ( slope > 0.08 ) put( 'tilt', px, pz, slope, way, kind );
 
 				}
+
+			}
+
+			// drawn things in the lanes (every 4 m: centre and 0.6 m inside both edges)
+			if ( i % 8 === 0 && kind <= 3 ) for ( const e of hw > 1.5 ? [ 0, hw - 0.6, - ( hw - 0.6 ) ] : [ 0 ] ) {
+
+				const qx = px + nx * e, qz = pz + nz * e, qy = yd !== null ? yd : W.ground( qx, qz, y + 1 );
+				if ( qy === qy && Math.abs( qy - y ) < 1.2 ) clash( qx, qz, qy, way, kind );
 
 			}
 

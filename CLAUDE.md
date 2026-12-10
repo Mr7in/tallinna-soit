@@ -158,6 +158,14 @@
   Without the file the old way runs (flat-topped 3D structure blocks, straight decks). Run fetch-dsm before prepare-extra.
 - Do not judge a road reading by the lowest or the median cell: `dsmRoad` takes the height most cells across the lanes agree on
   (cars and tree crowns are above, the bank beside the road below).
+- Robots for what Martin saw at Pärnu mnt / Tehnika (10 Dec 2026): (1) `clash` in scripts/sweep/probe.js: rays down every 4 m
+  over the middle and both lane edges of every car road; a scene mesh (building, parapet, gate arm) 0.5..2.3 m over the lane
+  is a find, tagged with its scene branch. (2) `python3 scripts/sweep/wave-check.py`: decks and footbridges off a 30 m quadratic
+  by over 0.6 m (`wave`) or too steep -> .cache/sweep/waves.json. (3) `python3 scripts/sweep/neardeck-walks.py` -> public/walkfix.json:
+  base map squares / islands / footways (types 1 2 5 6, under 200 m2) within 8 m of a deck slab and lying mostly on ground car
+  lanes, plus hand entries (`HAND`); roads.js `walkFix` drops them when the chunk's `chk` matches (after the deckext patch) and
+  paints the class map under them asphalt (`c.walkGone`). Redo after a map rebuild. cars-on-walk.py (cars on pavement read off
+  the photo) is a prototype: too many false finds to fix from.
 - Big roads (kind 1) get a last pass that rounds every corner in the surface to 1.5 % per stretch. `BRIDGE_REPORT=file` lists
   every road bridge with its worst corner (`kink`, with the place), grade, headroom, piers and a height profile (`prof`).
 - roads.js `deckX`: a slab edge more than 4 m beyond the carriageway on a side that is not joined is a misreading (the twin

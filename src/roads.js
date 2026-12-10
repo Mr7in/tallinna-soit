@@ -11,6 +11,9 @@ import { wallsFor, wallBare, prepWalls, sampleW, edgeFix, crossW, liftData, buil
 // bridge decks made longer than the map built them (scripts/bridges/extend-decks.py -> public/deckext.json)
 let DECKEXT = null;
 const inPoly = ( P, x, z ) => { let r = false; for ( let a = 0, b = P.length - 2; a < P.length; b = a, a += 2 ) if ( ( P[ a + 1 ] > z ) !== ( P[ b + 1 ] > z ) && x < ( P[ b ] - P[ a ] ) * ( z - P[ a + 1 ] ) / ( P[ b + 1 ] - P[ a + 1 ] ) + P[ a ] ) r = ! r; return r; };
+// base map pavements the robot found lying on lanes beside a deck (scripts/sweep/neardeck-walks.py -> public/walkfix.json)
+let WALKFIX = null;
+const walkFix = () => WALKFIX || ( WALKFIX = fetch( './walkfix.json' ).then( r => r.ok ? r.json() : null ).catch( () => null ) );
 const deckExt = () => DECKEXT || ( DECKEXT = /nodeckext/.test( location.search ) ? Promise.resolve( null ) : fetch( './deckext.json' ).then( r => r.ok ? r.json() : null ).catch( () => null ) ); // ?nodeckext: the map as built (to compare)
 import { models, LENS, LENS_Z } from './props.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -719,7 +722,7 @@ export class Roads {
 		};
 
 		this.names.load( c );
-		Promise.all( [ chunkJson( 'o', kx, ky ).catch( () => null ), paintFor( c.e0, c.n0 ), parkFor( c.e0, c.n0 ), wallsFor( c.e0, c.n0 ), deckExt() ] ).then( ( [ d, paint, park, wl, dx ] ) => {
+		Promise.all( [ chunkJson( 'o', kx, ky ).catch( () => null ), paintFor( c.e0, c.n0 ), parkFor( c.e0, c.n0 ), wallsFor( c.e0, c.n0 ), deckExt(), walkFix() ] ).then( ( [ d, paint, park, wl, dx, wf ] ) => {
 
 			// bridges the map built too short, made as long as the lidar says (scripts/bridges/extend-decks.py): the chunk's
 			// changed parts laid over it, when the chunk is the one the patch was made for
@@ -732,6 +735,23 @@ export class Roads {
 
 					for ( const k in X ) if ( k !== 'chk' && k !== 'cx' ) d[ k ] = structuredClone( X[ k ] );
 					if ( X.cx ) wl = Object.assign( {}, wl || {}, { cx: X.cx } );
+
+				}
+
+			}
+
+			// pavements on lanes (walkfix): left out where the chunk is the one the list was made for
+			const F = wf && wf[ key ];
+			if ( F && d && F.chk && F.chk[ 0 ] === ( d.w || [] ).length && F.chk[ 1 ] === ( d.a || [] ).length && F.chk[ 2 ] === ( ( d.sw || {} ).i || [] ).length && F.chk[ 3 ] === ( ( d.swa || {} ).i || [] ).length ) {
+
+				// what is left out is a lane: the drawn ground under it (the class map, from the same land cover) turns asphalt too
+				const gone = c.walkGone = [];
+				if ( F.a ) { const drop = new Set( F.a ); d.a.forEach( ( p, i ) => { if ( drop.has( i ) ) gone.push( p[ 1 ] ); } ); d.a = d.a.filter( ( _, i ) => ! drop.has( i ) ); }
+				for ( const nm of [ 'sw', 'swa' ] ) if ( F[ nm ] && d[ nm ] ) {
+
+					const drop = new Set( F[ nm ] ), I = d[ nm ].i, J = [], V = d[ nm ].v;
+					for ( let t = 0; t * 3 < I.length; t ++ ) if ( ! drop.has( t ) ) J.push( I[ 3 * t ], I[ 3 * t + 1 ], I[ 3 * t + 2 ] ); else gone.push( [ V[ 2 * I[ 3 * t ] ], V[ 2 * I[ 3 * t ] + 1 ], V[ 2 * I[ 3 * t + 1 ] ], V[ 2 * I[ 3 * t + 1 ] + 1 ], V[ 2 * I[ 3 * t + 2 ] ], V[ 2 * I[ 3 * t + 2 ] + 1 ] ] );
+					d[ nm ] = Object.assign( {}, d[ nm ], { i: J } );
 
 				}
 
@@ -781,6 +801,23 @@ export class Roads {
 
 				if ( ! c.alive || ! arr ) return;
 				this.world.harbourPave( key, arr );
+				if ( c.walkGone && c.walkGone.length ) {
+
+					const S = arr.size, f = 250 / S, x0 = c.e0 - ORIGIN_E, z1 = - ( c.n0 - ORIGIN_N );
+					for ( const P of c.walkGone ) {
+
+						let a0 = 1e9, a1 = - 1e9, b0 = 1e9, b1 = - 1e9;
+						for ( let k = 0; k < P.length; k += 2 ) { a0 = Math.min( a0, P[ k ] ); a1 = Math.max( a1, P[ k ] ); b0 = Math.min( b0, P[ k + 1 ] ); b1 = Math.max( b1, P[ k + 1 ] ); }
+						for ( let b = Math.max( 0, Math.floor( ( z1 - b1 ) / f ) ); b <= Math.min( S - 1, Math.ceil( ( z1 - b0 ) / f ) ); b ++ ) for ( let a = Math.max( 0, Math.floor( ( a0 - x0 ) / f ) ); a <= Math.min( S - 1, Math.ceil( ( a1 - x0 ) / f ) ); a ++ ) {
+
+							if ( ! inPoly( P, x0 + ( a + 0.5 ) * f, z1 - ( b + 0.5 ) * f ) ) continue;
+							const q = b * S + a; arr[ q ] = 6; arr.rgba[ q * 4 ] = 6; arr.rgba[ q * 4 + 1 ] = 6; arr.rgba[ q * 4 + 2 ] = 255;
+
+						}
+
+					}
+
+				}
 				if ( this.world.patchClass ) this.world.patchClass( key, arr, c.e0, c.n0 ); // places that draw their ground as another class (the Harku quarry's gravel, src/stuntpark.js)
 				const tex = new THREE.DataTexture( arr.rgba, arr.size, arr.size, THREE.RGBAFormat );
 				tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.needsUpdate = true;
