@@ -1571,6 +1571,13 @@
     Check: `python3 scripts/walls/probe.py "x,z" "$(sed 's/__X/x/;s/__Z/z/' scripts/sweep/paving-overlap.js)"` (points where
     asphalt lies over 2 cm above paving in a 120 m box; Kristiine start 101 -> 0). Left: where two carriageways meet at different
     heights (Sõpruse pst 42 / 44 points), a road data step, not the paving.
+  - Paint inside junctions only where the photo shows it (10 Dec 2026, same pictures: lines run on into junctions at a slant):
+    `FIX=1 python3 scripts/paint/paint-junction.py` (20 min): inside the map's junction boxes (`jb`, read as roads.js does:
+    [ axes, ( yaw, a, b ) per axis, x, z, ... ]) and corner hulls (`jp`, first number the height) a stretch of line stays only
+    where paint-photo's confirmed points lie within 4 m along it; dashes keep their phase, pieces are simplified to 1 cm.
+    First run: 7 000 lines trimmed, 43 km of 1 135 km cut. Run paint-photo.py again first (it needs the packs' current line
+    indices and writes .cache/sweep/paint-on.npy). `python3 scripts/sweep/paint-cross.py` counts lines crossing at a slant
+    (2 on the whole map: the planner already prevents them).
 
 ## Tyre walls and the kart track's way in (9 Dec 2026)
 - Martin: the point of a tyre wall is that you drive through it and the tyres fly apart. src/tyrescatter.js: every stack (raceway
