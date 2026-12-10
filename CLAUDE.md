@@ -626,6 +626,12 @@
   chunks: lamps, signal poles, signs): Martin, 10 Dec 2026, Sõpruse pst / Koskla. `ED` (over pavements and yards) still places
   tyres, fences, boards and posts. A last pass in dress.py tests every kerb block (also hand corners and island rings) the same
   way and drops what fails; `python3 scripts/tracks/kerb-check.py [site ...]` checks the published data (must print all zeros).
+- Kerb heights (Martin, 10 Dec 2026: kerbs lay under the asphalt, the car went through them): raceway.js lays every block on
+  the street as the game draws it (`ground()` = world.ground without the kerbs), not on the lap's y (the raster under the
+  asphalt): lip 1.2 cm over the asphalt, a flat top 8.5 cm proud, a drop into the verge. The same blocks are in a 2 m grid
+  (`kerbBlock`, `kerbY`) and the raceway's world.ground hook lifts the wheels onto them (only within 0.3 m of the surface).
+- No catch fences any more (Martin, 10 Dec 2026): their mesh did not read, only rows of bare dark posts did, some on the road.
+  dress.py lays none, raceway-data.json has `fences: []` (raceway.js still draws them if a site ever has some).
 - Paddock cars are light parked copies (`npm run cars:lod -- celica gryaris fiesta delta pikes`, in LOD_CARS; they load only there).
 - src/flags.js: one waving-cloth mesh per site from an atlas. Codes: ee, tln, harku (white over blue, the parish arms on the
   white), lv, lt, fi, se, dk, no, pl, t0..t9. The ten racing teams (`TEAMS`: names, colours, marks) are invented for the game:
@@ -1085,8 +1091,9 @@
   OSM barrier=guard_rail in town (not near the highway rails), `lflag` flags on street lamps. Everything is a knock-down item;
   `tr.loss` (vehicle.js) sets the speed a car loses knocking one down (blocks 10 %, planters 8 %, else 3 %). Nothing is left on
   a bridge deck or under one (`decked`): it is not clear which level it stands on.
-- Flags on lamps (flags.js `buildLampFlags`): a holder leaves the pole at 4.5 m, 1.4 m long rising 0.5 m, pointing where the lamp's
-  arm points (over the road); the 1.2 x 0.76 m flag hangs from it. Estonian flags on every lamp along Nõmme tee (Martin) and
+- Flags on lamps (flags.js `buildLampFlags`), as Tallinn hangs them (Martin's picture, 10 Dec 2026): a grey clamp at 4.2 m, two
+  short sockets along the street, a wooden staff in each at 45 degrees, a 0.95 x 0.6 m flag on each with its hoist along the
+  staff (top stripe at the tip) and the fly hanging down. One holder a lamp (`flagLamps`: Pirita bridge lists its lamps twice). Estonian flags on every lamp along Nõmme tee (Martin) and
   Mustamäe's main streets (Ehitajate, Mustamäe, Akadeemia tee, Sõpruse pst, E. Vilde tee: the district keeps flags on its street
   posts), Tallinn flags on both sides of Pirita bridge's median lamps (Martin). A flag waits for its lamp (roads.js prop type 1) to
   be built (`lampFlagsTry`) and goes down with it. Add streets in FLAG_STREETS.

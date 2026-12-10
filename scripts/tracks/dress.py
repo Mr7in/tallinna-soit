@@ -382,7 +382,7 @@ for tid, S in SITES.items():
 		strip( b - 4, b + ( 26 if ang > 45 else 14 ), - sd, - 0.35, 0.85 ) # exit kerb on the outside
 		if ang > 45: strip( a - 16, a + 4, - sd, - 0.35, 0.85 ) # and the turn-in
 		if ang > 38:
-			line( a - 6, b + 12, - sd, 1.3, 'tyres' ); line( a - 10, b + 16, - sd, 2.6, 'fences', 2 )
+			line( a - 6, b + 12, - sd, 1.3, 'tyres' ) # no catch fences (Martin, 10 Dec 2026: the mesh does not read, only rows of bare posts did, some on the road)
 			for q, m in enumerate( ( 150, 100, 50 ) ):
 				for side in ( - sd, sd ):
 					p = at( a + 6 - m, side, 1.1 )

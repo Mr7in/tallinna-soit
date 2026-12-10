@@ -174,44 +174,55 @@ function flagsOf( list ) {
 export function tickFlags( dt ) { TIME.value += dt; }
 
 // Flags on street lamps (src/raceway.js, scripts/street/build-streetkit.py): list [ { x, y, z, yaw, code } ], ( x, z ) the lamp's
-// pole, y its foot, yaw the way the holder points (over the road). A galvanised holder leaves the pole at 4.5 m, 1.4 m long and
-// rising 30 degrees; the flag (1.2 x 0.76 m, 11 : 7) hangs from it, its top edge along the holder, and stirs in the wind.
-// One knock-down item a flag (it goes down with its lamp).
+// pole, y its foot, yaw the way the lamp's arm points (over the road). As Tallinn hangs them (Martin's picture, 10 Dec 2026): a
+// grey clamp round the pole at 4.2 m with two short sockets, one each way along the street, and in each a wooden staff rising at
+// 45 degrees; a small flag (0.95 x 0.6 m) hangs from each staff, its hoist along the top of the staff (the top stripe at the
+// tip), the fly falling straight down and stirring in the wind. One knock-down item a lamp: both flags go down with it.
+let WOOD = null;
 export function buildLampFlags( list ) {
 
 	if ( ! list.length ) return null;
 	clothMat();
 	const HOLD = POLE || ( POLE = new THREE.MeshStandardMaterial( { color: 0xd9dbde, roughness: 0.45, metalness: 0.5 } ) );
-	const cloth = new Batch(), holders = new Batch(), items = [];
-	const Wf = 1.2, Tf = 0.76, N = 8, H0 = 4.5, LEN = 1.4, RISE = 0.5;
+	WOOD = WOOD || new THREE.MeshStandardMaterial( { color: 0xc9a77a, roughness: 0.8, metalness: 0 } );
+	const cloth = new Batch(), holders = new Batch(), staffs = new Batch(), items = [];
+	const Wf = 0.95, Tf = 0.6, NU = 6, NV = 2, H0 = 4.2, R0 = 0.11, SOCK = 0.22, STAFF = 1.05, C = Math.SQRT1_2;
+	const rod = ( r, a, b, batch, it ) => { const g = new THREE.CylinderGeometry( r, r, a.distanceTo( b ), 6 ); g.applyQuaternion( new THREE.Quaternion().setFromUnitVectors( new THREE.Vector3( 0, 1, 0 ), b.clone().sub( a ).normalize() ) ); g.translate( ( a.x + b.x ) / 2, ( a.y + b.y ) / 2, ( a.z + b.z ) / 2 ); batch.add( g, it ); };
 	for ( const f of list ) {
 
-		const i = Math.max( 0, CODES.indexOf( f.code ) ), dx = Math.sin( f.yaw ), dz = Math.cos( f.yaw ), it = item( f.x, f.y, f.z ); items.push( it );
-		const ph = ( f.x * 0.37 + f.z * 0.91 ) % 6.28, g = new THREE.PlaneGeometry( Wf, Tf, N, 2 ), uv = g.attributes.uv, p = g.attributes.position, fl = new Float32Array( p.count * 2 );
-		for ( let k = 0; k < p.count; k ++ ) {
+		const i = Math.max( 0, CODES.indexOf( f.code ) ), it = item( f.x, f.y, f.z ); items.push( it );
+		const rx = Math.cos( f.yaw ), rz = - Math.sin( f.yaw ); // along the street
+		const clamp = new THREE.CylinderGeometry( R0, R0, 0.12, 10 ); clamp.translate( f.x, f.y + H0, f.z ); holders.add( clamp, it );
+		for ( const sd of [ 1, - 1 ] ) {
 
-			const u = uv.getX( k ), v = uv.getY( k );
-			uv.setXY( k, ( i % COLS + 0.004 + u * 0.992 ) / COLS, 1 - ( Math.floor( i / COLS ) + 1 - 0.006 - v * 0.988 ) / ROWS );
-			// along the holder from 0.15 m out; the top edge on the holder, the rest hangs straight down
-			const a = 0.15 + u * ( LEN - 0.2 ), down = ( 1 - v ) * Tf;
-			fl[ k * 2 ] = ( 1 - v ) * 0.9 + u * 0.3; fl[ k * 2 + 1 ] = ph;
-			p.setXYZ( k, f.x + dx * a, f.y + H0 + a * RISE / LEN - down, f.z + dz * a );
+			const ux = rx * sd, uz = rz * sd, P = ( s, dy = 0 ) => new THREE.Vector3( f.x + ux * ( R0 + s * C ), f.y + H0 + s * C + dy, f.z + uz * ( R0 + s * C ) );
+			rod( 0.028, P( - 0.06 ), P( SOCK ), holders, it ); // the socket
+			rod( 0.014, P( SOCK - 0.05 ), P( SOCK + STAFF ), staffs, it ); // the staff
+			const ph = ( f.x * 0.37 + f.z * 0.91 + sd ) % 6.28, pos = [], uvs = [], fl = [], idx = [];
+			for ( let b = 0; b <= NV; b ++ ) for ( let a = 0; a <= NU; a ++ ) {
+
+				const u = a / NU, v = b / NV, s = SOCK + STAFF - 0.04 - ( 1 - v ) * Tf, q = P( s );
+				// the fly falls straight down from the hoist, a little away from the pole
+				pos.push( q.x + ux * u * 0.12, q.y - u * Wf, q.z + uz * u * 0.12 );
+				uvs.push( ( i % COLS + 0.004 + u * 0.992 ) / COLS, 1 - ( Math.floor( i / COLS ) + 1 - 0.006 - v * 0.988 ) / ROWS );
+				fl.push( u * 0.8, ph );
+
+			}
+
+			for ( let b = 0; b < NV; b ++ ) for ( let a = 0; a < NU; a ++ ) { const k = b * ( NU + 1 ) + a; idx.push( k, k + 1, k + NU + 2, k, k + NU + 2, k + NU + 1 ); }
+			const g = new THREE.BufferGeometry(); g.setAttribute( 'position', new THREE.Float32BufferAttribute( pos, 3 ) ); g.setAttribute( 'uv', new THREE.Float32BufferAttribute( uvs, 2 ) );
+			g.setAttribute( 'fl', new THREE.Float32BufferAttribute( fl, 2 ) ); g.setIndex( idx ); g.computeVertexNormals();
+			cloth.add( g, it );
 
 		}
-
-		g.setAttribute( 'fl', new THREE.BufferAttribute( fl, 2 ) ); g.computeVertexNormals();
-		cloth.add( g, it );
-		const L2 = Math.hypot( LEN, RISE ), h = new THREE.CylinderGeometry( 0.018, 0.018, L2, 5 );
-		h.applyQuaternion( new THREE.Quaternion().setFromUnitVectors( new THREE.Vector3( 0, 1, 0 ), new THREE.Vector3( dx * LEN, RISE, dz * LEN ).normalize() ) );
-		h.translate( f.x + dx * LEN / 2, f.y + H0 + RISE / 2, f.z + dz * LEN / 2 ); holders.add( h, it );
-		const clamp = new THREE.CylinderGeometry( 0.09, 0.09, 0.14, 8 ); clamp.translate( f.x, f.y + H0, f.z ); holders.add( clamp, it );
 
 	}
 
 	const grp = new THREE.Group();
 	const c = cloth.mesh( CLOTH ); c.userData.sh = 1;
 	const q = holders.mesh( HOLD ); q.castShadow = true; q.userData.sh = 1;
-	grp.add( c, q );
+	const w = staffs.mesh( WOOD ); w.castShadow = true; w.userData.sh = 1;
+	grp.add( c, q, w );
 	return { group: grp, items };
 
 }

@@ -65,7 +65,7 @@ export class Raceway {
 
 		this.world = world; this.scene = scene; this.setEnv = setEnv; this.warm = warm;
 		this.cells = new Map(); this.clusters = []; this.mats = null; this.busy = false;
-		this.rails = new Rails(); this.lampFlags = [];
+		this.rails = new Rails(); this.lampFlags = []; this.kerbGrid = new Map(); this.flagLamps = new Set();
 		world.railHit = ( c, cp, vel ) => this.rails.hit( c, cp, vel );
 		for ( const id in DATA ) this.plan( id, DATA[ id ] );
 		// crash barriers along the main roads outside town (scripts/street/build-rails.py), fetched on their own
@@ -115,7 +115,17 @@ export class Raceway {
 
 	hook() {
 
-		const W = this.world, me = this, treesNear = W.treesNear.bind( W );
+		const W = this.world, me = this, treesNear = W.treesNear.bind( W ), ground = W.ground.bind( W );
+		// kerbs stand proud of the asphalt: the wheels ride up on them (only where the kerb lies near the surface found,
+		// so a deck over or a street under a kerb is never lifted to it)
+		W.ground = ( x, z, yRef ) => {
+
+			const g = ground( x, z, yRef );
+			if ( me.noKerb || ! me.kerbGrid.size ) return g;
+			const k = me.kerbY( x, z );
+			return k > g && k - g < 0.3 ? k : g;
+
+		};
 		W.treesNear = ( x, z, r, out = [] ) => {
 
 			treesNear( x, z, r, out );
@@ -127,6 +137,41 @@ export class Raceway {
 
 	}
 
+	// a kerb block in the ground grid (2 m cells): its two ends ( x, z, normal ) and the four profile heights at each
+	kerbBlock( p, i, ha, hb ) {
+
+		const b = { ax: p[ i ], az: p[ i + 1 ], bx: p[ i + 5 ], bz: p[ i + 6 ], nx: ( p[ i + 3 ] + p[ i + 8 ] ) / 2, nz: ( p[ i + 4 ] + p[ i + 9 ] ) / 2, ha, hb };
+		const x0 = Math.min( b.ax, b.bx ) - 1, x1 = Math.max( b.ax, b.bx ) + 1, z0 = Math.min( b.az, b.bz ) - 1, z1 = Math.max( b.az, b.bz ) + 1;
+		for ( let i = Math.floor( x0 / 2 ); i <= Math.floor( x1 / 2 ); i ++ ) for ( let j = Math.floor( z0 / 2 ); j <= Math.floor( z1 / 2 ); j ++ ) {
+
+			const k = i * 65536 + j; let c = this.kerbGrid.get( k ); if ( ! c ) this.kerbGrid.set( k, c = [] ); c.push( b );
+
+		}
+
+	}
+
+	// the kerb's height at ( x, z ), or -Infinity off every kerb
+	kerbY( x, z ) {
+
+		const c = this.kerbGrid.get( Math.floor( x / 2 ) * 65536 + Math.floor( z / 2 ) );
+		if ( ! c ) return - Infinity;
+		let best = - Infinity;
+		for ( const b of c ) {
+
+			const dx = b.bx - b.ax, dz = b.bz - b.az, l2 = dx * dx + dz * dz || 1, t = ( ( x - b.ax ) * dx + ( z - b.az ) * dz ) / l2;
+			if ( t < - 0.2 || t > 1.2 ) continue; // on a bend the blocks fan out: their outer corners lie past the ends
+			const o = ( x - b.ax - dx * t ) * b.nx + ( z - b.az - dz * t ) * b.nz;
+			if ( o < - 0.42 || o > 0.72 ) continue;
+			const h = H => o < - 0.2 ? H[ 0 ] + ( H[ 1 ] - H[ 0 ] ) * ( o + 0.42 ) / 0.22 : H[ 1 ] + ( H[ 2 ] - H[ 1 ] ) * ( o + 0.2 ) / 0.92;
+			const tc = t < 0 ? 0 : t > 1 ? 1 : t, y = h( b.ha ) + ( h( b.hb ) - h( b.ha ) ) * tc;
+			if ( y > best ) best = y;
+
+		}
+
+		return best;
+
+	}
+
 	cell( p ) { const k = Math.floor( p.x / 16 ) + ',' + Math.floor( p.z / 16 ); let c = this.cells.get( k ); if ( ! c ) this.cells.set( k, c = [] ); c.push( p ); }
 
 	post( x, z, y, h, r ) { const k = Math.floor( x / 16 ) + ',' + Math.floor( z / 16 ); let c = this.cells.get( k ); if ( ! c ) this.cells.set( k, c = [] ); c.push( { type: - 1, solid: true, x, z, y, h, r, fallen: false, fell() {} } ); }
@@ -135,7 +180,7 @@ export class Raceway {
 	soft( x, z, y, h, r, it ) { const k = Math.floor( x / 16 ) + ',' + Math.floor( z / 16 ); let c = this.cells.get( k ); if ( ! c ) this.cells.set( k, c = [] ); c.push( { type: - 1, solid: false, x, z, y, h, r, fallen: false, item: it, fell( dx, dz ) { fall( it, dx, dz ); } } ); }
 
 	// over water a thing stands on the bridge (Kloostrimetsa's tape posts stood in the Pirita river under the bridge)
-	ground( x, z ) { const W = this.world, h = W.height( x, z ); return W.ground( x, z, W.heightRaw( x, z ) < - 0.35 ? h + 20 : h + 3 ); }
+	ground( x, z ) { const W = this.world, h = W.height( x, z ); this.noKerb = true; const y = W.ground( x, z, W.heightRaw( x, z ) < - 0.35 ? h + 20 : h + 3 ); this.noKerb = false; return y; } // without the kerbs: what everything here is laid on
 
 	update( dt, x, z ) {
 
@@ -233,17 +278,30 @@ export class Raceway {
 		const local = ( parts, x, y, z, yaw ) => mergeGeometries( parts ).rotateY( yaw ).translate( x, y, z );
 		const quad = ( P, col ) => { const g = new THREE.BufferGeometry(); g.setAttribute( 'position', new THREE.Float32BufferAttribute( P.flat(), 3 ) ); g.setIndex( [ 0, 1, 2, 0, 2, 3 ] ); const n = g.toNonIndexed(); n.computeVertexNormals(); return paint( n, col ); };
 
-		// ---- kerbs: red and white metre blocks along one eased line a run (dress.py), a low ramp from the asphalt up to a
-		// flat top that stands just over the pavement behind it, and a drop into the ground at the back ----
-		const PROF = [ [ - 0.42, 0.004 ], [ - 0.2, 0.075 ], [ 0.72, 0.135 ], [ 0.94, - 0.08 ] ];
+		// ---- kerbs: red and white metre blocks along one eased line a run (dress.py). Heights come from the street as the game
+		// lays it (this.ground, the asphalt's top), not from the lap line: the lap's y is the raster under the asphalt, so the
+		// kerbs used to lie 6 cm under it and the street showed through them (Martin, 10 Dec 2026). Profile, metres out of the
+		// edge / height over the asphalt: a lip just over it, a ramp up to a flat top 8.5 cm proud, a drop into the verge.
+		// The same blocks go to the ground hook (kerbY), so a car rides up on them and feels them.
+		const KO = [ - 0.42, - 0.2, 0.72, 0.94 ];
 		for ( const k of I.kerbs || [] ) {
 
-			const p = k.p;
+			const p = k.p, H = [];
+			for ( let i = 0; i < p.length; i += 5 ) {
+
+				const x = p[ i ], z = p[ i + 1 ], nx = p[ i + 3 ], nz = p[ i + 4 ], g = o => this.ground( x + nx * o, z + nz * o );
+				const b0 = Math.max( g( - 0.42 ), g( - 0.1 ) ), b1 = Math.max( g( 0.2 ), g( 0.5 ), g( 0.72 ) );
+				const top = Math.max( b0 + 0.085, b1 + 0.03 );
+				H.push( [ b0 + 0.012, b0 + 0.05 + ( top - b0 - 0.085 ) * 0.5, top, Math.min( b0, b1 ) - 0.12 ] );
+
+			}
+
 			for ( let i = 0; i + 5 < p.length; i += 5 ) {
 
-				const col = ( i / 5 ) % 2 ? 0xf3f3ef : 0xd8281e, A = [ p[ i ], p[ i + 1 ], p[ i + 2 ], p[ i + 3 ], p[ i + 4 ] ], B = [ p[ i + 5 ], p[ i + 6 ], p[ i + 7 ], p[ i + 8 ], p[ i + 9 ] ];
-				const at = ( q, [ o, h ] ) => [ q[ 0 ] + q[ 3 ] * o, q[ 2 ] + h, q[ 1 ] + q[ 4 ] * o ];
-				for ( let q = 0; q + 1 < PROF.length; q ++ ) flat.push( quad( [ at( A, PROF[ q ] ), at( A, PROF[ q + 1 ] ), at( B, PROF[ q + 1 ] ), at( B, PROF[ q ] ) ], q === 2 ? ( col === 0xf3f3ef ? 0xbdbdb8 : 0xa01d15 ) : col ) );
+				const j = i / 5, col = j % 2 ? 0xf3f3ef : 0xd8281e;
+				const at = ( q, h, o ) => [ p[ q ] + p[ q + 3 ] * o, h, p[ q + 1 ] + p[ q + 4 ] * o ];
+				for ( let q = 0; q + 1 < KO.length; q ++ ) flat.push( quad( [ at( i, H[ j ][ q ], KO[ q ] ), at( i, H[ j ][ q + 1 ], KO[ q + 1 ] ), at( i + 5, H[ j + 1 ][ q + 1 ], KO[ q + 1 ] ), at( i + 5, H[ j + 1 ][ q ], KO[ q ] ) ], q === 2 ? ( col === 0xf3f3ef ? 0xbdbdb8 : 0xa01d15 ) : col ) );
+				this.kerbBlock( p, i, H[ j ], H[ j + 1 ] );
 
 			}
 
@@ -576,7 +634,8 @@ export class Raceway {
 			const [ x, z, yaw, code ] = v;
 			let lamp = null, d = 1.2;
 			for ( const p of W.treesNear( x, z, 1.2 ) ) if ( p.type === 1 && ! p.fallen ) { const e = Math.hypot( p.x - x, p.z - z ); if ( e < d ) { d = e; lamp = p; } }
-			if ( lamp ) list.push( { x: lamp.x, z: lamp.z, y: lamp.y, yaw, code, lamp } ); else rest.push( v );
+			// one holder a lamp (Pirita bridge lists its median lamps once for each carriageway): it carries both flags
+			if ( lamp ) { if ( ! this.flagLamps.has( lamp ) ) { this.flagLamps.add( lamp ); list.push( { x: lamp.x, z: lamp.z, y: lamp.y, yaw, code, lamp } ); } } else rest.push( v );
 
 		}
 
