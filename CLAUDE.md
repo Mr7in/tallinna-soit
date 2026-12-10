@@ -1631,3 +1631,20 @@
   0.35 s in the air, `vehicle.impact` rising (not 'ground'), speed lost faster than 8.5 m/s2 over 0.4 s, a vertical kick over
   1.1 m/s on the wheels, a slide over 0.38 rad held 0.7 s; each kind has its cool-down. Thresholds were set without playing.
 - Music: a drive no longer starts a new song (startGame); the menu's song plays on.
+
+## Ghosts: race other players (multiplayer stage 1, 10 Dec 2026)
+- Plan and Martin's decisions: project doc `claude/multiplayer-skoop.md` (stage 2 is the live city on a Durable Object).
+- One ghost at a time (Martin). modes.js `rivalMode`: 'rival' (default since `rivalv` 1: the player just above you), 'top', 'own',
+  'off'; `ghostPick` { track, u } races one player picked off the event's board (rows of players with a ghost are buttons,
+  "sõida tema vastu") or from a challenge link `/?ghost=<board>~<user>` (main.js `openDare`, `shareDare`, button #in-dare).
+- The ghost wears the car and the colour the time was driven in (ghosts.paint, migration 0008; main.js `makeGhostCar( id, paint )`
+  finds the paint materials by giving them a colour nothing else has). A name tag sprite rides over it (`ghostTag`).
+- Live gap (`ghostGap`): the time the ghost passed the recorded point nearest the car against the run's clock; shown in the HUD
+  line (+ behind, orange; − ahead, green) and at every gate while racing someone else.
+- New bests need their recording (Martin): POST /api/times takes `data` (the run's base64 Float32 recording) and `paint`; a time
+  that would be the player's new best on a lap or sprint board is refused without a recording that passes `ghostOk` (length
+  against the time, no jumps over 90 m or more than five over 12 m, average speed under 95 m/s); the ghost is kept with it.
+  Street records and daily boards need none. /api/sync answers `need` (new bests without a recording) and the game sends them
+  again with the ghost stored on the device. POST /api/ghost is a no-op left for old pages. Times already on the boards stay.
+- GET /api/ghost?track=[&u=name|&rival=1] and GET /api/ghosts?track= (names). A local test of the worker: node:sqlite as D1
+  (session `tokens.hash` = sha256 hex of the token) and a Map as R2.

@@ -271,6 +271,9 @@
   #lvlup.mini { display:flex; align-items:baseline; gap:10px; padding:6px 16px 7px; border-radius:6px; white-space:nowrap; max-width:calc(100vw - 24px); box-sizing:border-box; }
   #lvlup.mini small { letter-spacing:.18em; } #lvlup.mini b { font-size:22px; } #lvlup.mini p { margin:0; overflow:hidden; text-overflow:ellipsis; }
   #mode em.rival { display:block; margin-top:3px; font:700 12px 'Barlow Condensed',sans-serif; font-style:normal; letter-spacing:.14em; color:#9fd0ff; }
+  #mode em.rival.ahead { color:#7fe0a0; } #mode em.rival.behind { color:#ffb070; }
+  #in-lb .lbline.ghost small::after { content:' · ' attr(data-g); color:#9fd0ff; }
+  #in-lb .lbline.ghost.picked { outline:2px solid #9fd0ff; outline-offset:-2px; }
   body.touch #xpchip { top:66px; width:150px; }
   body.touch #xpchip small { display:none; }
   body.touch #xpfeed { top:136px; width:220px; }
@@ -414,6 +417,7 @@
         <div class="dact">
           <button class="act nav" id="in-dir" style="display:none"></button>
           <button class="act nav" id="in-rival" style="display:none"></button>
+          <button class="act nav" id="in-dare" style="display:none">Jaga väljakutset</button>
           <button class="act primary nav" id="in-go">Alusta</button>
         </div>
       </div>

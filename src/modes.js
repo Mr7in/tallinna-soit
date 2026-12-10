@@ -104,8 +104,21 @@ export class Game {
 		this.ghost = new THREE.Group(); this.ghost.visible = false; this.ghost.add( this.ghostBox ); this.ghostCar = null;
 		this.group.add( this.ghost );
 		this._q = [ new THREE.Quaternion(), new THREE.Quaternion() ];
-		// who the ghost is: 'own' (your best), 'top' (the leaderboard's best, when it beats yours), 'off'
-		this.rivalMode = this.store.get( 'rival', 'top' );
+		// who the ghost is: 'rival' (the player just above you on the board), 'top' (the board's best, when it beats yours),
+		// 'own' (your best), 'off'; ghostPick { track, u } races one player picked off the board (that board only)
+		if ( ! this.store.get( 'rivalv', 0 ) ) { this.store.set( 'rival', 'rival' ); this.store.set( 'rivalv', 1 ); } // the rival became the default once (10 Dec 2026)
+		this.rivalMode = this.store.get( 'rival', 'rival' );
+		this.ghostPick = null;
+		// the name over the ghost (a canvas sprite, drawn again when the ghost changes)
+		{
+
+			const cv = document.createElement( 'canvas' ); cv.width = 512; cv.height = 96;
+			this.tagTex = new THREE.CanvasTexture( cv ); this.tagTex.colorSpace = THREE.SRGBColorSpace;
+			this.tag = new THREE.Sprite( new THREE.SpriteMaterial( { map: this.tagTex, transparent: true, depthWrite: false, depthTest: false, fog: false } ) );
+			this.tag.scale.set( 4.2, 0.79, 1 ); this.tag.position.y = 2.4; this.tag.renderOrder = 10; this.tag.userData.sh = 1;
+			this.ghost.add( this.tag ); this.tagText = '';
+
+		}
 		this.odo = 0;
 		// floating arrows above the junctions of a circuit: which way the route turns (the same amber as the gates)
 		const sh = new THREE.Shape();
@@ -178,35 +191,63 @@ export class Game {
 
 	}
 
-	setRivalMode( m ) { this.rivalMode = m; this.store.set( 'rival', m ); }
+	setRivalMode( m ) { this.rivalMode = m; this.ghostPick = null; this.store.set( 'rival', m ); }
 
-	// the ghost wears the car that set the time
-	ghostAs( carId ) {
+	// race one player's ghost on one board (picked off the board in the event's panel, or from a challenge link)
+	pickGhostOf( track, u ) { this.ghostPick = u ? { track, u } : null; }
 
-		if ( this.ghostCarId === carId ) return;
-		this.ghostCarId = carId;
+	// the name tag over the ghost: who and their time
+	ghostTag( text ) {
+
+		if ( this.tagText === text ) return;
+		this.tagText = text;
+		const cv = this.tagTex.image, x = cv.getContext( '2d' );
+		x.clearRect( 0, 0, cv.width, cv.height );
+		if ( text ) {
+
+			x.font = '600 44px "Barlow Condensed", "Arial Narrow", sans-serif';
+			const w = Math.min( cv.width - 8, x.measureText( text ).width + 40 );
+			x.fillStyle = 'rgba(12,14,18,0.72)'; x.beginPath(); x.roundRect( ( cv.width - w ) / 2, 14, w, 68, 12 ); x.fill();
+			x.fillStyle = '#ffffff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText( text, cv.width / 2, 49, cv.width - 48 );
+
+		}
+
+		this.tagTex.needsUpdate = true;
+
+	}
+
+	// the ghost wears the car that set the time, in its colour
+	ghostAs( carId, paint ) {
+
+		const key = carId + '|' + ( paint === undefined || paint === null ? '' : paint );
+		if ( this.ghostCarId === key ) return;
+		this.ghostCarId = key;
 		if ( this.ghostCar ) { this.ghost.remove( this.ghostCar ); this.ghostCar = null; }
-		const m = carId && this.makeGhost ? this.makeGhost( carId ) : null;
+		const m = carId && this.makeGhost ? this.makeGhost( carId, paint ) : null;
 		this.ghostBox.visible = ! m;
 		if ( m ) { this.ghostCar = m; this.ghost.add( m ); }
 
 	}
 
-	// the ghost for a run: your own recording, then (if wanted) the leaderboard's best when it is faster
+	// the ghost for a run (one at a time, Martin 10 Dec 2026): your own recording, then the player picked off the board,
+	// the player just above you or the board's best (those two only when faster than you)
 	async pickGhost( r, id ) {
 
 		let own = null;
 		try { const g = this.store.get( 'ghost.' + id, null ); if ( g ) own = b64.dec( g ); } catch { own = null; }
-		r.ghost = this.rivalMode === 'off' ? null : own; r.rival = null;
-		this.ghostAs( r.ghost ? ( r.best && r.best.car ) || this.vehicle.spec.id : null );
-		if ( this.rivalMode !== 'top' || ! this.fetchRival ) return;
-		const R = await this.fetchRival( id );
+		const pick = this.ghostPick && this.ghostPick.track === id ? this.ghostPick : null;
+		r.ghost = this.rivalMode === 'off' && ! pick ? null : own; r.rival = null; r.gi = 0; r.gd = null;
+		this.ghostAs( r.ghost ? ( r.best && r.best.car ) || this.vehicle.spec.id : null, r.ghost ? this.paintOf && this.paintOf( ( r.best && r.best.car ) || this.vehicle.spec.id ) : null );
+		this.ghostTag( r.ghost && r.best ? tr( 'Sinu parim' ) + ' · ' + fmtTime( r.best.t ) : '' );
+		if ( ! this.fetchRival || ( ! pick && ( this.rivalMode === 'off' || this.rivalMode === 'own' ) ) ) return;
+		const R = await this.fetchRival( id, pick ? { u: pick.u } : this.rivalMode === 'rival' ? { rival: true } : undefined );
 		if ( this.run !== r || ! R || ! R.data ) return;
 		const t = R.ms / 1000;
-		if ( r.best && r.best.t <= t ) return; // you are the fastest: your own ghost stays
+		if ( ! pick && r.best && r.best.t <= t ) return; // you are faster: your own ghost stays
 		try { r.ghost = b64.dec( R.data ); } catch { return; }
-		r.rival = { name: R.username, t, car: R.car };
-		this.ghostAs( R.car );
+		r.rival = { name: R.username, t, car: R.car }; r.gi = 0; r.gd = null;
+		this.ghostAs( R.car, R.paint );
+		this.ghostTag( R.username + ' · ' + fmtTime( t ) );
 		this.panel();
 
 	}
@@ -214,7 +255,26 @@ export class Game {
 	// a new personal best: keep the recording here and send it up (the server keeps it when it is the player's best)
 	saveGhost( id, rec, t, car ) {
 
-		try { const f = new Float32Array( rec ); this.store.set( 'ghost.' + id, b64.enc( f ) ); this.onGhost && this.onGhost( id, t, car, b64.enc( f ) ); return f; } catch { return null; }
+		// (it goes up with the time itself: onTime, the server keeps it when it is the player's best on the board)
+		try { const f = new Float32Array( rec ); this.store.set( 'ghost.' + id, b64.enc( f ) ); return f; } catch { return null; }
+
+	}
+
+	// how far ahead (+) or behind (-) the ghost is: the time it passed the recorded point nearest the car (searched a little
+	// back and ahead of the last match, so a lap that crosses itself does not jump), against the run's clock
+	ghostGap( r ) {
+
+		const G0 = r.ghost, cnt = G0.length / 7, p = this.vehicle.pos;
+		let best = Infinity, bi = r.gi || 0;
+		for ( let j = Math.max( 0, ( r.gi || 0 ) - 10 ); j < Math.min( cnt, ( r.gi || 0 ) + 80 ); j ++ ) {
+
+			const d = ( G0[ j * 7 ] - p.x ) ** 2 + ( G0[ j * 7 + 2 ] - p.z ) ** 2;
+			if ( d < best ) { best = d; bi = j; }
+
+		}
+
+		r.gi = bi;
+		r.gd = best < 25 * 25 ? r.t - bi * 0.1 : null;
 
 	}
 
@@ -222,12 +282,15 @@ export class Game {
 	showGhost( r ) {
 
 		const G0 = r.ghost, k = r.t / 0.1, i = Math.floor( k ), cnt = G0.length / 7;
+		if ( r.state === 'run' ) this.ghostGap( r );
 		if ( r.state !== 'run' || i + 1 >= cnt ) { this.ghost.visible = false; return; }
 		const a = i * 7, b = a + 7, f = k - i, [ qa, qb ] = this._q;
 		this.ghost.position.set( G0[ a ] + ( G0[ b ] - G0[ a ] ) * f, G0[ a + 1 ] + ( G0[ b + 1 ] - G0[ a + 1 ] ) * f, G0[ a + 2 ] + ( G0[ b + 2 ] - G0[ a + 2 ] ) * f );
 		qa.set( G0[ a + 3 ], G0[ a + 4 ], G0[ a + 5 ], G0[ a + 6 ] ); qb.set( G0[ b + 3 ], G0[ b + 4 ], G0[ b + 5 ], G0[ b + 6 ] );
 		this.ghost.quaternion.slerpQuaternions( qa, qb, f );
-		this.ghost.visible = this.ghost.position.distanceTo( this.vehicle.pos ) > 4;
+		const d = this.ghost.position.distanceTo( this.vehicle.pos );
+		this.ghost.visible = d > 4;
+		this.tag.visible = !! this.tagText && d > 9 && d < 450;
 
 	}
 
@@ -599,7 +662,8 @@ export class Game {
 
 			// split against the best lap
 			r.splits[ at ] = r.t;
-			if ( r.best && r.best.splits && r.best.splits[ at ] ) { const d = r.t - r.best.splits[ at ]; this.pop( ( d <= 0 ? '−' : '+' ) + Math.abs( d ).toFixed( 1 ), d <= 0 ? 'good' : 'bad', 1.2 ); }
+			if ( r.rival && r.gd !== null && r.gd !== undefined ) { const d = r.gd; this.pop( ( d <= 0 ? '−' : '+' ) + Math.abs( d ).toFixed( 1 ), d <= 0 ? 'good' : 'bad', 1.2, r.rival.name ); }
+			else if ( r.best && r.best.splits && r.best.splits[ at ] ) { const d = r.t - r.best.splits[ at ]; this.pop( ( d <= 0 ? '−' : '+' ) + Math.abs( d ).toFixed( 1 ), d <= 0 ? 'good' : 'bad', 1.2 ); }
 			this.audio.clack && this.audio.clack( 1 );
 			r.next ++;
 			return;
@@ -617,19 +681,22 @@ export class Game {
 			r.best = { t: lap, splits: r.splits.slice(), car: v.spec.id, total3: r.best ? r.best.total3 : null };
 			const f = this.saveGhost( r.T.id, r.rec, lap, v.spec.id );
 			// your own new best becomes the ghost unless a faster rival is still out there
-			if ( f && this.rivalMode !== 'off' && ! r.rival ) { r.ghost = f; this.ghostAs( v.spec.id ); }
+			if ( f && ( this.rivalMode !== 'off' || this.ghostPick ) && ! r.rival ) { r.ghost = f; this.ghostAs( v.spec.id, this.paintOf && this.paintOf( v.spec.id ) ); this.ghostTag( tr( 'Sinu parim' ) + ' · ' + fmtTime( lap ) ); }
 
 		}
 
 		if ( r.laps.length >= 3 ) { const t3 = r.laps.slice( - 3 ).reduce( ( a, b ) => a + b ); if ( ! r.best.total3 || t3 < r.best.total3 ) r.best.total3 = t3; }
 		this.store.set( 'best.' + r.T.id, r.best );
-		this.onTime && this.onTime( r.T.id, lap, this.vehicle.spec.id );
+		this.onTime && this.onTime( r.T.id, lap, this.vehicle.spec.id, this.recData( r.rec ) );
 		this.pop( `${t( 'RING' )} ${r.lap} · ${fmtTime( lap )}`, isBest ? 'good' : '', 3, isBest ? t( 'UUS PARIM' ) : t( 'parim' ) + ' ' + fmtTime( r.best.t ) );
 		this.audio.bov && this.audio.bov( 1 );
-		r.t = 0; r.rec = []; r.recT = 0; r.splits = []; r.next = 1;
+		r.t = 0; r.rec = []; r.recT = 0; r.splits = []; r.next = 1; r.gi = 0; r.gd = null;
 		if ( r.T.gym && this.onGymStart ) this.onGymStart();
 
 	}
+
+	// a run's recording as it goes to the server with the time (base64 Float32), or null
+	recData( rec ) { try { return rec.length >= 14 ? b64.enc( new Float32Array( rec ) ) : null; } catch { return null; } }
 
 	// the run as it is driven, every 0.1 s (where the car is drawn, so the ghost sits on the road like the car)
 	record( r, dt ) {
@@ -678,7 +745,7 @@ export class Game {
 			r.hadBest = !! r.best;
 			this.finishXp( r, t, ( r.S.air || 1000 ) * 1.3 / 1000, isBest );
 			if ( isBest ) { r.best = { t, car: this.vehicle.spec.id }; this.store.set( 'best.' + r.id, r.best ); this.saveGhost( r.id, r.rec, t, this.vehicle.spec.id ); }
-			this.onTime && this.onTime( r.id, t, this.vehicle.spec.id );
+			this.onTime && this.onTime( r.id, t, this.vehicle.spec.id, this.recData( r.rec ) );
 			this.pop( `${tr( 'FINIŠ' )} · ${fmtTime( t )}`, isBest ? 'good' : '', 4, isBest ? tr( 'UUS PARIM' ) : tr( 'parim' ) + ' ' + fmtTime( r.best.t ) );
 			this.audio.bov && this.audio.bov( 1 );
 			r.state = 'done';
@@ -1065,7 +1132,15 @@ export class Game {
 			e.innerHTML = `<small>${r.T.name} · ${t( 'ring' )} ${r.lap + 1} · ${t( 'värav' )} ${( ( r.next - 1 ) % n ) + 1}/${n}</small><b>${fmtTime( r.t )}</b><i>${t( 'parim' )} ${r.best ? fmtTime( r.best.t ) : '-'}${r.laps.length ? ' · ' + t( 'eelmine' ) + ' ' + fmtTime( r.laps[ r.laps.length - 1 ] ) : ''} · ${dist}</i>`;
 
 		} else e.innerHTML = `<small>SPRINT · ${r.S.name}</small><b>${fmtTime( r.t )}</b><i>${t( 'parim' )} ${r.best ? fmtTime( r.best.t ) : '-'} · ${t( 'finišini' )} ${dist}${r.pen ? ' · +' + r.pen.toFixed( 1 ) + ' s' : ''}</i>`;
-		if ( r.rival ) { const x = document.createElement( 'em' ); x.className = 'rival'; x.textContent = t( 'VASTANE' ) + ' · ' + r.rival.name + ' · ' + fmtTime( r.rival.t ); e.append( x ); }
+		if ( r.rival || ( r.ghost && r.gd !== null && r.gd !== undefined ) ) {
+
+			const x = document.createElement( 'em' ); x.className = 'rival';
+			const gap = r.gd !== null && r.gd !== undefined && r.state === 'run' ? ' · ' + ( r.gd <= 0 ? '−' : '+' ) + Math.abs( r.gd ).toFixed( 1 ) : '';
+			x.textContent = ( r.rival ? t( 'VASTANE' ) + ' · ' + r.rival.name + ' · ' + fmtTime( r.rival.t ) : t( 'SINU PARIM' ) ) + gap;
+			if ( gap ) x.classList.add( r.gd <= 0 ? 'ahead' : 'behind' );
+			e.append( x );
+
+		}
 
 	}
 

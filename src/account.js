@@ -107,10 +107,11 @@ export const account = {
 	// sends a link for choosing a new password
 	async forgot( email ) { await call( 'forgot', { method: 'POST', body: { email } } ); },
 	// a finished lap or sprint: the server keeps the best time per player, track and car
-	async submit( track, seconds, car, assist, street ) {
+	// a new best on a lap or sprint board needs its recording (`data`, base64 Float32), or the server refuses it ({ ok: false })
+	async submit( track, seconds, car, assist, street, data, paint ) {
 
 		if ( ! session ) return false;
-		try { await call( 'times', { method: 'POST', auth: true, body: { track, ms: Math.round( seconds * 1000 ), car, assist, street } } ); return true; } catch { return false; }
+		try { const r = await call( 'times', { method: 'POST', auth: true, body: { track, ms: Math.round( seconds * 1000 ), car, assist, street, data: data || undefined, paint } } ); return !! ( r && r.ok !== false ); } catch { return false; }
 
 	},
 	// a jump, drift combo or speed camera record (more is better); the server keeps the best per board and car
@@ -124,7 +125,7 @@ export const account = {
 	async sync( data ) {
 
 		if ( ! session || ( ! data.times.length && ! data.scores.length ) ) return false;
-		try { await call( 'sync', { method: 'POST', auth: true, body: data } ); return true; } catch { return false; }
+		try { const r = await call( 'sync', { method: 'POST', auth: true, body: data } ); return r || true; } catch { return false; }
 
 	},
 	// viewpoints, TLN tokens and fuel stations found so far; both calls answer with the server's full lists, or null
@@ -164,7 +165,16 @@ export const account = {
 
 	},
 	// the fastest ghost on a board: { username, ms, car, data (base64 Float32: x, y, z, quaternion every 0.1 s) }, or null
-	async ghost( track ) { try { const r = await call( 'ghost?track=' + encodeURIComponent( track ) ); return r && r.data ? r : null; } catch { return null; } },
+	// who: undefined = the fastest, { u: name } = that player's, { rival: true } = the one just above you on the board
+	async ghost( track, who ) {
+
+		let q = 'ghost?track=' + encodeURIComponent( track );
+		if ( who && who.u ) q += '&u=' + encodeURIComponent( who.u ); else if ( who && who.rival ) q += '&rival=1';
+		try { const r = await call( q, { auth: !! ( who && who.rival && session ) } ); return r && r.data ? r : null; } catch { return null; }
+
+	},
+	// the names with a ghost on a board, fastest first, or [] when they cannot be read
+	async ghosts( track ) { try { const r = await call( 'ghosts?track=' + encodeURIComponent( track ) ); return Array.isArray( r ) ? r : []; } catch { return []; } },
 	// a new personal best's recording; the server keeps it when it is the player's best on that board
 	async putGhost( track, ms, car, data ) {
 

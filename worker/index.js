@@ -13,10 +13,15 @@
 //   POST /api/forgot   { email, lang }                      -> { ok: true }   (always, whether the email exists or not)
 //   GET  /api/reset?token=...                               -> a small page with a new password form
 //   POST /api/reset    { token, password }                  -> { ok: true }
-//   POST /api/times    { track, ms, car, assist }           (Bearer) -> { ok: true }   assist: easy|medium|pro|custom
+//   POST /api/times    { track, ms, car, assist, data?, paint? } (Bearer) -> { ok, kept? }   assist: easy|medium|pro|custom
+//                      a lap or sprint that would be the player's new best on its board needs its recording in `data` (checked,
+//                      kept as the ghost); without one it is refused ({ ok: false, why: 'ghost' }). Street and daily boards need none.
+//   GET  /api/ghost?track=...[&u=name | &rival=1]           -> { username, ms, car, paint, data } the fastest, one player's, or (Bearer) the next one above you
+//   GET  /api/ghosts?track=...                              -> [ name, ... ] players with a ghost on the board
 //   GET  /api/board?track=...                               -> [ { username, ms, car } ] top ten (the mode intro)
 //   POST /api/score    { board, v, car }                    (Bearer) -> { ok: true }   more is better: jumps, drift, speed
-//   POST /api/sync     { times: [...], scores: [...] }      (Bearer) -> { ok: true }   records set before signing in
+//   POST /api/sync     { times: [...], scores: [...] }      (Bearer) -> { ok: true, need: [ track ] }   records set before signing in;
+//                      `need`: new bests that came without a recording (send them again through /api/times with `data`)
 //   GET  /api/board?id=...                                  (Bearer optional) -> { rows: [ { rank, username, v, car } ], n, me }
 //   GET  /api/leaders                                       (Bearer optional) -> { boards, me, overall, myOverall }
 //   GET  /api/player?u=...                                  -> { username, rows: [ { board, v, car, rank, n } ], overall, found: { views, tokens } }
@@ -191,6 +196,57 @@ const cleanTime = ( j ) => {
 	return [ track, car, ms, cleanAssist( j.assist ) ];
 
 };
+
+// boards whose new bests must come with their recording (Martin, 10 Dec 2026): laps and sprints; street records and the daily
+// drive are timed by career.js without one
+const needsGhost = track => ! /^(st\.|daily\.)/.test( track );
+const B64 = /^[A-Za-z0-9+/]+=*$/;
+
+// a ghost recording (base64 Float32: x, y, z, quaternion every 0.1 s) checked against the time it claims. It cannot prove the
+// gates were passed (the server does not know the tracks), but it must be as long as the time (a sprint's off-road penalty
+// makes the clock run faster than the recording), stay on the ground's scale of speeds and not jump about (a respawn moves
+// the car a little, a few times at most).
+function ghostOk( data, ms ) {
+
+	let s;
+	try { s = atob( data ); } catch { return false; }
+	if ( s.length % 28 || s.length < 56 ) return false;
+	const b = new Uint8Array( s.length );
+	for ( let i = 0; i < s.length; i ++ ) b[ i ] = s.charCodeAt( i );
+	const f = new Float32Array( b.buffer ), n = f.length / 7, secs = ( n - 1 ) * 0.1, t = ms / 1000;
+	if ( secs > t + 0.5 || secs < t * 0.55 - 1 ) return false;
+	let jumps = 0, path = 0;
+	for ( let i = 0; i < f.length; i ++ ) if ( ! isFinite( f[ i ] ) || Math.abs( f[ i ] ) > 1e6 ) return false;
+	for ( let i = 1; i < n; i ++ ) {
+
+		const a = ( i - 1 ) * 7, c = i * 7, d = Math.hypot( f[ c ] - f[ a ], f[ c + 2 ] - f[ a + 2 ] );
+		if ( d > 12 ) { if ( d > 90 || ++ jumps > 5 ) return false; } else path += d;
+
+	}
+
+	return path >= 40 && path / Math.max( secs, 1 ) <= 95;
+
+}
+
+const cleanPaint = p => Number.isInteger( p ) && p >= 0 && p < 64 ? String( p ) : typeof p === 'string' && /^#[0-9a-fA-F]{6}$/.test( p ) ? p : null;
+
+// keep a checked recording as the player's ghost on the board when it beats their earlier one
+async function keepGhost( env, user, track, ms, car, paint, data ) {
+
+	if ( ! env.R2 || ! await has( env, 'ghosts' ) ) return false;
+	const r = await env.DB.prepare( 'insert into ghosts (track, user_id, ms, car, set_at, paint) values (?1, ?2, ?3, ?4, ?5, ?6) on conflict (track, user_id) do update set ms = excluded.ms, car = excluded.car, set_at = excluded.set_at, paint = excluded.paint where excluded.ms < ghosts.ms returning ms' ).bind( track, user.id, ms, car, Date.now(), paint ).first();
+	if ( r ) await env.R2.put( 'ghosts/' + track + '/' + user.id, data );
+	return !! r;
+
+}
+
+// the player's best on a board so far (any car), or null
+async function bestOf( env, user, track ) {
+
+	const r = await env.DB.prepare( 'select min(ms) as ms from times where user_id = ? and track = ?' ).bind( user.id, track ).first();
+	return r && r.ms !== null ? r.ms : null;
+
+}
 
 const UPSERT_TIME = 'insert into times (user_id, track, car, ms, assist, set_at) values (?1, ?2, ?3, ?4, ?5, ?6) on conflict (user_id, track, car) do update set ms = excluded.ms, assist = excluded.assist, set_at = excluded.set_at where excluded.ms < times.ms';
 const UPSERT_SCORE = 'insert into scores (user_id, board, car, v, assist, set_at) values (?1, ?2, ?3, ?4, ?5, ?6) on conflict (user_id, board, car) do update set v = excluded.v, assist = excluded.assist, set_at = excluded.set_at where excluded.v > scores.v';
@@ -537,9 +593,24 @@ const routes = {
 		await rateLimit( env, 'times:' + user.id, 120, 3600000 );
 		// a street record (career.js): who held it before this time
 		const was = track.startsWith( 'st.' ) ? await env.DB.prepare( 'select t.user_id, min(t.ms) as ms, u.email, u.username from times t join users u on u.id = t.user_id where t.track = ? group by t.user_id order by ms asc limit 1' ).bind( track ).first() : null;
+		// a new best on a lap or sprint board goes on the board only with a recording that holds up (it becomes the ghost)
+		let data = null;
+		if ( needsGhost( track ) ) {
+
+			const mine = await bestOf( env, user, track );
+			if ( mine === null || ms < mine ) {
+
+				data = typeof j.data === 'string' && j.data.length <= 1200000 && B64.test( j.data ) ? j.data : null;
+				if ( ! data || ! ghostOk( data, ms ) ) return json( { ok: false, why: 'ghost' } );
+
+			}
+
+		}
+
 		await env.DB.prepare( UPSERT_TIME ).bind( user.id, track, car, ms, assist, Date.now() ).run();
+		const kept = data ? await keepGhost( env, user, track, ms, car, cleanPaint( j.paint ), data ) : false;
 		if ( was && was.user_id !== user.id && ms < was.ms ) ctx.waitUntil( beatenMail( env, was, user.username, track, ms, j.lang, origin, j.street ) );
-		return json( { ok: true } );
+		return json( { ok: true, kept } );
 
 	},
 
@@ -592,10 +663,25 @@ const routes = {
 		const T = Array.isArray( j.times ) ? j.times.slice( 0, 200 ) : [], S = Array.isArray( j.scores ) ? j.scores.slice( 0, 200 ) : [];
 		await rateLimit( env, 'sync:' + user.id, 30, 3600000 );
 		const now = Date.now(), q = [];
-		for ( const e of T ) { try { if ( e && typeof e === 'object' ) q.push( env.DB.prepare( UPSERT_TIME ).bind( user.id, ...cleanTime( e ), now ) ); } catch { /* skip */ } }
+		// a time that would be a new best on a lap or sprint board needs its recording: those come back in `need`
+		const need = [], mineQ = T.length ? ( await env.DB.prepare( 'select track, min(ms) as ms from times where user_id = ? group by track' ).bind( user.id ).all() ).results : [];
+		const mine = new Map( mineQ.map( r => [ r.track, r.ms ] ) );
+		for ( const e of T ) {
+
+			try {
+
+				if ( ! e || typeof e !== 'object' ) continue;
+				const c = cleanTime( e ), m = mine.get( c[ 0 ] );
+				if ( needsGhost( c[ 0 ] ) && ( m === undefined || c[ 2 ] < m ) ) { if ( need.length < 40 ) need.push( c[ 0 ] ); continue; }
+				q.push( env.DB.prepare( UPSERT_TIME ).bind( user.id, ...c, now ) );
+
+			} catch { /* skip */ }
+
+		}
+
 		for ( const e of S ) { try { if ( e && typeof e === 'object' ) q.push( env.DB.prepare( UPSERT_SCORE ).bind( user.id, ...cleanScore( e ), now ) ); } catch { /* skip */ } }
 		if ( q.length ) await env.DB.batch( q );
-		return json( { ok: true, n: q.length } );
+		return json( { ok: true, n: q.length, need } );
 
 	},
 
@@ -653,33 +739,45 @@ const routes = {
 
 	},
 
-	// ghost cars: the recording of a player's best run on a board (kept when it beats their earlier one) ...
-	async 'POST /api/ghost'( request, env ) {
+	// ghost cars come with their time now (POST /api/times); an older page's separate upload is let through and dropped
+	async 'POST /api/ghost'() { return json( { ok: true, kept: false } ); },
 
-		const user = await signedIn( env, request );
-		const j = await body( request );
-		const [ track, car, ms ] = cleanTime( j );
-		const data = str( j.data, 1200000 );
-		if ( ! /^[A-Za-z0-9+/]+=*$/.test( data ) || ! env.R2 ) throw new ApiError( 'bad_request' );
-		if ( ! await has( env, 'ghosts' ) ) return json( { ok: true, kept: false } );
-		await rateLimit( env, 'ghost:' + user.id, 60, 3600000 );
-		const r = await env.DB.prepare( 'insert into ghosts (track, user_id, ms, car, set_at) values (?1, ?2, ?3, ?4, ?5) on conflict (track, user_id) do update set ms = excluded.ms, car = excluded.car, set_at = excluded.set_at where excluded.ms < ghosts.ms returning ms' ).bind( track, user.id, ms, car, Date.now() ).first();
-		if ( r ) await env.R2.put( 'ghosts/' + track + '/' + user.id, data );
-		return json( { ok: true, kept: !! r } );
+	// a ghost to race: the board's fastest, one player's (?u=name), or (?rival=1, signed in) the one just above you
+	// (the slowest one on the board while you have no time there)
+	async 'GET /api/ghost'( request, env ) {
+
+		const u = new URL( request.url ), track = u.searchParams.get( 'track' ) || '', name = u.searchParams.get( 'u' ), rival = u.searchParams.get( 'rival' ) === '1';
+		if ( ! track || track.length > 40 || ( name && name.length > 20 ) ) throw new ApiError( 'bad_request' );
+		if ( ! await has( env, 'ghosts' ) || ! env.R2 ) return board( { data: null }, false );
+		const COLS = 'select g.user_id, g.ms, g.car, g.paint, u.username from ghosts g join users u on u.id = g.user_id where g.track = ?1';
+		let g, personal = false;
+		if ( name ) g = await env.DB.prepare( COLS + ' and u.username = ?2' ).bind( track, name ).first();
+		else if ( rival ) {
+
+			const me = await maybeUser( env, request );
+			personal = true;
+			const mine = me ? await bestOf( env, me, track ) : null;
+			g = mine === null
+				? await env.DB.prepare( COLS + ( me ? ' and g.user_id != ?2' : ' and ?2 is null' ) + ' order by g.ms desc limit 1' ).bind( track, me ? me.id : null ).first()
+				: await env.DB.prepare( COLS + ' and g.user_id != ?2 and g.ms < ?3 order by g.ms desc limit 1' ).bind( track, me.id, mine ).first();
+
+		} else g = await env.DB.prepare( COLS + ' order by g.ms asc limit 1' ).bind( track ).first();
+		if ( ! g ) return board( { data: null }, personal );
+		const o = await env.R2.get( 'ghosts/' + track + '/' + g.user_id );
+		if ( ! o ) return board( { data: null }, personal );
+		const paint = g.paint === null || g.paint === undefined ? null : /^\d+$/.test( g.paint ) ? Number( g.paint ) : g.paint;
+		return new Response( JSON.stringify( { username: g.username, ms: g.ms, car: g.car, paint, data: await o.text() } ), { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': personal ? 'private, no-store' : 'public, max-age=60' } } );
 
 	},
 
-	// ... and the fastest one on a board, for racing against it
-	async 'GET /api/ghost'( request, env ) {
+	// who has a ghost on a board (the intro's leaderboard marks them: race that player)
+	async 'GET /api/ghosts'( request, env ) {
 
 		const track = new URL( request.url ).searchParams.get( 'track' ) || '';
 		if ( ! track || track.length > 40 ) throw new ApiError( 'bad_request' );
-		if ( ! await has( env, 'ghosts' ) ) return board( { data: null }, false );
-		const g = await env.DB.prepare( 'select g.user_id, g.ms, g.car, u.username from ghosts g join users u on u.id = g.user_id where g.track = ? order by g.ms asc limit 1' ).bind( track ).first();
-		if ( ! g || ! env.R2 ) return board( { data: null }, false );
-		const o = await env.R2.get( 'ghosts/' + track + '/' + g.user_id );
-		if ( ! o ) return board( { data: null }, false );
-		return new Response( JSON.stringify( { username: g.username, ms: g.ms, car: g.car, data: await o.text() } ), { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=60' } } );
+		if ( ! await has( env, 'ghosts' ) ) return board( [], false );
+		const { results } = await env.DB.prepare( 'select u.username from ghosts g join users u on u.id = g.user_id where g.track = ? order by g.ms asc limit 100' ).bind( track ).all();
+		return board( results.map( r => r.username ), false );
 
 	},
 

@@ -1484,10 +1484,28 @@ function showDetail( o ) {
 	$( 'in-rival' ).style.display = o.rival ? '' : 'none';
 	if ( o.rival ) {
 
-		const MODES = [ [ 'top', 'Edetabeli parim' ], [ 'own', 'Minu parim' ], [ 'off', 'Puudub' ] ];
-		const paint = () => { $( 'in-rival' ).textContent = t( 'Kummitus' ) + ': ' + t( ( MODES.find( m => m[ 0 ] === game.rivalMode ) || MODES[ 0 ] )[ 1 ] ) + '  ⇄'; };
+		const MODES = [ [ 'rival', 'Rivaal' ], [ 'top', 'Edetabeli parim' ], [ 'own', 'Minu parim' ], [ 'off', 'Puudub' ] ];
+		const picked = () => game.ghostPick && game.ghostPick.track === o.board ? game.ghostPick.u : null;
+		const paint = () => {
+
+			const u = picked();
+			$( 'in-rival' ).textContent = t( 'Kummitus' ) + ': ' + ( u || t( ( MODES.find( m => m[ 0 ] === game.rivalMode ) || MODES[ 0 ] )[ 1 ] ) ) + '  ⇄';
+			for ( const b of $( 'in-lb' ).querySelectorAll( '.lbline.ghost' ) ) b.classList.toggle( 'picked', b.dataset.u === u );
+
+		};
+		o.paintRival = paint;
 		paint();
-		$( 'in-rival' ).onclick = () => { const i = MODES.findIndex( m => m[ 0 ] === game.rivalMode ); game.setRivalMode( MODES[ ( i + 1 ) % MODES.length ][ 0 ] ); paint(); };
+		// a player picked off the board goes back to the modes; otherwise the next mode
+		$( 'in-rival' ).onclick = () => { if ( picked() ) { game.pickGhostOf( null ); return paint(); } const i = MODES.findIndex( m => m[ 0 ] === game.rivalMode ); game.setRivalMode( MODES[ ( i + 1 ) % MODES.length ][ 0 ] ); paint(); };
+
+	}
+
+	// a challenge: a link that opens this event with your ghost to race
+	{
+
+		const mine = o.rival && o.board && account.user && game.best( o.board );
+		$( 'in-dare' ).style.display = mine ? '' : 'none';
+		if ( mine ) $( 'in-dare' ).onclick = () => shareDare( o.board, o.title, game.best( o.board ).t );
 
 	}
 	introMap.zones = o.zones ? big.zones : null;
@@ -1516,7 +1534,19 @@ async function loadDetailBoard( o, gen ) {
 	box.innerHTML = '';
 	if ( ! B ) { const n = document.createElement( 'div' ); n.className = 'lbnote'; n.textContent = t( 'Edetabelit ei saanud laadida. Proovi hiljem uuesti.' ); box.append( n ); return; }
 	if ( ! B.rows.length ) { const n = document.createElement( 'div' ); n.className = 'lbnote'; n.textContent = t( 'Siin pole veel kellegi tulemust. Sõida esimesena!' ); box.append( n ); }
-	for ( const r of B.rows.slice( 0, 10 ) ) lbLine( r.rank, r.username, info.fmt( r.v ), carName( r.car ), r.mine, null, r.assist, box );
+	// players with a ghost on this board can be raced: pick one off the list
+	const ghosts = o.rival ? new Set( await account.ghosts( o.board ) ) : new Set();
+	if ( gen !== detGen || intro !== o ) return;
+	const race = name => () => { game.pickGhostOf( o.board, name ); o.paintRival && o.paintRival(); toast( t( 'Kummitus' ) + ': ' + name ); };
+	for ( const r of B.rows.slice( 0, 10 ) ) {
+
+		const g = ghosts.has( r.username ) && ! r.mine;
+		const b = lbLine( r.rank, r.username, info.fmt( r.v ), carName( r.car ), r.mine, g ? race( r.username ) : null, r.assist, box );
+		if ( g ) { b.classList.add( 'ghost' ); b.dataset.u = r.username; b.children[ 3 ].dataset.g = t( 'sõida tema vastu' ); }
+
+	}
+
+	o.paintRival && o.paintRival();
 	if ( B.me && B.me.rank > 10 ) { const h = document.createElement( 'div' ); h.className = 'mhead'; h.textContent = t( 'Sina' ); box.append( h ); lbLine( B.me.rank, account.user, info.fmt( B.me.v ), carName( B.me.car ), true, null, B.me.assist, box ); }
 	else if ( ! B.me && account.user && B.rows.length ) { const n = document.createElement( 'div' ); n.className = 'lbnote'; n.textContent = t( 'Sinu tulemust siin veel ei ole.' ); box.append( n ); }
 	const all = document.createElement( 'button' ); all.className = 'lbnote nav'; all.textContent = t( 'Ava täielik edetabel' ) + ' ›'; all.onclick = () => gotoBoard( o.board ); box.append( all );
@@ -1573,7 +1603,7 @@ function evCatalog() {
 				const U = rev ? game.reverseOf( T ) : T, bb = game.best( U.id ), ukm = ( U.len / 1000 ).toFixed( 1 ) + ' km';
 				const route = []; for ( let k = 0; k < U.pts.length; k += 3 ) route.push( ...EN_( U.pts[ k ], U.pts[ k + 1 ] ) );
 				route.push( route[ 0 ], route[ 1 ] );
-				openIntro( { kind: t( T.gym ? 'Gymkhana' : 'Ringrada' ), title: t( T.name ), board: U.id, text: T.intro ? t( T.intro ) : T.gym ? t( T.id === 'terminal' ? 'Pikk koonustega rada otse Tallinna lennujaama terminali ees. Slaalom, tagasipööre lennukite sabade taga, siis Eesti lennuki tiiva alt läbi ja kõigi kolme Balti lennuki ninade alt, nina- ja peatelikute vahelt. Põhjaküljel täisring ümber posti ja lõpuks veel üks slaalom. Iga maha sõidetud koonus lisab ajale ühe sekundi.' : 'Koonustega rada Tallinna lennujaama lõunapoolsel betoonplatsil. Sõida läbi väravate: slaalom koonuste vahelt, tagasipööre, täisring ümber posti ja uus tagasipööre. Valged jooned näitavad rada. Iga maha sõidetud koonus lisab ajale ühe sekundi. Käsipidur (tühik) aitab pöördeid driftiga võtta.' ) : t( 'Sõida läbi kollaste väravate nende järjekorras. Punane värav on start ja finiš. Kollane nool ristmiku kohal näitab, kuhu pöörata, ja rada on sinise joonena minikaardil. Ringe võid sõita nii palju kui tahad: iga ringi aeg läheb kirja ja kummitusauto sõidab sinuga kaasa: sinu enda parim ring või edetabeli kiireim, kui see on sinust kiirem. Vastase alistamine annab lisa-XP-d.' ),
+				openIntro( { kind: t( T.gym ? 'Gymkhana' : 'Ringrada' ), title: t( T.name ), board: U.id, text: T.intro ? t( T.intro ) : T.gym ? t( T.id === 'terminal' ? 'Pikk koonustega rada otse Tallinna lennujaama terminali ees. Slaalom, tagasipööre lennukite sabade taga, siis Eesti lennuki tiiva alt läbi ja kõigi kolme Balti lennuki ninade alt, nina- ja peatelikute vahelt. Põhjaküljel täisring ümber posti ja lõpuks veel üks slaalom. Iga maha sõidetud koonus lisab ajale ühe sekundi.' : 'Koonustega rada Tallinna lennujaama lõunapoolsel betoonplatsil. Sõida läbi väravate: slaalom koonuste vahelt, tagasipööre, täisring ümber posti ja uus tagasipööre. Valged jooned näitavad rada. Iga maha sõidetud koonus lisab ajale ühe sekundi. Käsipidur (tühik) aitab pöördeid driftiga võtta.' ) : t( 'Sõida läbi kollaste väravate nende järjekorras. Punane värav on start ja finiš. Kollane nool ristmiku kohal näitab, kuhu pöörata, ja rada on sinise joonena minikaardil. Ringe võid sõita nii palju kui tahad: iga ringi aeg läheb kirja ja kummitusauto sõidab sinuga kaasa: vaikimisi rivaal, kes on edetabelis sinust kohe eespool. Edetabelist saad valida ka kellegi teise kummituse. Vastase alistamine annab lisa-XP-d.' ),
 					stats: [ [ ukm, t( 'pikkus' ) ], [ String( U.gates.length ), t( 'väravat' ) ], [ bb ? fmtTime( bb.t ) : '-:--', t( 'parim' ) ] ], route,
 					dir: { rev, flip: () => show( ! rev ) }, rival: true,
 					marks: [ mk( U.pts[ 0 ], U.pts[ 1 ], '#e0442e', t( 'START' ) + ' / ' + t( 'FINIŠ' ), 10, true ) ], go: () => { startGame(); game.startCircuit( i, rev ); } } );
@@ -1926,7 +1956,17 @@ async function syncRecords() {
 	const top = Math.max( 0, ...Object.values( game.camBest ) );
 	if ( top ) scores.push( { board: 'speed', v: top, car: S.car } );
 	{ const cb = store.get( 'courBest', 0 ); if ( cb >= 1 ) scores.push( { board: 'courier', v: cb, car: S.car } ); }
-	account.sync( { times, scores } );
+	account.sync( { times, scores } ).then( r => {
+
+		// new bests the server has not seen need their recording (the ghost kept on this device with the best)
+		for ( const id of ( r && r.need ) || [] ) {
+
+			const b = game.best( id ), g = store.get( 'ghost.' + id, null );
+			if ( b && g ) account.submit( id, b.t, carId( b.car ), presetOf( S.aid ), undefined, g, S.colors[ carId( b.car ) ] || 0 );
+
+		}
+
+	} );
 	// what this device has found goes up, what the account found elsewhere comes down
 	account.found( [ ...game.found.views ], [ ...game.found.tokens ], [ ...game.found.fuel ], career ? { food: [ ...career.found.food ], photo: [ ...career.found.photo ] } : null ).then( r => { if ( r ) { game.mergeFound( r.views, r.tokens, r.fuel ); career && career.mergeFound( r.more ); refreshAccount(); checkUnlocks(); refreshUI(); } } );
 	xpSync().then( () => refreshAccount() );
@@ -3944,15 +3984,15 @@ big.cursor = true;
 big.bound = mini.bound = 1; // in colour: where you can drive and teleport; grey: outside the game
 let mapOpen = false;
 const game = new Game( { scene, world, roads, vehicle, store, audio, mini, big, xp,
-	makeGhost: id => makeGhostCar( id ),
-	fetchRival: id => account.ghost( id ),
-	onGhost: ( id, secs, car, data ) => { account.putGhost( id, Math.round( secs * 1000 ), car, data ); },
+	makeGhost: ( id, paint ) => makeGhostCar( id, paint ),
+	paintOf: id => S.colors[ id ] || 0,
+	fetchRival: ( id, who ) => account.ghost( id, who ),
 	toast: t => toast( t ),
 	goTo: ( x, z, yaw, exact ) => { keepYaw = yaw === undefined ? null : yaw; spawnAt( new THREE.Vector3( x, 0, z ), exact ); },
 		onMap: () => { miniFW = 0; },
 	onRun: () => hub && hub.runReset(),
 	onFinish: o => { const daily = career && career.daily && o.kind === 'sprint'; setTimeout( () => openResults( { ...o, car: vehicle.spec.id, again: () => daily ? career.startDaily() : o.kind === 'drift' ? game.startDrift( o.idx ) : game.startSprint( o.idx ) } ), 1500 ); },
-	onTime: ( id, secs, car ) => { track( 'finish', id, car, secs, presetOf( S.aid ) === 'pro' ? 1 : 0 ); account.submit( id, secs, car, presetOf( S.aid ) ); if ( career ) { career.onTime( id, secs ); if ( ! account.user ) career.askAccount( 'time' ); } },
+	onTime: ( id, secs, car, data ) => { track( 'finish', id, car, secs, presetOf( S.aid ) === 'pro' ? 1 : 0 ); account.submit( id, secs, car, presetOf( S.aid ), undefined, data, S.colors[ car ] || 0 ); if ( career ) { career.onTime( id, secs ); if ( ! account.user ) career.askAccount( 'time' ); } },
 	onFound: ( kind, i ) => { if ( kind === 'view' ) account.found( [ i ], [] ); else if ( kind === 'fuel' ) { account.found( [], [], [ i ] ); const st = STATIONS.find( q => q.k === i ); track( 'fuel', st ? st.chain : '', '', game.found.fuel.size ); } else { account.found( [], [ i ] ); badgeClaimed(); } },
 	onScore: ( board, v, car ) => { if ( ! /^(speed|drift)$/.test( board ) ) track( 'record', board, car, v ); account.score( board, v, car, presetOf( S.aid ) ); },
 	el: { mode: $( 'mode' ), pop: $( 'pop' ), count: $( 'count' ), card: $( 'card' ), flash: $( 'flash' ) } } );
@@ -3979,23 +4019,62 @@ xp.mult = () => career.mult();
 // ---------- XP: the bar under the level chip, the +XP lines, the level-up banner, the sync with the account ----------
 // The ghost car: a see-through copy of a car model, one per car id
 const ghostCars = new Map();
-function makeGhostCar( id ) {
+// ---------- challenges: ?ghost=<board>~<player> opens the event with that player's ghost picked ----------
+function shareDare( board, title, secs ) {
 
-	if ( ghostCars.has( id ) ) return ghostCars.get( id );
+	const url = location.origin + '/?ghost=' + encodeURIComponent( board + '~' + account.user );
+	const text = t( 'Proovi mu aega' ) + ': ' + title + ' · ' + fmtTime( secs );
+	track( 'dare', board );
+	if ( navigator.share && isTouch ) { navigator.share( { title: 'Tallinn Racing', text, url } ).catch( () => {} ); return; }
+	( navigator.clipboard ? navigator.clipboard.writeText( text + '  ' + url ) : Promise.reject() ).then( () => toast( t( 'Väljakutse link on kopeeritud' ) ), () => toast( url ) );
+
+}
+
+function openDare() {
+
+	const q = new URLSearchParams( location.search ).get( 'ghost' ), d = game.data;
+	if ( ! q || ! d ) return;
+	history.replaceState( null, '', location.pathname );
+	const k = q.lastIndexOf( '~' ), board = q.slice( 0, k ), u = q.slice( k + 1 );
+	if ( k < 1 || ! u || u.length > 20 || board.length > 40 ) return;
+	const base = board.replace( /\.r$/, '' );
+	const ti = d.tracks.findIndex( T => T.id === base ), si = d.sprints.findIndex( ( s, i ) => ( s.id || 'sprint.' + i ) === board );
+	if ( ti < 0 && si < 0 ) return;
+	game.pickGhostOf( board, u );
+	track( 'dare-open', board );
+	openEvent( ti >= 0 ? 'circuit' : 'sprint', ti >= 0 ? ti : si );
+	toast( t( 'Väljakutse' ) + ': ' + u );
+
+}
+
+// paint: a colour index or an own hex (the colour the time was driven in); the body panels take it, the rest stays ghost blue
+function makeGhostCar( id, paint ) {
+
+	const key = id + '|' + ( paint === undefined || paint === null ? '' : paint );
+	if ( ghostCars.has( key ) ) return ghostCars.get( key );
 	if ( ! specOf( id ) ) return null;
 	// not loaded yet: the box stands in, the car takes over when its model is in
-	if ( ! hasCarModel( id ) ) { carModel( id ).then( ok => { if ( ok && game.ghostCarId === id ) { game.ghostCarId = null; game.ghostAs( id ); } } ); return null; }
+	if ( ! hasCarModel( id ) ) { carModel( id ).then( ok => { if ( ok && game.ghostCarId === key ) { game.ghostCarId = null; game.ghostAs( id, paint ); } } ); return null; }
 	const c = buildCar( id, 0 ), root = c.root;
-	const mats = new Map();
+	// which materials are the paint: give them a colour nothing else has and look
+	let tint = null;
+	if ( paint !== undefined && paint !== null && ! carFixed( id ) ) {
+
+		c.setHex( '#ff00fe' );
+		tint = new THREE.Color( typeof paint === 'string' ? paint : c.colors[ paint % c.colors.length ] ).lerp( new THREE.Color( 0xffffff ), 0.2 );
+
+	}
+
+	const mats = new Map(), isPaint = m => tint && m.color && m.color.getHexString() === 'ff00fe';
 	root.traverse( o => {
 
 		if ( ! o.isMesh ) return;
 		o.castShadow = o.receiveShadow = false; o.renderOrder = 9; o.userData.sh = 1;
-		const ghostOf = m => { if ( ! mats.has( m ) ) mats.set( m, new THREE.MeshBasicMaterial( { color: 0xbfe3ff, transparent: true, opacity: 0.36, depthWrite: false } ) ); return mats.get( m ); };
+		const ghostOf = m => { if ( ! mats.has( m ) ) mats.set( m, isPaint( m ) ? new THREE.MeshBasicMaterial( { color: tint, transparent: true, opacity: 0.46, depthWrite: false } ) : new THREE.MeshBasicMaterial( { color: 0xbfe3ff, transparent: true, opacity: 0.36, depthWrite: false } ) ); return mats.get( m ); };
 		o.material = Array.isArray( o.material ) ? o.material.map( ghostOf ) : ghostOf( o.material );
 
 	} );
-	ghostCars.set( id, root );
+	ghostCars.set( key, root );
 	return root;
 
 }
@@ -4882,6 +4961,7 @@ async function boot() {
 	syncRecords();
 	started = true;
 	if ( inMenu && menuView === 'home' ) hub.home(); // the tiles need the tracks, which have just arrived
+	openDare();
 	// parked cars load after the city is up, so they never hold back the start
 	setTimeout( () => roads.parked.load().catch( e => console.warn( 'parked cars', e ) ), 2500 );
 	goPlace( S.place );
