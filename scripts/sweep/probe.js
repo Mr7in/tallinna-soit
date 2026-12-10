@@ -75,7 +75,16 @@ async ( [ x0, z0, size, drops, seed, tx, tz ] ) => {
 		O.set( qx, qy + 2.6, qz ); RC.set( O, DOWN ); RC.far = 2.3;
 		const L = GRID.get( Math.floor( qx / 8 ) * 100003 + Math.floor( qz / 8 ) );
 		if ( ! L ) return;
-		const h = RC.intersectObjects( L, false ).find( h => h.object.visible && ! h.object.isSprite && ! ( h.object.isInstancedMesh && h.object.userData && h.object.userData.tree ) );
+		// the ground's own mesh where its mask cuts it away (streets, cuttings, tunnel mouths) is not drawn: the shader discards it
+		const masked = h => {
+
+			const u = h.object.material && h.object.material.userData; if ( ! u || ! u.mask || ! u.mo ) return false;
+			const img = u.mask.value && u.mask.value.image; if ( ! img || ! img.data || img.width < 2 ) return false;
+			const N = img.width, a = Math.floor( ( h.point.x - u.mo.value.x ) / 250 * N ), b = Math.floor( ( u.mo.value.y - h.point.z ) / 250 * N );
+			return a >= 0 && b >= 0 && a < N && b < N && img.data[ ( b * N + a ) * 4 ] > 127;
+
+		};
+		const h = RC.intersectObjects( L, false ).find( h => h.object.visible && ! h.object.isSprite && ! ( h.object.isInstancedMesh && h.object.userData && h.object.userData.tree ) && ! masked( h ) );
 		out.clashMs = ( out.clashMs || 0 ) + performance.now() - tc; out.clashN = ( out.clashN || 0 ) + 1;
 		if ( ! h ) return;
 		const key = 'c' + way + '_' + Math.round( qx / 4 ) + '_' + Math.round( qz / 4 );
