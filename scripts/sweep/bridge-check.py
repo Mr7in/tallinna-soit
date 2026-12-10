@@ -26,10 +26,25 @@ for f in sorted( glob.glob( os.path.join( ROOT, 'public/city/pk_o_*.txt' ) ) ):
 print( 'deck ways', len( decks ), 'pier rows', len( piers ) )
 PT = cKDTree( np.array( [ ( p[ 0 ], p[ 1 ] ) for p in piers ] ) ) if piers else None
 EA = np.array( [ ( e[ 0 ], e[ 1 ] ) for e in ends_all ] ); ET = cKDTree( EA )
+T = json.load( open( os.path.join( ROOT, 'public/city/manifest.json' ) ) )[ 'terrain' ]; TC = {}
+def terrain( x, z ):
+	E, N = x + 542000, 6589000 - z; span = T[ 'tile' ] * T[ 'cell' ]
+	tx, ty = int( ( E - T[ 'e0' ] ) // span ), int( ( N - T[ 'n0' ] ) // span ); k = f'{tx}_{ty}'
+	if k not in TC:
+		f = os.path.join( ROOT, f'public/city/h_{k}.bin' )
+		TC[ k ] = np.fromfile( f, np.int16 ).reshape( T[ 'tile' ] + 1, -1 ) if os.path.exists( f ) else None
+	d = TC[ k ]
+	if d is None: return np.nan
+	gx, gy = ( E - T[ 'e0' ] - tx * span ) / T[ 'cell' ], ( N - T[ 'n0' ] - ty * span ) / T[ 'cell' ]
+	return float( d[ int( round( gy ) ), int( round( gx ) ) ] ) / 10
 finds = []
 for wid, pieces in decks.items():
 	# one polyline per way: join the pieces in chunk order by their ends
-	pieces.sort( key = lambda p: len( p[ 0 ] ), reverse = True )
+	seen = set(); uniq = []
+	for p in pieces:
+		k = ( round( p[ 0 ][ 0, 0 ], 1 ), round( p[ 0 ][ 0, 1 ], 1 ), round( p[ 0 ][ -1, 0 ], 1 ) )
+		if k not in seen: seen.add( k ); uniq.append( p )
+	pieces = uniq
 	pts = np.concatenate( [ p[ 0 ] for p in pieces ] ); ys = np.concatenate( [ p[ 1 ] for p in pieces ] )
 	o = np.argsort( np.arctan2( 0, 1 ) + ( pts - pts[ 0 ] ) @ ( ( pts[ -1 ] - pts[ 0 ] ) / ( np.linalg.norm( pts[ -1 ] - pts[ 0 ] ) + 1e-9 ) ) )
 	pts, ys = pts[ o ], ys[ o ]
@@ -43,8 +58,15 @@ for wid, pieces in decks.items():
 	if PT is not None:
 		for j in PT.query_ball_point( pts.mean( 0 ), L / 2 + 20 ):
 			px, pz = piers[ j ][ 0 ], piers[ j ][ 1 ]
-			dd = np.linalg.norm( pts - ( px, pz ), axis = 1 ); k = int( dd.argmin() )
-			if dd[ k ] < 12: sup.append( s[ k ] )
+			# distance to the segments, not the corners; a row under a twin slab stands up to ~15 m off this way's line
+			a, b = pts[ :-1 ], pts[ 1: ]; ab = b - a; t = np.clip( ( ( px - a[ :, 0 ] ) * ab[ :, 0 ] + ( pz - a[ :, 1 ] ) * ab[ :, 1 ] ) / ( ( ab ** 2 ).sum( 1 ) + 1e-9 ), 0, 1 )
+			q = a + ab * t[ :, None ]; dd = np.linalg.norm( q - ( px, pz ), axis = 1 ); k = int( dd.argmin() )
+			if dd[ k ] < 15: sup.append( s[ k ] + t[ k ] * np.linalg.norm( ab[ k ] ) )
+	# a stretch of deck counts as a span only where it stands 3 m or more over the ground (an OSM bridge way runs on over its
+	# embankment); a pier row or a stretch on the ground supports it
+	for q in np.arange( 0, L, 4.0 ):
+		x, z = np.interp( q, s, pts[ :, 0 ] ), np.interp( q, s, pts[ :, 1 ] )
+		if np.interp( q, s, ys ) - terrain( x, z ) < 3: sup.append( q )
 	sup = np.sort( sup ); gap = float( np.diff( sup ).max() )
 	if gap > 50: finds.append( { 'type': 'span', 'x': float( pts[ len( pts ) // 2, 0 ] ), 'z': float( pts[ len( pts ) // 2, 1 ] ), 'worst': round( gap ), 'way': int( wid ), 'kind': int( kind ), 'len': round( L ) } )
 	# grade and kinks on a 2 m resample

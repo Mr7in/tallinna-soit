@@ -1547,8 +1547,10 @@
     junction islands that OSM ways cross (checked on the photo at Tulika / Endla): not a fix list on its own.
   - `python3 scripts/sweep/walk-photo.py` (after paint-photo): pavement triangles with confirmed road paint inside. Around
     Kristiine only 1: the pavements Martin sees in the wrong place are something else; ask him for a place.
-  - `python3 scripts/sweep/bridge-check.py`: deck spans without piers, free ends, kinks, steep decks. Spans need the ground
-    height under the deck (long OSM bridge ways run over their embankments): not a fix list yet.
+  - `python3 scripts/sweep/bridge-check.py`: deck spans without piers (only stretches 3 m or more over the 5 m terrain, pier
+    rows matched to the deck's segments within 15 m: a twin slab's rows stand off this way's line), free ends, kinks, steep
+    decks. 10 Dec: 16 spans, 2 ends in the air; the ones looked at (Laagna overpass at 4000,-42, Pärnu mnt / Järvevana tee)
+    were fine in the game: not a fix list yet. The paint geometry finds were small too (99 zigzag, 13 kink, 39 step places).
   - Tried and dropped: dropping every pavement triangle with two corners in a lane broke real junction islands into pieces.
 
 ## Tyre walls and the kart track's way in (9 Dec 2026)
