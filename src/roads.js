@@ -1244,7 +1244,7 @@ export class Roads {
 				if ( pass === 0 ) band( ax, az, bx, bz, 0.3, Math.max( 15, Math.abs( room ) + 6 ), ( q, x, z ) => { if ( V[ q ] !== V[ q ] ) { seedRW[ q ] = 1; seedY[ q ] = fy - W.smoothAt( x, z ) - ( TC ? TC[ q ] : 0 ); } } );
 				// inside: the walled street. Between its kerb and the wall (and between two carriageways in one cutting or on one
 				// bank) the ground is at the street's own level, for driving and for what lies on the ground
-				else band( ax, az, bx, bz, - 22, 0.3, ( q, x, z, o, t ) => {
+				else band( ax, az, bx, bz, k >= CUT0 ? - 40 : - 22, 0.3, ( q, x, z, o, t ) => {
 
 					// (a street up beside the cutting may have a map wall of its own, whose outside reaches down here: the cutting's floor wins)
 					if ( seedRW[ q ] ) { if ( k < CUT0 ) return; seedRW[ q ] = 0; }
@@ -1253,7 +1253,28 @@ export class Roads {
 					// height, half way up: within the shoulder it counts as floor too, or the ground stood there as a heap.
 					const sh = k >= CUT0 ? SH[ ( k - CUT0 ) / 2 ] + ( SH[ ( k - CUT0 ) / 2 + 1 ] - SH[ ( k - CUT0 ) / 2 ] ) * t : 0, yw = ay + ( by - ay ) * t;
 					const own = V[ q ] !== V[ q ] || ( k >= CUT0 && o > - ( sh + 0.8 ) && V[ q ] > yw + 0.6 ), y = own ? ( o > ( k >= CUT0 ? - ( sh + 6 ) : - 16 ) ? yw : NaN ) : V[ q ]; // 6 m on under the lanes: where the street is drawn narrower than mapped, no ground may show
-					if ( y !== y ) return;
+					if ( y !== y ) {
+
+						// The median between two carriageways in one cutting is level with them (Laagna tee: a flat strip of grass at
+						// road level). Left to the terrain, the smoothed rock tops on both sides heaped it 1..2.5 m up and the lanes'
+						// edges climbed it as grey shards (clash robot, 10 Dec 2026). A median cell is one with the other carriageway
+						// beyond it within 25 m, at the floor's level; it seeds the picture's ground too (seedP 2), not only the physics.
+						if ( k < CUT0 || V[ q ] === V[ q ] || ( seedP[ q ] && o <= seedPO[ q ] ) ) return;
+						let other = false;
+						const L = Math.hypot( bx - ax, bz - az ) || 1, lx = ( bz - az ) / L, lz = - ( bx - ax ) / L;
+						for ( let e = 1; e <= 25 && ! other; e ++ ) {
+
+							const i = Math.floor( x - lx * e - ox ), j = Math.floor( oz - ( z - lz * e ) );
+							if ( i < 0 || j < 0 || i >= N || j >= N ) break;
+							const v = V[ j * N + i ];
+							if ( v === v ) { if ( Math.abs( v - yw ) < 1.5 ) other = true; else break; }
+
+						}
+						if ( ! other ) return;
+						seedP[ q ] = 2; seedPO[ q ] = o; seedPY[ q ] = yw - 0.05 - W.smoothAt( x, z ) - ( TC ? TC[ q ] : 0 );
+						return;
+
+					}
 					// corr: 1 walled street (on a bank or beside a lower one), 2 in a cutting
 					if ( o > - 1.2 || Math.abs( y - fy ) > 0.8 ) { corr[ q ] = Math.max( corr[ q ], y < fy - 0.5 ? 2 : 1 ); corrY[ q ] = Math.min( corrY[ q ], fy ); }
 					if ( own && Math.abs( yw - fy ) > 0.8 && ( ! seedP[ q ] || o > seedPO[ q ] ) ) { seedP[ q ] = 1; seedPO[ q ] = o; seedPY[ q ] = yw - W.smoothAt( x, z ) - ( TC ? TC[ q ] : 0 ); }
@@ -1307,7 +1328,7 @@ export class Roads {
 
 				if ( i === 0 && ( j & 1 ) === 0 && tick() ) { yield; if ( ! c.alive ) return null; sliceT = performance.now(); }
 				const k = j * N + i, v = V[ k ];
-				if ( phys && seedP && seedP[ k ] ) { dist[ k ] = 0; del[ k ] = seedPY[ k ]; any = true; continue; }
+				if ( seedP && seedP[ k ] && ( phys || seedP[ k ] === 2 ) ) { dist[ k ] = 0; del[ k ] = seedPY[ k ]; any = true; continue; }
 				if ( seedRW && seedRW[ k ] ) { dist[ k ] = 0; del[ k ] = seedY[ k ]; if ( Math.abs( seedY[ k ] ) > 0.03 ) any = true; continue; }
 				if ( v !== v || ! use( k ) ) continue;
 				const dl = v - W.smoothAt( ox + i + 0.5, oz - j - 0.5 ) - ( TC ? TC[ k ] : 0 );

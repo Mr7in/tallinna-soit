@@ -736,6 +736,10 @@
   ends). The floor is the concrete shoulder plus an asphalt underlay under the whole carriageway to 0.9 m beyond its far edge,
   turned 1.2 m down into the median: the ground is cut away by whole 1 m cells under a carriageway in a cutting, and between
   the asphalt and the first lawn cell one looked through the world. Footpaths (kind 4 and up) and pavement kerbs stop at the rock.
+- Laagna's median (10 Dec 2026, clash robot): the picture's ground (`c.vadj`) took no seeds from the cutting's floor, so the
+  rock tops heaped the median 1.5..4 m up and the base map's carriageway edges climbed it as grey shards (physics was flat).
+  roads.js: a cell beyond a cutting carriageway with the other carriageway within 25 m at floor level is a median cell, seeded
+  at the floor (`seedP` 2: used by both spreads, 1 only by the physics one). Laagna lane clash finds 64 -> 8 at x 2650..3200.
 - Kerbs (dress.py): one need flag per metre and side, joined into runs, eased, resampled at exactly 1 m with an even number
   of blocks; never per corner (two corners' kerbs overlapped). raceway.js draws one profile (`PROF`) along the run.
 - Knock-down scenery: src/knock.js. Boards, braking boards, marshal huts and flag poles are built into a `Batch` with an `item`;
