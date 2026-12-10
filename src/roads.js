@@ -4,7 +4,8 @@ import { Pools, View } from './pool.js';
 import { ParkedCars } from './parked.js';
 import { StreetNames } from './streetnames.js';
 import { chunkJson } from './packs.js';
-import CUT from './cuttings-data.json'; // rock cuttings read off the lidar (scripts/cuttings/laagna.py): Laagna tee's limestone walls
+import CUT from './cuttings-data.json';
+import DECKWALKS from './deckwalks-data.json'; // footway bridges OSM maps beside road decks (scripts/bridges/deck-walks.py) // rock cuttings read off the lidar (scripts/cuttings/laagna.py): Laagna tee's limestone walls
 import { paintFor, parkFor } from './paint.js';
 import { wallsFor, wallBare, prepWalls, sampleW, edgeFix, crossW, liftData, buildWalls } from './walls.js'; // vertical walls the smoothed terrain cannot show (scripts/walls)
 import { models, LENS, LENS_Z } from './props.js';
@@ -174,6 +175,36 @@ function surfaceMat( tex, factor, units ) {
 }
 
 // ---------- draped mesh builder ----------
+// Footway / cycleway bridges beside a road deck, in a 10 m grid of segments: a deck's spare slab with one of these in it is a
+// footway on a kerb, however wide (10 Dec 2026, the Pärnu mnt viaduct drew its footways and cycle path as asphalt shoulder)
+const WALK_GRID = new Map();
+for ( const L of DECKWALKS ) for ( let k = 0; k + 3 < L.length; k += 2 ) {
+
+	const ax = L[ k ], az = L[ k + 1 ], bx = L[ k + 2 ], bz = L[ k + 3 ];
+	for ( let gx = Math.floor( Math.min( ax, bx ) / 10 ) - 1; gx <= Math.floor( Math.max( ax, bx ) / 10 ) + 1; gx ++ ) for ( let gz = Math.floor( Math.min( az, bz ) / 10 ) - 1; gz <= Math.floor( Math.max( az, bz ) / 10 ) + 1; gz ++ ) {
+
+		const key = gx * 65536 + gz;
+		if ( ! WALK_GRID.has( key ) ) WALK_GRID.set( key, [] );
+		WALK_GRID.get( key ).push( ax, az, bx, bz );
+
+	}
+
+}
+const walkNear = ( x, z, r ) => {
+
+	const S = WALK_GRID.get( Math.floor( x / 10 ) * 65536 + Math.floor( z / 10 ) );
+	if ( ! S ) return false;
+	for ( let k = 0; k < S.length; k += 4 ) {
+
+		const ax = S[ k ], az = S[ k + 1 ], dx = S[ k + 2 ] - ax, dz = S[ k + 3 ] - az, l2 = dx * dx + dz * dz;
+		const t = l2 > 0 ? Math.max( 0, Math.min( 1, ( ( x - ax ) * dx + ( z - az ) * dz ) / l2 ) ) : 0;
+		if ( Math.hypot( x - ax - dx * t, z - az - dz * t ) < r ) return true;
+
+	}
+	return false;
+
+};
+
 export class Builder {
 
 	constructor( world, repeatM ) {
@@ -1612,7 +1643,15 @@ export class Roads {
 				// what the slab carries beside the carriageway: a footway on a kerb when there is room for one, else plain concrete
 				// (a one-lane way of 3.4 m on a slab measured 6 m wide is a two-lane bridge mapped narrow, Haabersti: the rest of
 				// the slab is road shoulder, not a footway)
-				if ( room > 1.1 && ! isJoined && width >= 6 && room < 3.4 ) {
+				// a band OSM maps a footway bridge in: the middle of the band on most of the piece's segments
+				let walkIn = 0;
+				if ( room > 1.1 && ! isJoined && WALK_GRID.size ) for ( let k = 0; k + 1 < pts.length; k ++ ) {
+
+					const dx = pts[ k + 1 ][ 0 ] - pts[ k ][ 0 ], dz = pts[ k + 1 ][ 1 ] - pts[ k ][ 1 ], l = Math.hypot( dx, dz ) || 1, o = side * ( hw + e ) / 2;
+					if ( walkNear( ( pts[ k ][ 0 ] + pts[ k + 1 ][ 0 ] ) / 2 + dz / l * o, ( pts[ k ][ 1 ] + pts[ k + 1 ][ 1 ] ) / 2 - dx / l * o, ( e - hw ) / 2 + 1 ) ) walkIn ++;
+
+				}
+				if ( room > 1.1 && ! isJoined && ( ( width >= 6 && room < 3.4 ) || walkIn > ( pts.length - 1 ) * 0.5 ) ) {
 
 					const a = side * ( hw + 0.02 ), b = side * ( e - 0.3 );
 					B.paving.strip( pts, Math.min( a, b ), Math.max( a, b ), 0.2, 4, ys );
@@ -1837,7 +1876,9 @@ export class Roads {
 			const pts = roadPoints( w ), ys = w[ 9 ] ? pts.map( p => p[ 2 ] ) : null, wAt = widthFn( w );
 			const HW = wAt ? p => wAt( p.s ) / 2 : hw;
 			const add = ( f, a, sg = 1 ) => typeof f === 'function' ? p => sg * ( f( p ) + a ) : sg * ( f + a );
-			( [ B.asphalt, B.cobble, B.gravel, B.sand, B.turf ][ surf ] || B.asphalt ).strip( pts, add( HW, 0, - 1 ), HW, 0.07, 4 );
+			// tram tracks on a bridge (prepare-extra makes them deck pieces, w[ 10 ] = no cars): their bed is concrete, not the
+			// road's asphalt (Pärnu mnt viaduct, 10 Dec 2026: the tram corridor read as more carriageway)
+			( w[ 10 ] && type === 1 ? B.verge : [ B.asphalt, B.cobble, B.gravel, B.sand, B.turf ][ surf ] || B.asphalt ).strip( pts, add( HW, 0, - 1 ), HW, 0.07, 4 );
 			if ( type === 1 ) deckBody( pts, ys, hw, width, deckX( w ) );
 			if ( type === 2 ) {
 

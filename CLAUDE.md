@@ -191,6 +191,14 @@
   takes pictures from any angle, `plan.py x z R out.png` draws roads, slabs and pier rows from the chunk files,
   `profile-plot.py report.json out.png <way ids>` plots height profiles from the bridge report.
 - `window.__game.loadBudget = 400` lets the software-rendered test browser build chunks at full speed.
+- Footways on decks and tram beds (10 Dec 2026, Martin: the Pärnu mnt viaduct is wrong all along): a deck's spare slab is a
+  footway on a kerb only under 3.4 m wide, so the viaduct's footways and cycle path drew as asphalt shoulder. src/deckwalks-data.json
+  (`python3 scripts/bridges/deck-walks.py <osm.pkl>`: 40 OSM footway / cycleway bridges lying beside road decks) makes such a band a
+  footway whatever its width (roads.js `walkNear`). Tram tracks on a bridge (deck pieces with w[ 10 ]) are laid on the concrete
+  `verge` material, not road asphalt. Found and NOT fixed yet: lidar says the viaduct is ~460 m (z 1710..2150: road surface 2..9 m
+  over the bare ground), the map's deck only 315 m (1788..2094); the rest is a solid embankment in the game where the real one is
+  open (bus yard, Tehnika / Koidu under it). The 5 m terrain model has that embankment baked in, so the fix needs the deck
+  extents from DSM minus DTM in prepare-extra (a map rebuild) or a terrain correction like the walls' `c` raster.
 
 ## Map: built by hand, not on deploy (Dec 2026)
 - The play area is the polygon in scripts/area.json ([ E, N ] in L-EST97 metres, 523 km2: Tallinn, Viimsi, Maardu, Loo, Jüri, Peetri,
