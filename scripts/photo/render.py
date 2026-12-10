@@ -21,7 +21,7 @@ JS = """async ( [ s, W, H, CAMH ] ) => {
  // anything else standing right on the camera's spot (the car's shadow, its wheels' group)
  const P = new THREE_V();
  for ( const o of g.scene.children ) { if ( o === g.camera || ! o.isObject3D ) continue; o.getWorldPosition( P ); if ( Math.hypot( P.x - x, P.z - z ) < 3 && o.children.length < 80 && ! o.isLight ) o.visible = false; }
- const cam = g.camera, y = g.world.ground( x, z, g.world.height( x, z ) + 2 ) + CAMH, h = s.h * Math.PI / 180, p = ( s.pitch || 0 ) * Math.PI / 180;
+ const cam = g.camera, y = ( s.top ? g.world.ground( x, z, 1e4 ) : g.world.ground( x, z, g.world.height( x, z ) + 2 ) ) + CAMH, h = s.h * Math.PI / 180, p = ( s.pitch || 0 ) * Math.PI / 180;
  cam.fov = 2 * Math.atan( H / Math.max( W, H ) / 2 / s.f ) * 180 / Math.PI * ( Math.max( W, H ) / W >= 1 ? 1 : 1 );
  cam.aspect = W / H; cam.near = 0.3; cam.far = 3000; cam.up.set( 0, 1, 0 ); cam.position.set( x, y, z );
  cam.lookAt( x + Math.sin( h ) * Math.cos( p ) * 10, y + Math.sin( p ) * 10, z - Math.cos( h ) * Math.cos( p ) * 10 );
@@ -38,10 +38,14 @@ JS = """async ( [ s, W, H, CAMH ] ) => {
  let br = null; if ( hit ) { let p = []; for ( let o = hit.object; o && o !== g.scene; o = o.parent ) p.push( o.name || o.type ); br = p.reverse().slice( 0, 3 ).join( '/' ); }
  return { url: shot, over: hit ? +hit.distance.toFixed( 2 ) : null, overWhat: br };
 }"""
+def under( c ):
+	m = f"{C}/game/{c['img']}.json"
+	if not os.path.exists( m ) or os.path.exists( f"{C}/game/{c['img']}_top.jpg" ): return False
+	o = json.load( open( m ) ); return o[ 'over' ] is not None and o[ 'over' ] < 12
 async def main():
 	S = json.load( open( C + '/shots.json' ) )
 	want = set( sys.argv[ 1: ] )
-	todo = [ c for k, v in S.items() if not want or k in want for c in v if not os.path.exists( f"{C}/game/{c['img']}.jpg" ) or os.environ.get( 'FORCE' ) ]
+	todo = [ c for k, v in S.items() if not want or k in want for c in v if not os.path.exists( f"{C}/game/{c['img']}.jpg" ) or os.environ.get( 'FORCE' ) or ( os.environ.get( 'TOPS' ) and under( c ) ) ]
 	print( len( todo ), 'to draw', flush = True )
 	if not todo: return
 	async with async_playwright() as pw:
@@ -62,7 +66,15 @@ async def main():
 			try: res = await pg.evaluate( JS.replace( '__WAIT__', os.environ.get( 'WAIT', '12000' ) ), [ c, W, H, CAMH ] )
 			except Exception as e: print( 'failed', c[ 'img' ], e ); continue
 			open( f"{C}/game/{c['img']}.jpg", 'wb' ).write( base64.b64decode( res[ 'url' ].split( ',' )[ 1 ] ) )
-			json.dump( { 'over': res[ 'over' ], 'overWhat': res[ 'overWhat' ] }, open( f"{C}/game/{c['img']}.json", 'w' ) )
+			meta = { 'over': res[ 'over' ], 'overWhat': res[ 'overWhat' ] }
+			# a slab over the camera may mean the photo was taken ON that deck: draw it again from the top surface and keep both;
+			# compare.py takes the one closer to the photo
+			if res[ 'over' ] is not None and res[ 'over' ] < 12 and not c.get( 'top' ):
+				try:
+					r2 = await pg.evaluate( JS.replace( '__WAIT__', '500' ), [ { **c, 'top': 1 }, W, H, CAMH ] )
+					open( f"{C}/game/{c['img']}_top.jpg", 'wb' ).write( base64.b64decode( r2[ 'url' ].split( ',' )[ 1 ] ) ); meta[ 'top' ] = { 'over': r2[ 'over' ], 'overWhat': r2[ 'overWhat' ] }
+				except Exception as e: print( 'top failed', c[ 'img' ], e )
+			json.dump( meta, open( f"{C}/game/{c['img']}.json", 'w' ) )
 			print( 'drawn', c[ 'img' ], flush = True )
 		await b.close()
 asyncio.run( main() )

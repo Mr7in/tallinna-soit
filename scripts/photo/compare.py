@@ -42,7 +42,7 @@ def score( photo, game ):
 
 def pair( c, t, sc, W = 560 ):
 	a = Image.open( f"{C}/img/{c['img']}.jpg" ).convert( 'RGB' ); H = round( W * a.height / a.width )
-	a = a.resize( ( W, H ) ); b = Image.open( f"{C}/game/{c['img']}.jpg" ).convert( 'RGB' ).resize( ( W, H ) )
+	a = a.resize( ( W, H ) ); b = Image.open( f"{C}/game/{c['img']}{'_top' if sc.get( 'lvl' ) == 'top' else ''}.jpg" ).convert( 'RGB' ).resize( ( W, H ) )
 	im = Image.new( 'RGB', ( 2 * W + 6, H + 22 ), ( 20, 20, 20 ) ); im.paste( a, ( 0, 22 ) ); im.paste( b, ( W + 6, 22 ) )
 	d = ImageDraw.Draw( im )
 	for k, ( p, q ) in enumerate( ( ( sc[ 'la' ], ( 255, 220, 0 ) ), ( sc[ 'lb' ], ( 255, 80, 200 ) ) ) ):
@@ -58,15 +58,24 @@ if __name__ == '__main__':
 	rows = []
 	for k, shots in S.items():
 		for c in shots:
+			# night and dusk photos say nothing about the layout
+			if np.asarray( Image.open( f"{C}/img/{c['img']}.jpg" ).convert( 'L' ).resize( ( 64, 48 ) ), dtype = np.float32 ).mean() < 70: continue
 			gp = f"{C}/game/{c['img']}.jpg"
 			if not os.path.exists( gp ): continue
 			# a blank picture (the map was not loaded, the dev server stopped): drawn again next run
 			if np.asarray( Image.open( gp ).convert( 'L' ).resize( ( 64, 48 ) ), dtype = np.float32 ).std() < 4:
 				os.remove( gp ); SC.pop( c[ 'img' ], None ); continue
-			if c[ 'img' ] not in SC or os.environ.get( 'FORCE' ): SC[ c[ 'img' ] ] = score( f"{C}/img/{c['img']}.jpg", f"{C}/game/{c['img']}.jpg" )
+			tp = f"{C}/game/{c['img']}_top.jpg"
+			if c[ 'img' ] not in SC or os.environ.get( 'FORCE' ) or ( os.path.exists( tp ) and 'lvl' not in SC[ c[ 'img' ] ] ):
+				SC[ c[ 'img' ] ] = score( f"{C}/img/{c['img']}.jpg", gp ); SC[ c[ 'img' ] ][ 'lvl' ] = 'ground'
+				if os.path.exists( tp ):
+					t2 = score( f"{C}/img/{c['img']}.jpg", tp )
+					if t2[ 's' ] < SC[ c[ 'img' ] ][ 's' ]: SC[ c[ 'img' ] ] = { **t2, 'lvl': 'top' }
 			m = f"{C}/game/{c['img']}.json"
 			if os.path.exists( m ):
-				o = json.load( open( m ) ); SC[ c[ 'img' ] ][ 'over' ] = o[ 'over' ]; SC[ c[ 'img' ] ][ 'overWhat' ] = o[ 'overWhat' ]
+				o = json.load( open( m ) )
+				if SC[ c[ 'img' ] ].get( 'lvl' ) == 'top': o = o.get( 'top' ) or { 'over': None, 'overWhat': None }
+				SC[ c[ 'img' ] ][ 'over' ] = o[ 'over' ]; SC[ c[ 'img' ] ][ 'overWhat' ] = o[ 'overWhat' ]
 				# the photo's spot is under a roof in the game (a building drawn over a pavement or street): worth a look whatever the picture says
 				if o[ 'over' ] is not None and o[ 'over' ] < 15 and 'roads' not in ( o[ 'overWhat' ] or '' ): SC[ c[ 'img' ] ][ 's' ] = round( SC[ c[ 'img' ] ][ 's' ] + 0.5, 3 )
 			rows.append( ( SC[ c[ 'img' ] ][ 's' ], k, c ) )

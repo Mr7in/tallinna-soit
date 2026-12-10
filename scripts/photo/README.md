@@ -24,6 +24,14 @@ photos and keeps a list of the places to fix, worst first. This folder is that r
 `python3 scripts/photo/run.py [count]` runs 1..4 for the next `count` targets not done yet (resumable). Everything lives in
 `.cache/photo` (photos are Mapillary's, CC BY-SA: they stay out of the repo and the game).
 
+## Known limits (first run, 10 Dec 2026)
+
+- The camera's level: it stands on the ground street under the photo's spot, or (when a slab is over it) a second picture
+  is drawn from the top surface and the closer one is kept. A photo inside a tunnel is still drawn from the surface above,
+  and a photo a few metres off the lane (GPS) from the verge. Next: snap the camera to the lane whose direction matches the
+  photo's heading and pick its level (ground / deck / tunnel) from the photo's sequence.
+- Night, dusk and snow photos score high for nothing; the brightness filter only drops the darkest.
+
 ## What it found on the first run
 
 See the project doc `claude/robot4-fotovordlus.md`.
