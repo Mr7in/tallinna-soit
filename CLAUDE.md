@@ -616,6 +616,10 @@
   braking boards and an apex kerb, lays the rubber every 4 m on laps over 3 km (raceway-data.json is in the bundle),
   and takes `ONLY=id,id` (DEBUG=1 prints the corners). Nõmme's start went back 160 m (build-tracks.mjs `BACK`: the first
   corner at least 250 m after the line). drive-view.py reads the map's own laps from public/city/game.json too.
+- Kerbs stand on the carriageway's own edge (`KE` in dress.py: car ways and the base map's street / carriageway surfaces, types
+  3 and 4), never on or behind the pavement, and their band (0.4 m in .. 1.3 m out) is kept clear of the map's posts (`p` in the
+  chunks: lamps, signal poles, signs): Martin, 10 Dec 2026, Sõpruse pst / Koskla. `ED` (over pavements and yards) still places
+  tyres, fences, boards and posts.
 - Paddock cars are light parked copies (`npm run cars:lod -- celica gryaris fiesta delta pikes`, in LOD_CARS; they load only there).
 - src/flags.js: one waving-cloth mesh per site from an atlas. Codes: ee, tln, harku (white over blue, the parish arms on the
   white), lv, lt, fi, se, dk, no, pl, t0..t9. The ten racing teams (`TEAMS`: names, colours, marks) are invented for the game:

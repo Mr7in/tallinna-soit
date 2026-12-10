@@ -85,6 +85,20 @@ def pip( x, z, fl ):
 		if ( zi > z ) != ( zj > z ) and x < ( xj - xi ) * ( z - zi ) / ( zj - zi ) + xi: c = not c
 	return c
 def onArea( x, z ): return any( pip( x, z, a[ 1 ] ) for a in areas.get( ( int( ( x + OE - gE ) // CH ), int( ( ON - z - gN ) // CH ) ), [] ) )
+# the map's street furniture (lamp posts, signal poles, signs): a kerb never runs through one (Martin, 10 Dec 2026)
+PG = {}
+for cx, cy, d in raw:
+	p = d.get( 'p' ) or []
+	for q in range( 0, len( p ) - 3, 4 ): PG.setdefault( ( int( p[ q + 1 ] // 8 ), int( p[ q + 2 ] // 8 ) ), [] ).append( ( p[ q + 1 ], p[ q + 2 ] ) )
+def poleNear( x, z, r ):
+	for i in range( int( ( x - r ) // 8 ), int( ( x + r ) // 8 ) + 1 ):
+		for j in range( int( ( z - r ) // 8 ), int( ( z + r ) // 8 ) + 1 ):
+			for px, pz in PG.get( ( i, j ), [] ):
+				if ( px - x ) ** 2 + ( pz - z ) ** 2 < r * r: return True
+	return False
+def carriage( x, z, y ): # on a carriageway: a car way, or the base map's street / carriageway surfaces (not footways, yards, squares)
+	if onWay( x, z, y ): return True
+	return any( a[ 0 ] in ( 3, 4 ) and pip( x, z, a[ 1 ] ) for a in areas.get( ( int( ( x + OE - gE ) // CH ), int( ( ON - z - gN ) // CH ) ), [] ) )
 WALLS = {}
 for k, v in CUTS.items():
 	for q in range( 0, len( v ), 12 ): WALLS[ ( v[ q ], v[ q + 1 ], v[ q + 3 ], v[ q + 4 ] ) ] = 1
@@ -245,6 +259,25 @@ for tid, S in SITES.items():
 			if src[ i ] is None: continue
 			w = sorted( v for v in ( src[ ( i + q ) % n ] for q in range( - 4, 5 ) ) if v is not None )
 			if len( w ) >= 5: ED[ sd ][ i ] = w[ len( w ) // 2 ]
+	# Kerbs stand on the carriageway's own edge, between the road and the pavement (Martin, 10 Dec 2026: at Sõpruse pst / Koskla
+	# they ran between the pavement and the lawn, behind the lamp posts). ED above runs over pavements and yards: the edge
+	# beyond which tyres, fences and boards may stand. KE stops at the carriageway.
+	def kedge( i, sd ):
+		x, z, y = W( i ); nx, nz = nrm( i, sd ); d = 0; miss = 0; last = None
+		while d < 26:
+			d += 0.25
+			if carriage( x + nx * d, z + nz * d, y ): last = d; miss = 0
+			elif last is not None:
+				miss += 1
+				if miss >= 4: return last
+		return None
+	KE = { sd: [ kedge( i, sd ) if ED[ sd ][ i ] is not None else None for i in range( n ) ] for sd in ( 1, - 1 ) }
+	for sd in ( 1, - 1 ):
+		src = KE[ sd ][ : ]
+		for i in range( n ):
+			if src[ i ] is None: continue
+			w = sorted( v for v in ( src[ ( i + q ) % n ] for q in range( - 4, 5 ) ) if v is not None )
+			if len( w ) >= 5: KE[ sd ][ i ] = min( w[ len( w ) // 2 ], ED[ sd ][ i ] if ED[ sd ][ i ] is not None else 99 )
 	def at( i, sd, off ): # a point `off` metres beyond the asphalt edge
 		i %= n; d = ED[ sd ][ i ]
 		if d is None: return None
@@ -278,9 +311,13 @@ for tid, S in SITES.items():
 		for i in range( i0, i1 ): NEED[ sd ][ i % n ] = True
 	def kerbs():
 		for sd in ( 1, - 1 ):
-			ok = [ NEED[ sd ][ i ] and ED[ sd ][ i ] is not None for i in range( n ) ]
+			ok = [ NEED[ sd ][ i ] and KE[ sd ][ i ] is not None for i in range( n ) ]
+			for i in range( n ): # the kerb's band (0.4 m in .. 1.3 m out of the edge) must be clear of every post
+				if not ok[ i ]: continue
+				x, z, y = Q[ i ]; nx, nz = nrm( i, sd )
+				if any( poleNear( x + nx * ( KE[ sd ][ i ] + o ), z + nz * ( KE[ sd ][ i ] + o ), 0.75 ) for o in ( - 0.2, 0.45, 1.1 ) ): ok[ i ] = False
 			for i in range( n ): # the edge jumps where a side street opens: the kerb stops there
-				a, b = ED[ sd ][ i ], ED[ sd ][ ( i - 1 ) % n ]
+				a, b = KE[ sd ][ i ], KE[ sd ][ ( i - 1 ) % n ]
 				if ok[ i ] and b is not None and abs( a - b ) > 0.9: ok[ i ] = False
 			if all( ok ): starts = [ 0 ]
 			else: starts = [ i for i in range( n ) if ok[ i ] and not ok[ i - 1 ] ]
@@ -289,7 +326,7 @@ for tid, S in SITES.items():
 				while ok[ i % n ] and len( run ) < n: run.append( i % n ); i += 1
 				if len( run ) < 9: continue
 				pts = []
-				for i in run: nx, nz = nrm( i, sd ); x, z, y = Q[ i ]; pts.append( [ x + nx * ED[ sd ][ i ], z + nz * ED[ sd ][ i ], y, nx, nz ] )
+				for i in run: nx, nz = nrm( i, sd ); x, z, y = Q[ i ]; pts.append( [ x + nx * KE[ sd ][ i ], z + nz * KE[ sd ][ i ], y, nx, nz ] )
 				for it in range( 4 ): pts = [ pts[ 0 ] ] + [ [ ( pts[ q - 1 ][ c ] + 2 * pts[ q ][ c ] + pts[ q + 1 ][ c ] ) / 4 for c in range( 5 ) ] for q in range( 1, len( pts ) - 1 ) ] + [ pts[ - 1 ] ]
 				# one metre apart along the eased line
 				D = [ 0 ]
