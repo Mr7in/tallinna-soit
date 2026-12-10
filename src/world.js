@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { GenerateMeshBVHWorker } from 'three-mesh-bvh/worker';
 import { Foliage, patchHide, hiddenDepth, patchWind, windTick, treeFade } from './foliage.js';
 import { TreeCards } from './treecards.js';
+import DECK_CUTS from './deckcuts-data.json'; // map buildings that stand up through a bridge deck: cut out above it (open boxes, src/passages.js)
 import { cutMesh, boxBounds, passageCaps } from './passages.js';
 import { CUT as KRISTIINE_CUT } from './fuel-kristiine.js';
 import { CUTS as MALL_CUTS } from './malls.js';
@@ -456,7 +457,7 @@ export class World {
 		this.hasBuildings = new Set( this.manifest.chunks.map( c => c[ 0 ] + '_' + c[ 1 ] ) );
 		this.hasTrees = new Set( this.manifest.treeChunks.map( c => c[ 0 ] + '_' + c[ 1 ] ) );
 		try { Object.assign( this.manifest, await ( await fetch( './city/extra.json' ) ).json() ); } catch { /* optional */ }
-		this.manifest.passages = ( this.manifest.passages || [] ).concat( [ KRISTIINE_CUT ], STATION_CUTS, MALL_CUTS, LV_CUTS, VV_CUTS, SJ_CUTS ); // (and the old ski jump's blocks in Nõmme, src/skijump.js) // ... and Jaani kirik on Vabaduse väljak (src/vabaduse.js) // the song stage and its tower (src/lauluvaljak.js), the shop of the hand-built fuel station, roofs the map drew into a building, the hand-built shopping centres
+		this.manifest.passages = ( this.manifest.passages || [] ).concat( [ KRISTIINE_CUT ], STATION_CUTS, MALL_CUTS, LV_CUTS, VV_CUTS, SJ_CUTS, DECK_CUTS ); // (and the old ski jump's blocks in Nõmme, src/skijump.js) // ... and Jaani kirik on Vabaduse väljak (src/vabaduse.js) // the song stage and its tower (src/lauluvaljak.js), the shop of the hand-built fuel station, roofs the map drew into a building, the hand-built shopping centres
 		this.ready = true;
 		this.treesReady = this.foliage.load().catch( e => console.warn( 'tree models', e ) );
 

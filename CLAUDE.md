@@ -207,6 +207,10 @@
   the terrain: taking the road off the ground raster takes it away; `cx` (rows like the walls' `c`, added in prepWalls) only
   evens the rest to the 1 m lidar terrain. smooth.json = world.smoothAt on 1 m cells round each end (scripts/walls/probe.py).
   Guard rails and other raceway things on the new slab stand on the deck (`roads.deckOnly`, only inside the patch's `slabs`).
+  Joint caps (`jc`: x, z, r, y, SURFACE) are left alone: their fifth number is the surface (1 = setts), not the level.
+  Footway / cycleway bridges OSM maps beside a road deck (the deck's own sidewalks, `walkNear`) are dropped from `d.d`:
+  as footbridges they read their heights off the lidar beside the deck and waved 8 m up and down (Pärnu mnt, 10 Dec 2026).
+  Map buildings that stand up through a deck are cut by open boxes in src/deckcuts-data.json (world.js passages).
   `?nodeckext` in the URL shows the map as built. Checked: drive-check.py at both ends (no steps, holes or new blocks), pictures.
   Redo after a map rebuild (or put the deck extents from DSM minus DTM into prepare-extra and drop the patch).
 

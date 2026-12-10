@@ -259,11 +259,8 @@ for b in BRIDGES:
 	b[ 'pieces' ] = allp
 	report.append( ( b[ 'name' ], len( deck_lines ), len( tram_lines ), round( b[ 'slab' ].area ) ) )
 
-	# ---- 5. joint caps: the old deck end's caps are on the deck now, a new ground cap at the abutment ----
-	for k, d in CH_DATA.items():
-		J = d.get( 'jc', [] )
-		for i in range( 0, len( J ), 5 ):
-			if into( J[ i ], J[ i + 1 ] ) > 1 and b[ 'slab' ].contains( Point( J[ i ], J[ i + 1 ] ) ): J[ i + 4 ] = 1; changed.add( k )
+	# ---- 5. joint caps (jc: x, z, r, y, SURFACE) stay as they are: the fifth number is the surface, not the level
+	# (setting it to 1 laid a disc of setts across the lanes at the old deck ends, Martin 10 Dec 2026) ----
 
 	# ---- 6. neighbours' ghosts of these ways ----
 	for k, d in CH_DATA.items():

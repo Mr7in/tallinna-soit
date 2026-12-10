@@ -771,6 +771,10 @@ export class Roads {
 			if ( d && d.jp && DROP_PIERS.length ) d.jp = d.jp.filter( h => ! ( h[ 0 ] > 5 && DROP_PIERS.some( f => f( h[ 1 ], h[ 2 ] ) ) ) );
 			if ( d && d.pr && DROP_PIERS.length ) { const q = []; for ( let k = 0; k < d.pr.length; k += 7 ) if ( ! DROP_PIERS.some( f => f( d.pr[ k ], d.pr[ k + 1 ] ) ) ) for ( let e = 0; e < 7; e ++ ) q.push( d.pr[ k + e ] ); d.pr = q; }
 			if ( d && d.d && DROP_DECKS.length ) d.d = d.d.filter( p => ! DROP_DECKS.some( f => f( p[ 4 ] ) ) ); // decks built by hand elsewhere (Admirali sild)
+			// a footway / cycleway bridge OSM maps beside a road deck is the deck's own footway (drawn on its slab, `walkNear`):
+			// as a footbridge of its own it took its heights off the lidar beside the deck (trees, the ground) and waved 8 m up and
+			// down along the Pärnu mnt viaduct (Martin, 10 Dec 2026)
+			if ( d && d.d ) d.d = d.d.filter( p => { const f = p[ 4 ]; let n = 0, m = 0; for ( let k = 0; k + 2 < f.length; k += 3 ) { m ++; if ( walkNear( f[ k ], f[ k + 1 ], 2.5 ) ) n ++; } return n < m * 0.6; } );
 			if ( d && d.pr ) { const q = []; for ( let k = 0; k < d.pr.length; k += 7 ) if ( ! onReplacedRamp( d.pr[ k ], d.pr[ k + 1 ] ) ) for ( let e = 0; e < 7; e ++ ) q.push( d.pr[ k + e ] ); d.pr = q; } // the shopping centres' ramps are built by src/malls.js
 			c.data = d; c.paint = paint; c.park = park; tryBuild();
 			const useClass = arr => {
