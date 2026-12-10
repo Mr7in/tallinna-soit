@@ -58,6 +58,8 @@ export function prepWalls( c, wl, ox, oz ) {
 	// (the raster comes with one cell of the neighbouring chunks all round: CE, 252 x 252; C is its middle)
 	const C = new Float32Array( N * N ), CE = new Float32Array( NE * NE );
 	for ( const r of wl.c || [] ) { let v = 0; const b = ( r[ 0 ] + 1 ) * NE + r[ 1 ] + 1; for ( let k = 2; k < r.length; k ++ ) { v += r[ k ]; CE[ b + k - 2 ] = v / 100; } }
+	// (a further correction laid over it, same rows: a bridge made longer, its embankment taken out, scripts/bridges/extend-decks.py)
+	for ( const r of wl.cx || [] ) { let v = 0; const b = ( r[ 0 ] + 1 ) * NE + r[ 1 ] + 1; for ( let k = 2; k < r.length; k ++ ) { v += r[ k ]; CE[ b + k - 2 ] += v / 100; } }
 	for ( let j = 0; j < N; j ++ ) for ( let i = 0; i < N; i ++ ) C[ j * N + i ] = CE[ ( j + 1 ) * NE + i + 1 ];
 	const S = Float32Array.from( wl.s || [] ), n = S.length / 5;
 	const cl = new Uint16Array( N * N ), lists = [], hash = new Map();

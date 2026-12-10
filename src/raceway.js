@@ -180,7 +180,7 @@ export class Raceway {
 	soft( x, z, y, h, r, it ) { const k = Math.floor( x / 16 ) + ',' + Math.floor( z / 16 ); let c = this.cells.get( k ); if ( ! c ) this.cells.set( k, c = [] ); c.push( { type: - 1, solid: false, x, z, y, h, r, fallen: false, item: it, fell( dx, dz ) { fall( it, dx, dz ); } } ); }
 
 	// over water a thing stands on the bridge (Kloostrimetsa's tape posts stood in the Pirita river under the bridge)
-	ground( x, z ) { const W = this.world, h = W.height( x, z ); this.noKerb = true; const y = W.ground( x, z, W.heightRaw( x, z ) < - 0.35 ? h + 20 : h + 3 ); this.noKerb = false; return y; } // without the kerbs: what everything here is laid on
+	ground( x, z ) { const W = this.world, h = W.height( x, z ), dk = W.roads && W.roads.deckOnly ? W.roads.deckOnly( x, z ) : NaN; this.noKerb = true; const y = W.ground( x, z, W.heightRaw( x, z ) < - 0.35 ? h + 20 : dk > h + 1 ? dk + 0.5 : h + 3 ); this.noKerb = false; return y; } // without the kerbs: what everything here is laid on (on a deck where the deck is the only street there)
 
 	update( dt, x, z ) {
 

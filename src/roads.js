@@ -8,6 +8,10 @@ import CUT from './cuttings-data.json';
 import DECKWALKS from './deckwalks-data.json'; // footway bridges OSM maps beside road decks (scripts/bridges/deck-walks.py) // rock cuttings read off the lidar (scripts/cuttings/laagna.py): Laagna tee's limestone walls
 import { paintFor, parkFor } from './paint.js';
 import { wallsFor, wallBare, prepWalls, sampleW, edgeFix, crossW, liftData, buildWalls } from './walls.js'; // vertical walls the smoothed terrain cannot show (scripts/walls)
+// bridge decks made longer than the map built them (scripts/bridges/extend-decks.py -> public/deckext.json)
+let DECKEXT = null;
+const inPoly = ( P, x, z ) => { let r = false; for ( let a = 0, b = P.length - 2; a < P.length; b = a, a += 2 ) if ( ( P[ a + 1 ] > z ) !== ( P[ b + 1 ] > z ) && x < ( P[ b ] - P[ a ] ) * ( z - P[ a + 1 ] ) / ( P[ b + 1 ] - P[ a + 1 ] ) + P[ a ] ) r = ! r; return r; };
+const deckExt = () => DECKEXT || ( DECKEXT = /nodeckext/.test( location.search ) ? Promise.resolve( null ) : fetch( './deckext.json' ).then( r => r.ok ? r.json() : null ).catch( () => null ) ); // ?nodeckext: the map as built (to compare)
 import { models, LENS, LENS_Z } from './props.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ORIGIN_E, ORIGIN_N, CELL, cellGrid } from './world.js';
@@ -715,7 +719,23 @@ export class Roads {
 		};
 
 		this.names.load( c );
-		Promise.all( [ chunkJson( 'o', kx, ky ).catch( () => null ), paintFor( c.e0, c.n0 ), parkFor( c.e0, c.n0 ), wallsFor( c.e0, c.n0 ) ] ).then( ( [ d, paint, park, wl ] ) => {
+		Promise.all( [ chunkJson( 'o', kx, ky ).catch( () => null ), paintFor( c.e0, c.n0 ), parkFor( c.e0, c.n0 ), wallsFor( c.e0, c.n0 ), deckExt() ] ).then( ( [ d, paint, park, wl, dx ] ) => {
+
+			// bridges the map built too short, made as long as the lidar says (scripts/bridges/extend-decks.py): the chunk's
+			// changed parts laid over it, when the chunk is the one the patch was made for
+			if ( dx && dx.slabs && ! this.extSlabs ) this.extSlabs = dx.slabs;
+			const X = dx && dx.chunks && dx.chunks[ key ];
+			if ( X && d && d.w ) {
+
+				const p0 = d.w.find( p => p[ 12 ] != null ), K = X.chk || [];
+				if ( d.w.length === K[ 0 ] && ( K.length < 2 || ( p0 && p0[ 12 ] === K[ 1 ] && Math.abs( p0[ 7 ][ 0 ] - K[ 2 ] ) < 0.01 && Math.abs( p0[ 7 ][ 1 ] - K[ 3 ] ) < 0.01 ) ) ) {
+
+					for ( const k in X ) if ( k !== 'chk' && k !== 'cx' ) d[ k ] = structuredClone( X[ k ] );
+					if ( X.cx ) wl = Object.assign( {}, wl || {}, { cx: X.cx } );
+
+				}
+
+			}
 
 			c.wl = wl;
 			if ( ! d ) { if ( ! wl ) return; d = {}; } // a quarry or a cliff far from every street: the chunk holds its walls only
@@ -931,7 +951,7 @@ export class Roads {
 		const cell = ( x, z ) => [ x - ox, oz - z ]; // metres east / north inside the chunk
 		// Vertical walls (src/walls.js): TC is how far the smoothed terrain is off beside them, cell by cell. Everything below
 		// that asks for the terrain under the chunk gets terrain + TC, and the streets' own heights move with it first.
-		const TW = c.wl && ( ( c.wl.s && c.wl.s.length ) || ( c.wl.c && c.wl.c.length ) || ( c.wl.m && c.wl.m.length ) ) ? prepWalls( c, c.wl, ox, oz ) : null, TC = TW ? TW.C : null;
+		const TW = c.wl && ( ( c.wl.s && c.wl.s.length ) || ( c.wl.c && c.wl.c.length ) || ( c.wl.m && c.wl.m.length ) || ( c.wl.cx && c.wl.cx.length ) ) ? prepWalls( c, c.wl, ox, oz ) : null, TC = TW ? TW.C : null;
 		if ( TW ) liftData( d, TW, ( x, z ) => W.smoothAt( x, z ) );
 		const wallCut = TW && TW.n ? ( ax, az, bx, bz ) => crossW( TW, ax, az, bx, bz ) : null;
 		const LV = [ null, null, null ], LD = [ null, null, null ], LA = [ null, null, null ];
@@ -2798,6 +2818,20 @@ export class Roads {
 		let A = c.vadj || c.adj;
 		if ( cut && c.corr ) { const i = Math.max( 0, Math.min( 249, Math.floor( this._fx ) ) ), j = Math.max( 0, Math.min( 249, Math.floor( this._fy ) ) ); if ( c.corr[ j * 250 + i ] === 2 ) A = c.adj; }
 		return A ? c.tw ? sampleW( c.tw, A, this._fx, this._fy ) + edgeFix( c.tw, this._fx, this._fy ) : this.sample( A, this._fx, this._fy ) : 0;
+
+	}
+
+	// the deck's height where a deck is the only street (on the slab, no street on the ground there), else NaN: things set
+	// out along a road (guard rails, posts) stand on the deck, not on the ground under it (a bridge made longer than the
+	// map's, scripts/bridges/extend-decks.py)
+	deckOnly( x, z ) {
+
+		if ( ! this.extSlabs || ! this.extSlabs.some( P => inPoly( P, x, z ) ) ) return NaN;
+		const c = this.at( x, z );
+		if ( ! c || ! c.deck ) return NaN;
+		const i = Math.max( 0, Math.min( 249, Math.floor( this._fx ) ) ), j = Math.max( 0, Math.min( 249, Math.floor( this._fy ) ) ), k = j * 250 + i;
+		const v = c.deck[ k ], r = c.roadY ? c.roadY[ k ] : NaN;
+		return v === v && r !== r ? v : NaN;
 
 	}
 

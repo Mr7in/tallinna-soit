@@ -195,10 +195,20 @@
   footway on a kerb only under 3.4 m wide, so the viaduct's footways and cycle path drew as asphalt shoulder. src/deckwalks-data.json
   (`python3 scripts/bridges/deck-walks.py <osm.pkl>`: 40 OSM footway / cycleway bridges lying beside road decks) makes such a band a
   footway whatever its width (roads.js `walkNear`). Tram tracks on a bridge (deck pieces with w[ 10 ]) are laid on the concrete
-  `verge` material, not road asphalt. Found and NOT fixed yet: lidar says the viaduct is ~460 m (z 1710..2150: road surface 2..9 m
-  over the bare ground), the map's deck only 315 m (1788..2094); the rest is a solid embankment in the game where the real one is
-  open (bus yard, Tehnika / Koidu under it). The 5 m terrain model has that embankment baked in, so the fix needs the deck
-  extents from DSM minus DTM in prepare-extra (a map rebuild) or a terrain correction like the walls' `c` raster.
+  `verge` material, not road asphalt.
+- Bridges made longer without a map rebuild (10 Dec 2026, Pärnu mnt viaduct: lidar says ~460 m, the map's deck was 315 m,
+  the rest stood on an embankment): `python3 scripts/bridges/extend-decks.py <smooth.json> <dtm.tif>` writes public/deckext.json,
+  a patch roads.js lays over the chunks it was made for (`deckExt`; `chk` = piece count + first way id and point, so a new map
+  version skips it). The road pieces past the deck ends become deck (sub-pieces of two segments, slab edges halfway to the
+  neighbour, the outer room as on the old deck) up to the abutment vertex where road - lidar ground is ~2.5 m (`BRIDGES`), the
+  tram tracks get one deck piece each, rails there ride on it, pier rows every ~20 m clear of streets below, the base map's
+  surfaces / raised pavements / fences under the new slab are cut away, the embankment's retaining walls end at the abutment
+  with one end wall across it, joint caps and ghosts become deck. The embankment there was the streets' own ground shaping, not
+  the terrain: taking the road off the ground raster takes it away; `cx` (rows like the walls' `c`, added in prepWalls) only
+  evens the rest to the 1 m lidar terrain. smooth.json = world.smoothAt on 1 m cells round each end (scripts/walls/probe.py).
+  Guard rails and other raceway things on the new slab stand on the deck (`roads.deckOnly`, only inside the patch's `slabs`).
+  `?nodeckext` in the URL shows the map as built. Checked: drive-check.py at both ends (no steps, holes or new blocks), pictures.
+  Redo after a map rebuild (or put the deck extents from DSM minus DTM into prepare-extra and drop the patch).
 
 ## Map: built by hand, not on deploy (Dec 2026)
 - The play area is the polygon in scripts/area.json ([ E, N ] in L-EST97 metres, 523 km2: Tallinn, Viimsi, Maardu, Loo, Jüri, Peetri,
