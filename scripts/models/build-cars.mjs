@@ -53,12 +53,15 @@ const CARS = [
 	// (once facing in), which z-fought into black-and-white noise: dedupTris keeps the outward copy.
 	// Dropped: the spare wheel in the boot (meshes 81..87), the 64k-triangle brake discs and calipers ('metal' inside the
 	// wheel range) and the three over-detailed tail-lamp lens meshes (148..150, the red and amber lamps stay).
-	{ id: 'celica', src: 'raw/celica.glb', wheelbase: 2.525, axle: [ 1.06, - 1.465 ], tris: 70000, err: 0.03, dedupTris: true, paint: [],
+	// skinWheels: the OZ rims were thinned with the cabin and their spokes came out crumpled and faceted (Martin, 10 Dec 2026)
+	{ id: 'celica', src: 'raw/celica.glb', wheelbase: 2.525, axle: [ 1.06, - 1.465 ], tris: 70000, err: 0.03, dedupTris: true, paint: [], skinWheels: /material_16|dgray/,
 		// the lamp covers came as colourless glass, grey over grey housings: red at the back, amber for the indicators
 		matFix: { material: m => m.setBaseColorFactor( [ 0.55, 0.03, 0.04, 0.8 ] ), orange: m => m.setBaseColorFactor( [ 0.85, 0.3, 0.02, 0.8 ] ) },
 		pbr: { paint: /^paint$/, tyre: /material_17/, metal: /chrome|metal|material_16/ },
-		drop: n => { const k = +( / Object_(\d+)$/.exec( n ) || [] )[ 1 ]; return k >= 81 && k <= 87 || k >= 148 || [ 97, 98, 99, 100, 112, 113, 116, 117, 127, 128, 129, 130, 142, 143, 146, 147 ].includes( k ); },
-		wheel: ( n, m ) => { const k = +( / Object_(\d+)$/.exec( n ) || [] )[ 1 ]; return k >= 88 && k <= 147 && m !== 'metal'; } },
+		// the brake discs ('metal' in the wheel range, 24k triangles each) stay now: without them one looked through the spokes
+		// into a black hole (10 Dec 2026); the 64k-triangle calipers still go
+		drop: n => { const k = +( / Object_(\d+)$/.exec( n ) || [] )[ 1 ]; return k >= 81 && k <= 87 || k >= 148 || [ 99, 116, 129, 146 ].includes( k ); },
+		wheel: ( n, m ) => { const k = +( / Object_(\d+)$/.exec( n ) || [] )[ 1 ]; return k >= 88 && k <= 147; } },
 	// "Nissan R34 Brians Fast Furious | www.vecarz.com" (ddiaz-design's R34 in Brian's silver and blue)
 	{ id: 'r34', src: 'raw/r34.glb', wheelbase: 2.665, axle: [ 1.2, - 1.465 ], tris: 75000, paint: [],
 		wheelMat: /Wheel1A|riminside|^material$/,
@@ -108,7 +111,11 @@ const CARS = [
 	{ id: 'delta', src: 'raw/delta.glb', wheelbase: 2.48, axle: [ 1.0, - 1.48 ], tris: 75000, err: 0.03, renormal: true, rot: [ 1, 0, 0, 0, 0, 0, - 1, 0, 0, 1, 0, 0, 0, 0, 0, 1 ],
 		wheelVol: /^tire$/, paint: [],
 		// the tyres came mid grey
-		matFix: { tire: m => { m.setBaseColorFactor( [ 0.022, 0.022, 0.024, 1 ] ); m.setRoughnessFactor( 0.9 ); } } },
+		// the tyres came mid grey; the cabin (seats, dash, door cards, cage) came 40 % grey and read white in the noon sun, the
+		// tailpipe and nuts ('chrome') as plain light grey: a dark cabin as in the Group A car and real steel (Martin, 10 Dec 2026)
+		matFix: { tire: m => { m.setBaseColorFactor( [ 0.022, 0.022, 0.024, 1 ] ); m.setRoughnessFactor( 0.9 ); },
+			interior: m => { m.setBaseColorFactor( [ 0.03, 0.03, 0.033, 1 ] ); m.setRoughnessFactor( 0.85 ); m.setMetallicFactor( 0 ); },
+			chrome: m => { m.setBaseColorFactor( [ 0.24, 0.24, 0.25, 1 ] ); m.setRoughnessFactor( 0.45 ); m.setMetallicFactor( 1 ); } } },
 	// "Audi Sport Quattro S1 Group B" (1986 E2, livery kept). Centimetres.
 	{ id: 'quattro', src: 'raw/quattro.glb', wheelbase: 2.224, axle: [ 1.11, - 1.114 ], tris: 120000, err: 0.03, renormal: true, wheelVol: /^tire\.089$/, paint: [] },
 	// "peugeot_205_pikes_peak" (1988 T16 Pikes Peak, livery kept)
@@ -553,7 +560,9 @@ function budget( doc, C ) {
 
 	const SKIN_RE = /paint|body|glass|light|lamp|lens|reflector|signal|window|chrome|grill|badge|emblem|mirror|bumper|livery|external|exterior|coloured|plate|rim|wheel/i;
 	const prims = doc.getRoot().listMeshes().flatMap( m => m.listPrimitives() ).filter( p => p.getIndices() && p.getMode() === 4 );
-	const skin = C.skin || SKIN_RE, isSkin = p => { const n = p.getMaterial()?.getName() || ''; return n === 'paint' || n === 'paint_tint' || skin.test( n ) && ! ( C.hard && C.hard.test( n ) ); };
+	// C.skinWheels (material regex): those parts of the four wheels count as skin (rims and spokes crumpled when the rest was thinned)
+	const wheelPrims = new Set( C.skinWheels ? doc.getRoot().listNodes().filter( n => /^wheel_\d$/.test( n.getName() ) && n.getMesh() ).flatMap( n => n.getMesh().listPrimitives() ) : [] );
+	const skin = C.skin || SKIN_RE, isSkin = p => { const n = p.getMaterial()?.getName() || ''; return wheelPrims.has( p ) && C.skinWheels.test( n ) || n === 'paint' || n === 'paint_tint' || skin.test( n ) && ! ( C.hard && C.hard.test( n ) ); };
 	const gone = new Set();
 	const count = l => l.reduce( ( a, p ) => a + ( gone.has( p ) ? 0 : p.getIndices().getCount() / 3 ), 0 );
 	const run = ( p, ratio, error, plain ) => {

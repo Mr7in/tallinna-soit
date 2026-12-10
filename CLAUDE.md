@@ -354,6 +354,11 @@
   plastic colours as on the real estate: amber indicator on top of the pillar, red brake and tail lamp, clear reversing
   lamp, red tail / fog lamp. The cover glass behind z = -2 is its own, almost clear material.
 - Icons public/cars/<id>.webp (355 x 198, transparent) are re-rendered when a model changes its look.
+- Celica wheels and Delta cabin (10 Dec 2026, Martin: Celica rims ugly; Delta's cabin, exhaust etc all white). build-cars.mjs
+  `skinWheels` (material regex): those wheel parts are skin in `budget()`, so the Celica's OZ rims (material_16, dgray) are no
+  longer thinned with the cabin into crumpled spokes; its brake discs stay in the wheels (the 64k calipers still go). Delta:
+  'interior' (40 % grey, read white at noon) is dark charcoal, 'chrome' (tailpipe, nuts) dark steel. The published delta.glb
+  was patched in place with scripts/models/delta-cabin.mjs (a fresh build also needs the livery steps). LODs and icons redone.
 - Raw files: Martin's Downloads (tr-*.glb, ts_*.glb, porsche930.glb, sierra.glb); copy them to scripts/models/raw under the
   names in CARS (`src`). `CARS=id,id node build-cars.mjs` in scripts/models writes out/<id>.glb: copy to public/models.
 
