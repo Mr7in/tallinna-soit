@@ -438,9 +438,12 @@ for tid, S in SITES.items():
 	rh = [ math.atan2( RL[ ( i + 3 ) % n ][ 1 ] - RL[ i - 3 ][ 1 ], RL[ ( i + 3 ) % n ][ 0 ] - RL[ i - 3 ][ 0 ] ) for i in range( n ) ]
 	cv = [ abs( wrap( rh[ ( i + 6 ) % n ] - rh[ i - 6 ] ) ) / ( 12 * step ) for i in range( n ) ]
 	R[ 'rubber' ] = []
+	# City circuits are public streets: no racing line rubber (Martin, 10 Dec 2026: two dark bands wandering across the lanes
+	# looked like broken paint). Set RUBBER=1 to plan it again.
+	if not os.environ.get( 'RUBBER' ): RL = []
 	# every 2 m on a short lap, every 4 m on a long one (the line is eased over 16 m, and raceway-data.json is in the bundle)
 	rs = 2 if LEN < 3000 else 4; r1 = ( lambda v: round( v, 2 ) ) if rs == 2 else ( lambda v: round( v, 1 ) )
-	for i in list( range( 0, n - rs // 2, rs ) ) + [ 0 ]:
+	for i in ( list( range( 0, n - rs // 2, rs ) ) + [ 0 ] ) if RL else []:
 		c = max( cv[ ( i + q ) % n ] for q in range( - 4, 5 ) ); br = max( cv[ ( i + q ) % n ] * ( 1 - q / 70.0 ) for q in range( 1, 70 ) )
 		R[ 'rubber' ] += [ r1( RL[ i ][ 0 ] ), r1( RL[ i ][ 1 ] ), r2( RL[ i ][ 2 ] ), round( min( 1, 0.3 + min( 1, c / 0.03 ) * 0.7 + min( 1, br / 0.03 ) * 0.5 ), 2 ) ]
 	# boards only along the paddock (Martin, 10 Dec 2026: a city circuit needs no rows of ads; the kart track at Tabasalu keeps its
