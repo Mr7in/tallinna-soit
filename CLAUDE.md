@@ -1556,6 +1556,15 @@
     decks. 10 Dec: 16 spans, 2 ends in the air; the ones looked at (Laagna overpass at 4000,-42, Pärnu mnt / Järvevana tee)
     were fine in the game: not a fix list yet. The paint geometry finds were small too (99 zigzag, 13 kink, 39 step places).
   - Tried and dropped: dropping every pavement triangle with two corners in a lane broke real junction islands into pieces.
+  - Grey shards of paving under the asphalt (10 Dec 2026, Martin's pictures at the Kristiine start and Sõpruse pst): pavements,
+    islands and footways lay on the shaped ground, the carriageway on its own heights, a few cm higher where the street is
+    crowned or the ground dips. roads.js `topY`: raised pavements and base map footways / squares / islands within 2 m of a street
+    are laid no lower than its highest raster cell; the raised pavements' slivers are split (to ~3 m) only where they would leave
+    that surface by over 2.5 cm, the kerbs get a point every 3 m on bent edges; the in-lane drop of raised pavements is decided
+    per joined piece by area (`dropT`), not per triangle (that left saw teeth). Street triangles +4 %, draw calls unchanged.
+    Check: `python3 scripts/walls/probe.py "x,z" "$(sed 's/__X/x/;s/__Z/z/' scripts/sweep/paving-overlap.js)"` (points where
+    asphalt lies over 2 cm above paving in a 120 m box; Kristiine start 101 -> 0). Left: where two carriageways meet at different
+    heights (Sõpruse pst 42 / 44 points), a road data step, not the paving.
 
 ## Tyre walls and the kart track's way in (9 Dec 2026)
 - Martin: the point of a tyre wall is that you drive through it and the tyres fly apart. src/tyrescatter.js: every stack (raceway

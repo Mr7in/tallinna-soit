@@ -285,7 +285,7 @@ export class Builder {
 	// both sides is left out
 	// cut( ax, az, bx, bz ): true when that edge crosses a vertical wall (src/walls.js): such a triangle is split down to
 	// about a metre and what still crosses is left out, so the surface ends at the wall on both levels
-	polygon( flat, lift, side = null, yAt = null, cut = null ) {
+	polygon( flat, lift, side = null, yAt = null, cut = null, e2 = 36 ) {
 
 		const pts = [];
 		for ( let k = 0; k < flat.length; k += 2 ) pts.push( new THREE.Vector2( flat[ k ], flat[ k + 1 ] ) );
@@ -311,7 +311,7 @@ export class Builder {
 			const ab = d2( a, b ), bc = d2( b, c ), ca = d2( c, a ), m = Math.max( ab, bc, ca );
 			const X = cut && ( cut( a[ 0 ], a[ 1 ], b[ 0 ], b[ 1 ] ) || cut( b[ 0 ], b[ 1 ], c[ 0 ], c[ 1 ] ) || cut( c[ 0 ], c[ 1 ], a[ 0 ], a[ 1 ] ) );
 			if ( X && ( m < 1.7 || depth > 15 || idx.length > 60000 ) ) return;
-			if ( ! X && ( m < 36 || depth > 9 || idx.length > 60000 ) ) {
+			if ( ! X && ( m < e2 || depth > 11 || idx.length > 60000 ) ) {
 
 				if ( side ) { const sa = side( a[ 0 ], a[ 1 ] ), sb = side( b[ 0 ], b[ 1 ] ), sc = side( c[ 0 ], c[ 1 ] ); if ( Math.min( sa, sb, sc ) < 0 && Math.max( sa, sb, sc ) > 0 ) return; }
 				if ( wet && wet( ( a[ 0 ] + b[ 0 ] + c[ 0 ] ) / 3, ( a[ 1 ] + b[ 1 ] + c[ 1 ] ) / 3 ) ) return;
@@ -1541,11 +1541,32 @@ export class Roads {
 
 		};
 
+		// Footways, islands and raised pavements lie on the shaped ground, the carriageway on its own heights: where the street
+		// stands a few centimetres over the ground beside it, the asphalt came up through the paving as grey shards (Martin,
+		// 10 Dec 2026, Sõpruse pst and the Kristiine start). Within 2 m of a street they are laid no lower than its highest
+		// cell there (a crowned road). Where two carriageways meet at different heights a few shards are left.
+		const RY0 = LV[ 0 ];
+		const topY = RY0 ? ( x, z ) => {
+
+			const h = W.heightSmooth( x, z ), ri = Math.round( x - ox - 0.5 ), rj = Math.round( oz - z - 0.5 );
+			let r = - 1e9;
+			for ( let dj = - 2; dj <= 2; dj ++ ) for ( let di = - 2; di <= 2; di ++ ) {
+
+				const ii = ri + di, jj = rj + dj;
+				if ( ii < 0 || jj < 0 || ii >= N || jj >= N ) continue;
+				const w = RY0[ jj * N + ii ];
+				if ( w === w && w > r ) r = w;
+
+			}
+
+			return r > h && r - h < 0.6 ? r : h;
+
+		} : null;
 		for ( const [ type, flat ] of d.a || [] ) {
 
 			if ( tick() ) { yield; if ( ! c.alive ) return; sliceT = performance.now(); }
 
-			const fy = SH ? cutSide : null, cy = SH ? cutY : null;
+			const fy = SH ? cutSide : null, cy = SH ? cutY : ( type === 4 || type === 0 || type === 3 ) ? null : topY;
 			// a place that lays its own ground (Vabaduse väljak's terrace and the car park's ramp): the base map's pieces there go
 			if ( this.own && ( () => { let x = 0, z = 0; for ( let k = 0; k < flat.length; k += 2 ) { x += flat[ k ]; z += flat[ k + 1 ]; } return this.own( x * 2 / flat.length, z * 2 / flat.length ); } )() ) continue;
 			// a place whose paths and squares are all one asphalt (the Song Festival Grounds): the base map's footways and
@@ -1638,13 +1659,57 @@ export class Roads {
 		for ( const [ SW, P ] of [ [ d.sw, B.paving ], [ d.swa, B.walk ] ] ) {
 
 			if ( ! SW ) continue;
-			const { v: V, i: I, e: EG } = SW, base = P.p.length / 3;
-			for ( let k = 0; k < V.length; k += 2 ) P.v( V[ k ], V[ k + 1 ], RAISE + 0.07, SH ? cutY : null );
-			let baseA = - 1; // the same vertices in the street asphalt, for the triangles of a place laid all in asphalt (asphaltAt)
+			const { v: V, i: I, e: EG } = SW;
+			const swY = SH ? cutY : topY, hY = swY || ( ( x, z ) => W.heightSmooth( x, z ) );
+			// triangles are split (down to about 3 m, where they bend) and laid on swY vertex by vertex: the base map's pavement triangles are long
+			// slivers, and a flat sliver over a crowned street dipped under the asphalt between its corners
+			const emit = ( T, seen, ax, az, bx, bz, qx, qz, flip, depth ) => {
+
+				const ab = ( bx - ax ) ** 2 + ( bz - az ) ** 2, bq = ( qx - bx ) ** 2 + ( qz - bz ) ** 2, qa = ( ax - qx ) ** 2 + ( az - qz ) ** 2, m = Math.max( ab, bq, qa );
+				// only where the flat triangle would leave the surface by more than 2.5 cm, half the raise (most pavements stay as they were)
+				const bend = () => { const ya = hY( ax, az ), yb = hY( bx, bz ), yq = hY( qx, qz ); return Math.abs( hY( ( ax + bx ) / 2, ( az + bz ) / 2 ) - ( ya + yb ) / 2 ) > 0.025 || Math.abs( hY( ( bx + qx ) / 2, ( bz + qz ) / 2 ) - ( yb + yq ) / 2 ) > 0.025 || Math.abs( hY( ( qx + ax ) / 2, ( qz + az ) / 2 ) - ( yq + ya ) / 2 ) > 0.025 || Math.abs( hY( ( ax + bx + qx ) / 3, ( az + bz + qz ) / 3 ) - ( ya + yb + yq ) / 3 ) > 0.025; };
+				if ( m > 9 && depth < 8 && bend() ) {
+
+					if ( m === ab ) { const mx = ( ax + bx ) / 2, mz = ( az + bz ) / 2; emit( T, seen, ax, az, mx, mz, qx, qz, flip, depth + 1 ); emit( T, seen, mx, mz, bx, bz, qx, qz, flip, depth + 1 ); }
+					else if ( m === bq ) { const mx = ( bx + qx ) / 2, mz = ( bz + qz ) / 2; emit( T, seen, ax, az, bx, bz, mx, mz, flip, depth + 1 ); emit( T, seen, ax, az, mx, mz, qx, qz, flip, depth + 1 ); }
+					else { const mx = ( qx + ax ) / 2, mz = ( qz + az ) / 2; emit( T, seen, ax, az, bx, bz, mx, mz, flip, depth + 1 ); emit( T, seen, mx, mz, bx, bz, qx, qz, flip, depth + 1 ); }
+					return;
+
+				}
+				const id = ( x, z ) => { const k = ( Math.round( x * 100 ) + 2097152 ) * 4194304 + Math.round( z * 100 ) + 2097152; let i = seen.get( k ); if ( i === undefined ) { i = T.v( x, z, RAISE + 0.07, swY ); seen.set( k, i ); } return i; };
+				const a = id( ax, az ), b = id( bx, bz ), q = id( qx, qz );
+				if ( flip ) T.i.push( a, b, q ); else T.i.push( a, q, b );
+
+			};
+			const seenP = new Map(), seenA = new Map();
+			// in a painted lane or not is decided for a whole piece of pavement (triangles joined by their corners), by area:
+			// triangle by triangle it left saw-toothed shards of islands and medians standing in the road (Martin, 10 Dec 2026)
+			let dropT = null, ringDrop = null;
+			if ( lanesSeg.length ) {
+
+				const up = new Int32Array( V.length / 2 ).map( ( _, k ) => k ), find = k => { while ( up[ k ] !== k ) k = up[ k ] = up[ up[ k ] ]; return k; };
+				for ( let k = 0; k < I.length; k += 3 ) { const a = find( I[ k ] ); up[ find( I[ k + 1 ] ) ] = a; up[ find( I[ k + 2 ] ) ] = a; }
+				const tot = new Map(), inl = new Map();
+				for ( let k = 0; k < I.length; k += 3 ) {
+
+					const a = I[ k ], b = I[ k + 1 ], q = I[ k + 2 ], r = find( a );
+					const ar = Math.abs( ( V[ b * 2 ] - V[ a * 2 ] ) * ( V[ q * 2 + 1 ] - V[ a * 2 + 1 ] ) - ( V[ b * 2 + 1 ] - V[ a * 2 + 1 ] ) * ( V[ q * 2 ] - V[ a * 2 ] ) );
+					tot.set( r, ( tot.get( r ) || 0 ) + ar );
+					if ( inLane( ( V[ a * 2 ] + V[ b * 2 ] + V[ q * 2 ] ) / 3, ( V[ a * 2 + 1 ] + V[ b * 2 + 1 ] + V[ q * 2 + 1 ] ) / 3 ) ) inl.set( r, ( inl.get( r ) || 0 ) + ar );
+
+				}
+				const gone = new Set();
+				for ( const [ r, t ] of tot ) if ( ( inl.get( r ) || 0 ) > t * 0.5 ) gone.add( r );
+				dropT = k => gone.has( find( I[ k ] ) );
+				const at = new Map();
+				for ( let k = 0; k < V.length; k += 2 ) at.set( Math.round( V[ k ] * 100 ) + ',' + Math.round( V[ k + 1 ] * 100 ), k / 2 );
+				ringDrop = ( e ) => { for ( let k = 0; k < e.length; k += 2 ) { const v = at.get( Math.round( e[ k ] * 100 ) + ',' + Math.round( e[ k + 1 ] * 100 ) ); if ( v !== undefined ) return gone.has( find( v ) ); } return null; };
+
+			}
 			for ( let k = 0; k < I.length; k += 3 ) {
 
 				const a = I[ k ], b = I[ k + 1 ], q = I[ k + 2 ];
-				if ( lanesSeg.length && inLane( ( V[ a * 2 ] + V[ b * 2 ] + V[ q * 2 ] ) / 3, ( V[ a * 2 + 1 ] + V[ b * 2 + 1 ] + V[ q * 2 + 1 ] ) / 3 ) ) continue;
+				if ( dropT && dropT( k ) ) continue;
 				if ( this.bare && this.bare( ( V[ a * 2 ] + V[ b * 2 ] + V[ q * 2 ] ) / 3, ( V[ a * 2 + 1 ] + V[ b * 2 + 1 ] + V[ q * 2 + 1 ] ) / 3 ) ) continue; // a place that lays its own ground (the kart track)
 				if ( this.own && this.own( ( V[ a * 2 ] + V[ b * 2 ] + V[ q * 2 ] ) / 3, ( V[ a * 2 + 1 ] + V[ b * 2 + 1 ] + V[ q * 2 + 1 ] ) / 3 ) ) continue;
 				if ( flatQ && flatQ( ( V[ a * 2 ] + V[ b * 2 ] + V[ q * 2 ] ) / 3, ( V[ a * 2 + 1 ] + V[ b * 2 + 1 ] + V[ q * 2 + 1 ] ) / 3 ) ) continue; // a port's flat quays have no raised pavements
@@ -1653,11 +1718,9 @@ export class Roads {
 				const cr = ( V[ b * 2 ] - V[ a * 2 ] ) * ( V[ q * 2 + 1 ] - V[ a * 2 + 1 ] ) - ( V[ b * 2 + 1 ] - V[ a * 2 + 1 ] ) * ( V[ q * 2 ] - V[ a * 2 ] );
 				if ( this.asphaltAt && this.asphaltAt( ( V[ a * 2 ] + V[ b * 2 ] + V[ q * 2 ] ) / 3, ( V[ a * 2 + 1 ] + V[ b * 2 + 1 ] + V[ q * 2 + 1 ] ) / 3 ) ) {
 
-					const A = B.asphalt;
-					if ( baseA < 0 ) { baseA = A.p.length / 3; for ( let k = 0; k < V.length; k += 2 ) A.v( V[ k ], V[ k + 1 ], RAISE + 0.07, SH ? cutY : null ); }
-					if ( cr < 0 ) A.i.push( baseA + a, baseA + b, baseA + q ); else A.i.push( baseA + a, baseA + q, baseA + b );
+					emit( B.asphalt, seenA, V[ a * 2 ], V[ a * 2 + 1 ], V[ b * 2 ], V[ b * 2 + 1 ], V[ q * 2 ], V[ q * 2 + 1 ], cr < 0, 0 );
 
-				} else if ( cr < 0 ) P.i.push( base + a, base + b, base + q ); else P.i.push( base + a, base + q, base + b );
+				} else emit( P, seenP, V[ a * 2 ], V[ a * 2 + 1 ], V[ b * 2 ], V[ b * 2 + 1 ], V[ q * 2 ], V[ q * 2 + 1 ], cr < 0, 0 );
 				// raster: paving, raised (cells a street already holds stay street)
 				const tri = [ V[ a * 2 ], V[ a * 2 + 1 ], V[ b * 2 ], V[ b * 2 + 1 ], V[ q * 2 ], V[ q * 2 + 1 ] ];
 				fillPoly( tri, 2, raisedMask );
@@ -1669,9 +1732,26 @@ export class Roads {
 				const pts = [];
 				let mx = 0, mz = 0;
 				for ( let k = 0; k < e.length; k += 2 ) { pts.push( [ e[ k ], e[ k + 1 ] ] ); mx += e[ k ]; mz += e[ k + 1 ]; }
-				if ( lanesSeg.length && pts.length && inLane( mx / pts.length, mz / pts.length ) ) continue;
+				const rd = ringDrop ? ringDrop( e ) : false;
+				if ( rd || ( rd === null && lanesSeg.length && pts.length && inLane( mx / pts.length, mz / pts.length ) ) ) continue;
 				if ( flatQ && pts.length && flatQ( mx / pts.length, mz / pts.length ) ) continue;
 				pts.push( pts[ 0 ] );
+				// the kerb follows the pavement's top: a point every 3 m where an edge is not straight, each with its own height
+				if ( swY ) {
+
+					const dn = [];
+					for ( let k = 0; k + 1 < pts.length; k ++ ) {
+
+						const [ ax, az ] = pts[ k ], [ bx, bz ] = pts[ k + 1 ], ya = swY( ax, az ), yb = swY( bx, bz );
+						let n = Math.max( 1, Math.ceil( Math.hypot( bx - ax, bz - az ) / 3 ) );
+						if ( n > 1 && Math.abs( swY( ( ax + bx ) / 2, ( az + bz ) / 2 ) - ( ya + yb ) / 2 ) < 0.025 ) n = 1; // straight enough as it is
+						for ( let s = 0; s < n; s ++ ) { const x = ax + ( bx - ax ) * s / n, z = az + ( bz - az ) * s / n; dn.push( [ x, z, s ? swY( x, z ) : ya ] ); }
+
+					}
+					dn.push( [ pts[ pts.length - 1 ][ 0 ], pts[ pts.length - 1 ][ 1 ], swY( pts[ pts.length - 1 ][ 0 ], pts[ pts.length - 1 ][ 1 ] ) ] );
+					pts.length = 0; pts.push( ...dn );
+
+				}
 				if ( SH ) {
 
 					// a pavement's kerb is not drawn across the face of a rock cutting (it showed as a pale line slanting down
