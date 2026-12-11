@@ -8,17 +8,7 @@ G = pickle.load( open( sys.argv[ 1 ], 'rb' ) ); N, W = G[ 'nodes' ], G[ 'ways' ]
 
 CIRCUITS = [
 	# (Toompea ring was taken out on 5 Dec 2026: Martin found it broken. Do not bring it back without driving it.)
-	# Nõmme metsaring: through the pines on Ehitajate tee, Nõmme centre, Rahumäe tee, Retke tee, back on Sõpruse pst
-	{ 'id': 'nomme', 'name': 'Nõmme metsaring', 'prefer': [ 'Ehitajate tee', 'Jaama', 'Turu plats', 'Raudtee', 'Rahumäe tee', 'Retke tee', 'Tervise', 'Sõpruse pst', 'Akadeemia tee' ], 'k': 5,
-	  'via': [ ( 59.3940, 24.6740, 'Ehitajate tee' ), ( 59.3885, 24.6960, 'Raudtee' ), ( 59.3920, 24.7090, 'Rahumäe tee' ), ( 59.3965, 24.6990, 'Tervise' ), ( 59.3985, 24.6820, 'Sõpruse pst' ) ] },
-	# Rannamõisa pankrannik: Tabasalu on the klint, Klooga mnt west to Rannamõisa, back on Harku tee and Ranna tee
-	{ 'id': 'rannamoisa', 'name': 'Rannamõisa pankrannik', 'prefer': [ 'Klooga mnt', 'Harku tee', 'Ranna tee' ], 'k': 5,
-	  'via': [ ( 59.4302, 24.5480, 'Klooga mnt' ), ( 59.4345, 24.5150, 'Klooga mnt' ), ( 59.4300, 24.5150, 'Harku tee' ), ( 59.4230, 24.5240, 'Harku tee' ), ( 59.4270, 24.5410, 'Ranna tee' ) ] },
-	# Õismäe ring (Martin, 6 Dec 2026): round the big oval of Õismäe tee, nothing else; the start is on the north-east arc, away from both
-	# junctions. At its north end the westbound
-	# carriageway is mapped without a name: `unnamed` counts nameless ways of those classes as preferred
-	{ 'id': 'oismae', 'name': 'Õismäe ring', 'prefer': [ 'Õismäe tee' ], 'k': 20, 'unnamed': ( 'secondary', 'secondary_link' ),
-	  'via': [ ( 59.4180, 24.6508, 'Õismäe tee' ), ( 59.4135, 24.6522, 'Õismäe tee' ), ( 59.4115, 24.6470, 'Õismäe tee' ), ( 59.4125, 24.6405, 'Õismäe tee' ), ( 59.4160, 24.6378, 'Õismäe tee' ), ( 59.4194, 24.6440 ) ] },
+	# (Nõmme metsaring, Rannamõisa pankrannik and Õismäe ring were taken out of the game on 11 Dec 2026, Martin.)
 ]
 
 def dist( a, b ):

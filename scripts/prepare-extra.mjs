@@ -2270,13 +2270,7 @@ try {
 		// coordinates on those streets (via). back: out and back along the same streets. Reverse is routed on its own,
 		// so it uses the other carriageway and its own legal turns instead of driving the forward lap backwards.
 		const TRACKS = [
-			// back to Kaarli pst along Estonia pst: from Pärnu mnt at Vabaduse väljak it is straight on only
-			{ id: 'vanalinn2', name: 'Vanalinna ring', streets: [ 'Kaarli pst', 'Toompuiestee', 'Rannamäe tee', 'Põhja pst', 'Mere pst', 'Estonia pst' ] },
-			{ id: 'pirita2', name: 'Pirita rannatee', streets: [ 'Narva mnt', 'Pirita tee', 'Merivälja tee', 'Pirita tee' ], back: true },
-			// Sõpruse pst out to Mustamäe, Tammsaare tee, back along Mustamäe tee past the Hipodroom, round the bend onto
-			// Endla and right onto Koskla to Sõpruse pst (in real traffic the right turn back is not at the Kristiine junction)
-			{ id: 'mustamae2', name: 'Mustamäe ring', streets: [ 'Sõpruse pst', 'A. H. Tammsaare tee', 'Mustamäe tee', 'Endla', 'Koskla' ] },
-			{ id: 'lasnamae2', name: 'Lasnamäe kanal', streets: [ 'Juhan Smuuli tee', 'Laagna tee', 'Mustakivi tee', 'Peterburi tee' ] },
+			// (Vanalinna ring, Pirita rannatee, Mustamäe ring and Lasnamäe kanal were taken out of the game on 11 Dec 2026, Martin)
 			// the historic Pirita-Kose-Kloostrimetsa motorcycle circuit (1933-2006), on the roads of its route relation in
 			// OpenStreetMap: start and finish by Kose mets. swap: the lap routed below as reverse is the real direction,
 			// so it is the forward lap in the game (Martin's call, Nov 2026). Routed as written: west to Pirita tee,

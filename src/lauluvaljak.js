@@ -304,7 +304,7 @@ export class Lauluvaljak {
 		this.buildShell(); await idle();
 		this.buildStand(); await idle();
 		this.buildTower(); this.buildStair(); this.buildGallery(); await idle();
-		this.buildStart(); this.buildTyres(); this.buildFlags(); await idle();
+		// no circuit here since 11 Dec 2026 (Martin): no start gantry, painted grid, tyre stacks or flags (buildStart / buildTyres / buildFlags)
 		// the collision of the stage and the towers
 		const g = this.solidGeo.build( false );
 		this.bvh = new MeshBVH( g ); g.boundsTree = this.bvh;

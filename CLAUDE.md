@@ -416,6 +416,13 @@
 - Car data tuned earlier: rs2 mass 1510, delta 1360 (road car weight), m5e39 power 2.0, supra 1.75.
 
 ## Circuits: the rules (Martin, 5 Dec 2026)
+- Circuits taken out (Martin, 11 Dec 2026): Vanalinna ring, Pirita rannatee, Mustamäe ring, Lasnamäe kanal, Nõmme metsaring,
+  Rannamõisa pankrannik, Õismäe ring and Lauluväljaku ring are gone as circuits and modes, and so is everything that dressed
+  them (kerbs, tyre walls, flags, boards, gantries, rubber line; their raceway-data.json sites and dress.py SITES). The streets
+  there are plain city again. The map's own four still sit in public/city/game.json: src/poi.js `DROP_TRACKS` filters them out
+  (and the others, by id and name) until the next map build, where prepare-extra no longer makes them. The Lauluväljak
+  grounds stay (stage, tower, paths) without the lap's gantry, grid, tyres and flags. Left: Linnaring 2006 / 2007, Tondiringid,
+  Kloostrimetsa ring, the Tabasalu kart track and the gymkhana courses. Do not bring any of the eight back without asking him.
 - A circuit drives as traffic does: with the one-way streets, on its own carriageway of a dual road, only turns a car may make.
   Never route a lap, forward or reverse, against a one-way carriageway; the reverse lap is routed on its own, it is not the
   forward lap backwards.
@@ -674,8 +681,7 @@
   boards >= 3 m off the asphalt). It is a guide: a circuit where a real race ran keeps its start (`HIST`: Kloostrimetsa is the
   historic ring, the Linnaring layouts are Martin's drawings). Advertising boards stand only along a paddock (3.2 m out, the
   paddock's side; none without tents, none on a forest stage); the kart track at Tabasalu keeps its own boards.
-- Every circuit is dressed (10 Dec 2026): the map's own (Vanalinna ring, Pirita rannatee, Mustamäe ring, Lasnamäe kanal,
-  Kloostrimetsa) and the overlay ones; Nõmme metsaring and Rannamõisa pankrannik are forest stages. dress.py also: keeps
+- Every circuit is dressed (10 Dec 2026; since 11 Dec only Kloostrimetsa, the Linnaring layouts and Tondiringid are left). dress.py also: keeps
   everything out of houses (scripts/tracks/buildings.py: 1 m footprints read off the map's own building meshes, pk_c),
   adds marshal posts where two stand over 480 m apart, gives FIA corners (45 deg, R < 300 m) the 14-degree pass misses
   braking boards and an apex kerb, lays the rubber every 4 m on laps over 3 km (raceway-data.json is in the bundle),

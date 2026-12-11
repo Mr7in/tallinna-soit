@@ -40,16 +40,8 @@ SITES = {
 	# the tape goes down with its post), galvanised crash barrier on the outside of the corners, red and white curve chevrons
 	# where the road turns, and foam pads round the trees standing close to the road (raceway.js, from the map's trees).
 	'kloostrimetsa3': dict( name = 'KLOOSTRIMETSA RING', side = 1, tents = ( 0, 0, 0 ), lorries = [], stands = [], pad = None, flagrow = ( - 30, 10, 2.6 ), style = 'forest', gantry = 'if-free' ),
-	# Õismäe ring: no paddock (the oval runs between blocks of flats), only what every circuit gets; flags beside the start
-	# Martin, 10 Dec 2026: every circuit dressed. No paddock on these (so no ad boards), the start gantry only where its legs are free.
-	'vanalinn2': dict( name = 'VANALINNA RING', side = 1, tents = ( 0, 0, 0 ), lorries = [], stands = [], pad = None, flagrow = ( - 30, 10, 2.6 ), gantry = 'if-free' ),
-	'pirita2': dict( name = 'PIRITA RANNATEE', side = 1, tents = ( 0, 0, 0 ), lorries = [], stands = [], pad = None, flagrow = ( - 30, 10, 2.6 ), gantry = 'if-free' ),
-	'mustamae2': dict( name = 'MUSTAMÄE RING', side = 1, tents = ( 0, 0, 0 ), lorries = [], stands = [], pad = None, flagrow = ( - 30, 10, 2.6 ), gantry = 'if-free' ),
-	'lasnamae2': dict( name = 'LASNAMÄE KANAL', side = 1, tents = ( 0, 0, 0 ), lorries = [], stands = [], pad = None, flagrow = ( - 30, 10, 2.6 ), gantry = 'if-free' ),
-	# the pine roads of Nõmme and the klint road to Rannamõisa: forest stages like Kloostrimetsa
-	'nomme': dict( name = 'NÕMME METSARING', side = 1, tents = ( 0, 0, 0 ), lorries = [], stands = [], pad = None, flagrow = ( - 30, 10, 2.6 ), style = 'forest', gantry = 'if-free' ),
-	'rannamoisa': dict( name = 'RANNAMÕISA PANKRANNIK', side = 1, tents = ( 0, 0, 0 ), lorries = [], stands = [], pad = None, flagrow = ( - 30, 10, 2.6 ), style = 'forest', gantry = 'if-free' ),
-	'oismae': dict( name = 'ÕISMÄE RING', side = 1, tents = ( 0, 0, 0 ), lorries = [], stands = [], pad = None, flagrow = ( - 30, 10, 2.6 ) ),
+	# (Vanalinna ring, Pirita rannatee, Mustamäe ring, Lasnamäe kanal, Nõmme metsaring, Rannamõisa pankrannik and Õismäe ring were
+	# taken out of the game on 11 Dec 2026, Martin: their sites and dressing are gone.)
 	# Tondiringid (Martin, 9 Dec 2026, his drawing): Tondi tänav out and back. Start between the Pöialpoisi and Kajaka roundabouts on
 	# the north-east-bound half, two grandstands on the grass right of the line facing the track, tape in front of them; the paddock
 	# stays where the first layout had it (the sand field beside Tondi between the Tondi and Pöialpoisi roundabouts, right of the

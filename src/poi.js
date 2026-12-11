@@ -41,6 +41,12 @@ export function inZone( Z, x, z ) {
 }
 // sprints taken away
 const DROP_SPRINTS = new Set( [ 'Telliskivi - Ülemiste' ] );
+// circuits taken out of the game (Martin, 11 Dec 2026): the map's own Vanalinna ring, Pirita rannatee, Mustamäe ring and
+// Lasnamäe kanal (still listed in public/city/game.json until the next map build) are dropped here; Nõmme metsaring,
+// Rannamõisa pankrannik and Õismäe ring are gone from tracks-data.json, Lauluväljaku ring from main.js. Their dressing
+// (kerbs, tyres, flags, boards, gantries, paddocks) is gone from raceway-data.json, so the streets there are plain city again.
+export const DROP_TRACKS = new Set( [ 'vanalinn2', 'pirita2', 'mustamae2', 'lasnamae2', 'nomme', 'rannamoisa', 'oismae', 'lauluvaljak' ] );
+const DROP_TRACK_NAMES = new Set( [ 'Vanalinna ring', 'Pirita rannatee', 'Mustamäe ring', 'Lasnamäe kanal', 'Nõmme metsaring', 'Rannamõisa pankrannik', 'Õismäe ring', 'Lauluväljaku ring' ] );
 
 export function applyPoi( d ) {
 
@@ -55,6 +61,7 @@ export function applyPoi( d ) {
 	// Linnaring 2006 / 2007, the two layouts of the Lasnamäe street race laid by hand (linnaring.py). All lie on the game's
 	// carriageways; the map's own circuits stay as they are. (Toompea ring was taken out on 5 Dec 2026: broken to drive.)
 	// They stand with the other city circuits in the list, ahead of the kart track and the gymkhana courses, not at the end.
+	d.tracks = d.tracks.filter( T => ! DROP_TRACKS.has( T.id ) && ! DROP_TRACK_NAMES.has( T.name ) );
 	const add = TRACKS.filter( T => ! d.tracks.some( x => x.id === T.id ) ).map( T => ( { ...T, pts: T.pts.slice(), gates: T.gates.slice(), r: { ...T.r, pts: T.r.pts.slice(), gates: T.r.gates.slice() } } ) );
 	const special = T => T.gym || T.id === 'tabasalu';
 	let at = d.tracks.findIndex( special ); if ( at < 0 ) at = d.tracks.length;

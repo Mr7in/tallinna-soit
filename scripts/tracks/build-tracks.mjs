@@ -135,7 +135,7 @@ function lay( ll2, back = 0 ) {
 }
 
 // forward laps whose line stands too close to the first corner (FIA's 250 m, taken as a guide): the start goes back this far
-const BACK = { nomme: 160 };
+const BACK = {};
 const R = JSON.parse( readFileSync( process.argv[ 2 ], 'utf8' ) ), res = [];
 for ( const T of R ) {
 
