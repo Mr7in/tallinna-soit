@@ -714,6 +714,10 @@ export function buildCar( id = 'rally', colorIndex = 0, opt = {} ) {
 				// paint_tint: the paint lives in a texture atlas (made white where the body colour was), so a colour
 				// tints it and the map stays on
 				if ( D.livery ) livery( o.material, o.matrixWorld.clone(), D.livery );
+				// one gloss for every car (visual target, 11 Dec 2026): the models came with clearcoat 0..1 and roughness
+				// 0.08..0.94 (the Fiesta's paint was matte); a clear lacquer with a sharp sky reflection on all of them
+				if ( o.material.isMeshPhysicalMaterial ) { o.material.clearcoat = 1; o.material.clearcoatRoughness = Math.min( o.material.clearcoatRoughness || 0.05, 0.05 ); o.material.roughness = Math.min( o.material.roughness, 0.45 ); }
+				else o.material.roughness = Math.min( o.material.roughness, 0.3 );
 				paints.push( { m: o.material, color: o.material.color.clone(), map: o.material.map, tint: o.material.name === 'paint_tint', liv: o.material.userData.liv } );
 
 			}

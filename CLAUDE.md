@@ -1403,6 +1403,14 @@
   stones and binder pits, hairline cracks, two sealed crack lines; ground class 6 re-matched to it. Lawn and meadow (world.js) warmer
   olive, a blade texture (two detail fetches) and wide dry patches (two more at 0.0007 / 0.0023). Asphalt sRGB near the car went
   0.20 -> 0.30 (target 0.28..0.31), lawn (0.24, 0.35, 0.15) -> (0.32..0.34, 0.38, 0.17..0.19) (target 0.30..0.36, 0.33..0.38, 0.18..0.21).
+- Steps B and C (same day): every car's paint gets a clear lacquer (car.js: MeshPhysical clearcoat 1, clearcoat roughness <= 0.05,
+  roughness <= 0.45; plain standard paint roughness <= 0.3; the models came with 0..1 clearcoat and the Fiesta's was matte).
+  Bus shelter glass: props.js parts with glow -1 are glass; MODELS.mat has `alphaToCoverage` and the glass writes alpha 0.55..0.95
+  (fresnel) with a dark tint and the sky at glancing angles: see-through on the MSAA tiers, opaque glass on Mini / Madal (every
+  other prop part keeps alpha 1; the renderer has no canvas alpha). Haze: fog starts at 240 / 260 m on Kõrge / Täis (was 420 / 450),
+  the light tiers keep theirs (their fog hides the draw distance). Paving: slab to slab tone in the paving tile (lighter, darker,
+  warmer, cooler) and a per-slab hash in ground class 7.
+- Left: tree colour (the far cards and near models must change together or the near dissolve shows a ring), kerb stones.
 - Not done on purpose: wheel-track wear on the asphalt (painted-on wear came out as dark rectangles, 5 Dec; it would need a
   continuous shader term along the lanes).
 - Capture the game's real frame (post pass included) in a headless browser: wrap renderer.render, and in the call whose scene is the

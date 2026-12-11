@@ -114,7 +114,7 @@ export function textures() {
 		const k = s / 8; // 0.3 m slabs
 		for ( let i = 0; i < 8; i ++ ) for ( let j = 0; j < 8; j ++ ) {
 
-			x.fillStyle = `rgba(${ Math.random() < 0.5 ? '0,0,0' : '255,255,255' },${ Math.random() * 0.06 })`;
+			x.fillStyle = Math.random() < 0.5 ? `rgba(${ Math.random() < 0.5 ? '0,0,0' : '255,255,255' },${ Math.random() * 0.13 })` : `rgba(${ Math.random() < 0.5 ? '150,120,90' : '90,100,110' },${ Math.random() * 0.12 })`; // slab to slab: lighter, darker, warmer, cooler (visual target)
 			x.fillRect( i * k, j * k, k, k );
 
 		}

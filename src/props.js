@@ -108,9 +108,9 @@ export function models() {
 			part( Box( 4.3, 0.12, 1.9 ), 0xdcddd9, 0, 2.52, 0.1 ),
 			part( Box( 4.32, 0.05, 1.92 ), FRAME, 0, 2.44, 0.1 ),
 			...[ - 2.0, 2.0 ].flatMap( x => [ part( Box( 0.08, 2.42, 0.08 ), FRAME, x, 1.21, - 0.7 ), part( Box( 0.08, 2.42, 0.08 ), FRAME, x, 1.21, 0.55 ) ] ),
-			part( Box( 3.92, 2.05, 0.03 ), GLASS, 0, 1.2, - 0.7 ),
+			part( Box( 3.92, 2.05, 0.03 ), GLASS, 0, 1.2, - 0.7, 0, 0, 0, - 1 ), // glow -1 = glass (sky reflection, see MODELS.mat)
 			part( Box( 3.92, 0.06, 0.06 ), FRAME, 0, 0.17, - 0.7 ),
-			part( Box( 0.03, 2.05, 1.2 ), GLASS, 2.0, 1.2, - 0.08 ),
+			part( Box( 0.03, 2.05, 1.2 ), GLASS, 2.0, 1.2, - 0.08, 0, 0, 0, - 1 ),
 			part( Box( 0.16, 2.1, 1.28 ), FRAME, - 2.0, 1.15, - 0.08 ), // advert box
 			part( Box( 0.18, 1.8, 1.08 ), 0xf2eedf, - 2.0, 1.2, - 0.08 ),
 			part( Box( 1.9, 0.05, 0.42 ), 0x9a6a3e, 0.2, 0.46, - 0.42 ), // bench
@@ -236,7 +236,7 @@ export function models() {
 		part( Box( 0.06, 0.36, 0.06 ), GALV, 0, 3.68, 0.05 ),
 	] );
 	MODELS.lens = new THREE.CircleGeometry( 0.1, 14 );
-	MODELS.mat = new THREE.MeshLambertMaterial( { vertexColors: true, side: THREE.DoubleSide } ); // double-sided for the open lamp hoods
+	MODELS.mat = new THREE.MeshLambertMaterial( { vertexColors: true, side: THREE.DoubleSide, alphaToCoverage: true } ); // double-sided for the open lamp hoods; alpha to coverage: the shelters' glass is see-through where there is MSAA (opaque elsewhere, every other part has alpha 1)
 	// sign faces (glow = 1) are retroreflective: part of their colour is added on top of the lighting
 	MODELS.mat.onBeforeCompile = sh => {
 
@@ -245,7 +245,9 @@ export function models() {
 			.replace( '#include <begin_vertex>', '#include <begin_vertex>\nvGlow = glow;' );
 		sh.fragmentShader = sh.fragmentShader
 			.replace( '#include <common>', '#include <common>\nvarying float vGlow;' )
-			.replace( '#include <color_fragment>', '#include <color_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vGlow * 0.5;' );
+			.replace( '#include <color_fragment>', '#include <color_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * max( vGlow, 0.0 ) * 0.5;' )
+			// glass (glow -1, the bus shelters): dark and see-through looking face on, the sky in it at a glancing angle
+			.replace( '#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif ( vGlow < - 0.5 ) { float fr = pow( 1.0 - abs( dot( normalize( vViewPosition ), normal ) ), 2.5 ); diffuseColor.rgb *= 0.45; diffuseColor.a = 0.55 + 0.4 * fr; totalEmissiveRadiance += mix( vec3( 0.03, 0.04, 0.04 ), vec3( 0.42, 0.55, 0.72 ), fr ); }' );
 
 	};
 	MODELS.lensMat = new THREE.MeshBasicMaterial( { color: 0xffffff } );

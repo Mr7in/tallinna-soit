@@ -220,7 +220,7 @@ const scene = new THREE.Scene();
 // A summer day at noon: the sun nearly overhead, deep blue sky, fair-weather clouds, light summer haze over the far city.
 const HORIZON = new THREE.Color( 0xb4d0ee ); // a lighter, bluer horizon and haze (visual target, 11 Dec 2026)
 scene.background = HORIZON;
-scene.fog = new THREE.Fog( HORIZON, 450, 1250 );
+scene.fog = new THREE.Fog( HORIZON, 260, 1250 ); // haze from 260 m (visual target, 11 Dec 2026; the tier sets it)
 const hemi = new THREE.HemisphereLight( 0xb4cdec, 0x6a6556, 0.95 ); // blue sky above, warm bounce from the ground below
 scene.add( hemi );
 const SUN_DIR = new THREE.Vector3( - 0.3, 0.9, 0.32 ).normalize(); // midsummer noon in Tallinn: about 53 deg up, from the south

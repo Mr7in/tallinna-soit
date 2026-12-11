@@ -93,7 +93,8 @@ const GROUND_GLSL = `
 		if ( cl < 6.5 ) return vec3( 0.1155, 0.1145, 0.104 ) * ( 0.93 + dn * 0.14 ) * ( 0.96 + big * 0.08 ); // asphalt: even, with slow tone shifts (no blotches); measured against the streets' asphalt (roads.js), so a yard drawn here does not show as a patch beside one drawn there
 		if ( cl < 7.5 ) { // pavement slabs, 0.5 m
 			vec2 f = abs( fract( p * 2.0 ) - 0.5 ); float j = smoothstep( 0.47, 0.5, max( f.x, f.y ) );
-			return vec3( 0.29, 0.285, 0.275 ) * ( 0.93 + dn * 0.14 ) * ( 1.0 - j * 0.16 ); }
+			vec2 sl = floor( p * 2.0 ); float hv = fract( sin( dot( sl, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); // slab to slab tone (visual target)
+			return vec3( 0.29, 0.285, 0.275 ) * ( 0.9 + hv * 0.16 ) * ( 0.93 + dn * 0.14 ) * ( 1.0 - j * 0.16 ); }
 		if ( cl < 8.5 ) { // setts
 			vec2 q = p * vec2( 7.0, 9.0 ); q.x += floor( q.y ) * 0.5; vec2 f = abs( fract( q ) - 0.5 );
 			return vec3( 0.2, 0.18, 0.16 ) * ( 0.8 + dn * 0.4 ) * ( 1.0 - smoothstep( 0.38, 0.5, max( f.x, f.y ) ) * 0.45 ); }
