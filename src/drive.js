@@ -147,6 +147,9 @@ export function driveReset( sim, roll = 0 ) {
 
 }
 
+// nitro (main.js nitroStep): engine torque x ( 1 + NOS_TQ ) while it flows
+export const NOS_TQ = 0.45;
+
 export function driveStep( sim, J, dt, inp ) {
 
 	const v = sim.v, t = sim._t, spec = v.spec, AS = v.assist, world = v.world, S = sim.setup, P = sim.ws, k = sim.wk;
@@ -227,8 +230,19 @@ export function driveStep( sim, J, dt, inp ) {
 	// and off the throttle below idle speed, so the car neither stalls nor creeps
 	const wRoad = spec.drive === 'fwd' ? ( k.om[ 0 ] + k.om[ 1 ] ) / 2 : spec.drive === 'rwd' ? ( k.om[ 2 ] + k.om[ 3 ] ) / 2 : ( k.om[ 0 ] + k.om[ 1 ] + k.om[ 2 ] + k.om[ 3 ] ) / 4;
 	const stall = throttle < 0.1 && Math.abs( wRoad * G ) < IDLE / RPM * 1.1;
-	const clutchIn = v.shiftT > 0 || hand && spec.drive !== 'awd' || v.gear === 0 || stall;
-	k.clutch = clutchIn ? Math.max( 0, k.clutch - dt / 0.06 ) : Math.min( 1, k.clutch + dt / 0.15 );
+	// the clutch pedal (11 Dec 2026, a player): held, the engine revs free; let go from high revs it bites hard (a clutch
+	// kick). Automatic / sequential box at a standstill: brake and throttle together hold the car on the clutch with the revs
+	// up (a launch); letting the brake go drops the clutch.
+	const launch = AS.box !== 'manual' && v.gear >= 1 && Math.abs( vF ) < 1.5 && inp.brake > 0.3 && inp.throttle > 0.2;
+	const pedal = !! inp.clutch || launch;
+	if ( pedal ) v.kickRpm = v.rpm;
+	const clutchIn = v.shiftT > 0 || hand && spec.drive !== 'awd' || v.gear === 0 || stall || pedal;
+	// a pedal let go above 4 000 rpm engages in 0.06 s instead of 0.15 s: the kick
+	const engage = ! pedal && ( v.kickRpm || 0 ) > 4000 && k.clutch < 0.98 ? 0.06 : 0.15;
+	if ( k.clutch >= 0.98 ) v.kickRpm = 0;
+	k.clutch = clutchIn ? Math.max( 0, k.clutch - dt / 0.06 ) : Math.min( 1, k.clutch + dt / engage );
+	v.clutchPedal = pedal;
+	if ( launch ) throttle = inp.throttle; // (the automatic would otherwise take the brake as a reason to reverse)
 	sim.clutch = k.clutch;
 
 	// turbo
@@ -260,7 +274,10 @@ export function driveStep( sim, J, dt, inp ) {
 	const AC = ARC ? AM.cls[ spec.drive ] || AM.cls.rwd : null;
 	const spinMax = ! ARC ? DM.spin : AC.spin + ( AC.donut - AC.spin ) * clamp( ( 11 - sp ) / 5, 0, 1 ) * clamp( ( Math.abs( inp.steer ) - 0.6 ) / 0.3, 0, 1 );
 	const spinAt = ( DM.spinCalm + ( spinMax - DM.spinCalm ) * k.ask ) * Math.min( ...driven.map( i => W[ i ].mu || 1 ) ); // earlier on a slippery surface
-	const tcT = v.gear > 0 && AS.tc && spin > tcAt ? clamp( 1 - ( spin - tcAt ) * 6, 0.15, 1 )
+	// the wheelspin button (11 Dec 2026, a player: "a button for wheelspin, otherwise grippy traction control"): while held,
+	// neither traction control nor the soft wheelspin limit touches the throttle
+	v.spinFree = !! inp.spin;
+	const tcT = inp.spin ? 1 : v.gear > 0 && AS.tc && spin > tcAt ? clamp( 1 - ( spin - tcAt ) * 6, 0.15, 1 )
 		: v.gear > 0 && ! AS.tc && spin > spinAt && vF > 4 ? clamp( 1 - ( spin / spinAt - 1 ) * 0.9, 0.08, 1 ) : 1;
 	k.tcK += clamp( tcT - k.tcK, - dt * 20, dt * 5 );
 	let fwdIn = throttle * ( spec.turbo ? 0.7 + 0.3 * sim.boost : 1 ) * k.tcK;
@@ -424,7 +441,7 @@ export function driveStep( sim, J, dt, inp ) {
 
 		// engine
 		const rpm = k.we * RPM;
-		let Te = rpm >= spec.limit ? 0 : curveTorque( spec.curve, rpm ) * S.power / 100 * fwdIn;
+		let Te = rpm >= spec.limit ? 0 : curveTorque( spec.curve, rpm ) * S.power / 100 * fwdIn * ( 1 + NOS_TQ * ( inp.nitro || 0 ) );
 		Te -= P.peak * ( 0.05 + 0.11 * rpm / spec.limit ) * ( 1 - fwdIn ); // engine braking
 		if ( k.we < idleW ) Te += ( idleW - k.we ) * 4 + P.peak * 0.1; // the idle control
 		// clutch: carries torque up to its capacity and slips to keep the engine above idle (pulling away, a stall)

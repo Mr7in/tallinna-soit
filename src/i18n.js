@@ -3,6 +3,18 @@
 // Static markup is translated in place by localize(): every text node keeps its Estonian original.
 
 const EN = {
+	// controls page, nitro, clutch, camera (11 Dec 2026)
+	'Klaviatuur': 'Keyboard', 'Pult': 'Gamepad', 'Muu': 'Other', 'Alati': 'Always', 'Vasak kang': 'Left stick', 'Gaas': 'Throttle', 'Pidur / tagurpidi': 'Brake / reverse',
+	'Vasakule': 'Steer left', 'Paremale': 'Steer right', 'Käsipidur (drift)': 'Handbrake (drift)', 'Nitro': 'Nitro', 'Rattad lahti (TC välja)': 'Wheelspin (TC off)', 'Sidur': 'Clutch',
+	'Käik üles': 'Gear up', 'Käik alla': 'Gear down', 'Käigukast (auto / käsi)': 'Gearbox (auto / manual)', 'Signaal': 'Horn', 'Eelmine lugu': 'Previous song',
+	'Muusika paus / mängi': 'Music pause / play', 'FPS-näidik': 'FPS counter', 'Vaata ringi': 'Look around', 'Parem hiireklahv + hiir': 'Right mouse button + mouse', 'Parem kang': 'Right stick',
+	'Võta pakkumine (sõit, kuller, uus auto)': 'Take the offer (event, delivery, new car)', 'See leht': 'This page',
+	'Vajuta lahtrit, siis uut klahvi või puldi nuppu. Esc katkestab, Backspace tühjendab. Seaded jäävad meelde selles seadmes ja sinu kontol.': 'Press a cell, then the new key or pad button. Esc cancels, Backspace clears. Your buttons are kept on this device and on your account.',
+	'Taasta vaikimisi': 'Restore defaults', 'vahetatud': 'swapped', 'Vajuta puldi nuppu…': 'Press a pad button…', 'Vajuta klahvi…': 'Press a key…',
+	'See klahv on menüüde jaoks': 'That key belongs to the menus', 'See nupp on menüüde jaoks': 'That button belongs to the menus', 'Nupud taastatud': 'Buttons restored', 'Nupud': 'Controls',
+	'SIDUR': 'CLUTCH', 'Nitro on tühi: driftimine ja hüpped täidavad': 'Nitro is empty: drifts and jumps fill it', 'nitro': 'nitro', 'rattad lahti': 'wheelspin', 'sidur': 'clutch', 'kõik nupud': 'all controls',
+	'Pausimenüü': 'Pause menu', 'Tühik': 'Space', 'Vasak Shift': 'Left Shift', 'Parem Shift': 'Right Shift', 'Vasak Ctrl': 'Left Ctrl', 'Parem Ctrl': 'Right Ctrl',
+	'Kaamera kallutus': 'Camera lean', 'Kurvi sisse': 'Into the turn', 'Lähedal': 'Close',
 	// menu v2 (11 Dec 2026)
 	'Sinu auto': 'Your car', 'Kohanda garaažis': 'Customise in garage', 'Kohandamine': 'Customisation', 'Kõik': 'All',
 	// light pillar labels (src/beacons.js, src/kinds.js, Dec 2026)

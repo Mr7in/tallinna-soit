@@ -1726,3 +1726,32 @@
 - Measuring trap: with `__game.loadBudget = 400` the road builder's `tick()` never yields, so per-step times are meaningless;
   compare whole chunk times. The desktop app pane's timer queries read ~33 ms for any scene (shared / throttled GPU): use them
   only for differences, and better not at all.
+
+## Controls, nitro, clutch, wheelspin, camera lean (11 Dec 2026)
+- From a player's feedback via Martin (scope: project doc `claude/juhtimine-kaamera-tagasiside-skoop.md`). Martin decided: nitro
+  everywhere (races included, leaderboards untouched), LB is nitro, the old camera lean (out of the turn) is removed.
+- Button map: src/controls.js `ACTIONS` (id, label, two keys, one pad button, `hold`). Kept as a diff from the defaults in store
+  `ctl`, the cookie `trctl` (1 year) and the account (prefs field `ctl`, main.js prefsNow / prefsSync; the worker's prefs limit is
+  4 000 chars). readInput reads held actions with `CTL.keyHeld` / `CTL.padValue`; presses go through `keyAction( id )` from the
+  keydown handler and pollPad (`CTL.padPressed`). Menus keep their fixed keys (arrows / WASD, Enter, Esc, Q / E), Esc always
+  pauses, Enter / D-pad down take the career's offer, the left stick steers and the right stick looks: not rebindable
+  (`RESERVED`, `PAD_RESERVED`, `FIXED`). A new driving action: add it to ACTIONS and read it in readInput or keyAction.
+- Default pad (Xbox names): A handbrake, B wheelspin, X / Y gears, LB nitro, RB camera, L3 clutch, R3 back on the road (was LB),
+  Back map, Start pause, D-pad music; the horn has no pad button by default. Keys: Shift nitro, Z wheelspin, X clutch.
+- The controls page: src/ctlui.js, mounted in Seaded > Juhtimine (#ctlpage) and the pause menu's "Nupud" (#pctlpage, pauseView
+  'ctl'); F1 opens the one that fits (`openControls`). A cell waits for a key or pad button (Esc cancels, Backspace clears,
+  8 s timeout); a key another action had is swapped. While a pad cell waits, pollPad hands the pad to `ctlUI.pad( gp )` and nothing
+  else reads it. #ctlhint shows nitro / wheelspin / clutch / F1 on the first three drives.
+- drive.js: `inp.spin` (wheelspin): traction control and the soft wheelspin limit let go (`tcT` = 1), `v.spinFree`. `inp.clutch`:
+  the clutch is out while held, the engine revs free; let go above 4 000 rpm it engages in 0.06 s (the kick). Automatic / sequential at
+  a standstill: brake + throttle = the launch (clutch out, revs up), letting the brake go drops it. Neutral was already gear 0
+  in the manual box. `inp.nitro` 0..1: engine torque x ( 1 + NOS_TQ 0.45 ). `node scripts/controls-test.mjs` (in npm test).
+- Nitro in main.js (`NOS`, `nitroStep`): a tank of ~3.2 s, only with the throttle over 0.3 and not in reverse; fills slowly with
+  time, faster in a drift and in the air; starts full. Blue flame out of every tailpipe (car.js `nitro( k )`), the bov air-release
+  take plus a filtered hiss (`audio.nitro`), +7 deg of view and a bit more edge streak. Tacho: blue arc along the dial's bottom /
+  a bar under the rev segments; `hudFlags()` shows P, SIDUR and TC OFF. Touch: an N₂O button over the gas pedal. `nitroOff()` on
+  pause, menu and map.
+- Camera: the chase camera now rolls with the body, so the picture tips into the turn (~1.3 deg at 1 g, side force smoothed),
+  Seaded > Kaamera kallutus (`S.tilt`, store `tilt`: Kurvi sisse / Väljas); it no longer depends on the speed effects. New view
+  "Lähedal" (CAMS index 5, `near`: 5.9 m back, 1.85 m up, FOV 60); the camera button walks `CAM_ORDER` (Droon, Kaugel, Taga,
+  Lähedal, Kapott, Stange) and the view is remembered (store `camv`).

@@ -691,7 +691,7 @@ export function buildCar( id = 'rally', colorIndex = 0, opt = {} ) {
 		return f;
 
 	} );
-	let flameT = 0;
+	let flameT = 0, nosK = 0;
 
 	// ---- the real car model replaces the procedural body and wheels when it has loaded ----
 	const model = MODELS[ id ];
@@ -1098,10 +1098,20 @@ export function buildCar( id = 'rally', colorIndex = 0, opt = {} ) {
 		},
 		nextColor() { return car.setColor( ci + 1 ); },
 		pop( k = 1 ) { buzz( k ); flameT = 0.07 + 0.05 * k; for ( const f of flames ) f.scale.set( 0.8 + Math.random() * 0.6, 0.8 + Math.random() * 0.6, 0.6 + k * ( 0.6 + Math.random() ) ); },
+		// nitro (11 Dec 2026): a steady blue flame out of every tailpipe while it flows, flickering in length
+		nitro( k ) { nosK = k; },
 		animate( dt ) {
 
 			flameT = Math.max( 0, flameT - dt );
-			const o = Math.min( 1, flameT * 12 );
+			let o = Math.min( 1, flameT * 12 );
+			if ( nosK > 0.02 && flameT <= 0 ) {
+
+				o = nosK;
+				for ( const f of flames ) f.scale.set( 0.9 + Math.random() * 0.25, 0.9 + Math.random() * 0.25, 1.3 + Math.random() * 0.9 );
+
+			}
+
+			flameMat.color.setHex( nosK > 0.02 && flameT <= 0 ? 0x3d7bff : 0xff9a2e );
 			flameMat.opacity = o * 0.9; coreMat.opacity = o * 0.8; for ( const f of flames ) f.visible = o > 0;
 
 		},

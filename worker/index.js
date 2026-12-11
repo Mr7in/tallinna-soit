@@ -825,7 +825,7 @@ const routes = {
 		const user = await signedIn( env, request );
 		const j = await body( request );
 		const data = JSON.stringify( j.prefs ?? null );
-		if ( ! j.prefs || typeof j.prefs !== 'object' || Array.isArray( j.prefs ) || data.length > 2000 ) throw new ApiError( 'bad_request' );
+		if ( ! j.prefs || typeof j.prefs !== 'object' || Array.isArray( j.prefs ) || data.length > 4000 ) throw new ApiError( 'bad_request' );
 		await rateLimit( env, 'prefs:' + user.id, 120, 3600000 );
 		await prefsTable( env );
 		await env.DB.prepare( 'insert into prefs (user_id, data, updated_at) values (?1, ?2, ?3) on conflict (user_id) do update set data = excluded.data, updated_at = excluded.updated_at' ).bind( user.id, data, Date.now() ).run();

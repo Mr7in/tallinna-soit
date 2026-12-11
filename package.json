@@ -5,7 +5,7 @@
     "dev": "vite",
     "build": "node scripts/check-sounds.mjs && node scripts/drive-test.mjs && node scripts/fetch-city.mjs && node scripts/validate-map.mjs && vite build",
     "preview": "vite preview",
-    "test": "node scripts/rail-test.mjs && node scripts/drive-test.mjs && node scripts/flip-test.mjs && node scripts/validate-map.mjs && node scripts/malls/drive-check.mjs && node scripts/check-sounds.mjs --strict && CHECK=1 node scripts/audio/engine-render.mjs",
+    "test": "node scripts/rail-test.mjs && node scripts/drive-test.mjs && node scripts/controls-test.mjs && node scripts/flip-test.mjs && node scripts/validate-map.mjs && node scripts/malls/drive-check.mjs && node scripts/check-sounds.mjs --strict && CHECK=1 node scripts/audio/engine-render.mjs",
     "sounds": "python3 scripts/audio/find_sounds.py",
     "sounds:pack": "python3 scripts/audio/pack.py",
     "city": "node --max-old-space-size=6000 scripts/prepare-city.mjs && node --max-old-space-size=6000 scripts/prepare-extra.mjs && node scripts/validate-map.mjs && node --max-old-space-size=6000 scripts/prepare-names.mjs && node scripts/pack-city.mjs",

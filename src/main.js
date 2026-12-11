@@ -55,6 +55,8 @@ import { Career, STARTERS } from './career.js';
 import { kindCSS, kindCol } from './kinds.js';
 import { BeaconLabels } from './beacons.js';
 import { BodyMotion, SUSP } from './bodymotion.js';
+import * as CTL from './controls.js';
+import { initCtlUI } from './ctlui.js';
 
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
@@ -119,7 +121,8 @@ const S = {
 	// graphics: 'auto' (the governor picks and moves the tier, quality.js) or a tier 0..4 fixed by hand
 	gfx: store.get( 'gfx', 'auto' ),
 	detail: 2, // the tier in use (set below)
-	cam: 0,
+	cam: store.get( 'camv', 0 ), // the camera last used (CAMS index; Lähedal is index 5)
+	tilt: store.get( 'tilt', 1 ), // the chase camera's lean in a turn: 1 into the turn (11 Dec 2026), 0 off
 	rush: store.get( 'rush', 1 ), // camera speed effects: 0 off, 1 light, 2 strong
 	susp: store.get( 'susp', 1 ), // body motion on the suspension (bodymotion.js): 0 stiff, 1 medium, 2 soft
 	muted: false,
@@ -140,6 +143,9 @@ const S = {
 	fps: store.get( 'fpsv', 0 ) < 2 ? 'auto' : store.get( 'fps', 'auto' ),
 	tune: store.get( 'tune', {} ), // the player's car setups, per car id (carsetup.js)
 };
+// the button map (src/controls.js): the device's own, else the cookie's; a change goes to the account (prefsChanged)
+CTL.initControls( { store, onChange: () => prefsChanged() } );
+var ctlUI = initCtlUI( { t, toast: m => toast( m ), padKind: () => CTL.padKind( navigator.getGamepads ? [ ...navigator.getGamepads() ].find( g => g && g.connected ) : null ) } );
 // Where this device starts: the tier it settled on last time, else a guess from the graphics chip's name.
 const GPU = gpuName();
 if ( S.gfx !== 'auto' && ! TIERS[ S.gfx ] ) S.gfx = 'auto';
@@ -708,7 +714,12 @@ const CAMS = [
 	{ name: 'Kapott', hood: true },
 	{ name: 'Stange', bumper: true },
 	{ name: 'Droon', back: 28, up: 22, look: 0 },
+	// a closer chase view (11 Dec 2026, a player): lower and nearer, tighter on the car
+	{ name: 'Lähedal', back: 5.9, up: 1.85, look: 5, near: true },
 ];
+// the camera button walks far to near, then the views on the car (indices into CAMS: the stored index stays valid)
+const CAM_ORDER = [ 4, 1, 0, 5, 2, 3 ];
+if ( ! CAMS[ S.cam ] ) S.cam = 0;
 
 // ---------- options (shared by the main menu and the pause menu) ----------
 const OPTS = {
@@ -726,7 +737,8 @@ const OPTS = {
 	height: { label: 'Kõrgus', values: [ 0, 1, 2 ], names: [ 'Tehase', 'Madal', 'Väga madal' ], get: () => S.height, set: v => { S.height = v; store.set( 'height', v ); applyTune(); } },
 	exhaust: { label: 'Summuti', values: [ 0, 1 ], names: [ 'Tehase', 'Sport' ], get: () => S.exhaust, set: v => { S.exhaust = v; store.set( 'exhaust', v ); applyTune(); } },
 	place: { label: 'Koht', values: PLACES.map( ( _, i ) => i ), names: PLACES.map( p => p.name ), get: () => S.place, set: v => { S.place = v; store.set( 'place', v ); if ( ! started ) return; if ( inMenu ) { game.stop(); goPlace( v ); } else pendingPlace = v; } },
-	cam: { label: 'Kaamera', values: CAMS.map( ( _, i ) => i ), names: CAMS.map( c => c.name ), get: () => S.cam, set: v => { S.cam = v; } },
+	cam: { label: 'Kaamera', values: CAM_ORDER, names: CAM_ORDER.map( i => CAMS[ i ].name ), get: () => S.cam, set: v => { S.cam = v; store.set( 'camv', v ); } },
+	tilt: { label: 'Kaamera kallutus', values: [ 1, 0 ], names: [ 'Kurvi sisse', 'Väljas' ], get: () => S.tilt, set: v => { S.tilt = v; store.set( 'tilt', v ); } },
 	susp: { label: 'Vedrustus', values: [ 0, 1, 2 ], names: SUSP.map( x => x.name ), get: () => S.susp, set: v => { S.susp = v; store.set( 'susp', v ); } },
 	rush: { label: 'Kiiruseefektid', values: [ 0, 1, 2 ], names: [ 'Väljas', 'Kerge', 'Tugev' ], get: () => S.rush, set: v => { S.rush = v; store.set( 'rush', v ); } },
 	tacho: { label: 'Tahhomeeter', values: [ 0, 1 ], names: [ 'Analoog', 'Digiriba' ], get: () => S.tacho, set: v => { S.tacho = v; store.set( 'tacho', v ); applyTacho(); } },
@@ -740,7 +752,7 @@ const OPTS = {
 	music: { label: 'Muusika', values: [ 0, 0.25, 0.5, 0.75, 1 ], names: [ 'Väljas', '25%', '50%', '75%', '100%' ], get: () => S.music, set: v => { S.music = v; store.set( 'music', v ); audio.unlock(); audio.musicLevel(); } },
 };
 // analytics: every settings change by hand (the aids, car and colour report themselves)
-for ( const k of [ 'rim', 'height', 'exhaust', 'place', 'cam', 'susp', 'rush', 'tacho', 'fps', 'detail', 'sfx', 'music', 'engsnd', 'turbo' ] ) {
+for ( const k of [ 'rim', 'height', 'exhaust', 'place', 'cam', 'tilt', 'susp', 'rush', 'tacho', 'fps', 'detail', 'sfx', 'music', 'engsnd', 'turbo' ] ) {
 
 	const o = OPTS[ k ], set = o.set;
 	o.set = v => { set( v ); track( 'set', k, k === 'place' ? PLACES[ v ] && PLACES[ v ].name !== 'Kodu' ? PLACES[ v ].name : 'other' : v ); };
@@ -807,7 +819,7 @@ function applyTune() {
 }
 
 // How each option is drawn: cyc = value with arrows, seg = every value as a button, sw = colour chips, slider = a volume slider.
-const UI = { model: 'seg', phys: 'seg', aid: 'seg', abs: 'seg', tc: 'seg', esc: 'seg', steer: 'seg', brake: 'seg', box: 'seg', car: 'cyc', color: 'sw', rim: 'sw', height: 'seg', exhaust: 'seg', place: 'cyc', cam: 'seg', susp: 'seg', rush: 'seg', tacho: 'seg', fps: 'seg', detail: 'cyc', sfx: 'slider', music: 'slider' };
+const UI = { model: 'seg', phys: 'seg', aid: 'seg', abs: 'seg', tc: 'seg', esc: 'seg', steer: 'seg', brake: 'seg', box: 'seg', car: 'cyc', color: 'sw', rim: 'sw', height: 'seg', exhaust: 'seg', place: 'cyc', cam: 'cyc', tilt: 'seg', susp: 'seg', rush: 'seg', tacho: 'seg', fps: 'seg', detail: 'cyc', sfx: 'slider', music: 'slider' };
 const muteMem = {};
 const pctText = v => v <= 0 ? t( 'Väljas' ) : Math.round( v * 100 ) + '%';
 
@@ -871,11 +883,11 @@ function buildOpts( el, keys ) {
 
 const AIDS = [ 'model', 'aid', 'abs', 'tc', 'esc', 'steer', 'brake', 'box' ];
 buildOpts( $( 'maids' ), AIDS );
-buildOpts( $( 'mopts' ), [ 'cam', 'susp', 'rush', 'tacho' ] );
+buildOpts( $( 'mopts' ), [ 'cam', 'tilt', 'susp', 'rush', 'tacho' ] );
 buildOpts( $( 'msound' ), [ 'music', 'sfx', 'engsnd', 'turbo' ] );
 buildOpts( $( 'mgfx' ), [ 'lang', 'detail', 'fps' ] );
 buildOpts( $( 'paids' ), AIDS );
-buildOpts( $( 'pdrive' ), [ 'cam', 'rush', 'tacho' ] );
+buildOpts( $( 'pdrive' ), [ 'cam', 'tilt', 'rush', 'tacho' ] );
 buildOpts( $( 'popts' ), [ 'car', 'color', 'rim', 'height', 'susp', 'exhaust' ] );
 buildOpts( $( 'pgfx' ), [ 'lang', 'detail', 'fps' ] );
 buildOpts( $( 'psound' ), [ 'music', 'sfx', 'engsnd', 'turbo' ] );
@@ -1263,7 +1275,7 @@ function setPaused( on ) {
 	if ( hub && hub.open ) { if ( ! on ) resultsEnd(); return; } // the results screen holds the game; leaving it is free roam
 	if ( ! started || inMenu || spawning && on ) return;
 	paused = on;
-	if ( on ) rumbleStop();
+	if ( on ) { rumbleStop(); nitroOff(); }
 	if ( on && document.pointerLockElement ) document.exitPointerLock();
 	$( 'pause' ).style.display = on ? 'block' : 'none';
 	if ( on ) { clearTimeout( npT ); $( 'np' ).classList.remove( 'on' ); updateMiniPlayer(); }
@@ -1286,9 +1298,11 @@ setPsTab( 'drive' );
 function pauseView( v, focusId ) {
 
 	pauseAt = v;
-	for ( const [ id, n ] of [ [ 'p-main', 'main' ], [ 'pv-settings', 'settings' ], [ 'pv-sound', 'sound' ] ] ) $( id ).style.display = v === n ? 'flex' : 'none';
+	for ( const [ id, n ] of [ [ 'p-main', 'main' ], [ 'pv-settings', 'settings' ], [ 'pv-sound', 'sound' ], [ 'pv-ctl', 'ctl' ] ] ) $( id ).style.display = v === n ? 'flex' : 'none';
 	$( 'p-back' ).style.display = v === 'main' ? 'none' : '';
-	$( 'p-title' ).textContent = t( v === 'settings' ? 'Seaded' : v === 'sound' ? 'Heli' : 'Paus' );
+	$( 'p-title' ).textContent = t( v === 'settings' ? 'Seaded' : v === 'sound' ? 'Heli' : v === 'ctl' ? 'Nupud' : 'Paus' );
+	if ( v === 'ctl' ) ctlUI.refresh();
+	$( 'pause' ).classList.toggle( 'wide', v === 'ctl' );
 	$( 'p-scroll' ).scrollTop = 0;
 	if ( v !== 'main' ) refreshUI();
 	const el = focusId ? $( focusId ) : null;
@@ -1300,6 +1314,19 @@ function pauseView( v, focusId ) {
 function pauseBack() { if ( hub && hub.open ) return resultsEnd(); if ( pauseAt !== 'main' ) pauseView( 'main', 'p-' + pauseAt ); else setPaused( false ); }
 $( 'p-settings' ).onclick = () => pauseView( 'settings' );
 $( 'p-sound' ).onclick = () => pauseView( 'sound' );
+$( 'p-ctl' ).onclick = () => pauseView( 'ctl' );
+// the controls page (src/ctlui.js) in Seaded > Juhtimine and the pause menu's "Nupud"; F1 opens the one that fits
+ctlUI.mount( $( 'ctlpage' ) );
+ctlUI.mount( $( 'pctlpage' ) );
+ctlUI.setRefocus( el => focusOn( el ) );
+function openControls() {
+
+	if ( photo ) return;
+	if ( mapOpen ) closeMap();
+	if ( started && ! inMenu ) { if ( ! paused ) setPaused( true ); if ( paused && ! ( hub && hub.open ) ) pauseView( 'ctl' ); return; }
+	if ( inMenu ) showView( 'settings', { tab: 'ctrl' } );
+
+}
 $( 'p-back' ).onclick = () => pauseBack();
 $( 'p-resume' ).onclick = () => setPaused( false );
 $( 'p-reset' ).onclick = () => { setPaused( false ); resetCar(); };
@@ -1344,7 +1371,7 @@ let menuView = 'home', menuAng = 0.6, stTab = 'drive';
 const VIEWS = [ 'home', 'modes', 'garage', 'career', 'boards', 'settings' ];
 const SECTIONS = [ 'home', 'modes', 'garage', 'career', 'boards' ]; // LB / RB and Q / E walk these; settings is the gear
 const SCREEN = { home: 'home', modes: 'v-modes', boards: 'v-boards', garage: 'v-garage', career: 'v-career', settings: 'v-settings' };
-const setStTab = initTabs( $( 'st-tabs' ), { drive: $( 'st-drive' ), sound: $( 'st-sound' ), gfx: $( 'st-gfx' ), acct: $( 'st-acct' ), ctrl: $( 'st-ctrl' ) }, id => { stTab = id; document.body.classList.toggle( 'st-drive', id === 'drive' ); } );
+const setStTab = initTabs( $( 'st-tabs' ), { drive: $( 'st-drive' ), sound: $( 'st-sound' ), gfx: $( 'st-gfx' ), acct: $( 'st-acct' ), ctrl: $( 'st-ctrl' ) }, id => { stTab = id; document.body.classList.toggle( 'st-drive', id === 'drive' ); document.body.classList.toggle( 'st-ctrl', id === 'ctrl' ); } );
 setStTab( 'drive' );
 // Back (B, ESC, the arrow) returns to the screen a tile, a card or the player chip brought you from (viewStack);
 // picking a section in the top bar starts afresh.
@@ -1360,7 +1387,7 @@ function showView( v, o = {} ) {
 	b.classList.toggle( 'sub', v !== 'home' );
 	b.classList.remove( 'detail-open' );
 	for ( const n of VIEWS ) { b.classList.toggle( 'view-' + n, v === n ); $( SCREEN[ n ] ).classList.toggle( 'on', v === n ); }
-	if ( v !== 'settings' ) b.classList.remove( 'st-drive' );
+	if ( v !== 'settings' ) b.classList.remove( 'st-drive', 'st-ctrl' );
 	for ( const tb of document.querySelectorAll( '#tabs [data-view]' ) ) tb.setAttribute( 'aria-selected', tb.dataset.view === v );
 	if ( v !== 'modes' ) intro = null;
 	if ( v === 'modes' ) buildModeList( true );
@@ -1393,6 +1420,7 @@ addEventListener( 'resize', () => requestAnimationFrame( placePill ) );
 
 function openMenu() {
 
+	nitroOff();
 	inMenu = true;
 	$( 'menu' ).style.display = 'block';
 	$( 'hud' ).style.display = 'none';
@@ -1912,7 +1940,7 @@ account.fromLink().then( r => {
 // The driving settings (model + driver aids) are kept per account: on sign-in and at start the account's choice comes down;
 // an account that has none yet gets this device's. A change goes up a moment later. Guests keep them in the browser only.
 var prefsT = 0, prefsReady = false; // var: setAid may run before this line
-function prefsNow() { return { model: S.model, aid: S.aid }; }
+function prefsNow() { return { model: S.model, aid: S.aid, ctl: CTL.diff() }; }
 function prefsChanged() {
 
 	if ( ! account.user || ! prefsReady ) return;
@@ -1936,6 +1964,8 @@ async function prefsSync() {
 
 	}
 
+	// the button map (Seaded > Juhtimine): the account's wins; an account without one gets this device's on the next change
+	if ( p.ctl && typeof p.ctl === 'object' ) { CTL.fromAccount( p.ctl ); ctlUI.refresh(); } else if ( Object.keys( CTL.diff() ).length ) account.putPrefs( prefsNow() );
 	refreshUI();
 
 }
@@ -2295,8 +2325,8 @@ if ( document.fonts ) document.fonts.ready.then( () => placePill() );
 
 // ---------- input ----------
 const keys = new Set();
-const touch = { left: false, right: false, gas: false, brake: false, hand: false, steer: 0, steerOn: false };
-const ctl = { throttle: 0, brake: 0, steer: 0, handbrake: false };
+const touch = { left: false, right: false, gas: false, brake: false, hand: false, nitro: false, steer: 0, steerOn: false };
+const ctl = { throttle: 0, brake: 0, steer: 0, handbrake: false, spin: false, clutch: false, nitro: 0 };
 
 addEventListener( 'pointerdown', () => audio.unlock() );
 addEventListener( 'pointerup', () => audio.unlock() ); // touch screens only count the lift of the finger as a gesture
@@ -2316,7 +2346,7 @@ addEventListener( 'keydown', e => {
 
 	if ( mapOpen ) {
 
-		if ( e.code === 'KeyM' || e.code === 'Escape' ) closeMap();
+		if ( e.code === 'Escape' || CTL.actionsOfKey( e.code ).includes( 'map' ) ) closeMap();
 		else if ( e.code === 'Enter' || e.code === 'Space' ) { const p = big.toEN( big.w / 2, big.h / 2 ); teleport( p.E, p.N ); }
 		else if ( e.code === 'Equal' || e.code === 'NumpadAdd' || e.code === 'KeyE' ) big.zoomAt( 0.7 );
 		else if ( e.code === 'Minus' || e.code === 'NumpadSubtract' || e.code === 'KeyQ' ) big.zoomAt( 1 / 0.7 );
@@ -2344,21 +2374,40 @@ addEventListener( 'keydown', e => {
 	}
 
 	keys.add( e.code );
-	if ( [ 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space' ].includes( e.code ) ) e.preventDefault();
+	const acts = CTL.actionsOfKey( e.code );
+	if ( acts.length || [ 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space' ].includes( e.code ) ) e.preventDefault();
 	if ( e.repeat || ! started ) return;
-	if ( e.code === 'Escape' || e.code === 'KeyP' ) setPaused( true );
-	if ( e.code === 'KeyE' ) vehicle.shift( 1 );
-	if ( e.code === 'KeyQ' ) vehicle.shift( - 1 );
-	if ( e.code === 'KeyG' ) { cycle( 'box', 1 ); toast( t( OPTS.box.names[ OPTS.box.values.indexOf( S.aid.box ) ] ) ); }
-	if ( e.code === 'KeyC' ) cycleCam();
-	if ( e.code === 'KeyR' ) rewind();
-	if ( e.code === 'KeyH' ) audio.horn();
-	if ( e.code === 'KeyF' ) $( 'fps' ).style.display = $( 'fps' ).style.display === 'none' ? 'block' : 'none';
-	if ( e.code === 'KeyM' ) openMap();
-	if ( e.code === 'KeyV' ) photoMode( true );
-	if ( e.code === 'KeyN' ) audio.nextTrack( true );
+	if ( e.code === 'Escape' ) setPaused( true );
+	// the button map (src/controls.js, Seaded > Juhtimine)
+	for ( const a of acts ) keyAction( a );
 
 } );
+// a pressed action (keys and pad alike); the held ones (gas, brake, steering, handbrake, nitro, wheelspin, clutch) are read in readInput
+function keyAction( a ) {
+
+	if ( a === 'pause' ) setPaused( true );
+	else if ( a === 'up' ) vehicle.shift( 1 );
+	else if ( a === 'down' ) vehicle.shift( - 1 );
+	else if ( a === 'box' ) { cycle( 'box', 1 ); toast( t( OPTS.box.names[ OPTS.box.values.indexOf( S.aid.box ) ] ) ); }
+	else if ( a === 'cam' ) cycleCam();
+	else if ( a === 'reset' ) rewind();
+	else if ( a === 'horn' ) audio.horn();
+	else if ( a === 'fps' ) $( 'fps' ).style.display = $( 'fps' ).style.display === 'none' ? 'block' : 'none';
+	else if ( a === 'map' ) openMap();
+	else if ( a === 'photo' ) photoMode( true );
+	else if ( a === 'next' ) audio.nextTrack( true );
+	else if ( a === 'prev' ) audio.prevTrack();
+	else if ( a === 'play' ) audio.togglePlay();
+
+}
+// F1: the controls page, from anywhere (driving: the pause menu's "Nupud"; menu: Seaded > Juhtimine)
+addEventListener( 'keydown', e => {
+
+	if ( e.code !== 'F1' || ctlUI.waiting ) return;
+	e.preventDefault(); e.stopImmediatePropagation();
+	openControls();
+
+}, true );
 addEventListener( 'keyup', e => keys.delete( e.code ) );
 addEventListener( 'blur', () => { keys.clear(); rumbleStop(); if ( started && ! inMenu && ! paused && ! mapOpen && ! photo ) setPaused( true ); } );
 
@@ -2381,7 +2430,7 @@ function garageHold( down, fresh, now ) {
 }
 let holdArmed = false;
 const padPrev = {};
-let padNavT = 0, padHeld = 0, padSeen = false;
+let padNavT = 0, padHeld = 0, padSeen = false, padLast = null;
 function pollPad( dt ) {
 
 	const gp = navigator.getGamepads ? [ ...navigator.getGamepads() ].find( g => g && g.connected ) : null;
@@ -2390,7 +2439,9 @@ function pollPad( dt ) {
 	const b = i => gp.buttons[ i ] || { value: 0, pressed: false };
 	const edge = i => { const p = b( i ).pressed, was = padPrev[ i ]; padPrev[ i ] = p; return p && ! was; };
 	const ev = {};
-	for ( const i of [ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15 ] ) ev[ i ] = edge( i );
+	for ( const i of [ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 ] ) ev[ i ] = edge( i );
+	padLast = gp;
+	if ( ctlUI.pad( gp ) ) return null; // the controls page waits for a button: nothing else reads the pad meanwhile
 
 	if ( mapOpen ) {
 
@@ -2400,7 +2451,7 @@ function pollPad( dt ) {
 		const zi = ( gp.buttons[ 7 ] || { value: 0 } ).value, zo = ( gp.buttons[ 6 ] || { value: 0 } ).value;
 		if ( zi > 0.05 || zo > 0.05 ) big.zoomAt( Math.exp( ( zo - zi ) * dt * 2.5 ) );
 		if ( ev[ 0 ] ) { const p = big.toEN( big.w / 2, big.h / 2 ); teleport( p.E, p.N ); }
-		if ( ev[ 1 ] || ev[ 3 ] || ev[ 8 ] || ev[ 9 ] ) closeMap();
+		if ( ev[ 1 ] || ev[ 3 ] || ev[ 8 ] || ev[ 9 ] || CTL.padPressed( ev, 'map' ) ) closeMap();
 		return null;
 
 	}
@@ -2434,31 +2485,52 @@ function pollPad( dt ) {
 
 	}
 
-	if ( ev[ 9 ] ) { setPaused( true ); return null; }
-	// Xbox layout: Y gear up, X gear down, LB back on the road (respawn), RB camera, B horn
-	if ( ev[ 3 ] ) vehicle.shift( 1 );
-	if ( ev[ 2 ] ) vehicle.shift( - 1 );
-	if ( ev[ 5 ] ) cycleCam();
-	if ( ev[ 8 ] ) { openMap(); return null; }
-	if ( ev[ 4 ] ) rewind();
-	if ( ev[ 1 ] ) audio.horn();
-	// D-pad: the music (left / right = previous / next song, up = play / pause)
-	if ( ev[ 14 ] ) audio.prevTrack();
-	if ( ev[ 15 ] ) audio.nextTrack( true );
-	if ( ev[ 12 ] ) audio.togglePlay();
+	// the button map (src/controls.js). Default Xbox layout (11 Dec 2026): A handbrake, B wheelspin, X / Y gears, LB nitro,
+	// RB camera, L3 clutch, R3 back on the road, Back map, Start pause, D-pad music (down: the offer below)
+	if ( CTL.padPressed( ev, 'pause' ) ) { setPaused( true ); return null; }
+	if ( CTL.padPressed( ev, 'map' ) ) { openMap(); return null; }
+	for ( const a of [ 'up', 'down', 'cam', 'reset', 'horn', 'box', 'photo', 'fps', 'next', 'prev', 'play' ] ) if ( CTL.padPressed( ev, a ) ) keyAction( a );
 	if ( ev[ 13 ] && ulId && ulAct ) tryUnlock(); // D-pad down: try the car that was just unlocked (free roam only)
 	else if ( ev[ 13 ] && career.hasOffer() ) career.act(); // or take what the career offers (start an event, a delivery)
 	return gp;
 
 }
 
+// Nitro (11 Dec 2026, a player: "nitro too"; Martin: everywhere, races included, LB on the pad). A tank of about 3 s of full
+// boost (+45 % engine torque, drive.js), only with the throttle down and not in reverse. It fills while driving: slowly with
+// time, faster in a drift and in the air. Starts full; a trip across the map or a respawn leaves it as it was.
+var NOS = { tank: 1, on: 0, was: false, k: 0 }; // var: openMenu may run before this line
+const NOS_SECS = 3.2, NOS_FILL = { time: 0.012, drift: 0.07, air: 0.16 };
+function nitroOff() { if ( ! NOS ) return; if ( NOS.was ) audio.nitro( false ); NOS.was = false; NOS.on = 0; if ( car && car.nitro ) car.nitro( 0 ); }
+function nitroStep( dt, held ) {
+
+	const go = held && NOS.tank > 0.01 && ctl.throttle > 0.3 && vehicle.gear !== - 1 && ! game.hold && ! game.cine && started && ! inMenu;
+	NOS.on = go ? Math.min( 1, NOS.on + dt / 0.15 ) : Math.max( 0, NOS.on - dt / 0.2 );
+	if ( NOS.on > 0 ) NOS.tank = Math.max( 0, NOS.tank - dt * NOS.on / NOS_SECS );
+	else if ( ! held && dt > 0 && Math.abs( vehicle.speed ) > 3 ) {
+
+		const air = vehicle.wheels.every( w => ! w.contact ) ? 1 : 0, drift = Math.abs( vehicle.speed ) > 8 ? vehicle.drift || 0 : 0;
+		NOS.tank = Math.min( 1, NOS.tank + dt * ( NOS_FILL.time + NOS_FILL.drift * drift + NOS_FILL.air * air ) );
+
+	}
+
+	if ( go && ! NOS.was ) audio.nitro( true );
+	if ( ! go && NOS.was ) audio.nitro( false );
+	if ( held && ! go && ! NOS.was && NOS.tank <= 0.01 && performance.now() - NOS.k > 2500 ) { NOS.k = performance.now(); toast( t( 'Nitro on tühi: driftimine ja hüpped täidavad' ) ); }
+	NOS.was = go;
+	if ( car && car.nitro ) car.nitro( NOS.on );
+	return NOS.on;
+
+}
+
 function readInput( dt ) {
 
-	const k = c => keys.has( c );
-	let gas = k( 'ArrowUp' ) || k( 'KeyW' ) || touch.gas ? 1 : 0;
-	let brk = k( 'ArrowDown' ) || k( 'KeyS' ) || touch.brake ? 1 : 0;
-	let steer = ( k( 'ArrowLeft' ) || k( 'KeyA' ) || touch.left ? 1 : 0 ) - ( k( 'ArrowRight' ) || k( 'KeyD' ) || touch.right ? 1 : 0 );
-	let hand = k( 'Space' ) || touch.hand;
+	const k = id => CTL.keyHeld( keys, id );
+	let gas = k( 'gas' ) || touch.gas ? 1 : 0;
+	let brk = k( 'brake' ) || touch.brake ? 1 : 0;
+	let steer = ( k( 'left' ) || touch.left ? 1 : 0 ) - ( k( 'right' ) || touch.right ? 1 : 0 );
+	let hand = k( 'hand' ) || touch.hand;
+	let nos = k( 'nitro' ) || touch.nitro, spin = k( 'spin' ), clutch = k( 'clutch' );
 	let analog = false;
 	if ( touch.steerOn ) { steer = touch.steer; analog = true; }
 
@@ -2480,9 +2552,14 @@ function readInput( dt ) {
 		if ( ra( rx ) || ra( ry ) ) orbitBy( - ra( rx ) * 3.2 * dt, - ra( ry ) * 1.6 * dt );
 		const b = i => gp.buttons[ i ] || { value: 0, pressed: false };
 		if ( b( 10 ).pressed || b( 11 ).pressed ) { orbit.yaw = 0; orbit.pitch = 0; }
-		if ( b( 7 ).value > 0.03 ) gas = b( 7 ).value;
-		if ( b( 6 ).value > 0.03 ) brk = b( 6 ).value ** 1.8; // the wheels lock near half the brake force: without the curve half a trigger was already a full stop
-		if ( b( 0 ).pressed ) hand = true;
+		const pv = id => CTL.padValue( gp, id );
+		if ( pv( 'gas' ) > 0.03 ) gas = Math.max( gas, pv( 'gas' ) );
+		if ( pv( 'brake' ) > 0.03 ) brk = Math.max( brk, pv( 'brake' ) ** 1.8 ); // the wheels lock near half the brake force: without the curve half a trigger was already a full stop
+		if ( pv( 'hand' ) > 0.5 ) hand = true;
+		if ( pv( 'nitro' ) > 0.5 ) nos = true;
+		if ( pv( 'spin' ) > 0.5 ) spin = true;
+		if ( pv( 'clutch' ) > 0.5 ) clutch = true;
+		// a key action put on the pad's left / right steering cannot be: the stick steers
 
 	}
 
@@ -2491,11 +2568,14 @@ function readInput( dt ) {
 	ctl.brake = rate( ctl.brake, brk, 5, 10 );
 	ctl.steer = analog ? steer : rate( ctl.steer, steer, Math.sign( steer ) && Math.sign( steer ) !== Math.sign( ctl.steer ) ? 12 : 7, 9 );
 	ctl.handbrake = hand;
+	ctl.spin = spin; // wheelspin: traction control and the soft wheelspin limit let go while held (drive.js)
+	ctl.clutch = clutch; // the clutch pedal: the engine revs free, let go from high revs = a clutch kick
+	ctl.nitro = nitroStep( dt, nos );
 	ctl.analog = analog; // pad stick or touch slider (keys and touch buttons are all-or-nothing)
-	if ( game.hold ) { ctl.throttle = 0; ctl.handbrake = true; }
+	if ( game.hold ) { ctl.throttle = 0; ctl.handbrake = true; ctl.nitro = 0; }
 	// at a viewpoint the car just stands on the handbrake. No brake input: standing still it would select reverse and the engine
 	// would rev against the handbrake (what used to be heard); the engine is also muted for the length of the shot
-	if ( game.cine ) { ctl.throttle = 0; ctl.brake = 0; ctl.handbrake = true; ctl.steer = 0; }
+	if ( game.cine ) { ctl.throttle = 0; ctl.brake = 0; ctl.handbrake = true; ctl.steer = 0; ctl.nitro = 0; ctl.clutch = false; }
 	// an empty tank (free roam only): the car creeps on its reserve, 30 km/h at most, so the next station can always be reached
 	if ( game.empty && ! game.run && vehicle.gear !== - 1 ) ctl.throttle = Math.abs( vehicle.speed ) * 3.6 > 30 ? 0 : Math.min( ctl.throttle, 0.45 );
 	game.gas = ctl.throttle;
@@ -3297,6 +3377,31 @@ const audio = {
 	splash() { if ( this.vary( 'splash', 0.85, 0.08 ) ) return; this.noise( 0.9, 'lowpass', 1800, 300, 0.7, 0.5 ); this.noise( 0.5, 'bandpass', 900, 250, 1.0, 0.35, 0.12 ); },
 	shift( k ) { if ( this.bufs.shift ) return this.play( 'shift', 0.35 * k, 0.9 + Math.random() * 0.2 ); this.clack( k ); },
 	clack( k ) { this.noise( 0.07, 'bandpass', 900, 400, 1.6, 0.22 * k ); },
+	// nitro: a real air release as it opens (the bov takes are compressed air let go), then a steady hiss of gas while it
+	// flows (filtered noise, rising), cut short when it closes
+	nitro( on ) {
+
+		if ( ! this.ctx || this.muted ) return;
+		const c = this.ctx, t0 = c.currentTime;
+		if ( on ) {
+
+			this.vary( 'bov', 0.42, 0.05, { rate: 0.72, lp: 7000 } );
+			if ( ! this.nosG ) {
+
+				const src = c.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true;
+				const hp = c.createBiquadFilter(); hp.type = 'bandpass'; hp.frequency.value = 2600; hp.Q.value = 0.6;
+				this.nosF = hp;
+				this.nosG = c.createGain(); this.nosG.gain.value = 0;
+				src.connect( hp ).connect( this.nosG ).connect( this.carBus || this.master ); src.start();
+
+			}
+
+			this.nosG.gain.cancelScheduledValues( t0 ); this.nosG.gain.setTargetAtTime( 0.07, t0, 0.06 );
+			this.nosF.frequency.cancelScheduledValues( t0 ); this.nosF.frequency.setValueAtTime( 1800, t0 ); this.nosF.frequency.linearRampToValueAtTime( 3400, t0 + 2.5 );
+
+		} else if ( this.nosG ) { this.nosG.gain.cancelScheduledValues( t0 ); this.nosG.gain.setTargetAtTime( 0, t0, 0.05 ); }
+
+	},
 	bov( k ) { if ( this.vary( 'bov', 0.5 + 0.5 * k, 0.07 ) ) return; this.noise( 0.35 + k * 0.25, 'bandpass', 4200, 1400, 1.2, 0.22 * k ); this.noise( 0.12, 'highpass', 6000, 3000, 0.7, 0.08 * k ); },
 	pop( k ) {
 
@@ -3763,7 +3868,7 @@ function updateCamera( dt ) {
 		const spd = Math.abs( vehicle.speed ), RK = [ 0, 1, 1.8 ][ S.rush ] || 0;
 		camFeel.rush += ( Math.min( 1, Math.max( 0, ( spd - 25 ) / 40 ) ) * RK - camFeel.rush ) * Math.min( 1, dt * 2 );
 		postMat.uniforms.uRush.value = camFeel.rush * 0.032;
-		camera.fov += ( ( c.hood ? 70 : 74 ) + Math.min( 9, spd * 0.15 ) * Math.min( 1, RK ) - camera.fov ) * Math.min( 1, dt * 3 );
+		camera.fov += ( ( c.hood ? 70 : 74 ) + Math.min( 9, spd * 0.15 ) * Math.min( 1, RK ) + NOS.on * 6 - camera.fov ) * Math.min( 1, dt * 3 );
 		camera.updateProjectionMatrix();
 		return;
 
@@ -3772,7 +3877,8 @@ function updateCamera( dt ) {
 	const oy = camYaw + orbit.yaw;
 	const f = new THREE.Vector3( Math.sin( oy ), 0, Math.cos( oy ) );
 	const sp = Math.abs( vehicle.speed );
-	const arm = Math.hypot( c.back + sp * 0.04, c.up ), el = Math.max( 0.04, Math.min( 1.45, Math.atan2( c.up, c.back + sp * 0.04 ) + orbit.pitch ) );
+	const bk = c.back + sp * ( c.near ? 0.022 : 0.04 );
+	const arm = Math.hypot( bk, c.up ), el = Math.max( 0.04, Math.min( 1.45, Math.atan2( c.up, bk ) + orbit.pitch ) );
 	const want = p.clone().addScaledVector( f, - arm * Math.cos( el ) ).addScaledVector( UP, arm * Math.sin( el ) );
 	if ( dt > 0 ) {
 
@@ -3787,10 +3893,15 @@ function updateCamera( dt ) {
 		// speed effects (Seaded > Kiiruseefektid): the camera leans a little into the turn with the side force, the picture's
 		// edges streak from 90 km/h (look pass only), the view widens a touch more under hard acceleration
 		const RK = [ 0, 1, 1.8 ][ S.rush ] || 0;
-		const latG = Math.max( - 1.5, Math.min( 1.5, vehicle.angVel.y * vs / 9.81 ) );
-		F.roll += ( latG * 0.022 * RK * Math.min( 1, sp / 12 ) - F.roll ) * Math.min( 1, dt * 3.5 );
+		// the lean in a turn (Seaded > Kaamera kallutus; 11 Dec 2026, a player: leaning out of the turn felt like a loose
+		// neck). The old camera rolled into the turn, so the picture (the horizon) tipped out of it. Now the camera rolls
+		// with the body (outward) and the picture tips into the turn, about 1.3 deg at 1 g, from the side force smoothed over
+		// ~0.25 s so a quick flick does not rock it. Its own setting now, not part of the speed effects
+		const latG = Math.max( - 1.3, Math.min( 1.3, vehicle.angVel.y * vs / 9.81 ) );
+		F.lat = ( F.lat || 0 ) + ( latG - ( F.lat || 0 ) ) * Math.min( 1, dt * 4 );
+		F.roll += ( - F.lat * 0.023 * S.tilt * Math.min( 1, sp / 12 ) - F.roll ) * Math.min( 1, dt * 6 );
 		F.rush += ( Math.min( 1, Math.max( 0, ( sp - 25 ) / 40 ) ) * RK - F.rush ) * Math.min( 1, dt * 2 );
-		postMat.uniforms.uRush.value = F.rush * 0.032;
+		postMat.uniforms.uRush.value = F.rush * 0.032 + NOS.on * 0.02;
 
 	}
 
@@ -3823,12 +3934,12 @@ function updateCamera( dt ) {
 
 	camera.lookAt( camLook );
 	if ( camFeel.roll ) camera.rotateZ( camFeel.roll );
-	camera.fov += ( 55 + Math.min( 20, sp * 0.34 ) + Math.max( 0, camFeel.g ) * 3.2 * Math.min( 1, S.rush ) * Math.min( 1, sp / 15 ) - camera.fov ) * Math.min( 1, dt * 3 );
+	camera.fov += ( ( c.near ? 60 : 55 ) + Math.min( 20, sp * 0.34 ) + Math.max( 0, camFeel.g ) * 3.2 * Math.min( 1, S.rush ) * Math.min( 1, sp / 15 ) + NOS.on * 7 - camera.fov ) * Math.min( 1, dt * 3 );
 	camera.updateProjectionMatrix();
 
 }
 
-function cycleCam() { S.cam = ( S.cam + 1 ) % CAMS.length; toast( t( CAMS[ S.cam ].name ) ); }
+function cycleCam() { const i = CAM_ORDER.indexOf( S.cam ); S.cam = CAM_ORDER[ ( i + 1 ) % CAM_ORDER.length ]; store.set( 'camv', S.cam ); toast( t( CAMS[ S.cam ].name ) ); }
 
 // ---------- HUD ----------
 function showStatus( a, b ) {
@@ -3913,7 +4024,7 @@ function drawTachoBar() {
 	c.textAlign = 'left'; c.font = `600 24px ${FONT}`;
 	c.fillStyle = vehicle.auto ? '#f4c27a' : '#8d939c';
 	c.fillText( BOXTAG[ vehicle.box ], 988, 40 );
-	if ( ctl.handbrake ) { c.textAlign = 'right'; c.fillStyle = '#e0442e'; c.font = `700 26px ${FONT}`; c.fillText( 'P', 1176, 40 ); c.textAlign = 'left'; }
+	{ const fl = hudFlags(); if ( fl.length ) { c.textAlign = 'right'; let x = 1176; c.font = `700 24px ${FONT}`; for ( const [ txt, col ] of fl ) { c.fillStyle = col; c.fillText( txt, x, 40 ); x -= c.measureText( txt ).width + 12; } c.textAlign = 'left'; } }
 	c.font = `500 20px ${FONT}`; c.fillStyle = '#8d939c';
 	c.fillText( Math.round( rpmS / 10 ) * 10 + ' P/MIN', 988, 72 );
 	for ( const [ y, v, col ] of [ [ 56, ctl.brake, '#e0442e' ], [ 67, ctl.throttle, '#5fd08a' ] ] ) { c.fillStyle = 'rgba(255,255,255,0.12)'; c.fillRect( 1104, y, 72, 6 ); c.fillStyle = col; c.fillRect( 1104, y, 72 * Math.max( 0, Math.min( 1, v ) ), 6 ); c.fillStyle = '#8d939c'; }
@@ -3926,6 +4037,22 @@ function drawTachoBar() {
 		c.fillRect( bx, 96, bw * Math.max( 0, Math.min( 1, vehicle.boost ) ), 10 );
 
 	}
+
+	// nitro: the tank under the rev segments
+	c.fillStyle = 'rgba(255,255,255,0.12)'; c.fillRect( 424, 112, 400, 8 );
+	c.fillStyle = NOS.on > 0 ? '#9fd4ff' : '#3d8bff'; c.fillRect( 424, 112, 400 * NOS.tank, 8 );
+	c.textAlign = 'left'; c.font = `600 20px ${FONT}`; c.fillStyle = NOS.on > 0 ? '#9fd4ff' : '#8d939c'; c.fillText( 'NOS', 834, 117 );
+
+}
+
+// lamps on the dial: handbrake, the clutch held, the wheelspin button (traction control let go)
+function hudFlags() {
+
+	const f = [];
+	if ( ctl.handbrake ) f.push( [ 'P', '#e0442e' ] );
+	if ( ctl.clutch || vehicle.clutchPedal ) f.push( [ t( 'SIDUR' ), '#f4c27a' ] );
+	if ( ctl.spin ) f.push( [ 'TC OFF', '#f4c27a' ] );
+	return f;
 
 }
 
@@ -3997,7 +4124,12 @@ function drawTacho() {
 
 	}
 
-	if ( ctl.handbrake ) { c.fillStyle = '#e0442e'; c.font = `700 24px ${FONT}`; c.fillText( 'P', cx, cy - 94 ); }
+	{ const fl = hudFlags(); if ( fl.length ) { c.font = `700 24px ${FONT}`; const ws = fl.map( ( [ txt ] ) => c.measureText( txt ).width ), tw = ws.reduce( ( a, b ) => a + b, 0 ) + 12 * ( fl.length - 1 ); let x = cx - tw / 2; c.textAlign = 'left'; fl.forEach( ( [ txt, col ], i ) => { c.fillStyle = col; c.fillText( txt, x, cy - 94 ); x += ws[ i ] + 12; } ); c.textAlign = 'center'; } }
+	// nitro: an arc along the dial's open bottom
+	c.lineCap = 'butt'; c.lineWidth = 9;
+	const n0 = Math.PI * 0.68, n1 = Math.PI * 0.32;
+	c.beginPath(); c.arc( cx, cy, R + 2, n0, n1, true ); c.strokeStyle = 'rgba(255,255,255,0.12)'; c.stroke();
+	if ( NOS.tank > 0.005 ) { c.beginPath(); c.arc( cx, cy, R + 2, n0, n0 - ( n0 - n1 ) * NOS.tank, true ); c.strokeStyle = NOS.on > 0 ? '#9fd4ff' : '#3d8bff'; c.stroke(); }
 	// pedals: how far the brake (left, red) and the throttle (right, green) are pressed
 	for ( const [ x, v, col ] of [ [ cx - 92, ctl.brake, '#e0442e' ], [ cx + 82, ctl.throttle, '#5fd08a' ] ] ) {
 
@@ -4415,6 +4547,7 @@ function renderMinimap( dt ) {
 
 function openMap() {
 
+	nitroOff();
 	if ( ! started || inMenu || spawning || paused ) return;
 	mapOpen = true;
 	rumbleStop();
@@ -5016,7 +5149,7 @@ function startGame( o = {} ) {
 	if ( career.sess >= 3 ) setTimeout( () => career.askAccount( 'session' ), 90000 );
 	store.set( 'played', true );
 	inMenu = false;
-	document.body.classList.remove( 'sub', 'detail-open', 'st-drive', ...VIEWS.map( n => 'view-' + n ) );
+	document.body.classList.remove( 'sub', 'detail-open', 'st-drive', 'st-ctrl', ...VIEWS.map( n => 'view-' + n ) );
 	menuView = 'home'; intro = null;
 	$( 'menu' ).style.display = 'none';
 	$( 'hud' ).style.display = 'block';
@@ -5026,6 +5159,29 @@ function startGame( o = {} ) {
 	vehicle.setAssist( S.aid );
 	orbit.yaw = 0; orbit.pitch = 0;
 	last = performance.now();
+	ctlHint();
+
+}
+
+// the new buttons on the first drives (11 Dec 2026): nitro, wheelspin, where the controls page is. Three drives, 9 s each,
+// a few seconds after the start so it does not sit on top of the onboarding's first words
+let ctlHintT = 0;
+function ctlHint() {
+
+	const n = store.get( 'ctlhint', 0 );
+	if ( n >= 3 || isTouch ) return;
+	store.set( 'ctlhint', n + 1 );
+	clearTimeout( ctlHintT );
+	ctlHintT = setTimeout( () => {
+
+		const el = $( 'ctlhint' ), kind = CTL.padKind( padLast );
+		const k = id => padSeen ? CTL.padNameOf( id, kind ) : t( CTL.keyName( CTL.keyOf( id ).find( Boolean ) || '' ) ) || '—';
+		el.innerHTML = [ `<kbd>${k( 'nitro' )}</kbd> ${t( 'nitro' )}`, `<kbd>${k( 'spin' )}</kbd> ${t( 'rattad lahti' )}`, `<kbd>${k( 'clutch' )}</kbd> ${t( 'sidur' )}`,
+			padSeen ? `<kbd>${CTL.padNameOf( 'pause', kind )}</kbd> › ${t( 'Nupud' )}` : `<kbd>F1</kbd> ${t( 'kõik nupud' )}` ].join( ' · ' );
+		el.classList.add( 'on' );
+		ctlHintT = setTimeout( () => el.classList.remove( 'on' ), 9000 );
+
+	}, 4000 );
 
 }
 

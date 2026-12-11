@@ -524,11 +524,8 @@
           </div>
         </div>
         <div class="stp" id="st-ctrl">
-          <div class="hint" id="keys">
-            <kbd>W A S D</kbd> / nooled · <kbd>TÜHIK</kbd> käsipidur (drift) · <kbd>E</kbd><kbd>Q</kbd> käigud · <kbd>C</kbd> kaamera · parem hiireklahv + hiir vaatab ringi · <kbd>M</kbd> kaart · <kbd>R</kbd> 3 sekundit tagasi · <kbd>N</kbd> järgmine lugu · <kbd>V</kbd> fotorežiim · <kbd>F</kbd> FPS · <kbd>ESC</kbd> paus<br>
-            Tahhomeetrit ja minikaarti saab hiirega lohistada, minikaarti nurgast suurendada. Topeltklikk viib tagasi algsesse kohta.<br>
-            Pult: <kbd>RT</kbd> gaas · <kbd>LT</kbd> pidur · <kbd>A</kbd> käsipidur · parem kang vaatab ringi · <kbd>Y</kbd><kbd>X</kbd> käigud · <kbd>RB</kbd> kaamera · <kbd>LB</kbd> tagasi teele · <kbd>B</kbd> signaal · <kbd>D-PAD</kbd> muusika · <kbd>SELECT</kbd> kaart · <kbd>START</kbd> paus
-          </div>
+          <div class="sec"><h3>Nupud</h3><div class="ctlpage" id="ctlpage"></div></div>
+          <div class="hint">Tahhomeetrit ja minikaarti saab hiirega lohistada, minikaarti nurgast suurendada. Topeltklikk viib tagasi algsesse kohta.</div>
           <div class="hint" id="credits">Majad, fassaadid, kõrgusmudel, puud, ortofoto: Maa- ja Ruumiamet · Tänavad: © OpenStreetMap · Helid: CC0 · Autod (Sketchfab): ddiaz-design, szymonpasterczyk, Lexyc16 · Pargitud autod (Sketchfab, CC BY 4.0): Ruletă, Black Snow, homicivan53, Fratzica, tonielpro520, Armored Wave, krkika · Puud: Deni S., Gravel Rally tree pack (CC BY 4.0)</div>
         </div>
       </div>
@@ -553,6 +550,7 @@
           <button class="act nav" id="p-stop" style="display:none">Lõpeta režiim</button>
           <button class="act nav" id="p-settings">Seaded</button>
           <button class="act nav" id="p-sound">Heli</button>
+          <button class="act nav" id="p-ctl">Nupud</button>
           <button class="act nav" id="p-reset">Tagasi teele</button>
           <button class="act nav" id="p-menu">Peamenüü</button>
         </div>
@@ -566,6 +564,9 @@
         <div class="stp" id="ps-drive"><div class="sec"><h3>Juhiabid</h3><div id="paids"></div></div><div class="sec"><h3>Sõit</h3><div id="pdrive"></div></div></div>
         <div class="stp" id="ps-car"><div class="sec"><h3>Auto</h3><div id="popts"></div></div></div>
         <div class="stp" id="ps-gfx"><div class="sec"><h3>Keel ja graafika</h3><div id="pgfx"></div></div></div>
+      </div>
+      <div class="pview" id="pv-ctl" style="display:none">
+        <div class="sec"><div class="ctlpage" id="pctlpage"></div></div>
       </div>
       <div class="pview" id="pv-sound" style="display:none">
         <div class="sec"><h3>Helitugevus</h3><div id="psound"></div></div>
@@ -596,6 +597,7 @@
 <div id="status" style="display:none">Laen linna<small>Maa-ameti 3D-majad ja ortofoto</small></div>
 
 <div id="hud">
+  <div id="ctlhint" aria-live="polite"></div>
   <button id="pbtn" aria-label="Paus">II</button>
   <div id="street" style="display:none"></div>
   <div id="np"><img id="np-art" alt="" width="52" height="52"><div class="meta"><small id="np-artist"></small><b id="np-title"></b></div></div>
@@ -641,6 +643,7 @@
   <div class="pad" data-k="brake" style="right:110px">▼</div>
   <div class="pad" data-k="gas" style="right:16px">▲</div>
   <div class="pad" data-k="hand" style="right:62px;bottom:116px;width:64px;height:64px;font-size:16px">P</div>
+  <div class="pad" data-k="nitro" style="right:6px;bottom:122px;width:50px;height:50px;font-size:15px;border-color:rgba(61,123,255,.8)">N₂O</div>
   <div class="pad" data-k="up" style="right:150px;bottom:116px;width:52px;height:52px;font-size:18px">+</div>
   <div class="pad" data-k="down" style="right:210px;bottom:116px;width:52px;height:52px;font-size:18px">−</div>
 </div>

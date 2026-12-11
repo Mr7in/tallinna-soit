@@ -340,3 +340,31 @@ body.nrw #tabs::-webkit-scrollbar, body.short #tabs::-webkit-scrollbar { display
 body.nrw #tabs .tab { font-size:.93rem; letter-spacing:.03em; padding:.5rem .57rem; flex:none; }
 body.short #tabs .tab { font-size:.93rem; letter-spacing:.04em; padding:.36rem .86rem; flex:none; }
 body.short #gi { left:calc(var(--pw) + .5rem); }
+
+/* ---------- controls page (src/ctlui.js; Seaded > Juhtimine and the pause menu's "Nupud", 11 Dec 2026) ---------- */
+.ctlpage { display:flex; flex-direction:column; gap:.15rem; }
+.ctlpage .ctl-head, .ctlpage .ctl-row { display:grid; grid-template-columns:minmax(7rem,1fr) repeat(3, minmax(3.6rem, 6.4rem)); gap:.29rem; align-items:center; }
+.ctlpage .ctl-head span { font:600 .86rem var(--ui-display); text-transform:uppercase; letter-spacing:.06em; color:var(--ui-muted); text-align:center; }
+.ctlpage .ctl-g { margin:.86rem 0 .2rem; font:600 .86rem var(--ui-display); text-transform:uppercase; letter-spacing:.08em; color:var(--ui-muted); }
+.ctlpage .ctl-l { font:500 1rem var(--ui-body); color:var(--ui-ink); }
+.ctlpage .ctl-k { all:unset; box-sizing:border-box; min-height:2.1rem; padding:.2rem .4rem; text-align:center; cursor:pointer;
+	font:600 1rem var(--ui-mono); color:var(--ui-ink); background:var(--ui-surface-2); border:1px solid var(--ui-line); border-radius:var(--ui-r-md);
+	display:flex; align-items:center; justify-content:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; transition:background var(--ui-fast) var(--ui-ease); }
+.ctlpage .ctl-k:hover { background:var(--ui-surface-3); }
+.ctlpage .ctl-k.empty { color:var(--ui-muted); }
+.ctlpage .ctl-k.wait { border-color:var(--ui-focus); color:var(--ui-focus); font-size:.86rem; white-space:normal; }
+.ctlpage .ctl-k.fixed { cursor:default; background:transparent; color:var(--ui-muted); font-weight:500; }
+.ctlpage .ctl-k.fixed.wide { grid-column:span 2; }
+.ctlpage .ctl-tip { margin:.86rem 0 .3rem; color:var(--ui-muted); font:400 .93rem var(--ui-body); }
+@media (max-width:620px) {
+	.ctlpage .ctl-head, .ctlpage .ctl-row { grid-template-columns:minmax(6rem,1fr) 4.6rem 4.6rem 4.6rem; }
+	.ctlpage .ctl-k { font-size:.86rem; }
+}
+/* the controls need room for four columns: the panel widens on that tab and page */
+body.st-ctrl:not(.nrw) #v-settings .panel, body:not(.nrw) #pause.wide .panel { width:max(var(--pw), 40rem); }
+/* the nitro and wheelspin hint on the first drive (main.js ctlHint) */
+#ctlhint { position:absolute; left:50%; bottom:7.5rem; transform:translateX(-50%); padding:.43rem .86rem; background:var(--ui-surface); border:1px solid var(--ui-line);
+	border-radius:var(--ui-r-md); font:500 1rem var(--ui-body); color:var(--ui-ink); opacity:0; transition:opacity var(--ui-base) var(--ui-ease); pointer-events:none; white-space:nowrap; z-index:5; }
+#ctlhint.on { opacity:1; }
+#ctlhint kbd { margin:0 .15rem; }
+body.touch #ctlhint { display:none; }
