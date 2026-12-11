@@ -78,6 +78,11 @@ export const AM = {
 	handGrip: 0.25, handTorque: 0.35,
 	capA: 0.72, capK: 30, rateD: 0.12, carry: 0.35, carryMax: 5, push: 3.2,
 	straight: 3, // rad/s2 per rad: with the stick let go the slide winds itself back (the car can always be got straight)
+	// 11 Dec 2026, Martin (pad): the drift layer held the car far too hard (handbrake at speed: the tail came round to ~90 deg
+	// and was shoved back in line, no power drift, no Scandinavian flick). With a stick or the touch slider the four pulls
+	// that put the car straight (capK, rateD, carry / carryMax, straight) are 75 % weaker. Keys keep them in full: all-or-
+	// nothing steering cannot hold a counter-steer (the keys-flat-out checks spun to 90 deg without them).
+	stickHold: 0.25,
 	steerYaw: 1.4, // rad/s2 of yaw the stick gives in a slide (steers the angle)
 	// by drive layout (9 Dec 2026, players: four-wheel drive let go far too easily, rear drive too hard). power: share of
 	// powerLoss the driven rear tyres give up, + ask while the driver asks for a slide (steering held, a slide that is on:
@@ -568,18 +573,18 @@ export function driveStep( sim, J, dt, inp ) {
 	// the arcade model's drift layer
 	if ( ARC && onGround >= 3 && vF > 5 ) {
 
-		const act = Math.min( 1, a / 0.12 ), m = spec.mass;
-		let T = - Iy0( v ) * AM.rateD * v.slideRate * act;
+		const act = Math.min( 1, a / 0.12 ), m = spec.mass, hk = inp.analog === false ? 1 : AM.stickHold;
+		let T = - Iy0( v ) * AM.rateD * hk * v.slideRate * act;
 		const st = clamp( inp.steer, - 1, 1 );
 		T += Iy0( v ) * AM.steerYaw * st * act * ( 0.4 + 0.6 * fwdIn ) * clamp( 1 - a / 1.2, 0, 1 );
-		T -= Iy0( v ) * AM.straight * sig * ( 1 - Math.abs( st ) ) ** 2 * ( inp.analog === false ? 1 : 1 - fwdIn ) * act;
+		T -= Iy0( v ) * AM.straight * hk * sig * ( 1 - Math.abs( st ) ) ** 2 * ( inp.analog === false ? 1 : 1 - fwdIn ) * act;
 		// stick or touch slider: only off the throttle, on it the slide holds (Martin, 7 Dec 2026: let go of the handbrake and
 		// press the throttle, the car must stay in the power slide). Keys are all-or-nothing, the throttle is always flat:
 		// there the slide still winds back with the key let go, or the car could not be got straight (5 Dec 2026).
-		if ( a > AM.capA ) T -= Iy0( v ) * AM.capK * ( a - AM.capA ) * Math.sign( sig );
+		if ( a > AM.capA ) T -= Iy0( v ) * AM.capK * hk * ( a - AM.capA ) * Math.sign( sig );
 		sim.tv.Set( up.x * T, up.y * T, up.z * T ); bi.AddTorque( id, sim.tv, J.EActivation_Activate );
-		const kc = AM.carry * ( 0.3 + 0.7 * fwdIn ) * act;
-		const Fl = clamp( - m * kc * vL, - m * AM.carryMax, m * AM.carryMax ), Fp = m * AM.push * fwdIn * act * ( v.gear > 0 ? 1 : 0 );
+		const kc = AM.carry * hk * ( 0.3 + 0.7 * fwdIn ) * act;
+		const Fl = clamp( - m * kc * vL, - m * AM.carryMax * hk, m * AM.carryMax * hk ), Fp = m * AM.push * fwdIn * act * ( v.gear > 0 ? 1 : 0 );
 		sim.tv.Set( left.x * Fl + fwd.x * Fp, left.y * Fl + fwd.y * Fp, left.z * Fl + fwd.z * Fp );
 		bi.AddForce( id, sim.tv, J.EActivation_Activate );
 

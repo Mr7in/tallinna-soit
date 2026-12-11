@@ -34,6 +34,11 @@
   throttle for the stick / touch slider; for keys (`inp.analog === false`) it stays as before, so a key driver can still get
   straight. With the stick the wheelspin allowance also stays open while a slide is on (`v.drift` in `ask`). capA 0.72, push 3.2.
   The simulation model is unchanged. Do not bring the automatic counter-steer back into the arcade model.
+- Drift hold 75 % weaker on the stick (11 Dec 2026, Martin, pad: handbrake + full lock at speed, the tail came round to ~90 deg and
+  was shoved back in line; no power drift, no Scandinavian flick): `AM.stickHold` 0.25 scales the four pulls of the drift layer
+  that put the car straight (capK, rateD, carry / carryMax, straight) for the stick and the touch slider. Keys keep them in full
+  (without them the keys-flat-out checks spun to 90 deg). Measured, pad, 100 km/h handbrake + lock then throttle: coupe / M3 E36
+  55 -> 90 deg (holds 77..83 at 1.5 s, was pulled back to 41), flick at 90 km/h 55 -> 77 deg; fwd / awd a few degrees more.
 - Arcade model by drive layout (9 Dec 2026, a player: "four-wheel drive spins far too easily, rear drive too hard, front drive is
   fun now"): `AM.cls` in drive.js. awd: 30 % of `powerLoss` (it was 110 %, more than rear drive), rear side grip x 1.05 (evens
   the class's weaker rear tyres), wheelspin while asking 0.3; rwd: 100 % + 50 % while the driver asks for a slide (`ask`: more with the wheel let go broke the keys-flat-out check), wheelspin 0.55, and up to 1.6 under ~40 km/h on a lot
