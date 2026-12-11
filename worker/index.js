@@ -147,6 +147,29 @@ async function robotUser( env, request ) {
 
 }
 
+
+// ---------- map faults marked by hand (src/devmarks.js in the game, /map/dev): same allow list as the robot ----------
+// A mark: where the car stood (x, y, z, yaw), the camera, kind, severity 1..3, a note, a screenshot in R2 (devmarks/<id>.jpg)
+// and a state: uus -> parandamisel -> parandatud -> kontrollitud (or vale). Claude reads them from D1 with the Cloudflare connector.
+let devMade = false;
+const DEV_KINDS = [ 'viadukt', 'tee', 'jooned', 'hoone', 'hangub', 'objekt', 'muu' ], DEV_STATES = [ 'uus', 'parandamisel', 'parandatud', 'kontrollitud', 'vale' ];
+async function devUser( env, request ) {
+
+	const user = await robotUser( env, request );
+	if ( ! devMade ) {
+
+		await env.DB.batch( [
+			env.DB.prepare( 'create table if not exists devmarks (id text primary key, user text not null, x real not null, y real, z real not null, yaw real, cam text, kind text not null, sev integer not null, note text, state text not null, pic integer not null default 0, src text, ver text, at integer not null, upd integer not null)' ),
+			env.DB.prepare( 'create index if not exists devmarks_state on devmarks (state)' ),
+		] );
+		devMade = true;
+
+	}
+
+	return user;
+
+}
+
 const num = ( v, lo, hi ) => { const n = Number( v ); if ( ! Number.isFinite( n ) || n < lo || n > hi ) throw new ApiError( 'bad_request' ); return n; };
 
 // ---------- helpers ----------
@@ -483,6 +506,73 @@ const routes = {
 
 	},
 
+
+	// map faults: may this account mark them (the game shows the key and the pause button only then)
+	async 'GET /api/dev/me'( request, env ) {
+
+		const user = await devUser( env, request );
+		return json( { ok: true, username: user.username } );
+
+	},
+
+	// map faults: a new one, with its screenshot (JPEG data URL, up to ~600 kB)
+	async 'POST /api/dev/mark'( request, env ) {
+
+		const user = await devUser( env, request );
+		const j = await body( request );
+		const kind = DEV_KINDS.includes( j.kind ) ? j.kind : 'muu';
+		const id = Date.now().toString( 36 ) + '-' + [ ...crypto.getRandomValues( new Uint8Array( 3 ) ) ].map( b => b.toString( 16 ).padStart( 2, '0' ) ).join( '' );
+		let pic = 0;
+		if ( j.pic != null && env.R2 ) {
+
+			const p = str( j.pic, 900000 );
+			if ( ! p.startsWith( 'data:image/jpeg;base64,' ) ) throw new ApiError( 'bad_request' );
+			await env.R2.put( 'devmarks/' + id + '.jpg', b64.dec( p.slice( 23 ) ), { httpMetadata: { contentType: 'image/jpeg' } } );
+			pic = 1;
+
+		}
+
+		const now = Date.now();
+		await env.DB.prepare( 'insert into devmarks (id, user, x, y, z, yaw, cam, kind, sev, note, state, pic, src, ver, at, upd) values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15)' ).bind(
+			id, user.username, num( j.x, -1e5, 1e5 ), j.y == null ? null : num( j.y, -1e3, 1e3 ), num( j.z, -1e5, 1e5 ), j.yaw == null ? null : num( j.yaw, -10, 10 ),
+			j.cam == null ? null : str( JSON.stringify( j.cam ), 400 ), kind, Math.round( num( j.sev == null ? 2 : j.sev, 1, 3 ) ), str( j.note == null ? '' : String( j.note ), 2000 ),
+			'uus', pic, str( j.src == null ? 'mäng' : String( j.src ), 20 ), j.ver == null ? null : str( String( j.ver ), 40 ), now ).run();
+		return json( { ok: true, id } );
+
+	},
+
+	// map faults: all of them (newest first), without the pictures
+	async 'GET /api/dev/marks'( request, env ) {
+
+		await devUser( env, request );
+		const r = await env.DB.prepare( 'select id, user, x, y, z, yaw, cam, kind, sev, note, state, pic, src, ver, at, upd from devmarks order by at desc limit 2000' ).all();
+		return json( { marks: r.results } );
+
+	},
+
+	// map faults: change the state (and the note, if one comes along)
+	async 'POST /api/dev/state'( request, env ) {
+
+		await devUser( env, request );
+		const j = await body( request );
+		if ( ! DEV_STATES.includes( j.state ) ) throw new ApiError( 'bad_request' );
+		const id = str( j.id, 40 );
+		if ( j.note != null ) await env.DB.prepare( 'update devmarks set state = ?1, note = ?2, upd = ?3 where id = ?4' ).bind( j.state, str( String( j.note ), 2000 ), Date.now(), id ).run();
+		else await env.DB.prepare( 'update devmarks set state = ?1, upd = ?2 where id = ?3' ).bind( j.state, Date.now(), id ).run();
+		return json( { ok: true } );
+
+	},
+
+	// map faults: one screenshot (not public: the allow list again)
+	async 'GET /api/dev/pic'( request, env ) {
+
+		await devUser( env, request );
+		const id = str( new URL( request.url ).searchParams.get( 'id' ) || '', 40 );
+		const o = env.R2 ? await env.R2.get( 'devmarks/' + id + '.jpg' ) : null;
+		if ( ! o ) return new Response( 'not found', { status: 404 } );
+		return new Response( o.body, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400' } } );
+
+	},
 
 	'POST /api/ev': events,
 

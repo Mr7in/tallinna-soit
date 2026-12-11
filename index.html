@@ -553,6 +553,7 @@
           <button class="act nav" id="p-sound">Heli</button>
           <button class="act nav" id="p-ctl">Kontroller</button>
           <button class="act nav" id="p-reset">Tagasi teele</button>
+          <button class="act nav" id="p-dev" style="display:none">Märgi kaardiviga</button>
           <button class="act nav" id="p-menu">Peamenüü</button>
         </div>
       </div>
@@ -568,6 +569,18 @@
       </div>
       <div class="pview" id="pv-ctl" style="display:none">
         <div class="sec"><div class="ctlpage" id="pctlpage"></div></div>
+      </div>
+      <div class="pview" id="pv-dev" style="display:none">
+        <img id="dv-pic" alt="">
+        <div class="sec"><h3>Mis on valesti</h3><div class="dv-row" id="dv-kind">
+          <button class="ui-chip nav" data-k="viadukt">Viadukt / sild</button><button class="ui-chip nav" data-k="tee">Tee / maapind</button><button class="ui-chip nav" data-k="jooned">Jooned</button><button class="ui-chip nav" data-k="hoone">Hoone</button><button class="ui-chip nav" data-k="hangub">Hangub / kukub läbi</button><button class="ui-chip nav" data-k="objekt">Objekt / puu</button><button class="ui-chip nav" data-k="muu">Muu</button>
+        </div></div>
+        <div class="sec"><h3>Kui hull</h3><div class="dv-row" id="dv-sev">
+          <button class="ui-chip nav" data-s="1">Kosmeetika</button><button class="ui-chip nav" data-s="2">Häirib</button><button class="ui-chip nav" data-s="3">Katki, ei saa sõita</button>
+        </div></div>
+        <div class="sec"><h3>Kommentaar</h3><textarea id="dv-note" class="nav" rows="3" maxlength="2000" placeholder="Mis täpselt valesti on (Ctrl+Enter salvestab)"></textarea></div>
+        <div class="acts"><button class="act primary nav" id="dv-save">Salvesta</button><button class="act nav" id="dv-cancel">Tühista</button></div>
+        <small id="dv-where"></small>
       </div>
       <div class="pview" id="pv-sound" style="display:none">
         <div class="sec"><h3>Helitugevus</h3><div id="psound"></div></div>

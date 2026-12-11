@@ -55,6 +55,10 @@ export const account = {
 	// is the signed-in account joined to a Google account (known after `me()`)
 	get linked() { return !! ( session && session.google ); },
 	// the signed-in account's state from the server: { google, password }
+	// map faults (src/devmarks.js): only accounts on the worker's ROBOT_USERS list get true
+	async devOk() { if ( ! session ) return false; try { return !! ( await call( 'dev/me', { auth: true } ) ).ok; } catch { return false; } },
+	async devMark( m ) { return call( 'dev/mark', { method: 'POST', auth: true, body: m } ); },
+
 	async me() {
 
 		if ( ! session ) return null;

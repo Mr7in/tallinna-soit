@@ -54,7 +54,7 @@ export function initCtlUI( { t, toast, padKind } ) {
 		for ( const [ g, name ] of GROUPS ) {
 
 			h += `<h4 class="ctl-g">${t( name )}</h4>`;
-			for ( const a of C.ACTIONS.filter( x => x.g === g ) ) {
+			for ( const a of C.ACTIONS.filter( x => x.g === g && ( ! x.dev || C.dev.on ) ) ) {
 
 				const k = C.keyOf( a.id );
 				const cell = ( s, txt ) => `<button type="button" class="ctl-k nav${txt ? '' : ' empty'}" data-id="${a.id}" data-s="${s}">${txt || '—'}</button>`;

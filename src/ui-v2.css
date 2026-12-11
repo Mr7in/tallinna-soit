@@ -586,3 +586,12 @@ body.nrw .rs-pos { flex-direction:row; gap:.8rem; align-items:baseline; border-r
 body.nrw #lb-list, body.short #lb-list { grid-template-columns:1fr; }
 body.st-ctrl:not(.nrw) #v-settings .panel { width:auto; }
 body:not(.nrw) #v-settings #st-ctrl.on { grid-template-columns:minmax(0,52rem); }
+
+/* map faults (pause menu "Märgi kaardiviga", src/devmarks: accounts on the robot allow list only) */
+#pv-dev { gap:.6rem; }
+#dv-pic { width:100%; max-height:16rem; object-fit:cover; border:1px solid var(--ui-line); background:#000; }
+#pv-dev .dv-row { display:flex; flex-wrap:wrap; gap:.4rem; }
+#pv-dev .dv-row .ui-chip { background:var(--ui-surface-2); color:var(--ui-ink); border:1px solid var(--ui-line); cursor:pointer; font-size:1.15rem; }
+#pv-dev .dv-row .ui-chip.on { background:var(--ui-focus); color:var(--ui-on-focus); border-color:var(--ui-focus); }
+#dv-note { width:100%; box-sizing:border-box; padding:.6rem; font:1.15rem/1.35 var(--ui-body); color:var(--ui-ink); background:#12151b; border:1px solid var(--ui-line); border-radius:0; resize:vertical; }
+#dv-where { color:var(--ui-muted); font:1rem var(--ui-mono); }

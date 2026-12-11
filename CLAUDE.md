@@ -1888,3 +1888,18 @@
 - Sound: audio.setCabin (a low-pass at 2.4 kHz and 0.82 on the car bus, the ambience at 1.4 kHz) and audio.clunk at each gear change.
 - Pictures without the game: `npx vite --port 5199`, `python3 scripts/cockpit/pose.py id,id /tmp/p_ '{"views":[{"a":0},{"a":1.2},{"a":0,"shift":1},{"side":1}]}'`
   (eye view straight / turned / shifting, side cut-away). Gotcha: THREE.Raycaster keeps the vectors it is given; pass clones.
+
+## Map faults marked by hand (11 Dec 2026)
+- Martin: while driving he marks broken spots himself, as input for fixing the map. Only accounts on the worker's
+  `ROBOT_USERS` list (same as robot 4) see any of it: GET /api/dev/me says so (main.js `devCheck`, run from refreshAccount).
+- In the game: key B (action `bug`, `dev: true` in controls.js: hidden on the controls page for everyone else; no pad button
+  by default, bindable) or the pause menu's "Märgi kaardiviga" (#p-dev). `devOpen` renders a frame, keeps a 1280 px JPEG, the
+  car (x, y, z, yaw) and the camera, pauses and shows the pause page #pv-dev: kind, severity 1..3, note (Ctrl+Enter saves).
+- Worker: POST /api/dev/mark (picture to R2 `devmarks/<id>.jpg`), GET /api/dev/marks, POST /api/dev/state, GET /api/dev/pic.
+  D1 table `devmarks` (migrations/0010, also made on first use). States: uus -> parandamisel -> parandatud -> kontrollitud, or vale.
+- The list: https://tallinn.racing/map/dev/ (map/dev/index.html + src/devmap.js, a second Vite input; no three.js): the
+  marks on the Maa-amet photo map, filters, screenshot, state buttons, marks placed on the map (src 'kaart'), "Sõida sinna" =
+  `/?goto=x,z,yaw` (main.js: the car starts there once the drive begins). `?id=<mark>` opens one.
+- Working through them: read new rows with the Cloudflare D1 connector (`select * from devmarks where state = 'uus' order
+  by sev desc, at`), the picture through R2 or the page; set `parandamisel` while fixing and `parandatud` once live, Martin sets
+  `kontrollitud`.

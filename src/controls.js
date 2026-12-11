@@ -31,6 +31,7 @@ export const ACTIONS = [
 	{ id: 'prev', label: 'Eelmine lugu', g: 'music', key: [ '', '' ], pad: 14 },
 	{ id: 'play', label: 'Muusika paus / mängi', g: 'music', key: [ '', '' ], pad: - 1 },
 	{ id: 'fps', label: 'FPS-näidik', g: 'other', key: [ 'KeyF', '' ], pad: - 1 },
+	{ id: 'bug', label: 'Märgi kaardiviga', g: 'other', key: [ 'KeyB', '' ], pad: - 1, dev: true },
 ];
 const BY = Object.fromEntries( ACTIONS.map( a => [ a.id, a ] ) );
 // never bound to an action: they are the menus' and the fixed rows' own
@@ -128,6 +129,7 @@ export const keyOf = id => map[ id ].key;
 export const padOf = id => map[ id ].pad;
 export function keyHeld( keys, id ) { const k = map[ id ].key; return ( k[ 0 ] && keys.has( k[ 0 ] ) ) || ( k[ 1 ] && keys.has( k[ 1 ] ) ); }
 // the actions a key press triggers
+export const dev = { on: false }; // set by main.js when the account may mark map faults (src/devmarks)
 export function actionsOfKey( code ) { const r = []; for ( const a of ACTIONS ) if ( map[ a.id ].key.includes( code ) ) r.push( a.id ); return r; }
 // pad: value of a held action (0..1), and whether a button was pressed this frame (`ev`: index -> fresh press)
 // An analog trigger reports `pressed` from about 12 % of its travel: the old max( value, pressed ? 1 : 0 ) made a millimetre of

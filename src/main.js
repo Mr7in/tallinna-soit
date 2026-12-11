@@ -1343,9 +1343,9 @@ setPsTab( 'drive' );
 function pauseView( v, focusId ) {
 
 	pauseAt = v;
-	for ( const [ id, n ] of [ [ 'p-main', 'main' ], [ 'pv-settings', 'settings' ], [ 'pv-sound', 'sound' ], [ 'pv-ctl', 'ctl' ] ] ) $( id ).style.display = v === n ? 'flex' : 'none';
+	for ( const [ id, n ] of [ [ 'p-main', 'main' ], [ 'pv-settings', 'settings' ], [ 'pv-sound', 'sound' ], [ 'pv-ctl', 'ctl' ], [ 'pv-dev', 'dev' ] ] ) $( id ).style.display = v === n ? 'flex' : 'none';
 	$( 'p-back' ).style.display = v === 'main' ? 'none' : '';
-	$( 'p-title' ).textContent = t( v === 'settings' ? 'Seaded' : v === 'sound' ? 'Heli' : v === 'ctl' ? 'Kontroller' : 'Paus' );
+	$( 'p-title' ).textContent = t( v === 'settings' ? 'Seaded' : v === 'sound' ? 'Heli' : v === 'ctl' ? 'Kontroller' : v === 'dev' ? 'Kaardiviga' : 'Paus' );
 	if ( v === 'ctl' ) ctlUI.refresh();
 	$( 'pause' ).classList.toggle( 'wide', v === 'ctl' );
 	$( 'p-scroll' ).scrollTop = 0;
@@ -1356,7 +1356,7 @@ function pauseView( v, focusId ) {
 }
 
 // back one level: a sub page returns to the main list, the main list resumes the drive
-function pauseBack() { if ( hub && hub.open ) return resultsEnd(); if ( pauseAt !== 'main' ) pauseView( 'main', 'p-' + pauseAt ); else setPaused( false ); }
+function pauseBack() { if ( hub && hub.open ) return resultsEnd(); if ( pauseAt === 'dev' ) return setPaused( false ); if ( pauseAt !== 'main' ) pauseView( 'main', 'p-' + pauseAt ); else setPaused( false ); }
 $( 'p-settings' ).onclick = () => pauseView( 'settings' );
 $( 'p-sound' ).onclick = () => pauseView( 'sound' );
 $( 'p-ctl' ).onclick = () => pauseView( 'ctl' );
@@ -1927,6 +1927,7 @@ async function paintRanks() {
 // ---------- account ----------
 function refreshAccount( msg ) {
 
+	devCheck();
 	$( 'ac-out' ).style.display = account.user ? 'none' : '';
 	$( 'ac-on' ).style.display = account.user ? '' : 'none';
 	$( 'ac-name' ).textContent = account.user || '';
@@ -2522,6 +2523,7 @@ function keyAction( a ) {
 	else if ( a === 'next' ) audio.nextTrack( true );
 	else if ( a === 'prev' ) audio.prevTrack();
 	else if ( a === 'play' ) audio.togglePlay();
+	else if ( a === 'bug' ) devOpen();
 
 }
 // F1: the controls page, from anywhere (driving: the pause menu's "Kontroller"; menu: Seaded > Kontroller)
@@ -2615,7 +2617,7 @@ function pollPad( dt ) {
 	// RB camera, R3 clutch, D-pad up back on the road, D-pad left / right music, Back map, Start pause (D-pad down: the offer below)
 	if ( CTL.padPressed( ev, 'pause' ) ) { setPaused( true ); return null; }
 	if ( CTL.padPressed( ev, 'map' ) ) { openMap(); return null; }
-	for ( const a of [ 'up', 'down', 'cam', 'reset', 'horn', 'box', 'photo', 'fps', 'next', 'prev', 'play' ] ) if ( CTL.padPressed( ev, a ) ) keyAction( a );
+	for ( const a of [ 'up', 'down', 'cam', 'reset', 'horn', 'box', 'photo', 'fps', 'next', 'prev', 'play', 'bug' ] ) if ( CTL.padPressed( ev, a ) ) keyAction( a );
 	if ( ev[ 13 ] && ulId && ulAct ) tryUnlock(); // D-pad down: try the car that was just unlocked (free roam only)
 	else if ( ev[ 13 ] && career.hasOffer() ) career.act(); // or take what the career offers (start an event, a delivery)
 	return gp;
@@ -5817,5 +5819,94 @@ boot();
 
 // test hooks
 window.__game = { career, carOpen, secrets, smoke, shopSigns, ads, setTier: ( v, w ) => setTier( v, w ), openResults, malls, fuel, get hub() { return hub; }, showView, xp, structures, streets, layout, placeWidgets, game, startGame, get inMenu() { return inMenu; }, audio, renderer, scene, camera, sun, openMap, closeMap, teleport, big, mini, orbit, get mapOpen() { return mapOpen; }, vehicle, world, roads, facades, ctl, keys, skids, CAR_SPECS, S, selectCar, setPaused, cycle, get car() { return car; }, get spawning() { return spawning; }, get paused() { return paused; } };
+
+// ---------- map faults (Martin, 11 Dec 2026): B or the pause menu's "Märgi kaardiviga" freezes the drive, takes a screenshot
+// and the place (car, camera), and the form sends kind, severity and a note to D1 (POST /api/dev/mark, worker devmarks).
+// Only accounts on the worker's ROBOT_USERS list see the key or the button. The list of faults is the page /map/dev/.
+var devOn, devFor, devShot, devKind, devSev, devBusy; // var, no values: refreshAccount() may run devCheck() before this line
+function devCheck() {
+
+	const u = account.user || null;
+	if ( u === devFor ) return;
+	devFor = u;
+	const set = v => { devOn = v; CTL.dev.on = v; $( 'p-dev' ).style.display = v ? '' : 'none'; };
+	if ( ! u ) { set( false ); return; }
+	account.devOk().then( v => { if ( devFor === u ) set( v ); } );
+
+}
+
+function devCapture() {
+
+	present( scene, camera );
+	const W = Math.min( 1280, canvasEl.width ), c = document.createElement( 'canvas' );
+	c.width = W; c.height = Math.max( 1, Math.round( canvasEl.height * W / canvasEl.width ) );
+	c.getContext( '2d' ).drawImage( canvasEl, 0, 0, c.width, c.height );
+	const d = new THREE.Vector3(); camera.getWorldDirection( d );
+	const r = v => Math.round( v * 100 ) / 100, p = vehicle.pos;
+	devShot = { pic: c.toDataURL( 'image/jpeg', 0.8 ), x: r( p.x ), y: r( p.y ), z: r( p.z ), yaw: r( vehicle.yaw ),
+		cam: { x: r( camera.position.x ), y: r( camera.position.y ), z: r( camera.position.z ), dx: r( d.x ), dy: r( d.y ), dz: r( d.z ), fov: camera.fov } };
+
+}
+
+function devPick( row, attr, v ) { for ( const b of $( row ).querySelectorAll( 'button' ) ) b.classList.toggle( 'on', b.dataset[ attr ] === String( v ) ); }
+
+function devOpen() {
+
+	if ( ! devOn || ! started || inMenu || spawning || mapOpen || photo || ( hub && hub.open ) ) return;
+	devCapture();
+	if ( ! paused ) setPaused( true );
+	devKind = 'muu'; devSev = 2; devPick( 'dv-kind', 'k', devKind ); devPick( 'dv-sev', 's', devSev );
+	$( 'dv-note' ).value = '';
+	$( 'dv-pic' ).src = devShot.pic;
+	const en = worldToEN( devShot.x, devShot.z );
+	$( 'dv-where' ).textContent = `x ${devShot.x.toFixed( 0 )}  z ${devShot.z.toFixed( 0 )}  ·  E ${en.E.toFixed( 0 )}  N ${en.N.toFixed( 0 )}`;
+	pauseView( 'dev', 'dv-save' );
+
+}
+
+async function devSave() {
+
+	if ( ! devShot || devBusy ) return;
+	devBusy = true; $( 'dv-save' ).disabled = true;
+	try {
+
+		await account.devMark( { ...devShot, kind: devKind, sev: devSev, note: $( 'dv-note' ).value.trim() } );
+		devShot = null;
+		setPaused( false );
+		toast( t( 'Kaardiviga märgitud' ) );
+
+	} catch ( e ) { toast( e.message || t( 'Ei saanud salvestada' ) ); }
+	devBusy = false; $( 'dv-save' ).disabled = false;
+
+}
+
+for ( const b of $( 'dv-kind' ).querySelectorAll( 'button' ) ) b.onclick = () => { devKind = b.dataset.k; devPick( 'dv-kind', 'k', devKind ); };
+for ( const b of $( 'dv-sev' ).querySelectorAll( 'button' ) ) b.onclick = () => { devSev = + b.dataset.s; devPick( 'dv-sev', 's', devSev ); };
+$( 'dv-save' ).onclick = devSave;
+$( 'dv-cancel' ).onclick = () => { devShot = null; setPaused( false ); };
+$( 'p-dev' ).onclick = () => devOpen();
+$( 'dv-note' ).onclick = () => $( 'dv-note' ).focus();
+$( 'dv-note' ).onkeydown = e => {
+
+	if ( e.code === 'Escape' || e.code === 'Tab' ) { e.target.blur(); e.preventDefault(); }
+	else if ( ( e.code === 'Enter' || e.code === 'NumpadEnter' ) && ( e.ctrlKey || e.metaKey ) ) { e.preventDefault(); devSave(); }
+	e.stopPropagation();
+
+};
+
+// /?goto=x,z[,yaw] (the "drive there" link of /map/dev/): the car starts at that place
+{
+
+	const g = new URLSearchParams( location.search ).get( 'goto' );
+	const v = g ? g.split( ',' ).map( Number ) : null;
+	if ( v && v.length >= 2 && v.every( Number.isFinite ) ) {
+
+		const go = () => { if ( ! started || inMenu ) return setTimeout( go, 500 ); keepYaw = v.length > 2 ? v[ 2 ] : null; spawnAt( new THREE.Vector3( v[ 0 ], 0, v[ 1 ] ) ); };
+		setTimeout( go, 500 );
+
+	}
+
+}
+
 // robot 4 (src/robot.js): /?robot runs the street photo comparison in this tab; players never load it
 if ( /[?&]robot\b/.test( location.search ) ) import( './robot.js' ).then( m => m.startRobot( window.__game ) );
