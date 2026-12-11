@@ -1382,6 +1382,21 @@
   row follows `hudSlot()` every frame and the next-goal card hides while it is up (`body.ul-on`).
 - scripts/bridges/view.py takes `TIER=0..4`.
 
+## Visual target, step A: exposure, asphalt, grass (11 Dec 2026)
+- Martin had Gemini (Nano Banana) repaint three live screenshots (Sõpruse pst -3000,4205; Reidi tee 2743,-705; Laagna tee 8550,-1040)
+  as the engine could draw them; prompt and the gap list in the project doc `claude/nano-banana-visuaalispekk.md`. Those pictures are
+  the visual target; steps B (car reflections, bus stop glass, kerbs) and C (haze, distance, trees, paving) follow.
+- Step A, measured region by region against the targets (local preview build, swiftshader, the game's own post frame): post pass
+  exposure x 1.22 (renderer.toneMappingExposure 0.6 x 1.22 keeps the light tiers equal), shade tint nearly neutral (asphalt read
+  blue), sky zenith 0x2a70cc, horizon / fog 0xb4d0ee. Asphalt tile (roads.js) 1024 px over 8 m: neutral mid grey #686868, aggregate
+  stones and binder pits, hairline cracks, two sealed crack lines; ground class 6 re-matched to it. Lawn and meadow (world.js) warmer
+  olive, a blade texture (two detail fetches) and wide dry patches (two more at 0.0007 / 0.0023). Asphalt sRGB near the car went
+  0.20 -> 0.30 (target 0.28..0.31), lawn (0.24, 0.35, 0.15) -> (0.32..0.34, 0.38, 0.17..0.19) (target 0.30..0.36, 0.33..0.38, 0.18..0.21).
+- Not done on purpose: wheel-track wear on the asphalt (painted-on wear came out as dark rectangles, 5 Dec; it would need a
+  continuous shader term along the lanes).
+- Capture the game's real frame (post pass included) in a headless browser: wrap renderer.render, and in the call whose scene is the
+  post quad (one mesh, uniform tSrc) take `canvas.toDataURL` right after it. `teleport( E, N )` takes L-EST metres.
+
 ## Engine voice, second pass: what was wrong with the recordings and what plays now (9 Dec 2026)
 - Martin (pad driver, 300ZX): at low revs the engine sounded "like a person saying mull", every car carried a harsh squeal, turbo
   cars had no spool, exhausts did not bang, the blow-off was not a blow-off, and each car should sound like its own engine.

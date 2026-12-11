@@ -69,18 +69,40 @@ const TEX = {};
 export function textures() {
 
 	if ( TEX.asphalt ) return TEX;
-	TEX.asphalt = canvasTex( 512, 4, ( x, s ) => {
+	// Asphalt as the visual target shows it (11 Dec 2026, Martin's Nano Banana pictures): a warm mid grey with visible aggregate
+	// (dark and light stones), hairline cracks and a few sealed crack lines. 1024 px over 8 m (the same 128 px a metre as
+	// before, half the repeats). Still one even tone: no patches and no wear bands (they read as dark rectangles, 5 Dec).
+	// world.js ground class 6 is matched to this tone: change one, change the other.
+	TEX.asphalt = canvasTex( 1024, 8, ( x, s ) => {
 
-		noise( x, s, '#5c5e62', 55, 30000, 1.8 );
-		// a few hairline cracks (no patches: on a 4 m tile they repeated as rows of dark spots across every car park)
-		x.strokeStyle = 'rgba(25,25,25,0.2)';
-		x.lineWidth = 1.2;
-		for ( let i = 0; i < 3; i ++ ) {
+		noise( x, s, '#686868', 84, 220000, 1.5 );
+		// light stones of the aggregate, a few millimetres to a centimetre
+		for ( let i = 0; i < 14000; i ++ ) { const g = 150 + Math.random() * 60; x.fillStyle = `rgba(${ g },${ g * 0.98 },${ g * 0.93 },${ 0.25 + Math.random() * 0.3 })`; const r = 0.8 + Math.random() * 1.6; x.fillRect( Math.random() * s, Math.random() * s, r, r * ( 0.6 + Math.random() * 0.8 ) ); }
+		// dark binder pits
+		for ( let i = 0; i < 7000; i ++ ) { x.fillStyle = `rgba(20,20,20,${ 0.2 + Math.random() * 0.25 })`; const r = 0.7 + Math.random() * 1.3; x.fillRect( Math.random() * s, Math.random() * s, r, r ); }
+		// hairline cracks
+		x.lineCap = 'round';
+		for ( let i = 0; i < 9; i ++ ) {
 
+			x.strokeStyle = `rgba(22,22,22,${ 0.18 + Math.random() * 0.14 })`;
+			x.lineWidth = 0.9 + Math.random() * 0.8;
 			x.beginPath();
-			let px = Math.random() * s, py = Math.random() * s;
+			let px = Math.random() * s, py = Math.random() * s, a = Math.random() * 6.3;
 			x.moveTo( px, py );
-			for ( let k = 0; k < 8; k ++ ) { px += ( Math.random() - 0.5 ) * 50; py += ( Math.random() - 0.3 ) * 40; x.lineTo( px, py ); }
+			for ( let k = 0, n = 6 + Math.random() * 14; k < n; k ++ ) { a += ( Math.random() - 0.5 ) * 1.1; const l = 8 + Math.random() * 22; px += Math.cos( a ) * l; py += Math.sin( a ) * l; x.lineTo( px, py ); }
+			x.stroke();
+
+		}
+
+		// two sealed cracks: thin, darker tar lines, nearly straight
+		for ( let i = 0; i < 2; i ++ ) {
+
+			x.strokeStyle = 'rgba(28,27,26,0.32)';
+			x.lineWidth = 3 + Math.random() * 2;
+			x.beginPath();
+			let px = Math.random() * s, py = Math.random() * s; const a = Math.random() * 6.3;
+			x.moveTo( px, py );
+			for ( let k = 0; k < 10; k ++ ) { px += Math.cos( a ) * 30 + ( Math.random() - 0.5 ) * 8; py += Math.sin( a ) * 30 + ( Math.random() - 0.5 ) * 8; x.lineTo( px, py ); }
 			x.stroke();
 
 		}

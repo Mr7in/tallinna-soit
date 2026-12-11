@@ -210,14 +210,14 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 // Only the light (phone) path draws straight to the screen; there the materials' own tone curve is the same ACES fit the
 // post pass uses (three's ACESFilmic multiplies by exposure / 0.6). Into the float target three applies no tone curve.
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.6;
+renderer.toneMappingExposure = 0.6 * 1.22; // = the post pass's EXPOSURE (visual target, 11 Dec 2026)
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.autoClear = false;
 
 const scene = new THREE.Scene();
 // A summer day at noon: the sun nearly overhead, deep blue sky, fair-weather clouds, light summer haze over the far city.
-const HORIZON = new THREE.Color( 0xb6cee8 );
+const HORIZON = new THREE.Color( 0xb4d0ee ); // a lighter, bluer horizon and haze (visual target, 11 Dec 2026)
 scene.background = HORIZON;
 scene.fog = new THREE.Fog( HORIZON, 450, 1250 );
 const hemi = new THREE.HemisphereLight( 0xb4cdec, 0x6a6556, 0.95 ); // blue sky above, warm bounce from the ground below
@@ -238,7 +238,7 @@ scene.add( sun, sun.target );
 // sky dome: horizon haze, blue zenith, a soft sun glow and drifting fair-weather clouds (all in the shader, no textures)
 const sky = new THREE.Mesh( new THREE.SphereGeometry( 3000, 32, 16 ), new THREE.ShaderMaterial( {
 	side: THREE.BackSide, depthWrite: false, fog: false,
-	uniforms: { uSun: { value: SKY_SUN }, uHor: { value: HORIZON }, uZen: { value: new THREE.Color( 0x2563b8 ) }, uTime: { value: 0 } },
+	uniforms: { uSun: { value: SKY_SUN }, uHor: { value: HORIZON }, uZen: { value: new THREE.Color( 0x2a70cc ) }, uTime: { value: 0 } },
 	vertexShader: 'varying vec3 vD; void main(){ vD = normalize( position ); vec4 p = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); gl_Position = p.xyww; }',
 	fragmentShader: `uniform vec3 uSun, uHor, uZen; uniform float uTime; varying vec3 vD;
 		float hash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
@@ -317,11 +317,12 @@ const postMat = new THREE.ShaderMaterial( {
 					h = ( h + texture2D( tSrc, vUv - d * 0.25 ).rgb + texture2D( tSrc, vUv - d * 0.5 ).rgb + texture2D( tSrc, vUv - d * 0.75 ).rgb + texture2D( tSrc, vUv - d ).rgb ) * 0.2;
 				}
 			}
-			vec3 c = aces( max( h, 0.0 ) * 1.0 );
+			vec3 c = aces( max( h, 0.0 ) * 1.22 ); // exposure: the Nano Banana targets (11 Dec 2026) were ~25 % brighter overall
 			// summer grade: a little more colour, shade a touch cool (sky light), sun a touch warm
 			float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
 			c = mix( vec3( l ), c, 1.05 );
-			c *= mix( vec3( 0.97, 0.99, 1.03 ), vec3( 1.02, 1.0, 0.98 ), smoothstep( 0.1, 0.7, l ) );
+			// shade nearly neutral (it read blue on asphalt), sun warm: the targets' asphalt is a warm neutral grey
+			c *= mix( vec3( 0.99, 0.995, 1.01 ), vec3( 1.02, 1.0, 0.975 ), smoothstep( 0.1, 0.7, l ) );
 			c = srgb( clamp( c, 0.0, 1.0 ) );
 			vec2 q = vUv - 0.5; c *= 1.0 - dot( q, q ) * 0.22;
 			gl_FragColor = vec4( c, 1.0 );
