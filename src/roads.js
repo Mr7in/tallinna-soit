@@ -2298,13 +2298,13 @@ export class Roads {
 				if ( len < 20 ) return;
 				const e0 = onEdge( P[ 0 ][ 0 ], P[ 0 ][ 1 ] ), e1 = onEdge( P[ P.length - 1 ][ 0 ], P[ P.length - 1 ][ 1 ] );
 				const fade = d => Math.min( 1, ( e0 ? 1e9 : d ) / 15, ( e1 ? 1e9 : len - d ) / 15 );
-				// samples every 3 m along the line
+				// samples every 8 m along the line (and at every corner of it): the film is soft, a finer step only cost build time
 				const S = [];
 				for ( let k = 0; k + 1 < P.length; k ++ ) {
 
 					const a = P[ k ], b = P[ k + 1 ], l = cum[ k + 1 ] - cum[ k ];
 					if ( l < 1e-4 ) continue;
-					const m = Math.max( 1, Math.ceil( l / 3 ) ), tx = ( b[ 0 ] - a[ 0 ] ) / l, tz = ( b[ 1 ] - a[ 1 ] ) / l;
+					const m = Math.max( 1, Math.ceil( l / 8 ) ), tx = ( b[ 0 ] - a[ 0 ] ) / l, tz = ( b[ 1 ] - a[ 1 ] ) / l;
 					for ( let q = S.length ? 1 : 0; q <= m; q ++ ) S.push( [ a[ 0 ] + ( b[ 0 ] - a[ 0 ] ) * q / m, a[ 1 ] + ( b[ 1 ] - a[ 1 ] ) * q / m, cum[ k ] + l * q / m, tz, - tx ] );
 
 				}
@@ -2321,7 +2321,9 @@ export class Roads {
 
 							const o0 = side * ( off - 0.42 ), o1 = side * ( off + 0.42 ), u = fade( d ) * R;
 							const xa = x + nx * o0, za = z + nz * o0, xb = x + nx * o1, zb = z + nz * o1;
-							const a = Bw.vu( xa, yL( xa, za ) + 0.0755, za, u, - R ), b = Bw.vu( xb, yL( xb, zb ) + 0.0755, zb, u, R );
+							// one height for both edges, read at the middle of the strip (0.84 m across: the camber is millimetres)
+							const ym = yL( x + nx * side * off, z + nz * side * off ) + 0.0755;
+							const a = Bw.vu( xa, ym, za, u, - R ), b = Bw.vu( xb, ym, zb, u, R );
 							if ( pa >= 0 ) Bw.quad( pa, pb, b, a );
 							pa = a; pb = b;
 
@@ -2540,7 +2542,7 @@ export class Roads {
 			// small things of the street (manhole covers, tram rails and sleepers) are a draw call each per chunk and a
 			// fraction of a pixel beyond the first ring: chunks further out leave them out (8 Dec 2026). Not the kerb
 			// material: the decks' edges and parapets are drawn with it and are seen from far away.
-			const far = this.farHide || ( this.farHide = new Set( [ this.mats.iron, this.mats.rail, this.mats.sleeper ].filter( Boolean ) ) );
+			const far = this.farHide || ( this.farHide = new Set( [ this.mats.iron, this.mats.rail, this.mats.sleeper, this.mats.wear ].filter( Boolean ) ) ); // + the soft wheel tracks (11 Dec 2026: transparent, sorted, a draw call a chunk, invisible far out)
 			for ( const o of c.group.children ) {
 
 				if ( o.isMesh && far.has( o.material ) ) { o.visible = ring <= 1; continue; }

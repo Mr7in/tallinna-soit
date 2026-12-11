@@ -79,13 +79,17 @@ const GROUND_GLSL = `
 
 		// lawn: a summer green that sits with the trees and the meadow (it used to glow against everything else)
 		// (11 Dec 2026, visual target) warmer, olive summer grass, fine blades, and wide drier patches tens of metres across
-		float blade = texture2D( uDetail, p * 1.9 ).r * 0.6 + texture2D( uDetail, p.yx * 4.3 + 0.21 ).r * 0.4;
-		float wide = texture2D( uDetail, p * 0.0007 ).r * 0.6 + texture2D( uDetail, p * 0.0023 + 0.5 ).r * 0.4;
-		float dry = smoothstep( 0.505, 0.56, wide );
-		vec3 grass = mix( vec3( 0.105, 0.148, 0.042 ), vec3( 0.165, 0.205, 0.064 ), big );
-		grass = mix( grass, vec3( 0.215, 0.205, 0.082 ), dry * 0.55 ) * ( 0.8 + dn * 0.36 ) * ( 0.62 + blade * 0.68 ) * 0.92;
-		if ( cl < 0.5 ) return grass;
-		if ( cl < 1.5 ) return mix( vec3( 0.19, 0.21, 0.07 ), vec3( 0.27, 0.27, 0.1 ), big ) * ( 0.8 + dn * 0.45 ) * ( 0.85 + blade * 0.3 ); // meadow
+		// (the blade and dry-patch fetches only for lawn and meadow: every other class skipped four texture reads a pixel, twice
+		// where two classes meet; 11 Dec 2026, frame rate)
+		vec2 gx = dFdx( p ), gy = dFdy( p ); // taken before the branch: mip levels stay right where classes meet
+		if ( cl < 1.5 ) {
+			float blade = textureGrad( uDetail, p * 1.9, gx * 1.9, gy * 1.9 ).r * 0.6 + textureGrad( uDetail, p.yx * 4.3 + 0.21, gx.yx * 4.3, gy.yx * 4.3 ).r * 0.4;
+			if ( cl >= 0.5 ) return mix( vec3( 0.19, 0.21, 0.07 ), vec3( 0.27, 0.27, 0.1 ), big ) * ( 0.8 + dn * 0.45 ) * ( 0.85 + blade * 0.3 ); // meadow
+			float wide = textureGrad( uDetail, p * 0.0007, gx * 0.0007, gy * 0.0007 ).r * 0.6 + textureGrad( uDetail, p * 0.0023 + 0.5, gx * 0.0023, gy * 0.0023 ).r * 0.4;
+			float dry = smoothstep( 0.505, 0.56, wide );
+			vec3 grass = mix( vec3( 0.105, 0.148, 0.042 ), vec3( 0.165, 0.205, 0.064 ), big );
+			return mix( grass, vec3( 0.215, 0.205, 0.082 ), dry * 0.55 ) * ( 0.8 + dn * 0.36 ) * ( 0.62 + blade * 0.68 ) * 0.92;
+		}
 		if ( cl < 2.5 ) return mix( vec3( 0.06, 0.08, 0.03 ), vec3( 0.11, 0.1, 0.045 ), big ) * ( 0.75 + dn * 0.5 ); // forest floor
 		if ( cl < 3.5 ) { float row = 0.85 + 0.15 * sin( p.x * 2.1 + p.y * 0.4 ); return vec3( 0.2, 0.15, 0.085 ) * row * ( 0.85 + dn * 0.3 ); } // field
 		if ( cl < 4.5 ) return vec3( 0.42, 0.36, 0.24 ) * ( 0.9 + dn * 0.2 ); // sand

@@ -1709,3 +1709,20 @@
   never in the game. Results in D1 (robot_shots with the side by side JPEG in `pic`, robot_targets, robot_verdicts).
 - The review reads D1 through the Cloudflare connector (queries in scripts/photo/README.md) and writes verdicts there;
   targets come from public/robot/targets.json (targets.py, rerun after a map rebuild or sweep).
+
+## Frame rate after the visual target (11 Dec 2026)
+- Martin: after steps A..C, 45 FPS flat out on the highway (Sõpruse pst), never under 60 is the rule. Telemetry (his session
+  11:49): GPU median 6.4..8.1 ms at r1.00, pacer 60, average 52, p99 33 ms: not the GPU, the frames that overran were CPU/loading.
+- idle.js resolved every waiting `nextIdle()` promise in one go (resolving takes no time, so the deadline check never
+  stopped it) and all their continuations (shop signs, raceway pieces, mall blocks, shop fronts, facade strips) ran in the
+  microtasks after the task, past the deadline into the next frame. Now one promise a task, the next task checks the clock;
+  the rAF fallback waits 300 ms. Do not batch-resolve again.
+- Wheel tracks (`wearAlong`): sampled every 8 m with one height read a sample (it was 3 m and two reads per edge: chunk build
+  +15 %), and hidden beyond the first ring like rails and manhole covers (transparent, one sorted draw call a chunk).
+- Ground shader: the blade and dry-patch fetches only for lawn / meadow (`textureGrad` with the derivatives taken before the
+  branch); they ran for every ground pixel, twice where classes meet.
+- The fps event's b now ends with ` t<tier> j<median frame JS ms> <3 biggest stages with avg ms> i<idle loading ms a drawn
+  frame> o<idle tasks that ran past the next frame>`. Read it first when the frame rate drops: stage names as in `stage()`.
+- Measuring trap: with `__game.loadBudget = 400` the road builder's `tick()` never yields, so per-step times are meaningless;
+  compare whole chunk times. The desktop app pane's timer queries read ~33 ms for any scene (shared / throttled GPU): use them
+  only for differences, and better not at all.

@@ -49,7 +49,7 @@ import { telemetry, track } from './telemetry.js';
 import { TIERS, TIER_NAMES, gpuName, guessTier, Governor } from './quality.js';
 import { tickReveal, setWarm } from './reveal.js';
 import { Pacer, GpuTimer } from './pacing.js';
-import { slot as idleSlot, starved } from './idle.js';
+import { slot as idleSlot, starved, idleStats } from './idle.js';
 import { CarShadow } from './carshadow.js';
 import { Career, STARTERS } from './career.js';
 import { kindCSS, kindCol } from './kinds.js';
@@ -153,7 +153,7 @@ if ( store.get( 'muted', false ) ) { S.sfx = 0; S.music = 0; store.set( 'sfx', 0
 if ( store.get( 'fpsv', 0 ) < 2 ) { store.set( 'fps', 'auto' ); store.set( 'fpsv', 2 ); }
 const pacer = new Pacer();
 pacer.setLimit( S.fps );
-telemetry.pace = () => 'p' + Math.round( pacer.fps ) + ( gpuTimer.ok ? ' g' + gpuTimer.median().toFixed( 1 ) : '' ) + ' r' + pr.toFixed( 2 );
+telemetry.pace = () => 'p' + Math.round( pacer.fps ) + ( gpuTimer.ok ? ' g' + gpuTimer.median().toFixed( 1 ) : '' ) + ' r' + pr.toFixed( 2 ) + ' t' + S.detail + spentLine();
 if ( ! CAR_SPECS.find( c => c.id === S.car ) ) S.car = 'rally';
 // ---- Tallinn badges unlock cars (src/badges.js). The count lives in the game (found tokens, synced with the account) ----
 let gameRef = null; // set once the Game exists
@@ -5046,9 +5046,25 @@ const IDLE_IN = { throttle: 0, brake: 0, steer: 0, handbrake: true, park: true }
 const stall = { at: 0, name: '', worst: '', ms: 0, n: 0, end: 0, hid: false };
 let frameT0 = 0;
 addEventListener( 'visibilitychange', () => { stall.hid = true; } );
+// Where an ordinary drawn frame's JS goes (11 Dec 2026: 45..52 FPS at speed with the GPU at 6..8 ms, and nothing said
+// which stage grew): ms per stage summed over drawn frames, sent with the minute's fps event as ' j<median frame JS>
+// <stage><avg ms>' for the three biggest stages, the loading done between frames per drawn frame ('i' ms) and how often
+// it ran past the next frame's start ('o').
+const SPENT = { n: 0, js: [], st: {} };
+function spentLine() {
+
+	const S = SPENT; if ( ! S.n ) return '';
+	S.js.sort( ( a, b ) => a - b );
+	const top = Object.entries( S.st ).sort( ( a, b ) => b[ 1 ] - a[ 1 ] ).slice( 0, 3 ).map( ( [ k, v ] ) => k + ( v / S.n ).toFixed( 1 ) ).join( ' ' );
+	const out = ' j' + S.js[ S.js.length >> 1 ].toFixed( 1 ) + ' ' + top + ' i' + ( idleStats.ms / S.n ).toFixed( 1 ) + ' o' + idleStats.late;
+	S.n = 0; S.js.length = 0; S.st = {}; idleStats.ms = 0; idleStats.late = 0;
+	return out;
+
+}
 function stage( name ) {
 
 	const now = performance.now();
+	if ( stall.name && frameT0 ) SPENT.st[ stall.name ] = ( SPENT.st[ stall.name ] || 0 ) + now - stall.at;
 	if ( stall.name && now - stall.at > stall.ms ) { stall.ms = now - stall.at; stall.worst = stall.name; }
 	stall.name = name; stall.at = now;
 
@@ -5087,7 +5103,9 @@ function loop( now ) {
 		// what the drawn frame cost: the longer of its JS and the GPU's time (the pacer picks the rate by it)
 		if ( frameT0 ) {
 
-			pacer.cost( Math.max( stall.end - frameT0, gpuTimer.last ) ); frameT0 = 0;
+			pacer.cost( Math.max( stall.end - frameT0, gpuTimer.last ) );
+			SPENT.n ++; if ( SPENT.js.length < 8000 ) SPENT.js.push( stall.end - frameT0 );
+			frameT0 = 0;
 			// the time until the next frame the pacer draws goes to the loading (idle.js)
 			idleSlot( pacer.lastDraw, pacer.n * pacer.vs );
 
