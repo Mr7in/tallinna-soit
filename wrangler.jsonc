@@ -12,7 +12,7 @@
 	"analytics_engine_datasets": [ { "binding": "EV", "dataset": "tallinn_racing_events" } ],
 	"r2_buckets": [ { "binding": "R2", "bucket_name": "tallinn-racing-eu" } ],
 	// GOOGLE_CLIENT_ID: the OAuth client id of "Sign in with Google" (public, no secret is used); empty = the button is not shown
-	"vars": { "GOOGLE_CLIENT_ID": "695499653556-5h03mshlob6pb2ndalep930odjpl2mka.apps.googleusercontent.com", "MAIL_FROM": "Tallinn Racing <racing@noclip.ee>", "ROBOT_USERS": "", "R2_UPLOAD_SHA": "2f620f764d6760ab1c26df8f43e62282d2457857ee130489f073ac4a30348e3d" },
+	"vars": { "GOOGLE_CLIENT_ID": "695499653556-5h03mshlob6pb2ndalep930odjpl2mka.apps.googleusercontent.com", "MAIL_FROM": "Tallinn Racing <racing@noclip.ee>", "ROBOT_USERS": "--MR7IN--", "R2_UPLOAD_SHA": "2f620f764d6760ab1c26df8f43e62282d2457857ee130489f073ac4a30348e3d" },
 	"triggers": { "crons": [ "17 3 * * *" ] },
 	"observability": { "enabled": true }
 	// secrets: RESEND_API_KEY, MAPILLARY_TOKEN (robot 4's street photos, src/robot.js)
