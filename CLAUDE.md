@@ -1758,6 +1758,10 @@
   street chunk under the car (or 70 m round it, or 1 s ahead) is not built, 1 when one 2..3 s ahead is not; main.js then gives
   the loading `share x miss` in the frame whatever the frame costs (a chunk missing 20 s stops counting). roads.js `work` builds
   the nearest waiting chunk first (the queue was in terrain-arrival order). Keep both: a dropped frame beats driving on grey.
+- Promises and workers take turns between frames (11 Dec 2026, evening, same report on the desktop: fpsx `i0.5`): idle.js served a
+  waiting `nextIdle()` promise first and ran the workers (street builder, world jobs) only when none waited; every facade photo
+  strip awaits nextIdle, so at speed one always waited and the streets got ~0.5 ms a frame. Now one promise, then the workers,
+  task by task (`turn`). Never let promises block the workers again.
 - Measuring trap: with `__game.loadBudget = 400` the road builder's `tick()` never yields, so per-step times are meaningless;
   compare whole chunk times. The desktop app pane's timer queries read ~33 ms for any scene (shared / throttled GPU): use them
   only for differences, and better not at all.

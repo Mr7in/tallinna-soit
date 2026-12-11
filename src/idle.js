@@ -20,7 +20,8 @@ const ch = typeof MessageChannel !== 'undefined' ? new MessageChannel() : null;
 // city limit signs, shop fronts ...) then ran back to back in the microtasks after the task, past the deadline and into the
 // next frame. At speed many of them wait at once: that was a late frame every few seconds. Now ONE promise is resolved a
 // task, its continuation runs, and the next task looks at the clock again.
-let resolved = 0; // when the last task resolved a promise: the time until the next task is its continuation
+let turn = 0; // promise or workers: they alternate task by task
+let resolved = 0;// when the last task resolved a promise: the time until the next task is its continuation
 export const idleStats = { ms: 0, late: 0 }; // busy ms in idle time, and tasks that ended past the frame's deadline
 function again() { if ( ch && ! posted ) { posted = true; ch.port2.postMessage( 0 ); } }
 
@@ -31,9 +32,12 @@ function run() {
 	if ( resolved ) { idleStats.ms += t - resolved; if ( t > deadline + 1.2 ) idleStats.late ++; resolved = 0; }
 	if ( deadline - t < 0.6 ) return;
 	if ( deadline - t >= 2 ) lastIdle = t;
-	// promises first, one a task (a facade strip, a shop sign cell, a raceway piece): its continuation runs right after
-	// this task, then the next task checks the time again
-	if ( waiting.length ) { waiting.shift()(); resolved = performance.now(); again(); return; }
+	// Promises (a facade strip, a shop sign cell, a raceway piece) and workers (the street chunk builder, the world's job
+	// queue) take turns, one each a task. Until 11 Dec 2026, evening, a waiting promise always went first and the workers ran
+	// only when none was waiting: while facades streamed at speed one always was (every photo strip awaits the next idle
+	// time), so the streets and the world were built in ~0.5 ms a frame and Martin drove on grey ground on Mustamäe tee
+	// (fpsx i0.5 on the desktop, i0.0 on the phone).
+	if ( waiting.length && ( turn ^= 1 ) ) { waiting.shift()(); resolved = performance.now(); again(); return; }
 	for ( const w of workers ) {
 
 		if ( performance.now() >= deadline - 0.6 ) break;
@@ -42,6 +46,7 @@ function run() {
 	}
 	const e = performance.now();
 	idleStats.ms += e - t; if ( e > deadline + 1.2 ) idleStats.late ++;
+	if ( waiting.length ) again(); // the promise's turn, if time is left
 
 }
 
