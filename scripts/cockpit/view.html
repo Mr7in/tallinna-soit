@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><base href="/"><body style="margin:0;background:#222">
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+const W=900,H=700;
+const R=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}); R.setSize(W,H); document.body.append(R.domElement);
+const scene=new THREE.Scene(); scene.add(new THREE.HemisphereLight(0xffffff,0x444444,2.2)); const s=new THREE.DirectionalLight(0xffffff,2); s.position.set(2,5,3); scene.add(s);
+const L=new GLTFLoader(); L.setMeshoptDecoder(MeshoptDecoder);
+window.load=async url=>{ const g=await L.loadAsync(url); return g.scene; };
+window.shot=async (url, views, opts={})=>{
+  const root=await window.load(url); scene.add(root); root.updateMatrixWorld(true);
+  const box=new THREE.Box3().setFromObject(root), c=box.getCenter(new THREE.Vector3()), sz=box.getSize(new THREE.Vector3());
+  const out=[];
+  for(const v of views){ const hh=v.h||Math.max(sz.x,sz.y,sz.z)*0.6; const cam=new THREE.OrthographicCamera(-hh*W/H,hh*W/H,hh,-hh,0.01,100);
+    const t=v.t?new THREE.Vector3(...v.t):c; cam.position.copy(t).add(new THREE.Vector3(...v.d).normalize().multiplyScalar(30)); cam.lookAt(t); R.setClearColor(0x556070); R.render(scene,cam); out.push(R.domElement.toDataURL('image/jpeg',0.85)); }
+  scene.remove(root); return {out, box:[box.min.toArray(),box.max.toArray()]};
+};
+window.ready=true;
+</script>

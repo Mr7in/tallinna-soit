@@ -57,6 +57,7 @@ import { Career, STARTERS } from './career.js';
 import { kindCSS, kindCol } from './kinds.js';
 import { BeaconLabels } from './beacons.js';
 import { BodyMotion, SUSP } from './bodymotion.js';
+import { loadDriver, Driver, Gauges } from './cockpit.js';
 import * as CTL from './controls.js';
 import { initCtlUI } from './ctlui.js';
 
@@ -124,6 +125,7 @@ const S = {
 	gfx: store.get( 'gfx', 'auto' ),
 	detail: 2, // the tier in use (set below)
 	cam: store.get( 'camv', 0 ), // the camera last used (CAMS index; Lähedal is index 5)
+	cfov: store.get( 'cfov', 62 ), // the cockpit view's field of view (vertical degrees)
 	tilt: store.get( 'tilt', 1 ), // the chase camera's lean in a turn: 1 into the turn (11 Dec 2026), 0 off
 	rush: store.get( 'rush', 1 ), // camera speed effects: 0 off, 1 light, 2 strong
 	susp: store.get( 'susp', 1 ), // body motion on the suspension (bodymotion.js): 0 stiff, 1 medium, 2 soft
@@ -738,10 +740,12 @@ const CAMS = [
 	{ name: 'Droon', back: 28, up: 22, look: 0 },
 	// a closer chase view (11 Dec 2026, a player): lower and nearer, tighter on the car
 	{ name: 'Lähedal', back: 5.9, up: 1.85, look: 5, near: true },
+	// the driver's seat (11 Dec 2026, Martin): at his eyes, the wheel turning, his hands on it (cockpit.js); not on phones
+	{ name: 'Salong', cockpit: true },
 ];
 // the camera button walks far to near, then the views on the car (indices into CAMS: the stored index stays valid)
-const CAM_ORDER = [ 4, 1, 0, 5, 2, 3 ];
-if ( ! CAMS[ S.cam ] ) S.cam = 0;
+const CAM_ORDER = isTouch ? [ 4, 1, 0, 5, 2, 3 ] : [ 4, 1, 0, 5, 2, 6, 3 ];
+if ( ! CAMS[ S.cam ] || ! CAM_ORDER.includes( S.cam ) ) S.cam = CAMS[ S.cam ] && CAMS[ S.cam ].cockpit ? 2 : 0;
 
 // ---------- options (shared by the main menu and the pause menu) ----------
 const OPTS = {
@@ -760,6 +764,7 @@ const OPTS = {
 	exhaust: { label: 'Summuti', values: [ 0, 1 ], names: [ 'Tehase', 'Sport' ], get: () => S.exhaust, set: v => { S.exhaust = v; store.set( 'exhaust', v ); applyTune(); } },
 	place: { label: 'Koht', values: PLACES.map( ( _, i ) => i ), names: PLACES.map( p => p.name ), get: () => S.place, set: v => { S.place = v; store.set( 'place', v ); if ( ! started ) return; if ( inMenu ) { game.stop(); goPlace( v ); } else pendingPlace = v; } },
 	cam: { label: 'Kaamera', values: CAM_ORDER, names: CAM_ORDER.map( i => CAMS[ i ].name ), get: () => S.cam, set: v => { S.cam = v; store.set( 'camv', v ); } },
+	cfov: { label: 'Salongi vaateväli', values: [ 52, 57, 62, 67, 72, 78 ], names: [ '52°', '57°', '62°', '67°', '72°', '78°' ], get: () => S.cfov, set: v => { S.cfov = v; store.set( 'cfov', v ); } },
 	tilt: { label: 'Kaamera kallutus', values: [ 1, 0 ], names: [ 'Kurvi sisse', 'Väljas' ], get: () => S.tilt, set: v => { S.tilt = v; store.set( 'tilt', v ); } },
 	susp: { label: 'Vedrustus', values: [ 0, 1, 2 ], names: SUSP.map( x => x.name ), get: () => S.susp, set: v => { S.susp = v; store.set( 'susp', v ); } },
 	rush: { label: 'Kiiruseefektid', values: [ 0, 1, 2 ], names: [ 'Väljas', 'Kerge', 'Tugev' ], get: () => S.rush, set: v => { S.rush = v; store.set( 'rush', v ); } },
@@ -774,7 +779,7 @@ const OPTS = {
 	music: { label: 'Muusika', values: [ 0, 0.25, 0.5, 0.75, 1 ], names: [ 'Väljas', '25%', '50%', '75%', '100%' ], get: () => S.music, set: v => { S.music = v; store.set( 'music', v ); audio.unlock(); audio.musicLevel(); } },
 };
 // analytics: every settings change by hand (the aids, car and colour report themselves)
-for ( const k of [ 'rim', 'height', 'exhaust', 'place', 'cam', 'tilt', 'susp', 'rush', 'tacho', 'fps', 'detail', 'sfx', 'music', 'engsnd', 'turbo' ] ) {
+for ( const k of [ 'rim', 'height', 'exhaust', 'place', 'cam', 'cfov', 'tilt', 'susp', 'rush', 'tacho', 'fps', 'detail', 'sfx', 'music', 'engsnd', 'turbo' ] ) {
 
 	const o = OPTS[ k ], set = o.set;
 	o.set = v => { set( v ); track( 'set', k, k === 'place' ? PLACES[ v ] && PLACES[ v ].name !== 'Kodu' ? PLACES[ v ].name : 'other' : v ); };
@@ -841,7 +846,7 @@ function applyTune() {
 }
 
 // How each option is drawn: cyc = value with arrows, seg = every value as a button, sw = colour chips, slider = a volume slider.
-const UI = { model: 'seg', phys: 'seg', aid: 'seg', abs: 'seg', tc: 'seg', esc: 'seg', steer: 'seg', brake: 'seg', box: 'seg', car: 'cyc', color: 'sw', rim: 'sw', height: 'seg', exhaust: 'seg', place: 'cyc', cam: 'cyc', tilt: 'seg', susp: 'seg', rush: 'seg', tacho: 'seg', fps: 'seg', detail: 'cyc', sfx: 'slider', music: 'slider' };
+const UI = { model: 'seg', phys: 'seg', aid: 'seg', abs: 'seg', tc: 'seg', esc: 'seg', steer: 'seg', brake: 'seg', box: 'seg', car: 'cyc', color: 'sw', rim: 'sw', height: 'seg', exhaust: 'seg', place: 'cyc', cam: 'cyc', cfov: 'cyc', tilt: 'seg', susp: 'seg', rush: 'seg', tacho: 'seg', fps: 'seg', detail: 'cyc', sfx: 'slider', music: 'slider' };
 const muteMem = {};
 const pctText = v => v <= 0 ? t( 'Väljas' ) : Math.round( v * 100 ) + '%';
 
@@ -905,11 +910,11 @@ function buildOpts( el, keys ) {
 
 const AIDS = [ 'model', 'aid', 'abs', 'tc', 'esc', 'steer', 'brake', 'box' ];
 buildOpts( $( 'maids' ), AIDS );
-buildOpts( $( 'mopts' ), [ 'cam', 'tilt', 'susp', 'rush', 'tacho' ] );
+buildOpts( $( 'mopts' ), isTouch ? [ 'cam', 'tilt', 'susp', 'rush', 'tacho' ] : [ 'cam', 'cfov', 'tilt', 'susp', 'rush', 'tacho' ] );
 buildOpts( $( 'msound' ), [ 'music', 'sfx', 'engsnd', 'turbo' ] );
 buildOpts( $( 'mgfx' ), [ 'lang', 'detail', 'fps' ] );
 buildOpts( $( 'paids' ), AIDS );
-buildOpts( $( 'pdrive' ), [ 'cam', 'tilt', 'rush', 'tacho' ] );
+buildOpts( $( 'pdrive' ), isTouch ? [ 'cam', 'tilt', 'rush', 'tacho' ] : [ 'cam', 'cfov', 'tilt', 'rush', 'tacho' ] );
 buildOpts( $( 'popts' ), [ 'car', 'color', 'rim', 'height', 'susp', 'exhaust' ] );
 buildOpts( $( 'pgfx' ), [ 'lang', 'detail', 'fps' ] );
 buildOpts( $( 'psound' ), [ 'music', 'sfx', 'engsnd', 'turbo' ] );
@@ -2898,10 +2903,15 @@ const audio = {
 			this.lp.frequency.value = 4000;
 			// the car's own sounds (engine, tyres, pops, turbo) share one bus: it feeds the master and the wall reflections
 			this.carBus = ctx.createGain();
-			this.lp.connect( this.carBus ); this.carBus.connect( this.master );
+			// the cabin (cockpit view): the car heard through its body, the exhaust and the street duller and a little quieter
+			this.cabin = ctx.createBiquadFilter(); this.cabin.type = 'lowpass'; this.cabin.frequency.value = 20000; this.cabin.Q.value = 0.4;
+			this.cabinG = ctx.createGain(); this.cabinG.gain.value = 1;
+			this.lp.connect( this.carBus ); this.carBus.connect( this.cabin ).connect( this.cabinG ).connect( this.master );
 			this.space( ctx );
 			// ambience has its own level under the effects (sea, harbour, forest, birds, wind, city; gulls as one-shots)
-			this.ambG = ctx.createGain(); this.ambG.gain.value = 0; this.ambG.connect( this.master );
+			this.ambG = ctx.createGain(); this.ambG.gain.value = 0;
+			this.ambCab = ctx.createBiquadFilter(); this.ambCab.type = 'lowpass'; this.ambCab.frequency.value = 20000;
+			this.ambG.connect( this.ambCab ).connect( this.master );
 			this.o1 = ctx.createOscillator(); this.o1.type = 'sawtooth';
 			this.syn = ctx.createGain(); this.syn.gain.value = 0;
 			const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700;
@@ -3066,6 +3076,29 @@ const audio = {
 	musicTarget() { return this.muted ? 0 : S.music * 0.55; },
 	// car and world (engine, tyres, crashes, horn) share one level; the music has its own
 	sfxLevel() { if ( this.ctx ) this.master.gain.setTargetAtTime( 0.9 * S.sfx, this.ctx.currentTime, 0.05 ); },
+	// cockpit view: the sound of the car from inside it (Martin, 11 Dec 2026)
+	setCabin( on ) {
+
+		this.inCabin = on;
+		if ( ! this.ctx || ! this.cabin ) return;
+		const t = this.ctx.currentTime;
+		this.cabin.frequency.setTargetAtTime( on ? 2400 : 20000, t, 0.12 );
+		this.cabinG.gain.setTargetAtTime( on ? 0.82 : 1, t, 0.12 );
+		this.ambCab.frequency.setTargetAtTime( on ? 1400 : 20000, t, 0.12 );
+
+	},
+	// the gear lever going into its gate: a short knock of the linkage through the floor
+	clunk() {
+
+		const c = this.ctx; if ( ! c || this.muted ) return;
+		const n = Math.floor( c.sampleRate * 0.07 ), b = c.createBuffer( 1, n, c.sampleRate ), d = b.getChannelData( 0 );
+		for ( let i = 0; i < n; i ++ ) { const k = i / n; d[ i ] = ( Math.random() * 2 - 1 ) * Math.exp( - k * 9 ) * 0.6 + Math.sin( i / c.sampleRate * 2 * Math.PI * 150 ) * Math.exp( - k * 14 ) * 0.7; }
+		const src = c.createBufferSource(); src.buffer = b;
+		const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 0.7;
+		const g = c.createGain(); g.gain.value = 0.35;
+		src.connect( f ).connect( g ).connect( this.master ); src.start();
+
+	},
 	musicLevel() {
 
 		if ( ! this.mel ) return;
@@ -3897,6 +3930,7 @@ let camYaw = 0;
 // the chase camera's feel: it falls back a little under acceleration and closes in under braking (the g the driver
 // feels), dips with the body's vertical knocks, and at speed sways on smooth waves rather than per-frame noise
 const bodyMotion = new BodyMotion();
+const _cq = new THREE.Quaternion();
 const camFeel = { g: 0, lastV: 0, vy: 0, bump: 0, t: 0, roll: 0, rush: 0 };
 // free look around the car: right stick, mouse or a swipe. It eases back behind the car once you let go.
 const orbit = { yaw: 0, pitch: 0, idle: 99 };
@@ -3908,6 +3942,42 @@ function orbitBy( dy, dp ) {
 
 }
 const _v = new THREE.Vector3();
+
+// ---------- cockpit (cockpit.js) ----------
+// The steering wheel turns in every view (it shows through the windows); the driver and the live dials are only put up
+// in the cockpit view. A gear change sends the hand nearer the middle to the lever and back, the left foot on the clutch.
+const cp = { driver: null, loading: false, gauges: new Gauges(), body: null, look: 0, shiftT: 9, gear: 0, on: false };
+const cockpitView = () => !! CAMS[ S.cam ].cockpit && ! inMenu && ! game.cine && ! spawning && !! car && !! car.steer;
+function shiftCurve( t ) { return t < 0.12 ? t / 0.12 : t < 0.22 ? 1 : t < 0.4 ? 1 - ( t - 0.22 ) / 0.18 : 0; }
+function updateCockpit( dt ) {
+
+	if ( ! car || ! car.steer ) { cp.on = false; return; }
+	const lock = vehicle.sim ? vehicle.sim.lock : 0.6;
+	car.steer.set( Math.max( - 1, Math.min( 1, vehicle.steer / lock ) ) );
+	const on = cockpitView();
+	if ( on !== cp.on ) { cp.on = on; audio.setCabin( on ); }
+	if ( vehicle.gear !== cp.gear ) { if ( cp.gear !== 0 || vehicle.gear !== 0 ) cp.shiftT = 0; cp.gear = vehicle.gear; if ( on ) audio.clunk(); }
+	cp.shiftT += dt;
+	if ( ! on ) { if ( cp.driver ) cp.driver.group.visible = false; cp.gauges.mesh.visible = false; return; }
+	if ( ! cp.driver ) { if ( ! cp.loading ) { cp.loading = true; loadDriver().then( a => { if ( a ) cp.driver = new Driver( a ); } ); } return; }
+	const D = cp.driver, st = car.steer;
+	if ( cp.body !== car.body ) {
+
+		cp.body = car.body;
+		car.body.add( D.group );
+		const mine = new Set(); D.group.traverse( o => mine.add( o ) ); st.pivot.traverse( o => mine.add( o ) ); mine.add( cp.gauges.mesh );
+		cp.gauges.place( car.body, st, st.eye, o => mine.has( o ) );
+		D.showHead( false );
+
+	}
+
+	D.group.visible = true; cp.gauges.mesh.visible = true;
+	const sh = shiftCurve( cp.shiftT );
+	const knob = new THREE.Vector3( st.C.x - st.side * 0.34, st.C.y - 0.3, st.C.z - 0.16 );
+	D.pose( { eye: st.eye, C: st.C, N: st.N, R: st.R, side: st.side, angle: st.angle, shift: sh, knob, thr: ctl.throttle, brk: ctl.brake, clu: Math.max( sh, ctl.clutch ? 1 : 0 ) } );
+	cp.gauges.update( dt, vehicle.rpm, vehicle.redline || 7000, Math.abs( vehicle.speed ) * 3.6, vehicle.gear === - 1 ? 'R' : vehicle.gear === 0 ? 'N' : String( vehicle.gear ) );
+
+}
 
 function updateCamera( dt ) {
 
@@ -3991,17 +4061,39 @@ function updateCamera( dt ) {
 
 	}
 
-	if ( c.hood || c.bumper ) {
+	{ const near = c.cockpit ? 0.06 : 0.3; if ( camera.near !== near ) { camera.near = near; camera.updateProjectionMatrix(); } }
+	if ( c.cockpit && car && car.steer ) {
+
+		// at the driver's eyes, riding on the shell (it pitches and rolls on the springs); the head turns into the corner a
+		// little by itself, the right stick / mouse look around
+		// (the scene itself may carry a transform: work in the car's own chain, as the other views do)
+		camera.position.copy( car.steer.eye ).applyQuaternion( car.body.quaternion ).add( car.body.position ).applyQuaternion( car.root.quaternion ).add( car.root.position );
+		const want = Math.max( - 0.35, Math.min( 0.35, vehicle.steer * 0.5 + vehicle.angVel.y * 0.06 ) ) * Math.min( 1, Math.abs( vehicle.speed ) / 4 + 0.3 );
+		cp.look += ( want - cp.look ) * Math.min( 1, dt * 3 );
+		camera.quaternion.copy( car.root.quaternion ).multiply( car.body.quaternion );
+		camera.quaternion.multiply( _cq.setFromAxisAngle( UP, Math.PI + orbit.yaw + cp.look ) );
+		camera.rotateX( - 0.06 - orbit.pitch * 0.6 );
+		const spd = Math.abs( vehicle.speed ), RK = [ 0, 1, 1.8 ][ S.rush ] || 0;
+		camFeel.rush += ( Math.min( 1, Math.max( 0, ( spd - 25 ) / 40 ) ) * RK - camFeel.rush ) * Math.min( 1, dt * 2 );
+		postMat.uniforms.uRush.value = camFeel.rush * 0.025;
+		camera.fov += ( S.cfov + Math.min( 5, spd * 0.08 ) * Math.min( 1, RK ) + NOS.on * 4 - camera.fov ) * Math.min( 1, dt * 3 );
+		camera.updateProjectionMatrix();
+		return;
+
+	}
+
+	if ( c.hood || c.bumper || c.cockpit ) {
 
 		const q = vehicle.quat;
 		// the cameras on the car ride on its shell: the nose rises and dives, the body leans (bodymotion.js)
-		camera.position.copy( bodyMotion.point( new THREE.Vector3( 0, c.hood ? 0.68 : 0.05, c.hood ? 0.35 : 2.25 ) ).applyQuaternion( q ).add( p ) );
+		const hd = c.hood || c.cockpit;
+		camera.position.copy( bodyMotion.point( new THREE.Vector3( 0, hd ? 0.68 : 0.05, hd ? 0.35 : 2.25 ) ).applyQuaternion( q ).add( p ) );
 		camera.quaternion.copy( q ).multiply( bodyMotion.q ).multiply( new THREE.Quaternion().setFromAxisAngle( UP, Math.PI + orbit.yaw ) );
 		camera.rotateX( - 0.05 - orbit.pitch * 0.6 );
 		const spd = Math.abs( vehicle.speed ), RK = [ 0, 1, 1.8 ][ S.rush ] || 0;
 		camFeel.rush += ( Math.min( 1, Math.max( 0, ( spd - 25 ) / 40 ) ) * RK - camFeel.rush ) * Math.min( 1, dt * 2 );
 		postMat.uniforms.uRush.value = camFeel.rush * 0.032;
-		camera.fov += ( ( c.hood ? 70 : 74 ) + Math.min( 9, spd * 0.15 ) * Math.min( 1, RK ) + NOS.on * 6 - camera.fov ) * Math.min( 1, dt * 3 );
+		camera.fov += ( ( hd ? 70 : 74 ) + Math.min( 9, spd * 0.15 ) * Math.min( 1, RK ) + NOS.on * 6 - camera.fov ) * Math.min( 1, dt * 3 );
 		camera.updateProjectionMatrix();
 		return;
 
@@ -5667,6 +5759,8 @@ function frame( now ) {
 	car.root.updateMatrixWorld();
 	_up.set( 0, 1, 0 ).applyQuaternion( vehicle.quat );
 	carShadow.update( car.root, gy, vehicle.pos.y - gy < 1.2 ? _up : _up.set( 0, 1, 0 ), sun.castShadow, 0.42 * Math.max( 0, 1 - ( vehicle.pos.y - gy - 0.6 ) / 8 ) );
+
+	updateCockpit( dt );
 
 	stage( 'audio' );
 	if ( vehicle.impact > 0.15 && ! lastBang ) { audio.bang( vehicle.impact, vehicle.hitKind ); rumble( vehicle.impact, vehicle.impact, 160 ); }

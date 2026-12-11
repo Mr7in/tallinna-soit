@@ -1835,3 +1835,34 @@
   `secret1`, POST /api/found `more.secret` (kind 'secret', index in SPOTS), event `secret`, then the usual unlock notice
   ("Proovi kohe"). badges.js `SECRET_CARS` / `isHidden`: until found the car is not open and not in the garage grid or its count.
 - `__game.secrets` for tests (update( x, y, z, driving, free ) by hand finds it).
+
+## Cockpit view (11 Dec 2026)
+- Martin: a camera at the driver's eyes, the car's own steering wheel turning (as many turns lock to lock as the real car), the
+  driver's hands on it, gear changes with the hand, feet on the pedals, live dials, the HUD stays, sound from inside, no mirrors
+  for now, not on phones. Scope: project doc `claude/salongivaade-skoop.md`. CAMS index 6 'Salong' (`cockpit: true`), after
+  Kapott in CAM_ORDER (left out on touch). Seaded / pause: 'Salongi vaateväli' (`S.cfov`, store `cfov`, default 62 deg vertical).
+- src/cockpit-data.json (`python3 scripts/cockpit/build-data.py`, after `node scripts/cockpit/dump.mjs public/models/<id>.glb
+  .cache/cockpit/dump/<id>.json` for each car): per car the wheel's centre `c`, axis `n` (towards the driver), rim radius `R`,
+  the slab along the axis its parts lie in, lock-to-lock `turns`, `own` (false: the model has no wheel, ours is drawn: Celica,
+  Quattro). Found by shape (scripts/cockpit/rimcomp.py: a welded piece of the cabin that is a flat ring 30..44 cm across, circle
+  fitted to its outer vertices); HAND entries where that misses (r34) or picks the engine (gryaris). Run it again after a car
+  model is rebuilt, and add every new car (TURNS) or it gets no cockpit view (the camera falls back to the bonnet view).
+- car.js `carModel` calls cockpit.js `splitWheel` once per model, before anything builds a bounds tree on it: the triangles wholly
+  inside the wheel's cylinder get their own index (shared attributes); `buildCar` hangs them on `car.steer.pivot` (in the plates
+  list, so the garage drop takes it along). main.js `updateCockpit` turns it every frame in every view: front wheel angle / lock.
+- The eye: wheel centre + 0.31 up, 0.56 back (`EYE` corrections per car). The camera rides the shell (bodymotion), the head turns
+  into the corner by itself (`cp.look`: steer angle and yaw rate, up to 0.35 rad) plus the right stick / mouse (orbit). near 0.06
+  in this view only.
+- The driver: Sketchfab "Race Car Driver - Low Poly" (tomkart), Martin's Downloads tr-driver.glb ->
+  `node scripts/cockpit/build-driver.mjs <raw> public/models/driver.glb` (pieces baked to metres, grouped by segment, joints in
+  the extras, webp 512). It is an A-pose figure of separate pieces: cockpit.js `Driver` skins it onto 15 bones (the sleeve is one
+  piece from shoulder to cuff and bends at 53 %), poses it every frame: torso reclined 17 deg with the eye on the car's eye
+  point, two-bone reach for arms (hands at a quarter to three, following the wheel 1 rad either way, then the rim slides through
+  them) and legs (feet on the pedals, pressing with throttle / brake, the left one on the clutch while shifting). A gear change
+  sends the hand nearer the middle to the lever (`knob` estimate: 0.34 m towards the middle, 0.3 down, 0.16 back from the wheel)
+  for 0.4 s; the model's own lever does not move. Head and HANS hidden in this view; nothing casts into the kept shadow map.
+- Dials: `Gauges` draws a rev counter and speedometer (canvas, 30 Hz, only when a value changed) on a plane laid on the dash
+  where a ray from the eye past the top of the wheel hits it.
+- Sound: audio.setCabin (a low-pass at 2.4 kHz and 0.82 on the car bus, the ambience at 1.4 kHz) and audio.clunk at each gear change.
+- Pictures without the game: `npx vite --port 5199`, `python3 scripts/cockpit/pose.py id,id /tmp/p_ '{"views":[{"a":0},{"a":1.2},{"a":0,"shift":1},{"side":1}]}'`
+  (eye view straight / turned / shifting, side cut-away). Gotcha: THREE.Raycaster keeps the vectors it is given; pass clones.

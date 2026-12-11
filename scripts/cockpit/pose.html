@@ -1,0 +1,37 @@
+<!doctype html><meta charset="utf-8"><base href="/"><body style="margin:0;background:#222">
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { buildCar, carModel } from '/src/car.js';
+import { loadDriver, Driver, Gauges } from '/src/cockpit.js';
+const W=800,H=450;
+const R=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}); R.setSize(W,H); R.localClippingEnabled=true; document.body.append(R.domElement);
+R.toneMapping=THREE.ACESFilmicToneMapping;
+const scene=new THREE.Scene(); scene.environment=new THREE.PMREMGenerator(R).fromScene(new RoomEnvironment(),0.03).texture; scene.environmentIntensity=0.6;
+scene.background=new THREE.Color(0x8fb4dc);
+scene.add(new THREE.HemisphereLight(0xdfeaff,0x505050,1.4)); const s=new THREE.DirectionalLight(0xffffff,2.6); s.position.set(-2,8,3); scene.add(s);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(200,200),new THREE.MeshStandardMaterial({color:0x55585c})); ground.rotation.x=-Math.PI/2; scene.add(ground);
+const asset=await loadDriver(); const D=new Driver(asset); const G=new Gauges();
+window.ready=true;
+window.pose=async(id,o={})=>{
+  await carModel(id); const car=buildCar(id,0); scene.add(car.root); car.root.position.y=0.56; car.root.updateMatrixWorld(true);
+  const st=car.steer; if(!st){ scene.remove(car.root); return []; }
+  car.body.add(D.group); D.showHead(false);
+  const mine=new Set(); D.group.traverse(x=>mine.add(x)); st.pivot.traverse(x=>mine.add(x)); mine.add(G.mesh);
+  G.place(car.body,st,st.eye,x=>mine.has(x)); G.update(1,3500,7000,92,'3'); console.warn('gauge',JSON.stringify(G.mesh.position),JSON.stringify(st.eye),JSON.stringify(st.C), G.mesh.parent===car.body, G.mesh.scale.x);
+  const out=[];
+  for(const v of (o.views||[{a:0},{a:1.2},{a:0,shift:1},{side:1}])){
+    st.set((v.a||0)/st.turnMax*st.turnMax/st.turnMax); st.set((v.a||0)/st.turnMax);
+    const knob=new THREE.Vector3(st.C.x-st.side*0.34,st.C.y-0.3,st.C.z-0.16);
+    D.pose({eye:st.eye,C:st.C,N:st.N,R:st.R,side:st.side,angle:st.angle,shift:v.shift||0,knob,thr:0.3,brk:0,clu:v.shift||0});
+    car.root.updateMatrixWorld(true);
+    let cam; const planes=[];
+    if(v.side){ D.showHead(true); cam=new THREE.PerspectiveCamera(40,W/H,0.05,100); const e=st.eye.clone(); cam.position.copy(car.body.localToWorld(new THREE.Vector3(e.x+st.side*2.6,e.y+0.2,e.z+0.3))); cam.lookAt(car.body.localToWorld(new THREE.Vector3(e.x,e.y-0.35,e.z+0.3)));
+      planes.push(new THREE.Plane(new THREE.Vector3(-st.side,0,0),st.side*e.x+0.25)); }
+    else { D.showHead(false); cam=new THREE.PerspectiveCamera(o.fov||62,W/H,0.06,500); cam.position.copy(car.body.localToWorld(st.eye.clone())); const q=new THREE.Quaternion(); car.body.getWorldQuaternion(q); cam.quaternion.copy(q).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),Math.PI)); cam.rotateX(-0.06); }
+    car.root.traverse(x=>{ if(x.isMesh && !mine.has(x)){ const ms=Array.isArray(x.material)?x.material:[x.material]; ms.forEach(m=>{m.clippingPlanes=planes;}); }});
+    R.render(scene,cam); out.push(R.domElement.toDataURL('image/jpeg',0.85));
+  }
+  car.body.remove(D.group); scene.remove(car.root); return out;
+};
+</script>

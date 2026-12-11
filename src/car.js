@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { MeshBVH } from 'three-mesh-bvh';
+import { splitWheel, makeSteer } from './cockpit.js';
 
 // Low-poly cars built from real-car proportions (lengths, wheelbase, belt/roof lines, glasshouse):
 //   rally   - 90s 4WD turbo rally sedan (GC8-era proportions): blue, yellow stripe, gold wheels, scoop, tall wing
@@ -355,6 +356,8 @@ export function carModel( id ) {
 
 		g.scene.traverse( o => { if ( o.isMesh ) { o.userData.shared = true; if ( o.material.map ) o.material.map.anisotropy = 8; } } );
 		g.scene.updateMatrixWorld( true );
+		// the steering wheel out of the shell, once per model and before anything builds a bounds tree on it (cockpit.js)
+		try { splitWheel( g.scene, id ); } catch ( e ) { console.warn( 'steering wheel', id, e ); }
 		MODELS[ id ] = g.scene;
 		return true;
 
@@ -701,7 +704,7 @@ export function buildCar( id = 'rally', colorIndex = 0, opt = {} ) {
 	// ---- the real car model replaces the procedural body and wheels when it has loaded ----
 	const model = MODELS[ id ];
 	const paints = [], inners = [];
-	let shell = null;
+	let shell = null, steer = null;
 	const plates = []; // they are bolted to the shell: they drop with it in the garage
 	const rims = [];
 	if ( model ) {
@@ -750,6 +753,14 @@ export function buildCar( id = 'rally', colorIndex = 0, opt = {} ) {
 		// hubs at 1.02 and -1.64), so the wheels sat in the front of the arches. Move the shell, not the physics axles.
 		const BODY_SHIFT = { touring: 0.083 };
 		src.position.z += BODY_SHIFT[ id ] || 0;
+		// the steering wheel on its own pivot (cockpit.js), dropped with the shell in the garage like the plates
+		{
+
+			const meshes = []; src.traverse( o => { if ( o.isMesh ) meshes.push( o ); } );
+			steer = makeSteer( id, model, body, meshes, new THREE.Vector3( 0, 0, BODY_SHIFT[ id ] || 0 ) );
+			if ( steer ) { steer.pivot.userData.y0 = steer.pivot.position.y; plates.push( steer.pivot ); }
+
+		}
 				body.add( src );
 		shell = src;
 		wheels.length = 0;
@@ -1062,7 +1073,7 @@ export function buildCar( id = 'rally', colorIndex = 0, opt = {} ) {
 		setDrop( d ) { if ( shell ) { if ( shell.userData.y0 === undefined ) shell.userData.y0 = shell.position.y; shell.position.y = shell.userData.y0 - d; for ( const m of plates ) m.position.y = m.userData.y0 - d; } },
 		setBrake( k ) { brakeMat.opacity += ( Math.min( 1, k * 1.6 ) * 0.95 - brakeMat.opacity ) * 0.4; },
 		setReverse( k ) { revMat.opacity += ( k * 0.9 - revMat.opacity ) * 0.4; },
-		id, root, body, wheels, shadow, colors: D.colors,
+		id, root, body, wheels, shadow, colors: D.colors, steer,
 		// wheelTop[ i ]: the highest wheel i's centre may be drawn (body frame); lowRoom: how far the ride height may come
 		// down in the game (the wheels then stand 0.265 up in the body frame at rest, measured on all cars), showRoom: how
 		// far the shell may drop over the wheels in the garage (they stand at their hubs there)
