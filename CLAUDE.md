@@ -448,8 +448,9 @@
 - Menu v2 (11 Dec 2026, Martin: "build the new UI and put it live"): the Stitch redesign he picked is laid over the same markup in
   `src/ui-v2.css` (imported after ui.css). Tokens in ui.css `:root` changed with it: amber `--ui-focus` #f5b041 (+ `--ui-focus-hi`),
   cyan `--ui-collect` #00a6e0 (+ `--ui-collect-hi`), surfaces #1d2027 / #272a32 / #32353d with a 1px `--ui-line` outline.
-  Type: Alata (`--ui-display`, headings and section names, one weight), Instrument Sans (`--ui-body`), Red Hat Mono (`--ui-mono`,
-  every number: times, XP, hp, counts). menu.css reads the same two font variables. New pieces: Avaleht's right column
+  Type: the game's own fonts stay (Martin, 11 Dec 2026: "use the font we had before"; Alata / Instrument Sans / Red Hat Mono were
+  tried for an hour and dropped): Barlow Condensed (`--ui-display`, headings, tabs, buttons, labels), Barlow (`--ui-body`), the
+  wordmark in Michroma; `--ui-mono` is Barlow Condensed with tabular figures for every number. menu.css reads the same variables. New pieces: Avaleht's right column
   (`#hub-side`, hub.js `side()`: your car + setup line, career rank), the garage's category tabs (`#g-cat`, Värv / Seadistus,
   store `gcat`) and fleet box (`#gfleet`: count + drive filter chips, `#gcars[data-f]`), the song playing in the hint bar
   (`#hb-song`, updateMiniPlayer), the sliding section pill (`#tabpill`, main.js `placePill`). Motion: a screen enters in 200 ms

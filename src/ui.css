@@ -13,7 +13,7 @@
 	--ui-collect:#00a6e0; --ui-collect-hi:#7bd0ff; /* badges, viewpoints, cameras, tracks driven */
 	--ui-good:#4ade80; --ui-bad:#ffb4ab;
 	--ui-scrim:rgba(11,14,21,.62);
-	--ui-display:'Alata','Instrument Sans',sans-serif; --ui-body:'Instrument Sans',system-ui,sans-serif; --ui-mono:'Red Hat Mono',ui-monospace,monospace;
+	--ui-display:'Barlow Condensed','Barlow',sans-serif; --ui-body:'Barlow',system-ui,sans-serif; --ui-mono:'Barlow Condensed','Barlow',sans-serif;
 	--ui-r-sm:.15rem; --ui-r-md:.29rem; --ui-r-lg:.43rem;
 	--ui-s1:.29rem; --ui-s2:.57rem; --ui-s3:1.14rem; --ui-s4:1.71rem; --ui-s5:2.29rem; --ui-s6:1.71rem;
 	--ui-fast:100ms; --ui-base:200ms; --ui-camera:500ms; --ui-ease:cubic-bezier(.2,0,0,1);
