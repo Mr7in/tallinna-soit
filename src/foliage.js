@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+const LEAF_DEEP = new THREE.Color( 0.82, 0.88, 0.8 );
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
@@ -180,6 +181,9 @@ export class Foliage {
 				// light comes through a crown: without this the shaded side of a leaf card was near black under the noon sun, and
 				// the model stood out dark against the same tree's far card (treecards.js)
 				if ( ! mat.userData.wind && mat.map && /leaf|leaves|needle|foli|branch/i.test( mat.name || '' ) && mat.emissive ) { mat.emissiveMap = mat.map; mat.emissive.setRGB( 0.075, 0.115, 0.04 ); }
+				// deeper summer green (visual target, 11 Dec 2026): set on the model's own material before the far cards are
+				// drawn from it (treecards.js takes `color` as the tint), so near model and far card change together
+				if ( ! mat.userData.wind && /leaf|leaves|needle|foli|branch/i.test( mat.name || '' ) ) { if ( mat.color ) mat.color.multiply( LEAF_DEEP ); if ( mat.emissive ) mat.emissive.multiply( LEAF_DEEP ); }
 				if ( ! mat.userData.wind ) { mat.userData.wind = 1; patchNear( mat ); patchWind( mat, 0.0007, /leaf|leaves|needle|foli|branch/i.test( mat.name || '' ) ? 0.025 : 0 ); }
 				const im = new THREE.InstancedMesh( g, mat, this.max );
 				im.count = 0; im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true;

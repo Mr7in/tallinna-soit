@@ -183,6 +183,14 @@ export function textures() {
 		for ( let i = 0; i < 7; i ++ ) { const sx = Math.random() * s, sy = Math.random() * s, g = x.createLinearGradient( 0, sy, 0, sy + 140 ); g.addColorStop( 0, `rgba(${ Math.random() < 0.5 ? '120,84,48' : '48,52,44' },0.2)` ); g.addColorStop( 1, 'rgba(0,0,0,0)' ); x.fillStyle = g; x.fillRect( sx, sy, 8 + Math.random() * 26, 140 ); }
 
 	} );
+	// kerb stones, 1 m long (visual target, 11 Dec 2026): concrete grain, a joint at each end, a lighter worn top edge
+	TEX.kerb = canvasTex( 256, 1, ( x, s ) => {
+
+		noise( x, s, '#bdbab2', 34, 9000, 1.4 );
+		x.fillStyle = 'rgba(70,68,62,0.45)'; x.fillRect( 0, 0, 2.5, s );
+		x.fillStyle = 'rgba(255,255,250,0.18)'; x.fillRect( 3, 0, 1.5, s );
+
+	} );
 	TEX.white = new THREE.Color( 0xf0f0ea );
 	return TEX;
 
@@ -304,10 +312,29 @@ export class Builder {
 
 	}
 
+	// the same wall with texture coordinates along it (metres from its start) and up it: kerb stones show their joints
+	wallAlong( pts, off, ys, h0, h1 ) {
+
+		let s = 0;
+		for ( let k = 0; k + 1 < pts.length; k ++ ) {
+
+			const [ ax, az ] = pts[ k ], [ bx, bz ] = pts[ k + 1 ];
+			const l = Math.hypot( bx - ax, bz - az ) || 1, nx = ( bz - az ) / l, nz = - ( bx - ax ) / l;
+			const ya = typeof ys[ k ] === 'number' ? ys[ k ] : this.w.heightSmooth( ax, az ), yb = typeof ys[ k + 1 ] === 'number' ? ys[ k + 1 ] : this.w.heightSmooth( bx, bz );
+			const X0 = ax + nx * off, Z0 = az + nz * off, X1 = bx + nx * off, Z1 = bz + nz * off;
+			const a0 = this.vu( X0, ya + h0, Z0, s, h0 ), a1 = this.vu( X0, ya + h1, Z0, s, h1 ), b0 = this.vu( X1, yb + h0, Z1, s + l, h0 ), b1 = this.vu( X1, yb + h1, Z1, s + l, h1 );
+			this.quad( a0, b0, b1, a1 );
+			s += l;
+
+		}
+
+	}
+
 	// vertical wall along a polyline at lateral offset off (left positive), from y+h0 to y+h1
 	wall( pts, off, ys, h0, h1 ) {
 
 		if ( ! ys ) ys = pts.map( p => p[ 2 ] );
+		if ( this.alongUV && h1 - h0 < 0.3 ) return this.wallAlong( pts, off, ys, h0, h1 ); // kerb faces only, not parapets
 		for ( let k = 0; k + 1 < pts.length; k ++ ) {
 
 			const [ ax, az ] = pts[ k ], [ bx, bz ] = pts[ k + 1 ];
@@ -610,6 +637,26 @@ function waterMaterial( mask, time, env ) {
 
 }
 const DIM = 0.13;
+// Wheel tracks (visual target, 11 Dec 2026): a soft dark film where the tyres run, 0.95 m either side of every painted lane line.
+// Not the old wear bands (5 Dec: they ended square with each dash and read as dark rectangles): this one runs on under the gaps
+// of a dashed line, is a bell across (uv.y -1..1), fades in and out over 15 m at a line's real ends (uv.x 0..1; a chunk edge is
+// no end) and wanders a little in strength along the road.
+function wearMat() {
+
+	const m = new THREE.MeshBasicMaterial( { color: 0x0b0b0a, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 0.8, polygonOffsetUnits: - 6 } );
+	m.onBeforeCompile = sh => {
+
+		sh.vertexShader = sh.vertexShader
+			.replace( '#include <common>', '#include <common>\nvarying vec2 vWr; varying vec2 vWp;' )
+			.replace( '#include <begin_vertex>', '#include <begin_vertex>\nvWr = uv; vWp = ( modelMatrix * vec4( position, 1.0 ) ).xz;' );
+		sh.fragmentShader = sh.fragmentShader
+			.replace( '#include <common>', '#include <common>\nvarying vec2 vWr; varying vec2 vWp;' )
+			.replace( '#include <color_fragment>', '#include <color_fragment>\nfloat wv = 0.75 + 0.25 * sin( vWp.x * 0.071 + vWp.y * 0.053 ) * sin( vWp.x * 0.019 - vWp.y * 0.027 );\ndiffuseColor.a = 0.22 * exp( - vWr.y * vWr.y * 2.4 ) * clamp( vWr.x, 0.0, 1.0 ) * wv;' );
+
+	};
+	return m;
+
+}
 
 export class Roads {
 
@@ -640,10 +687,10 @@ export class Roads {
 			gravel: surfaceMat( T.gravel, - 0.25, - 2 ),
 			sand: surfaceMat( T.sand, - 0.25, - 2 ),
 			turf: surfaceMat( T.turf, - 0.25, - 2 ),
-			kerb: new THREE.MeshLambertMaterial( { color: 0xb9b7b0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 0.5, polygonOffsetUnits: - 4 } ),
+			kerb: new THREE.MeshLambertMaterial( { map: T.kerb, color: 0xfafaf8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 0.5, polygonOffsetUnits: - 4 } ),
 			mark: new THREE.MeshLambertMaterial( { color: 0xf3f3ee, side: THREE.DoubleSide, emissive: 0x303030, polygonOffset: true, polygonOffsetFactor: - 1, polygonOffsetUnits: - 8 } ),
 			// the darker bands where the tyres run (traced paint only): a thin dark film, soft enough to read as worn asphalt
-			wear: new THREE.MeshBasicMaterial( { color: 0x000000, transparent: true, opacity: 0.09, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: - 0.8, polygonOffsetUnits: - 6 } ),
+			wear: wearMat(),
 		};
 		// (car parks and yards are the same asphalt as the street: a 10 % darker tint came out a third darker after the tone
 		// curve, so every yard, driveway and car park lay on the street as a dark grey patch)
@@ -877,7 +924,7 @@ export class Roads {
 		const g = new THREE.Group();
 		const B = {
 			asphalt: new Builder( W, 4 ), parking: new Builder( W, 4 ), walk: new Builder( W, 4 ), paving: new Builder( W, 2.4 ), cobble: new Builder( W, 2 ),
-			gravel: new Builder( W, 3 ), sand: new Builder( W, 3.4 ), turf: new Builder( W, 3 ), kerb: new Builder( W, 1 ), mark: new Builder( W, 1 ), iron: new Builder( W, 1 ),
+			gravel: new Builder( W, 3 ), sand: new Builder( W, 3.4 ), turf: new Builder( W, 3 ), kerb: Object.assign( new Builder( W, 1 ), { alongUV: true } ), mark: new Builder( W, 1 ), iron: new Builder( W, 1 ),
 			rail: new Builder( W, 1 ), sleeper: new Builder( W, 1 ), tunnel: new Builder( W, 3 ), rwall: new Builder( W, 3 ), wear: new Builder( W, 2 ), pae: new Builder( W, 8 ), verge: new Builder( W, 4 ),
 		};
 		// junction lookup (this chunk); markings and kerbs stop short of junctions
@@ -2239,6 +2286,52 @@ export class Roads {
 				for ( const t of THREE.ShapeUtils.triangulateShape( pts, [] ) ) Bd.i.push( id[ t[ 0 ] ], id[ t[ 2 ] ], id[ t[ 1 ] ] );
 
 			};
+			// wheel tracks either side of a lane line (wearMat): the whole polyline, dashes or not, faded at real ends only
+			const WX0 = c.e0 - ORIGIN_E, WZ1 = - ( c.n0 - ORIGIN_N );
+			const onEdge = ( x, z ) => { const rx = x - WX0, rz = z - WZ1; return Math.abs( rx - Math.round( rx / 250 ) * 250 ) < 0.6 || Math.abs( rz - Math.round( rz / 250 ) * 250 ) < 0.6; };
+			const wearAlong = ( P, fl, yL ) => {
+
+				if ( P.length < 2 ) return;
+				const cum = [ 0 ];
+				for ( let k = 1; k < P.length; k ++ ) cum.push( cum[ k - 1 ] + Math.hypot( P[ k ][ 0 ] - P[ k - 1 ][ 0 ], P[ k ][ 1 ] - P[ k - 1 ][ 1 ] ) );
+				const len = cum[ cum.length - 1 ];
+				if ( len < 20 ) return;
+				const e0 = onEdge( P[ 0 ][ 0 ], P[ 0 ][ 1 ] ), e1 = onEdge( P[ P.length - 1 ][ 0 ], P[ P.length - 1 ][ 1 ] );
+				const fade = d => Math.min( 1, ( e0 ? 1e9 : d ) / 15, ( e1 ? 1e9 : len - d ) / 15 );
+				// samples every 3 m along the line
+				const S = [];
+				for ( let k = 0; k + 1 < P.length; k ++ ) {
+
+					const a = P[ k ], b = P[ k + 1 ], l = cum[ k + 1 ] - cum[ k ];
+					if ( l < 1e-4 ) continue;
+					const m = Math.max( 1, Math.ceil( l / 3 ) ), tx = ( b[ 0 ] - a[ 0 ] ) / l, tz = ( b[ 1 ] - a[ 1 ] ) / l;
+					for ( let q = S.length ? 1 : 0; q <= m; q ++ ) S.push( [ a[ 0 ] + ( b[ 0 ] - a[ 0 ] ) * q / m, a[ 1 ] + ( b[ 1 ] - a[ 1 ] ) * q / m, cum[ k ] + l * q / m, tz, - tx ] );
+
+				}
+
+				const Bw = B.wear, R = Bw.rep;
+				for ( const side of [ 1, - 1 ] ) {
+
+					if ( side > 0 && fl & 2 || side < 0 && fl & 4 ) continue; // kerb on that side: no lane there
+					for ( const off of [ 0.95 ] ) {
+
+						yL.reset();
+						let pa = - 1, pb = - 1;
+						for ( const [ x, z, d, nx, nz ] of S ) {
+
+							const o0 = side * ( off - 0.42 ), o1 = side * ( off + 0.42 ), u = fade( d ) * R;
+							const xa = x + nx * o0, za = z + nz * o0, xb = x + nx * o1, zb = z + nz * o1;
+							const a = Bw.vu( xa, yL( xa, za ) + 0.0755, za, u, - R ), b = Bw.vu( xb, yL( xb, zb ) + 0.0755, zb, u, R );
+							if ( pa >= 0 ) Bw.quad( pa, pb, b, a );
+							pa = a; pb = b;
+
+						}
+
+					}
+
+				}
+
+			};
 			// lines: a polyline with a dash pattern (period 0 = solid), walked along its length so the dashes of one line
 			// carry on evenly from chunk to chunk; a double line is two thin ones
 			for ( const L of PT.l ) {
@@ -2248,8 +2341,7 @@ export class Roads {
 				for ( let k = 5; k + 1 < L.length; k += 2 ) pts.push( [ L[ k ] / 100, L[ k + 1 ] / 100 ] );
 				const yL = L[ 4 ] & 16 ? yAtD : L[ 4 ] & 32 ? yAtT : yAt;
 				const put = P => { yL.reset(); if ( L[ 4 ] & 1 ) { B.mark.strip( P, - 0.11 - hw, - 0.11 + hw, 0.078, 1.5, yL ); yL.reset(); B.mark.strip( P, 0.11 - hw, 0.11 + hw, 0.078, 1.5, yL ); } else B.mark.strip( P, - hw, hw, 0.078, 1.5, yL ); };
-				// (no dark wheel-track bands beside the lines any more: they ended square with every line and read as dark
-				// grey rectangles lying on the asphalt, Martin, 5 Dec 2026. The rubber on the street is what the player lays.)
+				wearAlong( pts, L[ 4 ], yL );
 				if ( ! per ) { put( pts ); continue; }
 				let s = 0, cur = null;
 				for ( let k = 0; k + 1 < pts.length; k ++ ) {

@@ -846,7 +846,8 @@
   the lane lines ended square with every line and dash run: dark rectangles all over the big roads; (3) the ground shader's
   asphalt class was a touch lighter than the streets' asphalt. Now: one asphalt tone for carriageways, car parks, yards and
   the drawn ground (world.js class 6 is measured against roads.js: change one, measure the other), no wear bands. Asphalt
-  footways (`walk`) stay lighter on purpose. Do not bring back tinted asphalt or painted-on wear: every tone step shows as a patch.
+  footways (`walk`) stay lighter on purpose. Do not bring back tinted asphalt or square-ended wear bands: every tone step shows as a patch (the soft wheel tracks of
+  11 Dec, `wearMat`, have no hard edge anywhere).
 - Looking for such things: in the page, set a street material's colour (`__game.roads.mats.<name>.color`) to something loud, put
   the camera above (`scripts/bridges/view.py "top:x,z,size"`), compare. `gl.readPixels` on the canvas gives numbers.
 - Ruts on soft ground (6 Dec 2026, night): two more `Skids` with their own colour and width (main.js `ruts` for lawn and grass
@@ -1410,9 +1411,14 @@
   other prop part keeps alpha 1; the renderer has no canvas alpha). Haze: fog starts at 240 / 260 m on Kõrge / Täis (was 420 / 450),
   the light tiers keep theirs (their fog hides the draw distance). Paving: slab to slab tone in the paving tile (lighter, darker,
   warmer, cooler) and a per-slab hash in ground class 7.
-- Left: tree colour (the far cards and near models must change together or the near dissolve shows a ring), kerb stones.
-- Not done on purpose: wheel-track wear on the asphalt (painted-on wear came out as dark rectangles, 5 Dec; it would need a
-  continuous shader term along the lanes).
+- Same day, the rest: (1) trees a deeper green: foliage.js multiplies the leaf materials' colour and emissive by `LEAF_DEEP`
+  before the far card atlas is drawn from them (treecards.js reads `color` as its tint), so near model and card change together.
+  (2) Kerb stones: TEX.kerb (concrete grain, a joint every metre, a lighter edge); the kerb Builder has `alongUV`, so kerb faces
+  under 0.3 m high take texture coordinates along the kerb (`wallAlong`); parapets and piers keep the old mapping. (3) Wheel
+  tracks: roads.js `wearAlong` lays a strip 0.95 m either side of every painted line of 20 m or more (not on a side with the kerb
+  flag 2 / 4), along the whole polyline (under a dashed line's gaps too), material `wearMat`: alpha a bell across the strip
+  x 0.22, faded over 15 m at a line's real ends only (an end within 0.6 m of a 250 m chunk edge is no end), a slow wander along.
+  This is not the 5 Dec wear (square-ended bands per dash). If it reads as stripes or patches, lower the 0.22 in wearMat.
 - Capture the game's real frame (post pass included) in a headless browser: wrap renderer.render, and in the call whose scene is the
   post quad (one mesh, uniform tSrc) take `canvas.toDataURL` right after it. `teleport( E, N )` takes L-EST metres.
 
