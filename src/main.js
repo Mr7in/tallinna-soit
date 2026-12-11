@@ -477,10 +477,14 @@ const warmUp = root => { renderer.setRenderTarget( lite ? null : lookRT ); let p
 setWarm( o => { const v = o.layers.mask; o.layers.mask = o.userData.rv; const p = warmUp( o ); o.layers.mask = v; return p; } );
 const cityCars = new CityCars( roads.parked, scene, c => setEnv( c, envTex, 0.9 ), c => warmUp( c.root ) ); // the game's own cars among the parked ones
 // secret cars standing somewhere on the map (src/secret.js): drive up to one and it is yours (the unlock notice offers it)
-const secrets = new Secrets( { scene, store, setEnv: c => setEnv( c, envTex, 0.9 ), warm: c => warmUp( c.root ), onFind: id => {
+const secrets = new Secrets( { scene, store, setEnv: c => setEnv( c, envTex, 0.9 ), warm: c => warmUp( c.root ), onOpen: () => { audio.vary( 'bov', 0.7, 0.1 ); audio.vary( 'metal', 0.9, 0.2 ); audio.vary( 'metal', 0.7, 0.2, { delay: 0.7 } ); }, onFind: ( id, s ) => {
 
 	track( 'secret', id );
-	sortGarage(); refreshUI(); checkUnlocks(); account.found( [], [], [], { secret: secrets.keys() } );
+	sortGarage(); account.found( [], [], [], { secret: secrets.keys() } );
+	// the player jumps in: the car they came in is swapped for this one where it stands (no unlock notice: they are in it)
+	shownUnlocks.add( id ); store.set( 'unlocksShown', [ ...shownUnlocks ] );
+	if ( ! game.run && ! spawning ) { selectCar( id ); vehicle.place( s.x, s.z, s.yaw, s.y + 1 ); toast( specOf( id ).name ); }
+	refreshUI(); checkUnlocks();
 
 } } );
 setSecretCheck( id => secrets.has( id ) );
@@ -541,7 +545,8 @@ function selectCar( id ) {
 	audio.setCar( id );
 	// browsing the garage only changes what stands on the turntable; the car in the street is built once, on the way out
 	if ( inMenu && menuView === 'garage' ) carStale = true; else makeCar( id );
-	if ( started && ! spawning ) vehicle.place( vehicle.pos.x, vehicle.pos.z, vehicle.yaw );
+	// on the level the car is on (a car park underground, a deck): from the terrain up it was put on the street above
+	if ( started && ! spawning ) vehicle.place( vehicle.pos.x, vehicle.pos.z, vehicle.yaw, vehicle.pos.y + 1 );
 	refreshUI();
 
 }
@@ -5661,7 +5666,7 @@ function frame( now ) {
 		vanasadam.update( dt, at.x, at.z );
 		carMeet.update( at.x, at.z );
 		cityCars.update( at.x, at.z );
-		secrets.update( at.x, vehicle.pos.y, at.z, S.car, ! game.run );
+		secrets.update( dt, at.x, vehicle.pos.y, at.z, S.car, ! game.run );
 		tabasalu.update( dt, at.x, at.z );
 		lauluvaljak.update( dt, at.x, at.z );
 		vabaduse.update( dt, at.x, at.z );

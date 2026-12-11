@@ -24,7 +24,8 @@ for ( const spec of CAR_SPECS ) {
 	const tm = upTo( v, c, 100 );
 	check( tm < REAL[ id ] + 2.2 && tm > REAL[ id ] - 1.8, `medium (traction control): 0-100 km/h ${tm.toFixed( 1 )} s (magazine figure ${REAL[ id ]}; game grip and power)` );
 	v = mk( id, P ); c = ctl();
-	check( Math.abs( v.pos.y - 0.57 ) < 0.12 && v.wheels.every( w => w.contact ), `rests on its wheels: COM ${v.pos.y.toFixed( 2 )} m up` );
+	// a car on bigger wheels rides higher (Batmobile 0.43 m tyres)
+	check( Math.abs( v.pos.y - 0.57 - Math.max( 0, spec.r - 0.36 ) ) < 0.12 && v.wheels.every( w => w.contact ), `rests on its wheels: COM ${v.pos.y.toFixed( 2 )} m up` );
 	const t100 = upTo( v, c, 100 );
 	check( t100 < REAL[ id ] + 2.5, `pro (no aids, flat out from a standstill, wheelspin): 0-100 km/h ${t100.toFixed( 1 )} s` );
 	c.throttle = 1; let tt = 0; while ( tt < 25 ) { v.update( DT, c ); tt += DT; } c.throttle = 0;

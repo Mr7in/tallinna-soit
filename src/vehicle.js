@@ -90,7 +90,7 @@ export const CAR_SPECS = [
 	// with a Chevy small-block V8 (350, about 380 hp with the hot cam the stunt cars ran) and a three-speed automatic
 	// (TH400: 2.48 / 1.48 / 1.00) on a 3.08 axle. 6.6 m long, about 1 800 kg (glass-fibre body), 52 % on the nose, Mickey Thompson
 	// tyres. Hidden: not in the garage until a player finds it parked on the map (src/secret.js).
-	{ id: 'batmobile', name: 'Batmobile (1989)', drive: 'rwd', split: 0, mass: 1800, axle: [ 2.03, - 2.19 ], track: 0.842, r: 0.399, turbo: false, redline: 5800, limit: 6100, final: 3.08, gears: [ 2.48, 1.48, 1.0 ],
+	{ id: 'batmobile', name: 'Batmobile (1989)', drive: 'rwd', split: 0, mass: 1800, axle: [ 1.865, - 2.02 ], track: 0.895, r: 0.43, turbo: false, redline: 5800, limit: 6100, final: 3.08, gears: [ 2.48, 1.48, 1.0 ],
 		curve: [ [ 800, 400 ], [ 2000, 500 ], [ 3000, 545 ], [ 3600, 560 ], [ 4500, 530 ], [ 5200, 480 ], [ 6100, 400 ] ], hp: 380, grip: 0.95, lsd: 0.5, cda: 0.58, arb: [ 16000, 9000 ], arc: { aGrip: 16.4, aDrift: 10.5, b0: 25, b1: 20, power: 1.3, powerDrift: 1 } },
 	// Ford Fiesta WRC (M-Sport, 2017 to 2019): 1.6 turbo on a 36 mm restrictor, 380 hp, six-speed sequential.
 	// Ott Tänak won his first world championship rallies in one (Sardinia and Germany 2017).
@@ -185,9 +185,10 @@ export class Vehicle {
 
 	}
 
-	place( x, z, yaw ) {
+	// yRef: the level to put it on (a car park floor, a deck); by default the street on the terrain
+	place( x, z, yaw, yRef ) {
 
-		const y = this.world.ground( x, z, this.world.height( x, z ) + 3 );
+		const y = this.world.ground( x, z, yRef === undefined ? this.world.height( x, z ) + 3 : yRef );
 		this.pos.set( x, y + 0.62, z );
 		this.quat.setFromAxisAngle( new V3( 0, 1, 0 ), yaw );
 		this.vel.set( 0, 0, 0 );

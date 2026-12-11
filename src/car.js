@@ -174,9 +174,8 @@ Object.assign( DEFS, {
 	// "Plymouth Hemi Cuda 1971 | www.vecarz.com" (ddiaz-design): replaced the crosskart (Martin, 9 Dec 2026). High-impact
 	// paints of 1971: Vitamin C orange (the model's), Plum Crazy, Lemon Twist, Sassy Grass Green, B5 Blue, black
 	cuda: stand( 'coupe', { name: 'Hemi ’Cuda', colors: [ 0xef5e12, 0x5b2a86, 0xf2cf1f, 0x4fae2c, 0x2e5eaa, 0x111214 ], accent: 0x111111, zR: - 2.59, zF: 2.12, axle: [ 1.18, - 1.563 ], track: 0.766, tyreR: 0.357, archR: 0.45, sill: 0.18, rim: 0x3a3c40, spokes: 5, exhaust: [ [ 0.36, 0.505 ], [ - 0.36, 0.505 ] ] } ),
-	// "1989 Batmobile" by mderksen (CC BY): the secret car (src/secret.js). Gloss black, livery as the model came. One
-	// nozzle in the middle of the tail (the turbine): the flames come out there.
-	batmobile: stand( 'coupe', { name: 'Batmobile', fixed: true, colors: [ 0x0b0b0d ], accent: 0x111111, zR: - 3.335, zF: 3.263, axle: [ 2.03, - 2.19 ], track: 0.842, tyreR: 0.399, archR: 0.5, sill: 0.2, rim: 0x1a1a1c, spokes: 6, exhaust: [ [ 0, 0.59 ] ] } ),
+	// "Michael Keaton/1989/Batmobile" by WBUCAROLOPEZ (CC BY): the secret car (src/secret.js). Gloss black, as the model came.
+	batmobile: stand( 'coupe', { name: 'Batmobile', fixed: true, colors: [ 0x0b0b0d ], accent: 0x111111, zR: - 3.371, zF: 3.079, axle: [ 1.865, - 2.02 ], track: 0.895, tyreR: 0.43, archR: 0.52, sill: 0.2, rim: 0x1a1a1c, spokes: 6, exhaust: [ [ 0, 0.36 ] ] } ),
 } );
 
 export const CAR_IDS = Object.keys( DEFS );
@@ -201,7 +200,7 @@ export const carFixed = id => !! ( DEFS[ id ] && DEFS[ id ].fixed ); // livery a
 //   supra "Toyota Supra MK4", delta "Lancia Delta HF Integrale Martini 1992", quattro "Audi Sport Quattro S1 Group B",
 //   pikes "peugeot_205_pikes_peak", fiesta "Ford Fiesta WRC" (see CREDITS.md)
 //   cuda    - "Plymouth Hemi Cuda 1971 | www.vecarz.com" by heynic (ddiaz-design)
-//   batmobile - "1989 Batmobile" by mderksen (the secret car)
+//   batmobile - "Michael Keaton/1989/Batmobile" by WBUCAROLOPEZ (the secret car)
 const MODELS = {};
 
 // Painted liveries for models that came without one, drawn in the paint shader from the body-frame position
@@ -861,7 +860,7 @@ export function buildCar( id = 'rally', colorIndex = 0, opt = {} ) {
 		celica: [ 0.47, 0.76, 0.25, 0.14 ], r34: [ 0.57, 0.84, 0.35, 0.18 ], gryaris: [ 0.64, 0.99, 0.18, 0.15 ], f40: [ 0.567, 0.593, 0.14, 0.14 ],
 		golf2: [ 0.645, 0.78, 0.24, 0.09 ], m3e36: [ 0.6, 0.74, 0.3, 0.09 ], evo190: [ 0.535, 0.655, 0.18, 0.1 ], rs2: [ 0.65, 0.685, 0.2, 0.17 ], m5e39: [ 0.62, 0.71, 0.32, 0.11 ],
 		supra: [ 0.455, 0.78, 0.2, 0.08 ], delta: [ 0.685, 0.69, 0.15, 0.09 ], quattro: [ 0.69, 0.7, 0.14, 0.09 ], pikes: [ 0.69, 0.645, 0.18, 0.13 ], fiesta: [ 0.54, 0.84, 0.36, 0.13 ],
-		cuda: [ 0.7, 0.795, 0.14, 0.09 ], batmobile: [ 0.12, 0.6, 0.18, 0.34 ] }[ id ] || [ 0.56, 0.9, 0.46, 0.26 ];
+		cuda: [ 0.7, 0.795, 0.14, 0.09 ], batmobile: [ 0.6, 0.36, 0.3, 0.1 ] }[ id ] || [ 0.56, 0.9, 0.46, 0.26 ];
 	// Each glow is a small grid that follows the lamp: a ray from behind finds the body under every point of the
 	// grid, so the glow wraps round the corner with the lens and floats 3 cm clear of it, never inside the body.
 	body.updateMatrixWorld( true );
@@ -953,7 +952,7 @@ export function buildCar( id = 'rally', colorIndex = 0, opt = {} ) {
 		r34: [ 0.26, 0.566, 0.16, 0.06 ], gryaris: [ 0.585, 1.0, 0.06, 0.05 ], f40: [ 0.735, 0.3, 0.12, 0.05 ], golf2: [ 0.59, 0.88, 0.1, 0.07 ],
 		m3e36: [ 0.53, 0.82, 0.11, 0.05 ], evo190: [ 0.4, 0.655, 0.07, 0.1 ], rs2: [ 0.52, 0.7, 0.12, 0.08 ], m5e39: [ 0.52, 0.81, 0.12, 0.04 ],
 		supra: [ 0.3, 0.78, 0.07, 0.07 ], delta: [ 0.63, 0.67, 0.05, 0.05 ], quattro: [ 0.69, 0.8, 0.12, 0.08 ], pikes: [ 0.62, 0.62, 0.05, 0.06 ],
-		fiesta: [ 0.42, 0.84, 0.08, 0.05 ], cuda: [ 0.56, 0.795, 0.05, 0.08 ], batmobile: [ 0.7, 0.43, 0.12, 0.18 ],
+		fiesta: [ 0.42, 0.84, 0.08, 0.05 ], cuda: [ 0.56, 0.795, 0.05, 0.08 ], batmobile: [ 0.88, 0.24, 0.08, 0.08 ],
 	}[ id ] || [ LAMPS[ 0 ] - LAMPS[ 2 ] / 2 - 0.05, LAMPS[ 1 ], 0.13, Math.min( 0.12, LAMPS[ 3 ] ) ];
 	const revMat = brakeMat.clone(); revMat.color.set( 0xfff4e0 );
 	const glow = ( LAMPS, mat ) => { for ( const sx of [ - 1, 1 ] ) {

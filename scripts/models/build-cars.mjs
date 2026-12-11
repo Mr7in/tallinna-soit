@@ -132,17 +132,14 @@ const CARS = [
 		paint: [ 'CarPaint' ], paintKey: true, paintColor: [ 0.86, 0.11, 0.005 ], paintPBR: [ 0.2, 0.3 ],
 		pbr: { paint: /^CarPaint$/, tyre: /^material_28$/, metal: /^(colour|material|mirror|Engine_Badge|Badge)$/ } },
 	// ---- the secret car (Martin, 11 Dec 2026) ----
-	// "1989 Batmobile" by mderksen (CC BY). Length along x, nose towards -x, the fins at +x; all of it one black material.
-	// The model is a third too wide for its length (the film car: 6.6 x 2.4 x 1.3 m): rot turns it nose to +Z and takes
-	// the width down to 0.776 of the length's scale. Each axle's two wheels are one mesh (Object_9 front, Object_24 rear).
-	// Wheelbase 4.22 m: the hubs as the model has them, scaled to the film car's 6.6 m length; about 52 % on the nose (V8 up front). The ground disc and a helper go.
-	{ id: 'batmobile', src: 'raw/tr-batmobile89.glb', wheelbase: 4.22, axle: [ 2.03, - 2.19 ], tris: 75000, err: 0.02, paint: [],
-		rot: [ 0, 0, - 1, 0, 0, 1, 0, 0, 0.739, 0, 0, 0, 0, 0, 0, 1 ],
-		drop: /\bObject_(32|38)\b/, splitWheels: n => /\bObject_(9|24)\b/.test( n ),
-		matFix: { Glass: m => { m.setBaseColorFactor( [ 0.03, 0.035, 0.04, 0.55 ] ); m.setAlphaMode( 'BLEND' ); m.setMetallicFactor( 0 ); m.setRoughnessFactor( 0.08 ); },
-			Base: m => { m.setBaseColorFactor( [ 0.012, 0.012, 0.014, 1 ] ); m.setMetallicFactor( 0.2 ); m.setRoughnessFactor( 0.28 ); },
-			Emmission: m => { m.setMetallicFactor( 0 ); m.setRoughnessFactor( 0.3 ); m.setBaseColorFactor( [ 0.95, 0.9, 0.75, 1 ] ); m.setEmissiveFactor( [ 0.9, 0.85, 0.7 ] ); },
-			'Emmission.red': m => { m.setMetallicFactor( 0 ); m.setRoughnessFactor( 0.3 ); m.setBaseColorFactor( [ 0.6, 0.03, 0.02, 1 ] ); m.setEmissiveFactor( [ 0.8, 0.05, 0.02 ] ); } } },
+	// "Michael Keaton/1989/Batmobile" by WBUCAROLOPEZ (CC BY): a print model (STL in a GLB), one black material, real metres,
+	// length along x with the nose at -x. raw/tr-batmobile89k-prep.glb is that file split by scripts/models/batmobile-prep.py:
+	// the four tyres are their own nodes (material 'tyre'), the rest is the body ('paint'). Wheelbase 3.885 m as modelled,
+	// about 52 % on the nose. rot turns the nose to +Z.
+	{ id: 'batmobile', src: 'raw/tr-batmobile89k-prep.glb', wheelbase: 3.885, axle: [ 1.865, - 2.02 ], tris: 200000, err: 0.01, renormal: true, paint: [],
+		rot: [ 0, 0, - 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1 ],
+		wheelVol: ( n, m ) => m === 'tyre',
+		pbr: { paint: /^paint$/, tyre: /^tyre$/, metal: /^$/ } },
 ];
 const ONLY = process.env.CARS ? process.env.CARS.split( ',' ) : null;
 
@@ -249,7 +246,9 @@ for ( const C of CARS ) {
 		}
 
 		const xs = tri.map( c => c[ 0 ] ), zs = tri.map( c => c[ 2 ] );
-		const xm = ( Math.min( ...xs ) + Math.max( ...xs ) ) / 2, zm = ( Math.min( ...zs ) + Math.max( ...zs ) ) / 2;
+		// a loop, not Math.min( ...xs ): the print model's tyres are 230 000 triangles, past the call stack's argument limit
+		const mm = a => a.reduce( ( r, x ) => [ Math.min( r[ 0 ], x ), Math.max( r[ 1 ], x ) ], [ Infinity, - Infinity ] ), [ x0, x1 ] = mm( xs ), [ z0, z1 ] = mm( zs );
+		const xm = ( x0 + x1 ) / 2, zm = ( z0 + z1 ) / 2;
 		const corner = c => ( c[ 2 ] > zm ? 0 : 2 ) + ( c[ 0 ] > xm ? 0 : 1 );
 		const cyl = [ 0, 1, 2, 3 ].map( () => ( { mn: [ 1e9, 1e9, 1e9 ], mx: [ - 1e9, - 1e9, - 1e9 ] } ) );
 		for ( const c of tri ) { const b = cyl[ corner( c ) ]; for ( let k = 0; k < 3; k ++ ) { b.mn[ k ] = Math.min( b.mn[ k ], c[ k ] ); b.mx[ k ] = Math.max( b.mx[ k ], c[ k ] ); } }
