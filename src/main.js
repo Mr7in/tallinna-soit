@@ -160,7 +160,8 @@ if ( store.get( 'muted', false ) ) { S.sfx = 0; S.music = 0; store.set( 'sfx', 0
 if ( store.get( 'fpsv', 0 ) < 2 ) { store.set( 'fps', 'auto' ); store.set( 'fpsv', 2 ); }
 const pacer = new Pacer();
 pacer.setLimit( S.fps );
-telemetry.pace = () => 'p' + Math.round( pacer.fps ) + ( gpuTimer.ok ? ' g' + gpuTimer.median().toFixed( 1 ) : '' ) + ' r' + pr.toFixed( 2 ) + ' t' + S.detail + spentLine();
+telemetry.pace = () => 'p' + Math.round( pacer.fps ) + ( gpuTimer.ok ? ' g' + gpuTimer.median().toFixed( 1 ) : '' ) + ' r' + pr.toFixed( 2 ) + ' t' + S.detail;
+telemetry.spent = () => spentLine(); // its own event 'fpsx' (a 60-character blob cut the stage list short)
 if ( ! CAR_SPECS.find( c => c.id === S.car ) ) S.car = 'rally';
 // ---- Tallinn badges unlock cars (src/badges.js). The count lives in the game (found tokens, synced with the account) ----
 let gameRef = null; // set once the Game exists
@@ -5313,19 +5314,20 @@ const IDLE_IN = { throttle: 0, brake: 0, steer: 0, handbrake: true, park: true }
 // tier, geometries / textures / programs on the card, jobs waiting, JS heap in MB; n = the ms, v = minutes driven.
 // At most eight a session. Nothing is sent for time the page was hidden.
 const stall = { at: 0, name: '', worst: '', ms: 0, n: 0, end: 0, hid: false };
-let frameT0 = 0;
+let frameT0 = 0, lastFrameJS = 0;
 addEventListener( 'visibilitychange', () => { stall.hid = true; } );
 // Where an ordinary drawn frame's JS goes (11 Dec 2026: 45..52 FPS at speed with the GPU at 6..8 ms, and nothing said
 // which stage grew): ms per stage summed over drawn frames, sent with the minute's fps event as ' j<median frame JS>
 // <stage><avg ms>' for the three biggest stages, the loading done between frames per drawn frame ('i' ms) and how often
 // it ran past the next frame's start ('o').
 const SPENT = { n: 0, js: [], st: {} };
+window.__spent = SPENT; // (test tools)
 function spentLine() {
 
-	const S = SPENT; if ( ! S.n ) return '';
+	const S = SPENT; if ( ! S.n ) return null;
 	S.js.sort( ( a, b ) => a - b );
-	const top = Object.entries( S.st ).sort( ( a, b ) => b[ 1 ] - a[ 1 ] ).slice( 0, 3 ).map( ( [ k, v ] ) => k + ( v / S.n ).toFixed( 1 ) ).join( ' ' );
-	const out = ' j' + S.js[ S.js.length >> 1 ].toFixed( 1 ) + ' ' + top + ' i' + ( idleStats.ms / S.n ).toFixed( 1 ) + ' o' + idleStats.late;
+	const top = Object.entries( S.st ).sort( ( a, b ) => b[ 1 ] - a[ 1 ] ).slice( 0, 5 ).map( ( [ k, v ] ) => k.slice( 0, 3 ) + ( v / S.n ).toFixed( 1 ) ).join( ' ' );
+	const out = [ 'j' + S.js[ S.js.length >> 1 ].toFixed( 1 ) + ' i' + ( idleStats.ms / S.n ).toFixed( 1 ) + ' o' + idleStats.late, top ];
 	S.n = 0; S.js.length = 0; S.st = {}; idleStats.ms = 0; idleStats.late = 0;
 	return out;
 
@@ -5373,7 +5375,8 @@ function loop( now ) {
 		if ( frameT0 ) {
 
 			pacer.cost( Math.max( stall.end - frameT0, gpuTimer.last ) );
-			SPENT.n ++; if ( SPENT.js.length < 8000 ) SPENT.js.push( stall.end - frameT0 );
+			lastFrameJS = stall.end - frameT0;
+			SPENT.n ++; if ( SPENT.js.length < 8000 ) SPENT.js.push( lastFrameJS );
 			frameT0 = 0;
 			// the time until the next frame the pacer draws goes to the loading (idle.js)
 			idleSlot( pacer.lastDraw, pacer.n * pacer.vs );
@@ -5480,7 +5483,7 @@ function frame( now ) {
 
 	stage( 'game' );
 	if ( ! inMenu ) { game.update( dt, !! spawning ); if ( started ) career.update( dt ); }
-	stage( 'stream' );
+	stage( 'reveal' );
 	shadowT -= dt;
 	if ( shadowT <= 0 ) { tagShadows(); shadowT = 1; }
 	else tagNew();
@@ -5499,8 +5502,16 @@ function frame( now ) {
 	// street chunks 400 m out came in all the time at speed and kept it redrawing)
 	if ( tickReveal( window.__game.loadBudget || spawning || inMenu ? Infinity : Math.max( 120e3, ( S.detail <= 2 ? 8e6 : 24e6 ) * dt ), 16, inShadowBox ) ) shadowCache.dirty = true;
 	// While driving the loading runs between the frames (idle.js); a slice in the frame only when that time has dried up
-	world.jobBudget = window.__game.loadBudget || ( spawning || inMenu ? 14 : starved() ? share : 0 );
-	roads.budget = window.__game.loadBudget || ( spawning || inMenu ? 10 : starved() ? share : 0 );
+	stage( 'stream' );
+	// When the idle time has dried up (`starved`) the loading gets a slice inside the frame, but only out of the room the
+	// frame still has before its slot ends (the last drawn frame's JS against the pacer's slot), at least 0.4 ms so the
+	// city keeps coming in. A full slice on top of a frame already at its limit pushed it past the slot, which left no idle
+	// time, which kept it starved: Vanalinna ring, 11 Dec 2026, frames of 19 ms on a 16.7 ms slot.
+	const room = Math.max( 0.4, Math.min( share, pacer.n * pacer.vs * 0.8 - lastFrameJS ) );
+	const slice = window.__game.loadBudget || ( spawning || inMenu ? 0 : starved() ? room * 0.5 : 0 );
+	world.jobBudget = window.__game.loadBudget || ( spawning || inMenu ? 14 : slice );
+	roads.budget = window.__game.loadBudget || ( spawning || inMenu ? 10 : slice );
+	world.frameAllow = world.jobBudget;
 	world.animate( dt );
 	// During a trip (spawning) everything streams round the destination, and only there: trySpawn has already asked the
 	// scenery for it this frame. Asking again here for the place the car left (7 Dec 2026) made every piece of scenery
@@ -5513,6 +5524,7 @@ function frame( now ) {
 	roads.parked.update( dt, at.x, at.z );
 	if ( ! spawning ) {
 
+		stage( 'scenery' );
 		airport.update( dt, at.x, at.z );
 		structures.update( at.x, at.z );
 		fuel.update( at.x, at.z );
@@ -5531,6 +5543,7 @@ function frame( now ) {
 
 	}
 
+	stage( 'knock' );
 	tickKnock( dt ); tickScatter( dt );
 	roads.names.update( dt, at.x, at.z );
 	wall.material.uniforms.uCar.value.copy( vehicle.pos );

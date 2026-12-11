@@ -425,12 +425,17 @@ export class World {
 		const pump = () => {
 
 			const t0 = performance.now(), driving = this.jobBudget < 10;
-			if ( this.jobBudget > 0 && ( ! driving || t0 >= rest ) ) while ( this.jobs.length ) {
+			// While driving the in-frame slice is an allowance main.js gives once per DRAWN frame (`frameAllow`): this pump
+			// runs on every screen refresh, and on a 240 Hz screen drawing every 4th it took its slice four times a frame
+			// (11 Dec 2026, Vanalinna ring: frames of 19 ms, the loading's share 11 ms).
+			const allow = driving ? Math.min( this.jobBudget, this.frameAllow ) : this.jobBudget;
+			if ( allow > 0 && ( ! driving || t0 >= rest ) ) while ( this.jobs.length ) {
 
 				if ( ! one( driving ) ) break;
-				if ( performance.now() - t0 > this.jobBudget ) break;
+				if ( performance.now() - t0 > allow ) break;
 
 			}
+			if ( driving ) this.frameAllow = Math.max( 0, this.frameAllow - ( performance.now() - t0 ) );
 
 			requestAnimationFrame( pump );
 
@@ -438,8 +443,11 @@ export class World {
 
 		requestAnimationFrame( pump );
 		// between the frames (idle.js, 8 Dec 2026): jobs until the next frame is due
+		this.frameAllow = 0;
 		onIdle( deadline => {
 
+			// the ground meshes re-shaped to the streets, between the frames too (they ran only in the frame)
+			if ( this.sinkQ && this.sinkQ.size ) this.sinkStep( false, deadline - 1.5 );
 			if ( performance.now() < rest ) return;
 			while ( this.jobs.length && performance.now() < deadline - 1.5 ) if ( ! one( true ) ) break;
 
@@ -789,12 +797,13 @@ export class World {
 
 	}
 
-	sinkStep( all = false ) {
+	sinkStep( all = false, until = 0 ) {
 
 		const Q = this.sinkQ;
 		if ( ! Q || ! Q.size ) return;
 		// a ground mesh is re-shaped a part per frame; it is handed to the card only when all of it is done
-		const t0 = performance.now(), budget = all ? 1e9 : this.jobBudget * 0.5;
+		const t0 = performance.now(), budget = all ? 1e9 : until ? until - t0 : this.jobBudget * 0.5;
+		if ( budget <= 0 ) return;
 		for ( const mesh of Q ) {
 
 			if ( ! mesh.geometry || ! mesh.geometry.attributes.position ) { Q.delete( mesh ); continue; }

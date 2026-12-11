@@ -1737,6 +1737,17 @@
   branch); they ran for every ground pixel, twice where classes meet.
 - The fps event's b now ends with ` t<tier> j<median frame JS ms> <3 biggest stages with avg ms> i<idle loading ms a drawn
   frame> o<idle tasks that ran past the next frame>`. Read it first when the frame rate drops: stage names as in `stage()`.
+- Second pass the same day (Martin, Porsche on Vanalinna ring, under 40): his fps event said j19.2 ms frame JS, of which
+  `stream` 11.6 and `render` 6.9, GPU 7 ms. The loading had fallen into the frame and stayed there: `starved()` (no 2 ms of idle
+  for 250 ms) gave it a full slice in the frame, which pushed the frame past its slot, which left no idle time. And the world's
+  job pump runs on every screen refresh, so on a 240 Hz screen drawing every 4th it took its slice four times a frame. Now the
+  in-frame slice comes only out of the room left in the slot (`room`: slot x 0.8 minus the last drawn frame's JS, at least
+  0.4 ms), the pump spends one allowance a drawn frame (`world.frameAllow`), and the ground re-shaping (`sinkStep`) also runs
+  between frames. Headless at Vanalinna ring: stream 2.9 -> 1.2 ms a frame, frame JS p50 17.3 -> 14.5 (software renderer).
+- Stages are finer now: `reveal` (tickReveal, shadow tags), `stream` (world / roads loading and animate), `scenery` (the
+  update() of fuel, malls, raceway, shop signs ... ), `knock`. Their averages go out in their own event `fpsx` once a minute
+  (a = 'j<frame JS p50> i<idle ms> o<late idle tasks>', b = five biggest stages, 3-letter names): the fps event's b is cut at
+  60 characters. `window.__spent` is the live tally (test tools).
 - Measuring trap: with `__game.loadBudget = 400` the road builder's `tick()` never yields, so per-step times are meaningless;
   compare whole chunk times. The desktop app pane's timer queries read ~33 ms for any scene (shared / throttled GPU): use them
   only for differences, and better not at all.

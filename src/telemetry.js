@@ -55,6 +55,7 @@ export const telemetry = {
 	drive: { secs: 0, frames: 0, slow: 0, win: 0, dts: [] },
 	lite: false,
 	pace: null, // () => the pacer's rate and the GPU's median ms, e.g. 'p120 g4.2' (main.js)
+	spent: null, // () => [ a, b ] for the 'fpsx' event (main.js)
 	frame( dt ) {
 
 		const d = this.drive;
@@ -65,6 +66,9 @@ export const telemetry = {
 			d.dts.sort( ( x, y ) => x - y );
 			const p99 = d.dts[ Math.min( d.dts.length - 1, Math.floor( d.dts.length * 0.99 ) ) ] || 0, max = d.dts[ d.dts.length - 1 ] || 0;
 			track( 'fps', String( Math.round( p99 * 1000 ) ), Math.round( max * 1000 ) + ( this.lite ? 'L' : '' ) + ( this.pace ? ' ' + this.pace() : '' ), Math.round( d.frames / d.win ), Math.round( 1000 * d.slow / d.frames ) / 10 );
+			// where the frame's JS went: a = 'j<median frame JS ms> i<loading between frames ms> o<late>', b = the five biggest
+			// stages with their average ms (main.js spentLine)
+			const sp = this.spent && this.spent(); if ( sp ) track( 'fpsx', sp[ 0 ], sp[ 1 ], Math.round( d.frames / d.win ), 0 );
 			d.win = 0; d.frames = 0; d.slow = 0; d.dts.length = 0;
 
 		}
