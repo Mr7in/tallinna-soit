@@ -1761,8 +1761,9 @@
   keydown handler and pollPad (`CTL.padPressed`). Menus keep their fixed keys (arrows / WASD, Enter, Esc, Q / E), Esc always
   pauses, Enter / D-pad down take the career's offer, the left stick steers and the right stick looks: not rebindable
   (`RESERVED`, `PAD_RESERVED`, `FIXED`). A new driving action: add it to ACTIONS and read it in readInput or keyAction.
-- Default pad (Xbox names): A handbrake, B wheelspin, X / Y gears, LB nitro, RB camera, L3 clutch, R3 back on the road (was LB),
-  Back map, Start pause, D-pad music; the horn has no pad button by default. Keys: Shift nitro, Z wheelspin, X clutch.
+- Default pad (Xbox names, Martin's layout of 11 Dec 2026): A handbrake, B wheelspin, X gear down, Y gear up, LB nitro, RB camera,
+  R3 clutch, D-pad up back on the road (was LB), D-pad left / right songs, Back map, Start pause; L3, the horn and music
+  play / pause have no pad button by default. Keys: Shift nitro, Z wheelspin, X clutch.
 - The controls page: src/ctlui.js, mounted in Seaded > Juhtimine (#ctlpage) and the pause menu's "Nupud" (#pctlpage, pauseView
   'ctl'); F1 opens the one that fits (`openControls`). A cell waits for a key or pad button (Esc cancels, Backspace clears,
   8 s timeout); a key another action had is swapped. While a pad cell waits, pollPad hands the pad to `ctlUI.pad( gp )` and nothing

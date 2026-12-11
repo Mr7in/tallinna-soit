@@ -2587,8 +2587,8 @@ function pollPad( dt ) {
 
 	}
 
-	// the button map (src/controls.js). Default Xbox layout (11 Dec 2026): A handbrake, B wheelspin, X / Y gears, LB nitro,
-	// RB camera, L3 clutch, R3 back on the road, Back map, Start pause, D-pad music (down: the offer below)
+	// the button map (src/controls.js). Default Xbox layout (Martin, 11 Dec 2026): A handbrake, B wheelspin, X / Y gears, LB nitro,
+	// RB camera, R3 clutch, D-pad up back on the road, D-pad left / right music, Back map, Start pause (D-pad down: the offer below)
 	if ( CTL.padPressed( ev, 'pause' ) ) { setPaused( true ); return null; }
 	if ( CTL.padPressed( ev, 'map' ) ) { openMap(); return null; }
 	for ( const a of [ 'up', 'down', 'cam', 'reset', 'horn', 'box', 'photo', 'fps', 'next', 'prev', 'play' ] ) if ( CTL.padPressed( ev, a ) ) keyAction( a );
