@@ -10,6 +10,7 @@ import { UNLOCKS, XP_UNLOCKS, levelFor, needFor, isOpen, nextUnlock, DISTRICTS, 
 import { Ledger, levelFrac, xpFor, titleOf, titleAt, MAX_LEVEL } from './xp.js';
 import './menu.css';
 import './ui.css';
+import './ui-v2.css';
 import { initHub } from './hub.js';
 import { avatarSVG, avatarOf } from './avatar.js';
 import { toLest } from './lest.js';
@@ -895,6 +896,7 @@ for ( const spec of CAR_SPECS ) {
 	const b = document.createElement( 'button' );
 	b.className = 'gcard nav';
 	b.dataset.car = spec.id;
+	b.dataset.drive = spec.drive;
 	b.innerHTML = `<img src="./cars/${spec.id}.webp" alt="" loading="lazy"><b>${spec.name}</b><em class="gtrk"></em><span class="ui-bar"><i></i></span>`;
 	// a click picks the car; a second click (A again) on the car already picked drives it
 	b.onclick = () => { if ( b.getAttribute( 'aria-pressed' ) === 'true' && carOpen( spec.id ) ) return garageGo(); garagePick( spec.id ); focusOn( b ); };
@@ -903,9 +905,16 @@ for ( const spec of CAR_SPECS ) {
 
 }
 // the info panel and the loading picture keep above the grid, however many rows it wraps into
-if ( window.ResizeObserver ) new ResizeObserver( () => $( 'v-garage' ).style.setProperty( '--gch', $( 'gcars' ).offsetHeight / ( parseFloat( getComputedStyle( document.documentElement ).fontSize ) || 14 ) + 'rem' ) ).observe( $( 'gcars' ) );
+if ( window.ResizeObserver ) new ResizeObserver( () => $( 'v-garage' ).style.setProperty( '--gch', $( 'gfleet' ).offsetHeight / ( parseFloat( getComputedStyle( document.documentElement ).fontSize ) || 14 ) + 'rem' ) ).observe( $( 'gfleet' ) );
+// v2 menu (11 Dec 2026): the left panel shows one category at a time (paint, setup), the fleet filters by drive layout
+function setGarageCat( k ) { $( 'v-garage' ).dataset.gc = k; for ( const b of $( 'g-cat' ).children ) { const on = b.dataset.c === k; b.classList.toggle( 'on', on ); b.setAttribute( 'aria-selected', on ); } store.set( 'gcat', k ); }
+for ( const b of $( 'g-cat' ).children ) b.onclick = () => setGarageCat( b.dataset.c );
+function setGarageFilter( f ) { $( 'gcars' ).dataset.f = f; for ( const b of $( 'gf-chips' ).children ) b.setAttribute( 'aria-pressed', b.dataset.f === f ); }
+for ( const b of $( 'gf-chips' ).children ) b.onclick = () => setGarageFilter( b.dataset.f );
 function sortGarage() { const g = $( 'gcars' ); for ( const id of garageCars() ) g.append( g.querySelector( `[data-car="${id}"]` ) ); }
 sortGarage();
+setGarageCat( store.get( 'gcat', 'paint' ) === 'setup' ? 'setup' : 'paint' );
+setGarageFilter( 'all' );
 // The garage opened from a drive (pause menu or results screen): driving off, or Back, puts you straight back on the
 // street where you stopped, with the car you picked. From the main menu the button starts the drive as before.
 let garageFromDrive = false;
@@ -994,6 +1003,8 @@ function refreshUI() {
 	}
 
 	$( 'g-go' ).textContent = t( garageFromDrive ? 'Sõida edasi' : 'Sõida selle autoga' );
+	$( 'gf-n' ).textContent = `${CAR_SPECS.filter( c => carOpen( c.id ) ).length} / ${CAR_SPECS.length} ${t( 'avatud' )}`;
+	$( 'g-carname' ).textContent = specOf( S.car ).name;
 
 	const lockv = ! carOpen( vid );
 	$( 'v-garage' ).classList.toggle( 'lockv', lockv );
@@ -1341,6 +1352,7 @@ const viewStack = [];
 function showView( v, o = {} ) {
 
 	if ( v !== 'garage' ) syncCar();
+	{ const a = SECTIONS.indexOf( menuView ), z = SECTIONS.indexOf( v ); document.body.dataset.dir = a < 0 || z < 0 || a === z ? 'up' : z > a ? 'r' : 'l'; }
 	if ( o.push && menuView !== v ) { viewStack.push( menuView ); if ( viewStack.length > 8 ) viewStack.shift(); }
 	else if ( ! o.back ) viewStack.length = 0;
 	menuView = v;
@@ -1360,8 +1372,24 @@ function showView( v, o = {} ) {
 	if ( v === 'settings' ) { setStTab( o.tab || stTab ); placeWidgets(); } // the rev counter is on screen here as a preview
 	refreshUI();
 	if ( v !== 'modes' ) focusContent();
+	placePill();
 
 }
+
+// the yellow pill under the active section slides from tab to tab (v2 menu)
+function placePill() {
+
+	const nav = $( 'tabs' ); let p = $( 'tabpill' );
+	if ( ! p ) { p = document.createElement( 'span' ); p.id = 'tabpill'; p.setAttribute( 'aria-hidden', 'true' ); nav.prepend( p ); }
+	const sel = nav.querySelector( '[aria-selected=true]' );
+	if ( ! sel || ! sel.offsetWidth ) { p.style.opacity = 0; return; }
+	p.style.opacity = 1;
+	p.style.width = sel.offsetWidth + 'px'; p.style.height = sel.offsetHeight + 'px';
+	p.style.transform = `translate(${sel.offsetLeft}px,${sel.offsetTop}px)`;
+	if ( nav.scrollWidth > nav.clientWidth ) nav.scrollLeft = Math.max( 0, sel.offsetLeft - ( nav.clientWidth - sel.offsetWidth ) / 2 ); // phones: the active section in view
+
+}
+addEventListener( 'resize', () => requestAnimationFrame( placePill ) );
 
 function openMenu() {
 
@@ -2259,8 +2287,10 @@ function applyLang() {
 	for ( const el of document.querySelectorAll( '[data-mp] .ctl button' ) ) el.setAttribute( 'aria-label', t( { prev: 'Eelmine lugu', play: 'Esita / paus', next: 'Järgmine lugu', shuf: 'Juhuslik järjestus', list: 'Esitusloend' }[ el.dataset.a ] ) );
 	for ( const el of document.querySelectorAll( '[data-mp]' ) ) { el.querySelector( '.pl h4' ).textContent = t( 'Esitusloend' ); el.querySelector( '.sk' ).setAttribute( 'aria-label', t( 'Loo asukoht' ) ); el.querySelector( '.vl' ).setAttribute( 'aria-label', t( 'Muusika' ) ); }
 	updateMiniPlayer();
+	placePill();
 
 }
+if ( document.fonts ) document.fonts.ready.then( () => placePill() );
 
 
 // ---------- input ----------
@@ -2605,6 +2635,8 @@ function updateProgress() {
 function updateMiniPlayer() {
 
 	const f = audio.track, playing = !! audio.mel && ! audio.mel.paused;
+	const hs = $( 'hb-song' );
+	if ( hs ) { hs.querySelector( 'b' ).textContent = f ? `${artistOf( f )} · ${TRACK_NAMES[ f ] || f}` : ''; hs.classList.toggle( 'on', !! f && playing ); }
 	for ( const el of document.querySelectorAll( '[data-mp]' ) ) {
 
 		if ( f ) { el.querySelector( 'img' ).src = trackArt( f ); el.querySelector( 'small' ).textContent = artistOf( f ); el.querySelector( 'b' ).textContent = TRACK_NAMES[ f ] || f; }
@@ -4002,6 +4034,7 @@ game.skijump = skijump;
 game.stunt = stuntpark;
 hub = initHub( { $, game, xp, account, store, specOf, tokensFound, tokensAll, pathThumb, fmtTime, boardInfo, peekCar, openEvent, showView: ( v, o ) => showView( v, { ...o, push: true } ),
 	leaders: () => leadersNow(), districts: () => districtBadges(), carId: () => S.car,
+	setupLine: () => [ 'height', 'susp', 'exhaust' ].map( k => { const o = OPTS[ k ]; return o ? `${t( o.label )}: ${t( o.names[ o.values.indexOf( o.get() ) ] ?? '' )}` : ''; } ).filter( Boolean ).join( ' · ' ),
 	career: () => career, startDaily: () => { if ( ! career.dailyOf() || career.dailyOf().left <= 0 ) return; startGame(); career.startDaily(); } } );
 
 // ---------- the career (src/career.js): districts, the next goal, onboarding, food, courier, street records, daily drive ----------

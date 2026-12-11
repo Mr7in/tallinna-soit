@@ -26,7 +26,7 @@
 <meta name="twitter:image" content="https://tallinn.racing/og.jpg">
 <link rel="preload" as="image" href="/loading-cars.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700&family=Barlow:wght@400;500;600&family=Michroma&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700&family=Barlow:wght@400;500;600&family=Michroma&family=Alata&family=Instrument+Sans:wght@400;500;600;700&family=Red+Hat+Mono:wght@500;700&display=swap" rel="stylesheet">
 <style>
   :root { --bg:rgba(13,16,22,.82); --bg2:rgba(26,31,40,.88); --line:rgba(255,255,255,.13); --txt:#eef0f2; --dim:#949cab; --acc:#e0442e; --acc2:#f4c27a; }
   * { box-sizing:border-box; }
@@ -384,11 +384,12 @@
   <section class="screen" id="home">
     <div class="hub">
       <div class="hub-main">
-        <button class="ui-cta nav" id="go"><b id="go-b">Sõida</b><small id="go-sub"></small></button>
-        <button class="ui-cta2 nav" data-view="modes"><b>Vali võidusõit</b><small>Ringrajad · Sprint · Drift · Gymkhana · Hüpped</small></button>
+        <button class="ui-cta nav" id="go"><span class="tx"><b id="go-b">Sõida</b><small id="go-sub"></small></span><svg class="arr" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/></svg></button>
+        <button class="ui-cta2 nav" data-view="modes"><span class="tx"><b>Vali võidusõit</b><small>Ringrajad · Sprint · Drift · Gymkhana · Hüpped</small></span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 4h11l-2.5 4L17 12H6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
         <div class="ui-tile hub-daily" id="hub-daily"><div><span class="ui-label">Päeva boonus</span><b id="hd-txt"></b></div><em id="hd-xp"></em></div>
         <div id="hopts"></div>
       </div>
+      <aside class="hub-side" id="hub-side"></aside>
       <div class="hub-tiles" id="hub-tiles"></div>
     </div>
   </section>
@@ -442,11 +443,16 @@
 
   <section class="screen" id="v-garage">
     <div class="panel">
+      <div class="g-head"><span class="ui-label">Kohandamine</span><em id="g-carname"></em></div>
+      <div class="gcat" id="g-cat" role="tablist">
+        <button class="nav on" role="tab" data-c="paint" aria-selected="true">Värv</button>
+        <button class="nav" role="tab" data-c="setup" aria-selected="false">Seadistus</button>
+      </div>
       <div class="scroll">
-        <div class="sec gpaint"><h3>Värv</h3><div id="gopts-c"></div>
+        <div class="sec gpaint" data-c="paint"><h3>Värv</h3><div id="gopts-c"></div>
           <label class="opt row nav"><span>Oma värv</span><input type="color" id="g-color" value="#16389a"></label>
         </div>
-        <div class="sec"><h3>Seadistus</h3><div id="gopts"></div>
+        <div class="sec gsetup" data-c="setup"><h3>Seadistus</h3><div id="gopts"></div>
           <label class="opt row gplate nav"><span>Numbrimärk</span><input type="text" id="g-plate" maxlength="7" placeholder="123 ABC" autocomplete="off"></label>
         </div>
       </div>
@@ -466,7 +472,12 @@
       <button class="ui-btn primary nav" id="g-go">Sõida selle autoga</button>
     </div>
     <img id="gthumb" alt="">
-    <div id="gcars" role="listbox" aria-label="Autod"></div>
+    <div id="gfleet">
+      <div class="gf-head"><span class="ui-label strong">Autod</span><b id="gf-n"></b><span class="sp"></span><span class="gf-chips" id="gf-chips">
+        <button class="nav" data-f="all" aria-pressed="true">Kõik</button><button class="nav" data-f="awd" aria-pressed="false">4WD</button><button class="nav" data-f="rwd" aria-pressed="false">RWD</button><button class="nav" data-f="fwd" aria-pressed="false">FWD</button>
+      </span></div>
+      <div id="gcars" role="listbox" aria-label="Autod"></div>
+    </div>
   </section>
 
   <section class="screen" id="v-career">
@@ -524,7 +535,7 @@
     </div>
   </section>
 
-  <footer id="hintbar"><span><kbd>↑</kbd><kbd>↓</kbd> Vali</span><span><kbd>←</kbd><kbd>→</kbd> Muuda</span><span><kbd>Q</kbd><kbd>E</kbd> Jaotis</span><span><kbd>ENTER</kbd> Kinnita</span><span><kbd>ESC</kbd> Tagasi</span></footer>
+  <footer id="hintbar"><span><kbd>↑</kbd><kbd>↓</kbd> Vali</span><span><kbd>←</kbd><kbd>→</kbd> Muuda</span><span><kbd>Q</kbd><kbd>E</kbd> Jaotis</span><span><kbd>ENTER</kbd> Kinnita</span><span><kbd>ESC</kbd> Tagasi</span><span class="sp"></span><span id="hb-song" aria-live="off"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="6" cy="18" r="3" fill="currentColor"/><circle cx="17" cy="16" r="3" fill="currentColor"/></svg><b></b></span></footer>
 </div>
 
 <div id="loading"><img src="/loading-cars.jpg" alt="" width="1200" height="234" decoding="async" onload="this.classList.add('on')"><h1>Tallinn Racing</h1><div class="bar"><i id="loadbar"></i></div><small id="loadmsg">Laen linna</small></div>

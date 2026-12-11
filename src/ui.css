@@ -4,18 +4,19 @@
    Sizes are in rem like menu.css (main.js fitUI sets the root font from the window; 1rem is 14px at 1440 x 810).
    ========================================================================== */
 :root {
-	--ui-surface:#12151a; --ui-surface-2:#1e232b; --ui-surface-3:#2a303a;
-	--ui-line:#3a414d; --ui-line-strong:#5a6270;
-	--ui-ink:#eef0f2; --ui-ink-2:#c9ced6; --ui-muted:#a8afbb;
-	--ui-focus:#f4c27a; --ui-on-focus:#14171c; /* focus, the active tab, the one primary action, XP */
-	--ui-accent:#e0442e; /* brand red: level badge, logo stripe. Never a button */
-	--ui-collect:#5aa9e6; /* badges, viewpoints, cameras, tracks driven */
-	--ui-good:#7fd18b;
-	--ui-scrim:rgba(11,13,16,.62);
-	--ui-display:'Barlow Condensed','Barlow',sans-serif; --ui-body:'Barlow',system-ui,sans-serif;
-	--ui-r-sm:.29rem; --ui-r-md:.43rem;
-	--ui-s1:.29rem; --ui-s2:.57rem; --ui-s3:.86rem; --ui-s4:1.14rem; --ui-s5:1.71rem; --ui-s6:2.29rem;
-	--ui-fast:150ms; --ui-base:250ms; --ui-camera:500ms; --ui-ease:cubic-bezier(.2,.7,.2,1);
+	/* v2 (11 Dec 2026): the Stitch redesign Martin picked. Amber is focus / the one action / XP, cyan is collectibles */
+	--ui-surface:#1d2027; --ui-surface-2:#272a32; --ui-surface-3:#32353d; --ui-surface-low:#191b23; --ui-surface-lowest:#0b0e15;
+	--ui-line:#2d3038; --ui-line-strong:#5c5e67;
+	--ui-ink:#e0e2ec; --ui-ink-2:#c3c6d0; --ui-muted:#a9abb5;
+	--ui-focus:#f5b041; --ui-focus-hi:#ffd193; --ui-on-focus:#291800; /* focus, the active tab, the one primary action, XP */
+	--ui-accent:#e0442e; /* brand red: logo stripe only. Never a button */
+	--ui-collect:#00a6e0; --ui-collect-hi:#7bd0ff; /* badges, viewpoints, cameras, tracks driven */
+	--ui-good:#4ade80; --ui-bad:#ffb4ab;
+	--ui-scrim:rgba(11,14,21,.62);
+	--ui-display:'Alata','Instrument Sans',sans-serif; --ui-body:'Instrument Sans',system-ui,sans-serif; --ui-mono:'Red Hat Mono',ui-monospace,monospace;
+	--ui-r-sm:.15rem; --ui-r-md:.29rem; --ui-r-lg:.43rem;
+	--ui-s1:.29rem; --ui-s2:.57rem; --ui-s3:1.14rem; --ui-s4:1.71rem; --ui-s5:2.29rem; --ui-s6:1.71rem;
+	--ui-fast:100ms; --ui-base:200ms; --ui-camera:500ms; --ui-ease:cubic-bezier(.2,0,0,1);
 }
 body.nrw { --ui-s6:1.14rem; }
 

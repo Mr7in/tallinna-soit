@@ -3,6 +3,8 @@
 // Static markup is translated in place by localize(): every text node keeps its Estonian original.
 
 const EN = {
+	// menu v2 (11 Dec 2026)
+	'Sinu auto': 'Your car', 'Kohanda garaažis': 'Customise in garage', 'Kohandamine': 'Customisation', 'Kõik': 'All',
 	// light pillar labels (src/beacons.js, src/kinds.js, Dec 2026)
 	"Peatu ringis, et alustada": "Stop in the ring to start", "Peata auto ala sees: 3-2-1 ja 4 minutit": "Stop inside the area: 3-2-1 and 4 minutes", "Peatu ringi keskel": "Stop in the middle of the ring", "Peatu katuse all": "Stop under the roof", "Vii toit kliendile": "Take the food to the customer", "Sõida märgist läbi": "Drive through the badge", "Sõida ringi, alusta: %k": "Drive into the ring, start: %k", "Roheline nool minikaardil näitab finiši suunda. Väljas teelt jookseb aeg kiiremini.": "The green arrow on the minimap points to the finish. Off the road the clock runs faster.",
 	// the Harku stunt park (src/stuntpark.js, Dec 2026)

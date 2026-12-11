@@ -36,6 +36,28 @@ export function initHub( c ) {
 
 	};
 
+	// the column on the right of Avaleht (v2 menu, 11 Dec 2026): the car you drive and how it is set up, where your career stands
+	function side() {
+
+		const box = $( 'hub-side' );
+		if ( ! box ) return;
+		box.innerHTML = '';
+		const id = c.carId(), sp = c.specOf( id ), L = xp.level;
+		const DRV = { awd: '4WD', fwd: 'FWD', rwd: 'RWD' };
+		const car = el( 'button', 'ui-tile hs-car nav' ), top = el( 'div', 'hs-top' );
+		top.append( el( 'span', 'ui-label focus', t( 'Sinu auto' ) ), el( 'span', 'mono collect', `${sp.hp} ${t( 'hj' )} · ${DRV[ sp.drive ] || ''}` ) );
+		const go = el( 'span', 'hs-act' ); go.append( el( 'span', '', t( 'Kohanda garaažis' ) ), el( 'i', '', '›' ) );
+		car.append( top, el( 'h4', '', sp.name ), el( 'small', '', c.setupLine ? c.setupLine() : '' ), go );
+		car.onclick = () => c.showView( 'garage' );
+		const rank = el( 'button', 'ui-tile hs-rank nav' ), rt = el( 'div', 'hs-top' );
+		rt.append( el( 'span', 'ui-label collect', t( 'Karjäär' ) ), el( 'span', 'mono', num( xp.total ) + ' XP' ) );
+		rank.append( rt, el( 'h4', '', `${t( 'Tase' )} ${L} · ${t( titleOf( L ) )}` ), bar( levelFrac( xp.total ), 'collect' ),
+			el( 'small', '', L < MAX_LEVEL ? t( '%n XP tasemeni %l' ).replace( '%n', num( xpFor( L + 1 ) - xp.total ) ).replace( '%l', L + 1 ) : t( 'Kõrgeim tase' ) ) );
+		rank.onclick = () => c.showView( 'career' );
+		box.append( car, rank );
+
+	}
+
 	// ---------- Avaleht ----------
 	let homeGen = 0;
 	function tile( label, onclick ) {
@@ -56,6 +78,8 @@ export function initHub( c ) {
 		$( 'hub-daily' ).classList.toggle( 'done', done );
 		$( 'hd-txt' ).textContent = t( done ? 'Tänane esimene kilomeeter on sõidetud' : 'Sõida täna esimene kilomeeter' );
 		$( 'hd-xp' ).textContent = done ? t( 'Käes' ) : `+${XP.daily} XP`;
+
+		side();
 
 		// 0. the daily drive (career.js): one sprint and one car for everyone today, three tries; Thursday evening's meet
 		const cr = c.career && c.career(), DD = cr && cr.dailyOf();
