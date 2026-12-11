@@ -1748,6 +1748,11 @@
   update() of fuel, malls, raceway, shop signs ... ), `knock`. Their averages go out in their own event `fpsx` once a minute
   (a = 'j<frame JS p50> i<idle ms> o<late idle tasks>', b = five biggest stages, 3-letter names): the fps event's b is cut at
   60 characters. `window.__spent` is the live tally (test tools).
+- Streets missing ahead (11 Dec 2026, evening, Martin's phone at 215 km/h on Mustamäe tee by Kullo: grey ground, no streets):
+  the `room` rule above left a phone at its limit ~0.2 ms of loading a frame. roads.js `missing( x, z, vx, vz )` = 2 when the
+  street chunk under the car (or 70 m round it, or 1 s ahead) is not built, 1 when one 2..3 s ahead is not; main.js then gives
+  the loading `share x miss` in the frame whatever the frame costs (a chunk missing 20 s stops counting). roads.js `work` builds
+  the nearest waiting chunk first (the queue was in terrain-arrival order). Keep both: a dropped frame beats driving on grey.
 - Measuring trap: with `__game.loadBudget = 400` the road builder's `tick()` never yields, so per-step times are meaningless;
   compare whole chunk times. The desktop app pane's timer queries read ~33 ms for any scene (shared / throttled GPU): use them
   only for differences, and better not at all.
