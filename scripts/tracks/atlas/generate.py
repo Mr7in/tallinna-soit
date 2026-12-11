@@ -8,7 +8,7 @@
 # straights (R > 1 km), plus what Martin asked for: long straights, fast corners, technical parts, chicanes.
 import json, math, pickle, random, sys, heapq
 from multiprocessing import Pool
-from shapely.geometry import Polygon, Point, LineString
+from shapely.geometry import Polygon, Point, LineString, LinearRing
 from shapely.prepared import prep
 from shapely.ops import unary_union
 
@@ -304,6 +304,8 @@ def evaluate( an, style ):
 	L = sum( ARCS[ a ][ 4 ] for a in arcs )
 	if not 2600 <= L <= 7200: return None
 	pts, nds = polyline( arcs )
+	# a lap never crosses itself: no node twice, no line over or under another part of it (bridges count)
+	if len( set( nds[ :-1 ] ) ) != len( nds ) - 1 or not LinearRing( pts ).is_simple: return None
 	if not all( AREA.contains( Point( p ) ) for p in pts[ ::10 ] ): return None
 	if sum( 1 for p in pts if OLD.contains( Point( p ) ) ) > 0.2 * len( pts ): return None
 	res = sum( ARCS[ a ][ 4 ] for a in arcs if W[ ARCS[ a ][ 2 ] ][ 'hw' ] in ( 'residential', 'unclassified' ) ) / L

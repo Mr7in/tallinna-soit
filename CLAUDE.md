@@ -446,6 +446,9 @@
   page, a start 250 m before the end of the longest straight, T1..Tn numbered from it). Needs `ROOT=<repo>` and pyproj, shapely.
 - A lap Martin picks is then built the normal way (route.py CIRCUITS with the atlas lap's streets as `prefer`, build-tracks,
   dress.py, checks): the atlas is the choice, not the build. Widths in it are guesses from OSM lanes.
+- Martin, 11 Dec 2026: laps never cross. generate.py drops a lap that passes a node twice or whose line is not simple (also over or
+  under itself on a bridge); export.py picks only laps that stay 25 m or more from every other pick and never come within 35 m of
+  the circuits that stay (Linnaring 2006 / 2007, Tondiringid, Kloostrimetsa tee).
 
 ## Extra circuits without a map build (Dec 2026)
 - Nõmme metsaring, Rannamõisa pankrannik and Linnaring 2006 / 2007 are an overlay (Toompea ring was deleted on 5 Dec 2026):

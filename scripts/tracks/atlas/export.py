@@ -125,13 +125,19 @@ def character( m, d ):
 if __name__ == '__main__':
 	os.makedirs( OUTD, exist_ok = True )
 	C = pickle.load( open( CANDS, 'rb' ) )
-	pick = []
+	# laps never cross or share a street with each other or with the circuits that stay (Martin, 11 Dec 2026)
+	from shapely.geometry import LinearRing, Point as Pt
+	pick = []; rings = []
 	for e in C:
 		if len( pick ) >= COUNT: break
+		pts, nds = G[ 'polyline' ]( e[ 'arcs' ] )
+		ring = LinearRing( pts )
+		if not ring.is_simple or len( set( nds[ :-1 ] ) ) != len( nds ) - 1: continue
+		if any( G[ 'OLD' ].contains( Pt( p ) ) for p in pts ): continue
+		if any( ring.distance( r ) < 25 for r in rings ): continue
 		d = lapdata( e )
 		if d[ 'm' ][ 'longest' ] < 330: continue # no room for a start 250 m before T1
-		if any( math.hypot( d[ 'c' ][ 0 ] - p[ 'c' ][ 0 ], d[ 'c' ][ 1 ] - p[ 'c' ][ 1 ] ) < 1400 for p in pick ): continue
-		pick.append( d )
+		pick.append( d ); rings.append( ring )
 	for i, d in enumerate( pick ):
 		d[ 'id' ] = 'R%02d' % ( i + 1 ); d[ 'name' ] = name( d ); d[ 'tags' ] = character( d[ 'm' ], d )
 	json.dump( pick, open( OUTD + '/cands.json', 'w' ), ensure_ascii = False, separators = ( ',', ':' ) )
