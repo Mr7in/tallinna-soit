@@ -437,6 +437,16 @@
   and every new map; it must exit 0. A circuit Martin has not been told about should also be driven once before it ships:
   Toompea ring passed the route checks and was still broken to drive; it was deleted on 5 Dec 2026.
 
+## Track atlas: finding new circuits (11 Dec 2026)
+- Martin cannot trace a lap on the map, so new circuits are picked from a generated atlas (artifact "Raja-atlas", project doc
+  `claude/raja-atlas.md`). scripts/tracks/atlas: `load.py Tallinn.osm.gz net.pkl` (car ways with lanes / width / surface, turn
+  restrictions, base map), `generate.py net.pkl cands.pkl 50` (laps through 3..4 anchor junctions, legal turns only, no street
+  piece twice, no yards / living streets / unpaved, the reverse routed on its own; scored for long straights, fast corners,
+  technical stretches and chicanes; ~25 min on 2 cores), `export.py net.pkl cands.pkl <dir> 16` (base.json + cands.json for the
+  page, a start 250 m before the end of the longest straight, T1..Tn numbered from it). Needs `ROOT=<repo>` and pyproj, shapely.
+- A lap Martin picks is then built the normal way (route.py CIRCUITS with the atlas lap's streets as `prefer`, build-tracks,
+  dress.py, checks): the atlas is the choice, not the build. Widths in it are guesses from OSM lanes.
+
 ## Extra circuits without a map build (Dec 2026)
 - Nõmme metsaring, Rannamõisa pankrannik and Linnaring 2006 / 2007 are an overlay (Toompea ring was deleted on 5 Dec 2026):
   src/tracks-data.json, appended in src/poi.js `applyPoi` to the map's own tracks (ids not in the map win nothing: the map's own wins).
