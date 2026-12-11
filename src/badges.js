@@ -46,7 +46,12 @@ export const levelFor = id => { const u = XP_UNLOCKS.find( x => x.id === id ); r
 // how many badges a car needs (0 = always open); never more than the map has
 export const needFor = ( id, total = 100 ) => { const u = UNLOCKS.find( x => x.id === id ); return u ? Math.min( u.n, total || u.n ) : 0; };
 
-export const isOpen = ( id, found, total, level = 99 ) => found >= needFor( id, total ) && level >= levelFor( id );
+// Secret cars (src/secret.js): open only once found on the map, and until then not shown anywhere (garage, counts)
+export const SECRET_CARS = new Set( [ 'batmobile' ] );
+let secretFound = () => false;
+export const setSecretCheck = f => { secretFound = f; };
+export const isHidden = id => SECRET_CARS.has( id ) && ! secretFound( id );
+export const isOpen = ( id, found, total, level = 99 ) => ! isHidden( id ) && found >= needFor( id, total ) && level >= levelFor( id );
 
 // the next car still to come, or null when everything is open
 export const nextUnlock = ( found, total ) => UNLOCKS.find( u => found < needFor( u.id, total ) ) || null;

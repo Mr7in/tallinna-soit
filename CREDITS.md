@@ -31,6 +31,7 @@
     - "Audi Sport Quattro S1 Group B" by Car2022, https://sketchfab.com/3d-models/2c3209a22a274cc389ce3b0c77caed6a
     - "peugeot_205_pikes_peak" by Tyler_Dave, https://sketchfab.com/3d-models/67397a7d2165432cae3660abb6ef02f6
     - "Ford Fiesta WRC" by sohyalebret, https://sketchfab.com/3d-models/8b3f0c6876c74c0480ca04e698582db3
+  - The secret car: "1989 Batmobile" by mderksen (CC BY 4.0, scaled to the film car, narrowed), https://sketchfab.com/3d-models/b447586dab194f688a99ac3ed8bd41c8
 - Parked cars (Sketchfab, all CC BY 4.0, simplified and recoloured):
   - "Audi A4 B8", "Opel Astra G", "Volkswagen Passat B5", "Volkswagen Passat B6", "Skoda Octavia 2000", "Volvo S60 R" by Ruletă (romanian_guy_0069), https://sketchfab.com/romanian_guy_0069
   - "BMW E39 Free" by Black Snow (BlackSnow02), https://sketchfab.com/3d-models/bmw-e39-free-531a5a93da5d493d9918eb36f011c20d

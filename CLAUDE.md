@@ -1818,3 +1818,20 @@
   Seaded > Kaamera kallutus (`S.tilt`, store `tilt`: Kurvi sisse / Väljas); it no longer depends on the speed effects. New view
   "Lähedal" (CAMS index 5, `near`: 5.9 m back, 1.85 m up, FOV 60); the camera button walks `CAM_ORDER` (Droon, Kaugel, Taga,
   Lähedal, Kapott, Stange) and the view is remembered (store `camv`).
+
+## Secret cars: the Batmobile (11 Dec 2026)
+- Martin: add the 1989 Batmobile, "only secret, hidden on the map". The model he linked (SQUIR3D) is not downloadable; he picked
+  mderksen's "1989 Batmobile" (CC BY, raw/tr-batmobile89.glb from his Downloads). build-cars.mjs `batmobile`: `rot` turns it nose to
+  +Z and narrows it to 0.739 of the length's scale (the export is a third too wide), wheelbase 4.22 = the hubs as modelled at the
+  film car's 6.6 m length, each axle's wheel pair split with `splitWheels`. Fixed livery, one flame nozzle in the middle of the tail.
+- Spec: Chevy 350 small-block, three-speed automatic, 1 800 kg, grip 0.95; engine voice `batmobile` (v8chrysler layout: GM's
+  1-8-4-3-6-5-7-2 with odd cylinders left is the same pattern); the recorded fallback borrows the 'Cuda's loops (`like` in
+  cars.json / masters/engines.json, copied into public/audio/audio.json by hand: pack.py does the same).
+- drive-test: the handbrake-turn slide bar comes down with the wheelbase beyond 2.9 m (a long car slides less for the same turn);
+  flip-test starts the nose-down case clear of the ground for long cars (its 6 m body box was put 1.3 m into the ground).
+- src/secret.js `Secrets`: SPOTS (id, x, z, y, yaw). The Batmobile stands in the back of Mustika's underground car park (x -3243,
+  z 2947, the floor from malls-data.json), nose to the ramp, between two column rows. No pillar, no map mark, no hint. Within 160 m
+  and 9 m of its level it is put up as a still car; driving within 6.5 m of it on its level, outside a race, finds it: store
+  `secret1`, POST /api/found `more.secret` (kind 'secret', index in SPOTS), event `secret`, then the usual unlock notice
+  ("Proovi kohe"). badges.js `SECRET_CARS` / `isHidden`: until found the car is not open and not in the garage grid or its count.
+- `__game.secrets` for tests (update( x, y, z, driving, free ) by hand finds it).

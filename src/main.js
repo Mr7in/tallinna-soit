@@ -7,7 +7,8 @@ import { Vehicle, CAR_SPECS, IDLE, ASSIST_PRESETS, DEFAULT_AID, presetOf } from 
 import { loadJolt, JoltSim } from './jolt-vehicle.js';
 import { voiceFor } from './engine-voices.js';
 import { buildCar, rumble, rumbleStop, carModelsReady, carColors, carFixed, carModel, hasCarModel } from './car.js';
-import { UNLOCKS, XP_UNLOCKS, levelFor, needFor, isOpen, nextUnlock, DISTRICTS, setNewPlayer, isNewPlayer } from './badges.js';
+import { UNLOCKS, XP_UNLOCKS, levelFor, needFor, isOpen, nextUnlock, DISTRICTS, setNewPlayer, isNewPlayer, setSecretCheck, isHidden, SECRET_CARS } from './badges.js';
+import { Secrets } from './secret.js';
 import { Ledger, levelFrac, xpFor, titleOf, titleAt, MAX_LEVEL } from './xp.js';
 import './menu.css';
 import './ui.css';
@@ -182,6 +183,8 @@ function paintPlayer() {
 { let st = store.get( 'starter', null ); if ( st === null ) { st = store.get( 'played', false ) ? 'legacy' : 'new'; store.set( 'starter', st ); } setNewPlayer( st === 'new' ); }
 let hub = null; // src/hub.js: the home tiles, the career screen and the results screen (set once the Game exists)
 const xp = new Ledger( store, { gain: ( n, label, kind ) => { xpGain( n, label ); hub && hub.runGain( n, label, kind ); }, level: L => xpLevelUp( L ), changed: () => xpChanged() } );
+// secret cars (src/secret.js): what this device has found, read from the store until the Secrets object takes over
+setSecretCheck( id => ( store.get( 'secret1', [] ) || [] ).includes( id ) );
 const carOpen = id => isOpen( id, tokensFound(), tokensAll(), xp.level );
 if ( ! carOpen( S.car ) ) S.car = isNewPlayer() ? STARTERS[ 0 ] : 'rally';
 // the garage can show a locked car (look, don't drive): gview is that car, otherwise the garage shows the car you drive
@@ -471,6 +474,14 @@ roads.parked.skip = isMeetLot;
 const warmUp = root => { renderer.setRenderTarget( lite ? null : lookRT ); let p; try { p = renderer.compileAsync( root, camera, scene ); } catch { p = Promise.resolve(); } renderer.setRenderTarget( null ); return p; };
 setWarm( o => { const v = o.layers.mask; o.layers.mask = o.userData.rv; const p = warmUp( o ); o.layers.mask = v; return p; } );
 const cityCars = new CityCars( roads.parked, scene, c => setEnv( c, envTex, 0.9 ), c => warmUp( c.root ) ); // the game's own cars among the parked ones
+// secret cars standing somewhere on the map (src/secret.js): drive up to one and it is yours (the unlock notice offers it)
+const secrets = new Secrets( { scene, store, setEnv: c => setEnv( c, envTex, 0.9 ), warm: c => warmUp( c.root ), onFind: id => {
+
+	track( 'secret', id );
+	sortGarage(); refreshUI(); checkUnlocks(); account.found( [], [], [], { secret: secrets.keys() } );
+
+} } );
+setSecretCheck( id => secrets.has( id ) );
 initScatter( scene, world ); // loose tyres of knocked tyre walls: one shared mesh
 const tabasalu = new Tabasalu( world, scene, c => setEnv( c, envTex, 0.9 ) );
 const lauluvaljak = new Lauluvaljak( world, scene ); // the song stage, its arch and the fire tower
@@ -910,9 +921,9 @@ buildOpts( $( 'gopts' ), [ 'height', 'susp', 'exhaust' ] );
 // the garage: every car on one grid, no groups to open (Martin, 9 Dec 2026: the cars were hidden in three tabs). Each card
 // says which progression it belongs to (from the start, the XP road with its level, the Tallinn badges with their count).
 // Order: the cars open from the start, then the XP road by level, then the badge cars by count.
-const groupOf = id => levelFor( id ) ? 'xp' : UNLOCKS.some( u => u.id === id ) ? 'badge' : 'own';
-const GORDER = { own: 0, xp: 1, badge: 2 };
-const garageCars = () => CAR_SPECS.map( ( c, i ) => ( { id: c.id, i } ) )
+const groupOf = id => levelFor( id ) ? 'xp' : UNLOCKS.some( u => u.id === id ) ? 'badge' : SECRET_CARS.has( id ) ? 'secret' : 'own';
+const GORDER = { own: 0, xp: 1, badge: 2, secret: 3 };
+const garageCars = () => CAR_SPECS.filter( c => ! isHidden( c.id ) ).map( ( c, i ) => ( { id: c.id, i } ) )
 	.sort( ( a, b ) => ( GORDER[ groupOf( a.id ) ] - GORDER[ groupOf( b.id ) ] ) || ( levelFor( a.id ) - levelFor( b.id ) ) || ( needFor( a.id ) - needFor( b.id ) ) || a.i - b.i )
 	.map( c => c.id );
 for ( const spec of CAR_SPECS ) {
@@ -944,7 +955,7 @@ for ( const b of $( 'g-cat' ).children ) b.addEventListener( 'click', () => stor
 for ( const b of $( 'g-cat' ).children ) b.onclick = () => setGarageCat( b.dataset.c );
 function setGarageFilter( f ) { $( 'gcars' ).dataset.f = f; for ( const b of $( 'gf-chips' ).children ) b.setAttribute( 'aria-pressed', b.dataset.f === f ); }
 for ( const b of $( 'gf-chips' ).children ) b.onclick = () => setGarageFilter( b.dataset.f );
-function sortGarage() { const g = $( 'gcars' ); for ( const id of garageCars() ) g.append( g.querySelector( `[data-car="${id}"]` ) ); }
+function sortGarage() { const g = $( 'gcars' ); for ( const id of garageCars() ) g.append( g.querySelector( `[data-car="${id}"]` ) ); for ( const b of g.querySelectorAll( '.gcard' ) ) b.style.display = isHidden( b.dataset.car ) ? 'none' : ''; }
 sortGarage();
 setGarageCat( [ 'paint', 'wheels', 'setup' ].includes( store.get( 'gcat', 'paint' ) ) ? store.get( 'gcat', 'paint' ) : 'paint' );
 setGarageFilter( 'all' );
@@ -1024,7 +1035,7 @@ function refreshUI() {
 		// the progression the car belongs to, on every card, open or not
 		const g = groupOf( id ), tk = b.querySelector( '.gtrk' );
 		tk.className = 'gtrk ' + g + ( open ? ' open' : '' );
-		tk.textContent = g === 'xp' ? `XP · ${t( 'tase' )} ${levelFor( id )}` : g === 'badge' ? `${t( 'Märgid' )} · ${needFor( id, nAll )}` : t( 'Algusest' );
+		tk.textContent = g === 'xp' ? `XP · ${t( 'tase' )} ${levelFor( id )}` : g === 'badge' ? `${t( 'Märgid' )} · ${needFor( id, nAll )}` : g === 'secret' ? t( 'Salajane' ) : t( 'Algusest' );
 		b.title = `${sp.name} · ${sp.hp} ${t( 'hj' )} · ${DRIVE[ sp.drive ]}`;
 		// the next car to open in its group shows how far it is
 		const nextUp = ! open && ( levelFor( id ) ? ( XP_UNLOCKS.find( u => u.lv > xp.level && specOf( u.id ) ) || {} ).id === id : ( UNLOCKS.find( u => nF < needFor( u.id, nAll ) && specOf( u.id ) ) || {} ).id === id );
@@ -1036,7 +1047,7 @@ function refreshUI() {
 	}
 
 	$( 'g-go' ).textContent = t( garageFromDrive ? 'Sõida edasi' : 'Sõida selle autoga' );
-	$( 'gf-n' ).textContent = `${CAR_SPECS.filter( c => carOpen( c.id ) ).length} / ${CAR_SPECS.length} ${t( 'avatud' )}`;
+	$( 'gf-n' ).textContent = `${CAR_SPECS.filter( c => carOpen( c.id ) ).length} / ${CAR_SPECS.filter( c => ! isHidden( c.id ) ).length} ${t( 'avatud' )}`;
 	$( 'g-carname' ).textContent = specOf( S.car ).name;
 
 	const lockv = ! carOpen( vid );
@@ -2058,7 +2069,7 @@ async function syncRecords() {
 
 	} );
 	// what this device has found goes up, what the account found elsewhere comes down
-	account.found( [ ...game.found.views ], [ ...game.found.tokens ], [ ...game.found.fuel ], career ? { food: [ ...career.found.food ], photo: [ ...career.found.photo ] } : null ).then( r => { if ( r ) { game.mergeFound( r.views, r.tokens, r.fuel ); career && career.mergeFound( r.more ); refreshAccount(); checkUnlocks(); refreshUI(); } } );
+	account.found( [ ...game.found.views ], [ ...game.found.tokens ], [ ...game.found.fuel ], career ? { food: [ ...career.found.food ], photo: [ ...career.found.photo ], secret: secrets.keys() } : null ).then( r => { if ( r ) { game.mergeFound( r.views, r.tokens, r.fuel ); career && career.mergeFound( r.more ); if ( r.more && secrets.merge( r.more.secret ) ) sortGarage(); refreshAccount(); checkUnlocks(); refreshUI(); } } );
 	xpSync().then( () => refreshAccount() );
 
 }
@@ -4479,7 +4490,7 @@ function badgeClaimed() {
 // every car the badge count has opened gets its card once (also for badges found earlier or on another device)
 function checkUnlocks() {
 
-	for ( const u of [ ...UNLOCKS, ...XP_UNLOCKS ] ) if ( specOf( u.id ) && carOpen( u.id ) && ! shownUnlocks.has( u.id ) ) { shownUnlocks.add( u.id ); pendingUnlocks.push( u.id ); track( 'unlock', u.id, String( u.lv ? xp.level : tokensFound() ) ); }
+	for ( const u of [ ...UNLOCKS, ...XP_UNLOCKS, ...[ ...SECRET_CARS ].map( id => ( { id } ) ) ] ) if ( specOf( u.id ) && carOpen( u.id ) && ! shownUnlocks.has( u.id ) ) { shownUnlocks.add( u.id ); pendingUnlocks.push( u.id ); track( 'unlock', u.id, String( u.lv ? xp.level : tokensFound() ) ); }
 	store.set( 'unlocksShown', [ ...shownUnlocks ] );
 
 }
@@ -5558,6 +5569,7 @@ function frame( now ) {
 		vanasadam.update( dt, at.x, at.z );
 		carMeet.update( at.x, at.z );
 		cityCars.update( at.x, at.z );
+		secrets.update( at.x, vehicle.pos.y, at.z, S.car, ! game.run );
 		tabasalu.update( dt, at.x, at.z );
 		lauluvaljak.update( dt, at.x, at.z );
 		vabaduse.update( dt, at.x, at.z );
@@ -5705,6 +5717,6 @@ if ( import.meta.env.DEV ) window.__tr = { lauluvaljak, vabaduse, skijump, stunt
 boot();
 
 // test hooks
-window.__game = { career, carOpen, smoke, shopSigns, ads, setTier: ( v, w ) => setTier( v, w ), openResults, malls, fuel, get hub() { return hub; }, showView, xp, structures, streets, layout, placeWidgets, game, startGame, get inMenu() { return inMenu; }, audio, renderer, scene, camera, sun, openMap, closeMap, teleport, big, mini, orbit, get mapOpen() { return mapOpen; }, vehicle, world, roads, facades, ctl, keys, skids, CAR_SPECS, S, selectCar, setPaused, cycle, get car() { return car; }, get spawning() { return spawning; }, get paused() { return paused; } };
+window.__game = { career, carOpen, secrets, smoke, shopSigns, ads, setTier: ( v, w ) => setTier( v, w ), openResults, malls, fuel, get hub() { return hub; }, showView, xp, structures, streets, layout, placeWidgets, game, startGame, get inMenu() { return inMenu; }, audio, renderer, scene, camera, sun, openMap, closeMap, teleport, big, mini, orbit, get mapOpen() { return mapOpen; }, vehicle, world, roads, facades, ctl, keys, skids, CAR_SPECS, S, selectCar, setPaused, cycle, get car() { return car; }, get spawning() { return spawning; }, get paused() { return paused; } };
 // robot 4 (src/robot.js): /?robot runs the street photo comparison in this tab; players never load it
 if ( /[?&]robot\b/.test( location.search ) ) import( './robot.js' ).then( m => m.startRobot( window.__game ) );

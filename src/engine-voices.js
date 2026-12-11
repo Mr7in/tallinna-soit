@@ -98,6 +98,13 @@ export const VOICES = {
 		base: 0.4, roughIdle: 0.2, rough: 0.08, lope: 55, pulseDeg: 54, pulseMax: 0.006, floor: 0.24, roar: 0.65, roarF: 620, hiss: 0.22, hissF: 1300,
 		lp0: 240, lpRpm: 120, lpLoad: 700, intake: 0.6, intakeF: 380, intakeQ: 1.1, rasp: 0.1, raspF: 800, overrun: 0.55, pops: 0.22, bangF: 95, crack: 0.6,
 		idleVol: 0.48, gain: 1.12, mech: 0.03, tick: 0.035, tickF: 2600 },
+	// Batmobile (1989): a Chevy small-block 350 under the film body. GM fires it 1-8-4-3-6-5-7-2 with the odd cylinders on
+	// the left bank, the same pattern as the Hemi (v8chrysler). Hot street cam (a lope at idle, less than the Hemi's), one
+	// four-barrel, short side pipes ending in the tail's nozzle: a harder, higher bark than the 'Cuda, and it bangs on a lift
+	batmobile: { bias: 0.18, layout: 'v8chrysler', seed: 1989, pipes: TWO( 2.6, 2.78 ), res: [ [ 58, 1.3, 0.9 ], [ 135, 1.8, 0.55 ], [ 320, 2.3, 0.26 ], [ 820, 3, 0.1 ] ],
+		base: 0.42, roughIdle: 0.16, rough: 0.07, lope: 40, pulseDeg: 50, pulseMax: 0.0055, floor: 0.22, roar: 0.7, roarF: 700, hiss: 0.26, hissF: 1500,
+		lp0: 260, lpRpm: 135, lpLoad: 760, intake: 0.55, intakeF: 420, intakeQ: 1.1, rasp: 0.16, raspF: 900, overrun: 0.6, pops: 0.45, bangF: 90, crack: 0.75,
+		idleVol: 0.5, gain: 1.14, mech: 0.03, tick: 0.03, tickF: 2700 },
 	fiesta: { layout: 'i4', seed: 2017, turbo: true, als: 0.8, pops: 0.65, rasp: 0.45, lp0: 420, lpRpm: 160, lpLoad: 1100, pulseMax: 0.003, whistle: 1.0, whF: 1.2, spool: 0.15,
 		bovType: 'flutter', flutF: 30, bov: 0.9, gain: 1.15, base: 0.42, idleVol: 0.38 }
 };

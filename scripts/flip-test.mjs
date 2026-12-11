@@ -19,7 +19,10 @@ for ( const spec of CAR_SPECS ) {
 		v.setSpec( spec ); v.setAssist( { ...ASSIST_PRESETS.medium, box: 'auto' } ); v.place( 0, 0, 0 );
 		for ( let i = 0; i < 30; i ++ ) v.update( DT, ctl() );
 		const q = new THREE.Quaternion().setFromAxisAngle( axis === 'z' ? new THREE.Vector3( 0, 0, 1 ) : new THREE.Vector3( 1, 0, 0 ), ang );
-		v.quat.premultiply( q ); v.pos.y = y; v.vel.set( 0, 0, 0 ); v.angVel.set( 0, 0, 0 );
+		// a long car stood on its nose starts higher, clear of the ground (the body box is wheelbase + 1.8 m long; the
+		// Batmobile's 6 m box at 1.6 m had its nose 1.3 m under the ground and was thrown 56 m)
+		const half = ( spec.axle[ 0 ] - spec.axle[ 1 ] + 1.8 ) / 2;
+		v.quat.premultiply( q ); v.pos.y = name === 'nose down' ? Math.max( y, half * Math.sin( ang ) + 0.15 ) : y; v.vel.set( 0, 0, 0 ); v.angVel.set( 0, 0, 0 );
 		let t = 0, back = - 1;
 		const up = new THREE.Vector3();
 		for ( ; t < 8; t += DT ) {

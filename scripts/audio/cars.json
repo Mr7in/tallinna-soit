@@ -283,5 +283,17 @@
    "freesound:760153"
   ],
   "source": "Openverse: freesound:750729, freesound:794264, freesound:326425"
+ },
+ "batmobile": {
+  "q": [
+   "chevy 350",
+   "small block chevy",
+   "chevrolet v8",
+   "muscle car v8",
+   "v8 engine"
+  ],
+  "cyl": 8,
+  "source": "no free recording of the film car: uses the cuda engine (American cross-plane V8)",
+  "like": "cuda"
  }
 }
