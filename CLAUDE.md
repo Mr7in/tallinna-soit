@@ -1660,3 +1660,12 @@
   again with the ghost stored on the device. POST /api/ghost is a no-op left for old pages. Times already on the boards stay.
 - GET /api/ghost?track=[&u=name|&rival=1] and GET /api/ghosts?track= (names). A local test of the worker: node:sqlite as D1
   (session `tokens.hash` = sha256 hex of the token) and a Map as R2.
+
+## Robot 4 in the game: /?robot (11 Dec 2026)
+- Martin: the cloud run of robot 4 (scripts/photo) had to fetch the map, a token and a browser every time and cost tokens; the
+  finding now runs in a tab on his PC: `tallinn.racing/?robot`, signed in as a user named in `ROBOT_USERS` (wrangler.jsonc vars).
+  src/robot.js (dynamic import, only with ?robot; telemetry off) = fetch + render + compare of scripts/photo in the page; keep the
+  two in step. Worker: /api/robot/state, mly, img, shot, target; the Mapillary token is the worker secret `MAPILLARY_TOKEN`,
+  never in the game. Results in D1 (robot_shots with the side by side JPEG in `pic`, robot_targets, robot_verdicts).
+- The review reads D1 through the Cloudflare connector (queries in scripts/photo/README.md) and writes verdicts there;
+  targets come from public/robot/targets.json (targets.py, rerun after a map rebuild or sweep).

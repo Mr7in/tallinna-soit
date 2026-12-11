@@ -16,7 +16,7 @@ const device = touch ? ( Math.min( screen.width, screen.height ) >= 700 ? 'table
 const t0 = performance.now();
 let queue = [], timer = 0, errors = 0, input = '', lang = 'et';
 
-const off = /[?&]notrack\b/.test( location.search ) || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+const off = /[?&](notrack|robot)\b/.test( location.search ) || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
 
 function send( useBeacon ) {
 

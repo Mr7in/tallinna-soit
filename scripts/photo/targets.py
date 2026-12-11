@@ -1,5 +1,5 @@
 # Robot 4, step 1: the places worth checking against street photos (Mapillary), found by themselves, never listed by hand.
-#   python3 scripts/photo/targets.py            -> .cache/photo/targets.json
+#   python3 scripts/photo/targets.py            -> .cache/photo/targets.json + public/robot/targets.json (the in-game robot, src/robot.js)
 # Sources, most likely broken first:
 #   ramps      shopping centre ramps, garage ramps and underground car park portals (src/malls-data.json)
 #   deck       ends of every road deck (abutment + the ramp onto it) and tunnel mouths, from the published map (public/city pk_o)
@@ -73,4 +73,6 @@ G.sort( key = lambda g: -g[ 'w' ] )
 for i, g in enumerate( G ): g[ 'id' ] = f"{round( g['x'] )}_{round( g['z'] )}"; g[ 'rank' ] = i # the id stays when the list changes
 os.makedirs( os.path.dirname( OUT ), exist_ok = True )
 json.dump( G, open( OUT, 'w' ) )
+PUB = os.path.join( ROOT, 'public/robot/targets.json' ); os.makedirs( os.path.dirname( PUB ), exist_ok = True )
+json.dump( [ { k: g[ k ] for k in ( 'id', 'x', 'z', 'kind', 'why', 'w' ) } | { 'w': round( g[ 'w' ], 2 ) } for g in G ], open( PUB, 'w' ), separators = ( ',', ':' ), ensure_ascii = False )
 print( len( G ), 'targets', collections.Counter( g[ 'kind' ] for g in G ) )

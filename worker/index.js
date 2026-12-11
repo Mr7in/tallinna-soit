@@ -120,6 +120,35 @@ async function verifyPassword( password, stored ) {
 
 }
 
+
+// ---------- robot 4: street photos against the game (src/robot.js, opened as /?robot by a user named in ROBOT_USERS) ----------
+// The Mapillary token is the worker's secret MAPILLARY_TOKEN: the page never sees it. Results go to D1 (robot_shots,
+// robot_targets); the review reads them from there. Tables are made on first use (also migrations/0009_robot.sql).
+let robotMade = false;
+class RobotStop extends Error { constructor( msg, status ) { super( msg ); this.status = status; } }
+async function robotUser( env, request ) {
+
+	const user = await signedIn( env, request );
+	const allow = String( env.ROBOT_USERS || '' ).split( ',' ).map( s => s.trim().toLowerCase() ).filter( Boolean );
+	if ( ! allow.includes( String( user.username || '' ).toLowerCase() ) ) throw new RobotStop( 'Konto ' + user.username + ' ei ole workeri ROBOT_USERS nimekirjas', 403 );
+	if ( ! robotMade ) {
+
+		await env.DB.batch( [
+			env.DB.prepare( 'create table if not exists robot_targets (id text primary key, x real, z real, kind text, why text, shots integer, worst real, at integer not null)' ),
+			env.DB.prepare( 'create table if not exists robot_shots (img text primary key, target text not null, x real, z real, h real, d real, taken integer, score real, sky real, green real, grey real, lvl text, over real, over_what text, pic text, at integer not null)' ),
+			env.DB.prepare( 'create index if not exists robot_shots_target on robot_shots (target)' ),
+			env.DB.prepare( 'create table if not exists robot_verdicts (target text primary key, verdict text not null, note text, at integer not null)' ),
+		] );
+		robotMade = true;
+
+	}
+
+	return user;
+
+}
+
+const num = ( v, lo, hi ) => { const n = Number( v ); if ( ! Number.isFinite( n ) || n < lo || n > hi ) throw new ApiError( 'bad_request' ); return n; };
+
 // ---------- helpers ----------
 async function body( request ) {
 
@@ -389,6 +418,71 @@ async function events( request, env ) {
 }
 
 const routes = {
+
+	// robot 4: which targets are done and judged
+	async 'GET /api/robot/state'( request, env ) {
+
+		await robotUser( env, request );
+		const done = await env.DB.prepare( 'select id from robot_targets' ).all();
+		const v = await env.DB.prepare( 'select target, verdict from robot_verdicts' ).all();
+		return json( { done: done.results.map( r => r.id ), verdicts: Object.fromEntries( v.results.map( r => [ r.target, r.verdict ] ) ) } );
+
+	},
+
+	// robot 4: Mapillary's images in a small box (lon0,lat0,lon1,lat1), passed through with the worker's token
+	async 'GET /api/robot/mly'( request, env ) {
+
+		await robotUser( env, request );
+		if ( ! env.MAPILLARY_TOKEN ) throw new RobotStop( 'Workeril puudub saladus MAPILLARY_TOKEN', 503 );
+		const b = String( new URL( request.url ).searchParams.get( 'bbox' ) || '' ).split( ',' ).map( Number );
+		if ( b.length !== 4 || b.some( v => ! Number.isFinite( v ) ) || b[ 2 ] - b[ 0 ] > 0.02 || b[ 3 ] - b[ 1 ] > 0.02 || b[ 2 ] <= b[ 0 ] || b[ 3 ] <= b[ 1 ] ) throw new ApiError( 'bad_request' );
+		const fields = 'id,captured_at,computed_geometry,computed_compass_angle,camera_type,is_pano,camera_parameters,width,height,thumb_1024_url,sequence,computed_rotation';
+		const q = new URLSearchParams( { access_token: env.MAPILLARY_TOKEN, fields, bbox: b.join( ',' ), limit: '400' } );
+		const r = await fetch( 'https://graph.mapillary.com/images?' + q );
+		if ( ! r.ok ) return json( { code: 'mly', error: 'Mapillary ' + r.status }, 502 );
+		const j = await r.json();
+		return json( { data: j.data || [] } );
+
+	},
+
+	// robot 4: one photo (a thumb URL from /api/robot/mly), fetched here so the page can read its pixels
+	async 'GET /api/robot/img'( request, env ) {
+
+		await robotUser( env, request );
+		let u;
+		try { u = new URL( new URL( request.url ).searchParams.get( 'u' ) || '' ); } catch { throw new ApiError( 'bad_request' ); }
+		if ( u.protocol !== 'https:' || ! /(^|\.)(fbcdn\.net|mapillary\.com)$/.test( u.hostname ) ) throw new ApiError( 'bad_request' );
+		const r = await fetch( u.toString() );
+		if ( ! r.ok ) return new Response( 'photo ' + r.status, { status: 502 } );
+		return new Response( r.body, { headers: { 'Content-Type': r.headers.get( 'content-type' ) || 'image/jpeg', 'Cache-Control': 'private, max-age=86400' } } );
+
+	},
+
+	// robot 4: one photo's result (scores, what stands over the camera, the side by side picture as a JPEG data URL)
+	async 'POST /api/robot/shot'( request, env ) {
+
+		await robotUser( env, request );
+		const j = await body( request );
+		const pic = j.pic == null ? null : str( j.pic, 400000 );
+		if ( pic && ! pic.startsWith( 'data:image/jpeg;base64,' ) ) throw new ApiError( 'bad_request' );
+		await env.DB.prepare( 'insert or replace into robot_shots (img, target, x, z, h, d, taken, score, sky, green, grey, lvl, over, over_what, pic, at) values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)' ).bind(
+			str( String( j.img ), 30 ), str( j.target, 40 ), num( j.x, -1e5, 1e5 ), num( j.z, -1e5, 1e5 ), num( j.h, -1, 361 ), num( j.d, 0, 1000 ), num( j.taken, 0, 1e14 ),
+			num( j.score, 0, 10 ), num( j.sky, 0, 10 ), num( j.green, 0, 10 ), num( j.grey, 0, 10 ), str( j.lvl, 10 ), j.over == null ? null : num( j.over, 0, 100 ), j.overWhat == null ? null : str( j.overWhat, 120 ), pic, Date.now() ).run();
+		return json( { ok: true } );
+
+	},
+
+	// robot 4: a target is done (its photos sent, or none to be had)
+	async 'POST /api/robot/target'( request, env ) {
+
+		await robotUser( env, request );
+		const j = await body( request );
+		await env.DB.prepare( 'insert or replace into robot_targets (id, x, z, kind, why, shots, worst, at) values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)' ).bind(
+			str( j.id, 40 ), num( j.x, -1e5, 1e5 ), num( j.z, -1e5, 1e5 ), str( j.kind, 20 ), str( j.why, 400 ), num( j.shots, 0, 50 ), j.worst == null ? null : num( j.worst, 0, 10 ), Date.now() ).run();
+		return json( { ok: true } );
+
+	},
+
 
 	'POST /api/ev': events,
 
@@ -961,6 +1055,7 @@ export default {
 
 		} catch ( e ) {
 
+			if ( e instanceof RobotStop ) return json( { code: 'robot', error: e.message }, e.status );
 			const code = e instanceof ApiError ? e.code : 'server';
 			if ( code === 'server' ) console.error( e && e.stack || e );
 			return json( { code, error: MSG[ code ][ lang === 'en' ? 1 : 0 ] }, e instanceof ApiError ? e.status : 500 );

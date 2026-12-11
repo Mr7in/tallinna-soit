@@ -24,6 +24,25 @@ photos and keeps a list of the places to fix, worst first. This folder is that r
 `python3 scripts/photo/run.py [count]` runs 1..4 for the next `count` targets not done yet (resumable). Everything lives in
 `.cache/photo` (photos are Mapillary's, CC BY-SA: they stay out of the repo and the game).
 
+## In the game: /?robot (11 Dec 2026, the default way to run it)
+
+Martin: a cloud run had to set up the map, a token and a browser every time, and the sheets cost tokens to read. Now the
+finding runs by itself in a browser tab on Martin's PC and the review only reads the results.
+
+- `tallinn.racing/?robot`, signed in with an account named in the worker's `ROBOT_USERS` (wrangler.jsonc vars). src/robot.js
+  (loaded only with `?robot`) walks public/robot/targets.json heaviest first, skips what D1 already has, and does fetch.py,
+  render.py and compare.py in the page: photos from `/api/robot/mly` and `/api/robot/img` (the worker holds the token as
+  the secret `MAPILLARY_TOKEN`; the page never sees it), the game drawn from the photo's spot, the scores, and a 2 x 400 px
+  side by side JPEG. Results: D1 tables `robot_shots` (one row a photo, `pic` = the pair), `robot_targets` (done),
+  `robot_verdicts` (the review's judgement). Made on first use; migrations/0009_robot.sql.
+- Targets: `python3 scripts/photo/targets.py` (needs public/city) writes public/robot/targets.json too. Run it after a map
+  rebuild or a new sweep and push; done targets stay done (by id).
+- Review (a Claude session with the Cloudflare connector, no token or map needed): query D1, worst first, e.g.
+  `select img, target, score, over_what from robot_shots s where not exists (select 1 from robot_verdicts v where v.target = s.target) order by score desc limit 12`,
+  look at `pic` of those, then `insert or replace into robot_verdicts (target, verdict, note, at)` with verdict `fault` / `artefact` / `fine`.
+  To run a target again: delete its rows from robot_targets and robot_shots.
+- The offline scripts still work the same way for a cloud run with the token in `~/.secrets/mapillary`.
+
 ## Known limits (first run, 10 Dec 2026)
 
 - The camera's level: it stands on the ground street under the photo's spot, or (when a slab is over it) a second picture
