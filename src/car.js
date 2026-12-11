@@ -1,3 +1,4 @@
+import { tuneOf } from './controls.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -1212,6 +1213,9 @@ export function rumble( strong, weak, ms ) {
 
 	try {
 
+		const k = tuneOf( 'rum' ); // Seaded > Kontroller > Pult > Vibratsioon
+		if ( ! ( k > 0 ) ) return;
+		strong *= k; weak *= k;
 		const pad = navigator.getGamepads ? [ ...navigator.getGamepads() ].find( g => g && g.vibrationActuator ) : null;
 		if ( pad && ms > 0 && strong === strong && weak === weak ) pad.vibrationActuator.playEffect( 'dual-rumble', { duration: Math.min( 400, ms ), strongMagnitude: Math.max( 0, Math.min( 1, strong ) ), weakMagnitude: Math.max( 0, Math.min( 1, weak ) ) } );
 

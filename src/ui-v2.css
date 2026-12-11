@@ -340,7 +340,7 @@ body.nrw #tabs .tab { font-size:.93rem; letter-spacing:.03em; padding:.5rem .57r
 body.short #tabs .tab { font-size:.93rem; letter-spacing:.04em; padding:.36rem .86rem; flex:none; }
 body.short #gi { left:calc(var(--pw) + .5rem); }
 
-/* ---------- controls page (src/ctlui.js; Seaded > Juhtimine and the pause menu's "Nupud", 11 Dec 2026) ---------- */
+/* ---------- controller page (src/ctlui.js; Seaded > Kontroller and the pause menu's "Kontroller", 11 Dec 2026) ---------- */
 .ctlpage { display:flex; flex-direction:column; gap:.15rem; }
 .ctlpage .ctl-head, .ctlpage .ctl-row { display:grid; grid-template-columns:minmax(7rem,1fr) repeat(3, minmax(3.6rem, 6.4rem)); gap:.29rem; align-items:center; }
 .ctlpage .ctl-head span { font:600 .86rem var(--ui-display); text-transform:uppercase; letter-spacing:.06em; color:var(--ui-muted); text-align:center; }
@@ -358,6 +358,41 @@ body.short #gi { left:calc(var(--pw) + .5rem); }
 @media (max-width:620px) {
 	.ctlpage .ctl-head, .ctlpage .ctl-row { grid-template-columns:minmax(6rem,1fr) 4.6rem 4.6rem 4.6rem; }
 	.ctlpage .ctl-k { font-size:.86rem; }
+}
+/* controller page, sub pages Pult and Rool ja pedaalid (11 Dec 2026) */
+.ctlpage .ctl-tabs { margin:0 0 .5rem; background:transparent; }
+.ctlpage .ctl-tabs .tab { flex:1; text-align:center; }
+.ctlpage .ctl-tip.top { margin:.2rem 0 .4rem; }
+.ctlpage .ctl-tip b { color:var(--ui-ink); font-weight:600; }
+.ctlpage .ctl-tip b.warn, .ctlpage .warn { color:var(--ui-focus); }
+.ctlpage .ctl-pre { display:grid; grid-template-columns:repeat(3,1fr); gap:.29rem; }
+.ctlpage .ctl-pre button { all:unset; box-sizing:border-box; min-height:2.3rem; text-align:center; cursor:pointer; font:600 1rem var(--ui-display); letter-spacing:.06em; text-transform:uppercase;
+	color:var(--ui-muted); background:var(--ui-surface-2); border:1px solid var(--ui-line); border-radius:var(--ui-r-md); display:flex; align-items:center; justify-content:center; }
+.ctlpage .ctl-pre button[aria-pressed=true] { color:var(--ui-ink); border-color:var(--ui-focus); }
+.ctlpage .ctl-m, .ctlpage .ctl-sl { display:grid; grid-template-columns:minmax(7rem,1fr) minmax(8rem,2fr) 4.4rem; gap:.6rem; align-items:center; min-height:2.3rem; padding:0 .3rem; border-radius:var(--ui-r-md); }
+.ctlpage .ctl-m em, .ctlpage .ctl-sl em, .ctlpage .ctl-sl .cur { font:600 1rem var(--ui-mono); font-style:normal; color:var(--ui-ink); text-align:right; }
+.ctlpage .ctl-sl.ctl-on { grid-template-columns:1fr auto; cursor:pointer; background:var(--ui-surface-2); border:1px solid var(--ui-line); margin-bottom:.3rem; }
+.ctlpage .bar { position:relative; display:block; height:.7rem; background:var(--ui-surface-3); border-radius:.35rem; overflow:hidden; }
+.ctlpage .bar b { position:absolute; left:0; top:0; bottom:0; width:0; }
+.ctlpage .bar b.raw { background:rgba(255,255,255,.28); }
+.ctlpage .bar b.out { background:var(--ui-focus); top:.2rem; bottom:.2rem; }
+.ctlpage .ctl-m.mid .bar::after { content:''; position:absolute; left:50%; top:0; bottom:0; width:1px; background:var(--ui-muted); }
+.ctlpage .ctl-sl input[type=range] { -webkit-appearance:none; appearance:none; width:100%; height:2rem; margin:0; background:transparent; cursor:pointer; touch-action:none; }
+.ctlpage .ctl-sl input[type=range]::-webkit-slider-runnable-track { height:.4rem; border-radius:.2rem; background:var(--ui-surface-3); }
+.ctlpage .ctl-sl input[type=range]::-moz-range-track { height:.4rem; border-radius:.2rem; background:var(--ui-surface-3); }
+.ctlpage .ctl-sl input[type=range]::-moz-range-progress { height:.4rem; border-radius:.2rem; background:var(--ui-focus); }
+.ctlpage .ctl-sl input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:1.2rem; height:1.2rem; margin-top:-.4rem; border-radius:50%; background:var(--ui-focus); border:0; }
+.ctlpage .ctl-sl input[type=range]::-moz-range-thumb { width:1.2rem; height:1.2rem; border-radius:50%; background:var(--ui-focus); border:0; }
+.ctlpage .ctl-row.w { grid-template-columns:minmax(7rem,1fr) minmax(6rem,10rem); }
+.ctlpage .ctl-dev { padding:.5rem .6rem; background:var(--ui-surface-2); border:1px solid var(--ui-line); border-radius:var(--ui-r-md); font:500 .93rem var(--ui-body); color:var(--ui-ink); margin-bottom:.29rem; }
+.ctlpage .ctl-dev.none { color:var(--ui-muted); }
+.ctlpage .ctl-cal-box { display:flex; flex-direction:column; gap:.6rem; padding:1rem; background:var(--ui-surface-2); border:1px solid var(--ui-line); border-radius:var(--ui-r-md); }
+.ctlpage .ctl-cal-box small { font:600 .86rem var(--ui-display); text-transform:uppercase; letter-spacing:.08em; color:var(--ui-muted); }
+.ctlpage .ctl-cal-box p { margin:0; font:600 1.3rem var(--ui-display); color:var(--ui-ink); }
+.ctlpage .ctl-cal-box .bar { height:1rem; }
+.ctlpage .ctl-cal-st { font:500 .93rem var(--ui-body); font-style:normal; color:var(--ui-muted); min-height:1.2rem; }
+@media (max-width:620px) {
+	.ctlpage .ctl-m, .ctlpage .ctl-sl { grid-template-columns:minmax(5.5rem,1fr) minmax(5rem,1.4fr) 3.6rem; gap:.4rem; }
 }
 /* the controls need room for four columns: the panel widens on that tab and page */
 body.st-ctrl:not(.nrw) #v-settings .panel, body:not(.nrw) #pause.wide .panel { width:max(var(--pw), 40rem); }

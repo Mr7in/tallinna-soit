@@ -296,7 +296,7 @@ export function driveStep( sim, J, dt, inp ) {
 
 		let s = clamp( inp.steer, - 1, 1 );
 		const hsK = clamp( ( Math.abs( vF ) * 3.6 - AM.hsKmh[ 0 ] ) / ( AM.hsKmh[ 1 ] - AM.hsKmh[ 0 ] ), 0, 1 );
-		if ( ARC && hsK > 0 && inp.analog !== false ) s = Math.sign( s ) * Math.abs( s ) ** ( 1 + AM.hsExpo * hsK );
+		if ( ARC && hsK > 0 && inp.analog !== false && ! inp.wheel ) s = Math.sign( s ) * Math.abs( s ) ** ( 1 + AM.hsExpo * hsK );
 		// where the front axle is going, relative to the nose (+ = to the left)
 		const ra = t.a.copy( fwd ).multiplyScalar( spec.axle[ 0 ] );
 		const vf = t.b.crossVectors( v.angVel, ra ).add( v.vel );

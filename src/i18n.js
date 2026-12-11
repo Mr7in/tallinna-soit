@@ -3,6 +3,27 @@
 // Static markup is translated in place by localize(): every text node keeps its Estonian original.
 
 const EN = {
+	// controller page: pad feel, wheel and pedals (11 Dec 2026)
+	'Kontroller': 'Controller', 'Rool ja pedaalid': 'Wheel and pedals', 'Tundlikkus': 'Sensitivity', 'Tundlik': 'Sharp', 'Vaikimisi': 'Default', 'Tuim': 'Soft',
+	'Proovi: vajuta päästikuid': 'Try it: press the triggers', 'Proovi': 'Try it', 'Pidur': 'Brake', 'Rool': 'Steering', 'Gaasipäästik': 'Throttle trigger', 'Piduripäästik': 'Brake trigger',
+	'Rool (vasak kang)': 'Steering (left stick)', 'Vibratsioon': 'Rumble', 'Tugevus': 'Strength', 'Surnud tsoon': 'Dead zone', 'Täisgaas juba': 'Full throttle at', 'Täispidur juba': 'Full brake at',
+	'Täispööre juba': 'Full lock at', 'Kõver (1 = lineaarne, rohkem = tuimem)': 'Curve (1 = linear, higher = softer)', 'Tuimus keskel (0 = lineaarne)': 'Softness at centre (0 = linear)',
+	'Hall riba näitab, kui palju päästikut vajutad, kollane, kui palju auto sellest saab. Tuimem kõver annab päästiku alguses vähem gaasi ja pidurit.': 'The grey bar is how far you press, the yellow one what the car gets. A softer curve gives less throttle and brake early in the trigger travel.',
+	'Puldi tundlikkus taastatud': 'Pad sensitivity restored', 'Ühendatud': 'Connected', 'Pulti ei leitud. Ühenda pult ja vajuta mõnda nuppu.': 'No gamepad found. Connect one and press a button.',
+	'Rool ja pedaalid (Logitech, Thrustmaster, Fanatec, Moza jt) töötavad brauseris nagu pult. Ühenda need, vajuta rooli mõnda nuppu ja seadista üks kord: mäng õpib, kus rool ja iga pedaal on.': 'Wheels and pedals (Logitech, Thrustmaster, Fanatec, Moza and others) work in the browser like a gamepad. Connect them, press a button on the wheel and set them up once: the game learns where the wheel and each pedal are.',
+	'Leitud seadmed': 'Devices found', 'Rooli ei leitud. Ühenda see ja vajuta rooli mõnda nuppu.': 'No wheel found. Connect it and press a button on the wheel.', 'Seadista rool': 'Set up wheel',
+	'Rool kasutusel': 'Use the wheel', 'pole ühendatud': 'not connected', 'Käsipidur': 'Handbrake',
+	'Rooli pöördenurk (nagu rooli draiveris)': 'Wheel rotation (as in the wheel driver)', 'Täislukk mängus (rooli pööre)': 'Full lock in game (wheel turn)', 'Pedaalide surnud tsoon': 'Pedal dead zone',
+	'Gaasipedaali kõver': 'Throttle pedal curve', 'Piduripedaali kõver': 'Brake pedal curve',
+	'Pöördenurk peab olema sama mis rooli draiveris (Logitech G HUB, Thrustmasteri paneel, Fanatec). Täislukk: kui palju rooli keerata, et auto rattad oleks täiesti pööratud. Väiksem number = kiirem rool.': 'Rotation must match the wheel driver (Logitech G HUB, Thrustmaster panel, Fanatec). Full lock: how far to turn the wheel for the car\'s wheels to be fully turned. A smaller number = quicker steering.',
+	'Rooli nupud': 'Wheel buttons', 'Nupp': 'Button', 'Vajuta rooli nuppu…': 'Press a wheel button…',
+	'Vajuta lahtrit, siis rooli nuppu või käiguvahetuslabat. Brauser ei edasta roolile jõutagasisidet (force feedback): rool on ilma vastujõuta.': 'Press a cell, then a wheel button or shift paddle. Browsers do not pass force feedback to wheels: the wheel has no resistance.',
+	'Kalibreeri uuesti': 'Calibrate again', 'Eemalda rool': 'Remove wheel', 'Rool eemaldatud': 'Wheel removed', 'Rool seadistatud': 'Wheel set up', 'Seadistamine': 'Setup',
+	'Keera rool keskele, jäta pedaalid lahti ja vajuta Alusta.': 'Centre the wheel, leave the pedals and press Start.', 'Keera rool täiesti vasakule ja hoia.': 'Turn the wheel fully left and hold.',
+	'Nüüd täiesti paremale ja hoia.': 'Now fully right and hold.', 'Vajuta gaasipedaal põhja ja lase lahti.': 'Press the throttle pedal fully and let go.', 'Vajuta piduripedaal põhja ja lase lahti.': 'Press the brake pedal fully and let go.',
+	'Vajuta siduripedaal põhja ja lase lahti (pole siduripedaali: jäta vahele).': 'Press the clutch pedal fully and let go (no clutch pedal: skip).', 'Tõmba käsipidurikang lõpuni ja lase lahti (pole kangi: jäta vahele).': 'Pull the handbrake lever fully and let go (no lever: skip).',
+	'Jäta vahele': 'Skip', 'Ootan…': 'Waiting…', 'Hoia…': 'Hold…', 'Lase lahti…': 'Let go…', 'Hoia põhjas, siis lase lahti': 'Hold it down, then let go',
+	'Rool leitud: seadista see Seaded › Kontroller › Rool ja pedaalid': 'Wheel found: set it up in Settings › Controller › Wheel and pedals',
 	// controls page, nitro, clutch, camera (11 Dec 2026)
 	'Klaviatuur': 'Keyboard', 'Pult': 'Gamepad', 'Muu': 'Other', 'Alati': 'Always', 'Vasak kang': 'Left stick', 'Gaas': 'Throttle', 'Pidur / tagurpidi': 'Brake / reverse',
 	'Vasakule': 'Steer left', 'Paremale': 'Steer right', 'Käsipidur (drift)': 'Handbrake (drift)', 'Nitro': 'Nitro', 'Rattad lahti (TC välja)': 'Wheelspin (TC off)', 'Sidur': 'Clutch',

@@ -1782,6 +1782,23 @@
   'ctl'); F1 opens the one that fits (`openControls`). A cell waits for a key or pad button (Esc cancels, Backspace clears,
   8 s timeout); a key another action had is swapped. While a pad cell waits, pollPad hands the pad to `ctlUI.pad( gp )` and nothing
   else reads it. #ctlhint shows nitro / wheelspin / clutch / F1 on the first three drives.
+- Controller page (11 Dec 2026, evening; Martin: "a millimetre of trigger is already full throttle", wanted a Kontroller menu with
+  pad sensitivity and wheel + pedal support). Seaded > Kontroller (was Juhtimine) and the pause menu's "Kontroller" mount
+  src/ctlui.js with three pages: Nupud (as above), Pult, Rool ja pedaalid.
+  - The full-throttle bug: `padValue` took max( value, pressed ? 1 : 0 ) and an analog trigger reports `pressed` from ~12 %
+    travel. `btnValue` uses the value; `pressed` only counts on a button with no value. Never go back to max( value, pressed ).
+  - Pult: `TUNE0` in controls.js (dead zone, full point, curve for gas / brake trigger, the stick's dead zone, full point and
+    cubic share, rumble strength; presets Tundlik / Vaikimisi / Tuim), `padGas`, `padBrake`, `padSteer` are what readInput uses.
+    Kept in the button diff as `_t` (cookie + account). Live meters on the page: grey = what the trigger reads, yellow = what the
+    car gets. car.js `rumble` multiplies by `tuneOf( 'rum' )`.
+  - Wheel and pedals: the Gamepad API shows them as non-standard devices. The page's calibration wizard (centre, full left,
+    full right, gas, brake, clutch and handbrake optional) stores each axis as ( device id, axis, measured ends ) in store `wheel`
+    (this device only, not the account). Pedals are found by the widest range over the step and recorded at rest, so an axis
+    that reads 0 until first touched (Logitech on Chrome) still calibrates. `wheelRead()` each frame: steering = wheel angle
+    against the in-game lock (`deg` as set in the wheel's driver, `lock` default 540), pedal curves, wheel buttons bound per
+    action (`btn`, held + fresh presses). readInput sets `ctl.wheel`; drive.js skips the stick's high-speed softening
+    (`hsExpo`) for a wheel. `pickPad()` never takes a wheel device as the pad (pollPad, the menus). No force feedback: browsers
+    do not pass it to wheels (WebHID would be per-brand work). Not done: H-pattern shifter (bind paddles to gear up / down).
 - drive.js: `inp.spin` (wheelspin): traction control and the soft wheelspin limit let go (`tcT` = 1), `v.spinFree`. `inp.clutch`:
   the clutch is out while held, the engine revs free; let go above 4 000 rpm it engages in 0.06 s (the kick). Automatic / sequential at
   a standstill: brake + throttle = the launch (clutch out, revs up), letting the brake go drops it. Neutral was already gear 0

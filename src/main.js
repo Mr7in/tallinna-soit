@@ -146,7 +146,7 @@ const S = {
 };
 // the button map (src/controls.js): the device's own, else the cookie's; a change goes to the account (prefsChanged)
 CTL.initControls( { store, onChange: () => prefsChanged() } );
-var ctlUI = initCtlUI( { t, toast: m => toast( m ), padKind: () => CTL.padKind( navigator.getGamepads ? [ ...navigator.getGamepads() ].find( g => g && g.connected ) : null ) } );
+var ctlUI = initCtlUI( { t, toast: m => toast( m ), padKind: () => CTL.padKind( navigator.getGamepads ? CTL.pickPad( navigator.getGamepads() ) : null ) } );
 // Where this device starts: the tier it settled on last time, else a guess from the graphics chip's name.
 const GPU = gpuName();
 if ( S.gfx !== 'auto' && ! TIERS[ S.gfx ] ) S.gfx = 'auto';
@@ -1191,6 +1191,7 @@ function navSide( d ) {
 
 	const el = navItems()[ focusIdx ];
 	if ( ! el ) return;
+	if ( el._side ) return el._side( d ); // a row that handles left / right itself (the controller page's sliders)
 	if ( el.closest( '.mplayer, .hub-tiles, .cr-cars, .cr-grid, .rs-acts, #ev-list, .hub-main' ) ) return moveDir( d, 0 );
 	if ( el.dataset.opt ) return cycle( el.dataset.opt, d );
 	if ( el.closest( '#tabs, #util' ) ) return moveDir( d, 0 ); // the top bar: the frame only moves, A / Enter opens the section
@@ -1323,7 +1324,7 @@ function pauseView( v, focusId ) {
 	pauseAt = v;
 	for ( const [ id, n ] of [ [ 'p-main', 'main' ], [ 'pv-settings', 'settings' ], [ 'pv-sound', 'sound' ], [ 'pv-ctl', 'ctl' ] ] ) $( id ).style.display = v === n ? 'flex' : 'none';
 	$( 'p-back' ).style.display = v === 'main' ? 'none' : '';
-	$( 'p-title' ).textContent = t( v === 'settings' ? 'Seaded' : v === 'sound' ? 'Heli' : v === 'ctl' ? 'Nupud' : 'Paus' );
+	$( 'p-title' ).textContent = t( v === 'settings' ? 'Seaded' : v === 'sound' ? 'Heli' : v === 'ctl' ? 'Kontroller' : 'Paus' );
 	if ( v === 'ctl' ) ctlUI.refresh();
 	$( 'pause' ).classList.toggle( 'wide', v === 'ctl' );
 	$( 'p-scroll' ).scrollTop = 0;
@@ -1338,7 +1339,7 @@ function pauseBack() { if ( hub && hub.open ) return resultsEnd(); if ( pauseAt 
 $( 'p-settings' ).onclick = () => pauseView( 'settings' );
 $( 'p-sound' ).onclick = () => pauseView( 'sound' );
 $( 'p-ctl' ).onclick = () => pauseView( 'ctl' );
-// the controls page (src/ctlui.js) in Seaded > Juhtimine and the pause menu's "Nupud"; F1 opens the one that fits
+// the controls page (src/ctlui.js) in Seaded > Kontroller and the pause menu's "Kontroller"; F1 opens the one that fits
 ctlUI.mount( $( 'ctlpage' ) );
 ctlUI.mount( $( 'pctlpage' ) );
 ctlUI.setRefocus( el => focusOn( el ) );
@@ -1994,7 +1995,7 @@ async function prefsSync() {
 
 	}
 
-	// the button map (Seaded > Juhtimine): the account's wins; an account without one gets this device's on the next change
+	// the button map (Seaded > Kontroller): the account's wins; an account without one gets this device's on the next change
 	if ( p.ctl && typeof p.ctl === 'object' ) { CTL.fromAccount( p.ctl ); ctlUI.refresh(); } else if ( Object.keys( CTL.diff() ).length ) account.putPrefs( prefsNow() );
 	refreshUI();
 
@@ -2428,7 +2429,7 @@ if ( document.fonts ) document.fonts.ready.then( () => placePill() );
 // ---------- input ----------
 const keys = new Set();
 const touch = { left: false, right: false, gas: false, brake: false, hand: false, nitro: false, steer: 0, steerOn: false };
-const ctl = { throttle: 0, brake: 0, steer: 0, handbrake: false, spin: false, clutch: false, nitro: 0 };
+const ctl = { throttle: 0, brake: 0, steer: 0, handbrake: false, spin: false, clutch: false, nitro: 0, wheel: false };
 
 addEventListener( 'pointerdown', () => audio.unlock() );
 addEventListener( 'pointerup', () => audio.unlock() ); // touch screens only count the lift of the finger as a gesture
@@ -2480,7 +2481,7 @@ addEventListener( 'keydown', e => {
 	if ( acts.length || [ 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space' ].includes( e.code ) ) e.preventDefault();
 	if ( e.repeat || ! started ) return;
 	if ( e.code === 'Escape' ) setPaused( true );
-	// the button map (src/controls.js, Seaded > Juhtimine)
+	// the button map (src/controls.js, Seaded > Kontroller)
 	for ( const a of acts ) keyAction( a );
 
 } );
@@ -2502,7 +2503,7 @@ function keyAction( a ) {
 	else if ( a === 'play' ) audio.togglePlay();
 
 }
-// F1: the controls page, from anywhere (driving: the pause menu's "Nupud"; menu: Seaded > Juhtimine)
+// F1: the controls page, from anywhere (driving: the pause menu's "Kontroller"; menu: Seaded > Kontroller)
 addEventListener( 'keydown', e => {
 
 	if ( e.code !== 'F1' || ctlUI.waiting ) return;
@@ -2532,10 +2533,12 @@ function garageHold( down, fresh, now ) {
 }
 let holdArmed = false;
 const padPrev = {};
-let padNavT = 0, padHeld = 0, padSeen = false, padLast = null;
+let padNavT = 0, padHeld = 0, padSeen = false, padLast = null, wheelTold = false;
 function pollPad( dt ) {
 
-	const gp = navigator.getGamepads ? [ ...navigator.getGamepads() ].find( g => g && g.connected ) : null;
+	const all = navigator.getGamepads ? navigator.getGamepads() : [];
+	if ( ! wheelTold && ! CTL.wheelCfg() && [ ...all ].some( g => g && g.connected && CTL.looksLikeWheel( g ) ) ) { wheelTold = true; toast( t( 'Rool leitud: seadista see Seaded › Kontroller › Rool ja pedaalid' ) ); }
+	const gp = CTL.pickPad( all ); // never the wheel or the pedals (src/controls.js)
 	if ( ! gp ) return null;
 	if ( ! padSeen ) { padSeen = true; toast( t( 'Pult ühendatud' ) ); }
 	const b = i => gp.buttons[ i ] || { value: 0, pressed: false };
@@ -2639,14 +2642,9 @@ function readInput( dt ) {
 	const gp = pollPad( dt );
 	if ( gp ) {
 
-		const ax = gp.axes[ 0 ] || 0, dz = 0.13;
-		if ( Math.abs( ax ) > dz ) {
-
-			const a = ( Math.abs( ax ) - dz ) / ( 1 - dz );
-			steer = - Math.sign( ax ) * ( 0.55 * a + 0.45 * a * a * a ); // fine control near centre
-			analog = true;
-
-		}
+		// the stick and the triggers go through the player's dead zone, full point and curve (Seaded > Kontroller > Pult)
+		const ps = CTL.padSteer( gp.axes[ 0 ] || 0 );
+		if ( ps ) { steer = ps; analog = true; }
 
 		// right stick: look around the car
 		const rx = gp.axes[ 2 ] || 0, ry = gp.axes[ 3 ] || 0, rd = 0.15;
@@ -2655,13 +2653,34 @@ function readInput( dt ) {
 		const b = i => gp.buttons[ i ] || { value: 0, pressed: false };
 		if ( b( 10 ).pressed || b( 11 ).pressed ) { orbit.yaw = 0; orbit.pitch = 0; }
 		const pv = id => CTL.padValue( gp, id );
-		if ( pv( 'gas' ) > 0.03 ) gas = Math.max( gas, pv( 'gas' ) );
-		if ( pv( 'brake' ) > 0.03 ) brk = Math.max( brk, pv( 'brake' ) ** 1.8 ); // the wheels lock near half the brake force: without the curve half a trigger was already a full stop
+		gas = Math.max( gas, CTL.padGas( gp ) );
+		brk = Math.max( brk, CTL.padBrake( gp ) ); // default curve 1.8: the wheels lock near half the brake force
 		if ( pv( 'hand' ) > 0.5 ) hand = true;
 		if ( pv( 'nitro' ) > 0.5 ) nos = true;
 		if ( pv( 'spin' ) > 0.5 ) spin = true;
 		if ( pv( 'clutch' ) > 0.5 ) clutch = true;
 		// a key action put on the pad's left / right steering cannot be: the stick steers
+
+	}
+
+	// a steering wheel and pedals (calibrated in Seaded > Kontroller > Rool ja pedaalid): the wheel steers 1:1 against the set
+	// lock, the pedals are analog, its buttons drive any action
+	const wh = CTL.wheelRead();
+	let wheelOn = false;
+	if ( wh ) {
+
+		wheelOn = true;
+		steer = wh.steer; analog = true;
+		gas = Math.max( gas, wh.gas );
+		brk = Math.max( brk, wh.brake );
+		if ( wh.clutch > 0.5 || wh.held( 'clutch' ) ) clutch = true;
+		if ( wh.hand > 0.3 || wh.held( 'hand' ) ) hand = true;
+		if ( wh.held( 'nitro' ) ) nos = true;
+		if ( wh.held( 'spin' ) ) spin = true;
+		if ( wh.pressed( 'pause' ) ) setPaused( ! paused );
+		else if ( paused || mapOpen ) { /* the rest only while driving */ }
+		else if ( wh.pressed( 'map' ) ) openMap();
+		else for ( const a of [ 'up', 'down', 'cam', 'reset', 'horn', 'box', 'next', 'prev' ] ) if ( wh.pressed( a ) ) keyAction( a );
 
 	}
 
@@ -2674,6 +2693,7 @@ function readInput( dt ) {
 	ctl.clutch = clutch; // the clutch pedal: the engine revs free, let go from high revs = a clutch kick
 	ctl.nitro = nitroStep( dt, nos );
 	ctl.analog = analog; // pad stick or touch slider (keys and touch buttons are all-or-nothing)
+	ctl.wheel = wheelOn; // a real wheel: no extra softening of small inputs at speed (drive.js hsExpo is for the stick)
 	if ( game.hold ) { ctl.throttle = 0; ctl.handbrake = true; ctl.nitro = 0; }
 	// at a viewpoint the car just stands on the handbrake. No brake input: standing still it would select reverse and the engine
 	// would rev against the handbrake (what used to be heard); the engine is also muted for the length of the shot
@@ -5291,7 +5311,7 @@ function ctlHint() {
 		const el = $( 'ctlhint' ), kind = CTL.padKind( padLast );
 		const k = id => padSeen ? CTL.padNameOf( id, kind ) : t( CTL.keyName( CTL.keyOf( id ).find( Boolean ) || '' ) ) || '—';
 		el.innerHTML = [ `<kbd>${k( 'nitro' )}</kbd> ${t( 'nitro' )}`, `<kbd>${k( 'spin' )}</kbd> ${t( 'rattad lahti' )}`, `<kbd>${k( 'clutch' )}</kbd> ${t( 'sidur' )}`,
-			padSeen ? `<kbd>${CTL.padNameOf( 'pause', kind )}</kbd> › ${t( 'Nupud' )}` : `<kbd>F1</kbd> ${t( 'kõik nupud' )}` ].join( ' · ' );
+			padSeen ? `<kbd>${CTL.padNameOf( 'pause', kind )}</kbd> › ${t( 'Kontroller' )}` : `<kbd>F1</kbd> ${t( 'kõik nupud' )}` ].join( ' · ' );
 		el.classList.add( 'on' );
 		ctlHintT = setTimeout( () => el.classList.remove( 'on' ), 9000 );
 
