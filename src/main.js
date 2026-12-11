@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { computeBoundsTree, disposeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { World, toWorld } from './world.js';
 import { Vehicle, CAR_SPECS, IDLE, ASSIST_PRESETS, DEFAULT_AID, presetOf } from './vehicle.js';
 import { loadJolt, JoltSim } from './jolt-vehicle.js';
@@ -405,6 +406,7 @@ addEventListener( 'resize', () => {
 	camera.updateProjectionMatrix();
 	showCam.aspect = innerWidth / innerHeight;
 	showCam.updateProjectionMatrix();
+	if ( showMirror ) { const q = isTouch ? 0.4 : 0.6; showMirror.getRenderTarget().setSize( Math.round( innerWidth * q ), Math.round( innerHeight * q ) ); }
 	renderer.setSize( innerWidth, innerHeight );
 
 } );
@@ -533,6 +535,7 @@ function selectCar( id ) {
 
 // ---------- showroom (main menu) ----------
 const show = new THREE.Scene();
+let showMirror = null;
 const showCam = new THREE.PerspectiveCamera( 30, innerWidth / innerHeight, 0.1, 100 );
 show.background = new THREE.Color( 0x141a33 );
 show.add( new THREE.HemisphereLight( 0xdfe6f0, 0x15161a, 0.55 ) );
@@ -542,19 +545,26 @@ show.add( key, key.target );
 const rim = new THREE.DirectionalLight( 0xb9d0ff, 1.3 ); rim.position.set( - 5, 3, - 6 ); show.add( rim );
 {
 
-	// floor with a soft light pool
+	// the floor (11 Dec 2026, Martin: a reflection on the floor, no red ring round the car): a mirror under a glossy dark
+	// floor that lets more of it through near the car; the soft light pool and the grid stay
 	const c = document.createElement( 'canvas' ); c.width = c.height = 512;
 	const x = c.getContext( '2d' );
 	const g = x.createRadialGradient( 256, 256, 10, 256, 256, 256 );
-	g.addColorStop( 0, '#3e4a5c' ); g.addColorStop( 0.45, '#22263a' ); g.addColorStop( 1, '#141a33' );
+	g.addColorStop( 0, 'rgba(46,54,70,0.58)' ); g.addColorStop( 0.3, 'rgba(34,38,58,0.72)' ); g.addColorStop( 0.62, 'rgba(24,28,48,0.88)' ); g.addColorStop( 1, 'rgba(20,26,51,1)' );
 	x.fillStyle = g; x.fillRect( 0, 0, 512, 512 );
 	x.strokeStyle = 'rgba(255,255,255,0.05)'; x.lineWidth = 2;
 	for ( let i = 0; i <= 512; i += 32 ) { x.beginPath(); x.moveTo( i, 0 ); x.lineTo( i, 512 ); x.stroke(); x.beginPath(); x.moveTo( 0, i ); x.lineTo( 512, i ); x.stroke(); }
 	const t = new THREE.CanvasTexture( c ); t.colorSpace = THREE.SRGBColorSpace;
-	const floor = new THREE.Mesh( new THREE.CircleGeometry( 14, 64 ), new THREE.MeshStandardMaterial( { map: t, roughness: 0.35, metalness: 0.2 } ) );
-	floor.rotation.x = - Math.PI / 2; floor.receiveShadow = true; show.add( floor );
-	const ring = new THREE.Mesh( new THREE.RingGeometry( 3.05, 3.12, 96 ), new THREE.MeshBasicMaterial( { color: 0xe0442e } ) );
-	ring.rotation.x = - Math.PI / 2; ring.position.y = 0.005; show.add( ring );
+	const floor = new THREE.Mesh( new THREE.CircleGeometry( 14, 64 ), new THREE.MeshStandardMaterial( { map: t, roughness: 0.35, metalness: 0.2, transparent: true, depthWrite: false } ) );
+	floor.rotation.x = - Math.PI / 2; floor.position.y = 0.002; floor.receiveShadow = true; floor.renderOrder = 1;
+	const q = isTouch ? 0.4 : 0.6;
+	const mirror = new Reflector( new THREE.CircleGeometry( 14, 64 ), { clipBias: 0.003, textureWidth: Math.round( innerWidth * q ), textureHeight: Math.round( innerHeight * q ), color: 0x7a8494 } );
+	mirror.rotation.x = - Math.PI / 2;
+	// the mirror's own pass must not see the floor laid over it
+	const reflect = mirror.onBeforeRender;
+	mirror.onBeforeRender = function ( ...a ) { floor.visible = false; reflect.apply( this, a ); floor.visible = true; };
+	show.add( mirror, floor );
+	showMirror = mirror;
 
 }
 
@@ -893,7 +903,8 @@ buildOpts( $( 'pgfx' ), [ 'lang', 'detail', 'fps' ] );
 buildOpts( $( 'psound' ), [ 'music', 'sfx', 'engsnd', 'turbo' ] );
 buildOpts( $( 'hopts' ), [ 'place' ] );
 buildOpts( $( 'gopts-c' ), [ 'color' ] );
-buildOpts( $( 'gopts' ), [ 'rim', 'height', 'susp', 'exhaust' ] );
+buildOpts( $( 'gopts-w' ), [ 'rim' ] );
+buildOpts( $( 'gopts' ), [ 'height', 'susp', 'exhaust' ] );
 
 // the garage: every car on one grid, no groups to open (Martin, 9 Dec 2026: the cars were hidden in three tabs). Each card
 // says which progression it belongs to (from the start, the XP road with its level, the Tallinn badges with their count).
@@ -919,13 +930,22 @@ for ( const spec of CAR_SPECS ) {
 // the info panel and the loading picture keep above the grid, however many rows it wraps into
 if ( window.ResizeObserver ) new ResizeObserver( () => $( 'v-garage' ).style.setProperty( '--gch', $( 'gfleet' ).offsetHeight / ( parseFloat( getComputedStyle( document.documentElement ).fontSize ) || 14 ) + 'rem' ) ).observe( $( 'gfleet' ) );
 // v2 menu (11 Dec 2026): the left panel shows one category at a time (paint, setup), the fleet filters by drive layout
-function setGarageCat( k ) { $( 'v-garage' ).dataset.gc = k; for ( const b of $( 'g-cat' ).children ) { const on = b.dataset.c === k; b.classList.toggle( 'on', on ); b.setAttribute( 'aria-selected', on ); } store.set( 'gcat', k ); }
+function setGarageCat( k ) {
+
+	// a car with its own livery has no paint or wheel page: its setup shows
+	if ( $( 'v-garage' ).classList.contains( 'fixed' ) ) k = 'setup';
+	$( 'v-garage' ).dataset.gc = k;
+	for ( const b of $( 'g-cat' ).children ) { const on = b.dataset.c === k; b.classList.toggle( 'on', on ); b.setAttribute( 'aria-selected', on ); }
+	for ( const sec of document.querySelectorAll( '#v-garage .panel .sec[data-c]' ) ) sec.classList.toggle( 'gc-off', sec.dataset.c !== k );
+
+}
+for ( const b of $( 'g-cat' ).children ) b.addEventListener( 'click', () => store.set( 'gcat', b.dataset.c ) );
 for ( const b of $( 'g-cat' ).children ) b.onclick = () => setGarageCat( b.dataset.c );
 function setGarageFilter( f ) { $( 'gcars' ).dataset.f = f; for ( const b of $( 'gf-chips' ).children ) b.setAttribute( 'aria-pressed', b.dataset.f === f ); }
 for ( const b of $( 'gf-chips' ).children ) b.onclick = () => setGarageFilter( b.dataset.f );
 function sortGarage() { const g = $( 'gcars' ); for ( const id of garageCars() ) g.append( g.querySelector( `[data-car="${id}"]` ) ); }
 sortGarage();
-setGarageCat( store.get( 'gcat', 'paint' ) === 'setup' ? 'setup' : 'paint' );
+setGarageCat( [ 'paint', 'wheels', 'setup' ].includes( store.get( 'gcat', 'paint' ) ) ? store.get( 'gcat', 'paint' ) : 'paint' );
 setGarageFilter( 'all' );
 // The garage opened from a drive (pause menu or results screen): driving off, or Back, puts you straight back on the
 // street where you stopped, with the car you picked. From the main menu the button starts the drive as before.
@@ -1021,6 +1041,7 @@ function refreshUI() {
 	const lockv = ! carOpen( vid );
 	$( 'v-garage' ).classList.toggle( 'lockv', lockv );
 	$( 'v-garage' ).classList.toggle( 'fixed', carFixed( vid ) );
+	setGarageCat( carFixed( vid ) ? 'setup' : [ 'paint', 'wheels', 'setup' ].includes( store.get( 'gcat', 'paint' ) ) ? store.get( 'gcat', 'paint' ) : 'paint' );
 	document.body.classList.toggle( 'carfixed', carFixed( S.car ) );
 	if ( lockv && levelFor( vid ) ) {
 
@@ -1278,6 +1299,7 @@ function setPaused( on ) {
 	if ( on ) { rumbleStop(); nitroOff(); }
 	if ( on && document.pointerLockElement ) document.exitPointerLock();
 	$( 'pause' ).style.display = on ? 'block' : 'none';
+	document.body.classList.toggle( 'p-open', on );
 	if ( on ) { clearTimeout( npT ); $( 'np' ).classList.remove( 'on' ); updateMiniPlayer(); }
 	$( 'p-where' ).textContent = game.run ? ( game.run.T || game.run.S || game.run.Z || game.run ).name : PLACES[ S.place ].name;
 	$( 'p-stop' ).style.display = $( 'p-restart' ).style.display = game.run ? '' : 'none';
@@ -1340,7 +1362,7 @@ function circuitResult( r ) {
 
 	if ( ! r || r.type !== 'circuit' || ! r.laps.length ) return null;
 	const best = Math.min( ...r.laps ), idx = r.idx, rev = r.rev;
-	return { kind: 'circuit', gym: !! r.T.gym, id: r.T.id, name: t( game.data.tracks[ idx ].name ) + ( rev ? ' · ' + t( 'tagurpidi' ) : '' ), t: best, prev: r.pb0, isBest: r.pb0 === null || best < r.pb0, laps: r.laps.length, car: vehicle.spec.id, again: () => game.startCircuit( idx, rev ) };
+	return { kind: 'circuit', gym: !! r.T.gym, id: r.T.id, name: t( game.data.tracks[ idx ].name ) + ( rev ? ' · ' + t( 'tagurpidi' ) : '' ), t: best, prev: r.pb0, isBest: r.pb0 === null || best < r.pb0, laps: r.laps.length, lapList: r.laps.slice(), car: vehicle.spec.id, again: () => game.startCircuit( idx, rev ) };
 
 }
 
@@ -1786,11 +1808,18 @@ function buildEvTabs() {
 		drift: `${P.zones} / ${P.zonesAll} ${t( 'väljakut' )}`, jump: J.dist ? `${t( 'Parim' )} ${J.dist.v.toFixed( 1 ).replace( '.', ',' )} m` : t( 'Rekordit pole' ),
 		find: `${P.tokens + P.views + P.cams + P.fuel} / ${P.tokensAll + P.viewsAll + P.camsAll + P.fuelAll} ${t( 'leitud' )}`,
 	};
-	const tile = ( icon, name, line ) => { const b = document.createElement( 'button' ); b.className = 'disc nav'; b.innerHTML = `<span class="ic">${icon}</span><b></b><small></small>`; b.children[ 1 ].textContent = name; b.children[ 2 ].textContent = line; tabs.append( b ); return b; };
-	tile( DISC_ICON.free, t( 'Vaba sõit' ), t( 'Kogu linn on sinu' ) ).onclick = () => $( 'go' ).click();
+	// v3: a compact chip, the count in the corner (the long line stays for the tooltip and the phone layout)
+	const num = {
+		circuit: `${drivenT( false )}/${allT( false )}`, gym: `${drivenT( true )}/${allT( true )}`,
+		sprint: `${d.sprints.filter( ( q, i ) => game.best( q.id || 'sprint.' + i ) ).length}/${d.sprints.length}`,
+		drift: `${P.zones}/${P.zonesAll}`, jump: J.dist ? `${J.dist.v.toFixed( 1 ).replace( '.', ',' )} m` : '–',
+		find: `${P.tokens + P.views + P.cams + P.fuel}/${P.tokensAll + P.viewsAll + P.camsAll + P.fuelAll}`,
+	};
+	const tile = ( icon, name, line, n ) => { const b = document.createElement( 'button' ); b.className = 'disc nav'; b.innerHTML = `<span class="ic">${icon}</span><b></b><em></em><small></small>`; b.children[ 1 ].textContent = name; b.children[ 2 ].textContent = n || ''; b.children[ 3 ].textContent = line; b.title = line; tabs.append( b ); return b; };
+	tile( DISC_ICON.free, t( 'Vaba sõit' ), t( 'Kogu linn on sinu' ), '' ).onclick = () => $( 'go' ).click();
 	for ( const [ id, name ] of EV_CATS ) {
 
-		const b = tile( { circuit: GICON.circuit, sprint: GICON.sprint, drift: ICON.zone, gym: DISC_ICON.gym, jump: ICON.jump, find: ICON.view }[ id ], t( name ), sub[ id ] );
+		const b = tile( { circuit: GICON.circuit, sprint: GICON.sprint, drift: ICON.zone, gym: DISC_ICON.gym, jump: ICON.jump, find: ICON.view }[ id ], t( name ), sub[ id ], num[ id ] );
 		b.classList.add( 'tab' ); b.setAttribute( 'role', 'tab' ); b.dataset.t = id;
 		if ( DISC_KIND[ id ] ) b.dataset.k = DISC_KIND[ id ];
 		b.setAttribute( 'aria-selected', id === evCat );
@@ -2125,6 +2154,7 @@ function lbLine( rank, name, value, sub, mine, fn, assist, into = lbEl() ) {
 function lbStart( title, sub, kind ) {
 
 	lbSub = sub;
+	$( 'lb-best' ).textContent = '';
 	$( 'lb-h' ).textContent = title;
 	$( 'lb-kind' ).textContent = kind || t( 'Edetabel' );
 	{ const k = sub && sub.board ? boardKind( sub.board ) : null; if ( k ) $( 'lb-kind' ).dataset.k = k; else delete $( 'lb-kind' ).dataset.k; }
@@ -2246,10 +2276,81 @@ async function openBoard( id, quiet ) {
 	if ( gen !== lbGen ) return;
 	wait.remove();
 	if ( ! B ) { lbNote( t( 'Edetabelit ei saanud laadida. Proovi hiljem uuesti.' ) ); return; }
-	lbHead( `${B.n} ${t( B.n === 1 ? 'mängija' : 'mängijat' )}` );
-	if ( ! B.rows.length ) lbNote( t( 'Siin pole veel kellegi tulemust. Sõida esimesena!' ) );
-	else if ( B.rows.some( r => r.assist ) ) lbNote( t( 'Juhiabid: A = Algaja, K = Keskmine, P = Pro, C = Kohandatud' ) );
-	for ( const r of B.rows ) lbLine( r.rank, r.username, info.fmt( r.v ), carName( r.car ), r.mine, () => openPlayer( r.username ), r.assist );
+	// v3 (11 Dec 2026): your place in the title row, the rival just ahead (or just behind) with a button to race their
+	// ghost, a filter by driver aids, and the board as a timing sheet (place, driver and car, aids, gap, result)
+	$( 'lb-best' ).textContent = B.me ? `${t( 'SINU PARIM' )}: ${B.me.rank}.` : '';
+	const timed = [ 'circuit', 'sprint', 'street', 'daily' ].includes( info.group );
+	const ghosts = B.rows.length && ghostBoard( id ) ? new Set( await Promise.resolve( account.ghosts( id ) ).catch( () => [] ) || [] ) : new Set();
+	if ( gen !== lbGen ) return;
+	const gap = ( r, lead ) => r === lead ? '—' : timed ? '+' + ( ( r.v - lead.v ) / 1000 ).toFixed( 2 ).replace( '.', getLang() === 'en' ? '.' : ',' ) + ' s' : '−' + info.fmt( Math.abs( lead.v - r.v ) );
+	if ( B.me && B.rows.length > 1 ) {
+
+		const mi = B.rows.findIndex( r => r.mine ), other = mi > 0 ? B.rows[ mi - 1 ] : mi === 0 ? B.rows[ 1 ] : null;
+		if ( other ) {
+
+			const box = document.createElement( 'div' ); box.className = 'lbrival';
+			const me = B.rows[ mi ], ahead = mi > 0;
+			box.innerHTML = '<span class="ui-label collect"></span><b></b><small></small>';
+			box.children[ 0 ].textContent = t( ahead ? 'Lähim rivaal' : 'Sinu jälitaja' );
+			box.children[ 1 ].textContent = other.username;
+			box.children[ 2 ].textContent = ahead ? `${gap( me, other )} ${t( 'sinust ees' )} · ${carName( other.car )}` : `${gap( other, me )} ${t( 'sinust taga' )} · ${carName( other.car )}`;
+			if ( ghosts.has( other.username ) ) { const go = document.createElement( 'button' ); go.className = 'ui-btn primary nav'; go.textContent = t( 'Sõida kummituse vastu' ); go.onclick = () => raceGhostOn( id, other.username ); box.append( go ); }
+			lbEl().append( box );
+
+		}
+
+	}
+
+	if ( ! B.rows.length ) { lbNote( t( 'Siin pole veel kellegi tulemust. Sõida esimesena!' ) ); return; }
+	const aids = [ ...new Set( B.rows.map( r => r.assist ).filter( Boolean ) ) ];
+	let rowsBox = null;
+	const draw = () => {
+
+		rowsBox.innerHTML = '';
+		const head = document.createElement( 'div' ); head.className = 'lbsheet-h';
+		for ( const h of [ '#', t( 'Sõitja' ), t( 'Abid' ), t( 'Vahe' ), t( 'Tulemus' ) ] ) { const c = document.createElement( 'span' ); c.textContent = h; head.append( c ); }
+		rowsBox.append( head );
+		const list = lbAid === 'all' ? B.rows : B.rows.filter( r => r.assist === lbAid );
+		if ( ! list.length ) { lbNote( t( 'Selliste abidega tulemusi ei ole.' ), null, rowsBox ); return; }
+		for ( const r of list ) {
+
+			const b = document.createElement( 'button' ); b.className = 'lbline sheet nav' + ( r.mine ? ' mine' : '' ) + ( r.rank <= 3 ? ' p' + r.rank : '' );
+			b.innerHTML = '<i></i><span class="who"><b></b><small></small></span><span class="aid"></span><span class="gap"></span><em></em>';
+			b.children[ 0 ].textContent = String( r.rank ).padStart( 2, '0' );
+			b.querySelector( '.who b' ).textContent = r.username; b.querySelector( '.who small' ).textContent = carName( r.car );
+			const lv = account.levelOf( r.username );
+			if ( lv ) { const c = document.createElement( 'span' ); c.className = 'lvl'; c.textContent = lv; c.title = t( 'Tase' ) + ' ' + lv; b.querySelector( '.who b' ).prepend( c ); }
+			if ( r.assist ) b.querySelector( '.aid' ).innerHTML = aidBadge( r.assist );
+			b.querySelector( '.gap' ).textContent = gap( r, list[ 0 ] );
+			b.children[ 4 ].textContent = info.fmt( r.v );
+			b.onclick = () => openPlayer( r.username );
+			rowsBox.append( b );
+
+		}
+
+	};
+	if ( aids.length > 1 ) {
+
+		const bar = document.createElement( 'div' ); bar.className = 'lbaids';
+		const lab = document.createElement( 'span' ); lab.className = 'ui-label'; lab.textContent = t( 'Juhiabid' ); bar.append( lab );
+		for ( const k of [ 'all', 'pro', 'medium', 'easy', 'custom' ] ) {
+
+			if ( k !== 'all' && ! aids.includes( k ) ) continue;
+			const c = document.createElement( 'button' ); c.className = 'nav'; c.dataset.a = k;
+			c.textContent = k === 'all' ? t( 'Kõik' ) : t( AID_TAG[ k ][ 1 ] ) + ' (' + ( getLang() === 'en' ? AID_TAG_EN[ k ] : AID_TAG[ k ][ 0 ] ) + ')';
+			c.setAttribute( 'aria-pressed', k === lbAid );
+			c.onclick = () => { lbAid = k; for ( const x of bar.querySelectorAll( 'button' ) ) x.setAttribute( 'aria-pressed', x === c ); draw(); };
+			bar.append( c );
+
+		}
+
+		lbEl().append( bar );
+
+	}
+
+	if ( ! aids.includes( lbAid ) ) lbAid = 'all';
+	rowsBox = document.createElement( 'div' ); rowsBox.className = 'lbsheet'; lbEl().append( rowsBox );
+	draw();
 	if ( B.me && B.me.rank > 50 ) { lbHead( t( 'Sina' ) ); lbLine( B.me.rank, account.user, info.fmt( B.me.v ), carName( B.me.car ), true, null, B.me.assist ); }
 	else if ( ! B.me && account.user ) lbNote( t( 'Sinu tulemust siin veel ei ole.' ) );
 
@@ -3469,7 +3570,7 @@ function spawnAt( v, exact = false ) {
 	spawning = { at: v.clone(), t: 0, p: 0, exact }; // exact: the car goes exactly there (the ski jump's start deck), no search for open asphalt
 	// a trip never starts under the pause menu: a paused frame returns before trySpawn, so the trip screen stood at 0 %
 	// until the player found the pause key (the results screen holds the game on purpose and starts no trips)
-	if ( paused && ! ( hub && hub.open ) ) { paused = false; $( 'pause' ).style.display = 'none'; last = performance.now(); }
+	if ( paused && ! ( hub && hub.open ) ) { paused = false; $( 'pause' ).style.display = 'none'; document.body.classList.remove( 'p-open' ); last = performance.now(); }
 	skids.lift();
 	rumbleStop(); // the pad must not keep shaking through the trip screen
 	teleT = performance.now();
@@ -4195,6 +4296,18 @@ function shareDare( board, title, secs ) {
 	( navigator.clipboard ? navigator.clipboard.writeText( text + '  ' + url ) : Promise.reject() ).then( () => toast( t( 'Väljakutse link on kopeeritud' ) ), () => toast( url ) );
 
 }
+
+// boards whose runs keep a ghost (circuits, their reverse laps, sprints): the board's own event with that player's ghost
+function ghostBoard( board ) {
+
+	const d = game.data; if ( ! d ) return null;
+	const base = board.replace( /\.r$/, '' );
+	const ti = d.tracks.findIndex( T => T.id === base ), si = d.sprints.findIndex( ( s, i ) => ( s.id || 'sprint.' + i ) === board );
+	return ti >= 0 ? [ 'circuit', ti ] : si >= 0 ? [ 'sprint', si ] : null;
+
+}
+function raceGhostOn( board, u ) { const e = ghostBoard( board ); if ( ! e ) return; game.pickGhostOf( board, u ); openEvent( e[ 0 ], e[ 1 ] ); toast( t( 'Kummitus' ) + ': ' + u ); }
+let lbAid = 'all';
 
 function openDare() {
 

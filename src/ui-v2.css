@@ -137,16 +137,15 @@ body.short .hub-side { display:none; }
 #v-garage .g-head { display:flex; justify-content:space-between; align-items:baseline; gap:.57rem; padding:1.14rem 1.14rem .57rem; margin:0 0 .57rem; border-bottom:1px solid var(--ui-line); }
 #v-garage .g-head .ui-label { color:var(--ui-focus-hi); }
 #g-carname { font:600 0.99rem/1.2 var(--ui-mono); font-style:normal; color:var(--ui-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.gcat { display:grid; grid-template-columns:1fr 1fr; gap:.29rem; padding:0 1.14rem .57rem; }
+.gcat { display:grid; grid-template-columns:repeat(3,1fr); gap:.29rem; padding:0 1.14rem .57rem; }
 .gcat button { all:unset; box-sizing:border-box; cursor:pointer; padding:.57rem .29rem; text-align:center; border-radius:var(--ui-r-md); background:var(--ui-surface-2); color:var(--ui-muted); font:600 1.07rem/1.2 var(--ui-display); letter-spacing:.08em; text-transform:uppercase; transition:background var(--ui-fast) var(--ui-ease), color var(--ui-fast) var(--ui-ease); }
 .gcat button:hover { color:var(--ui-ink); }
 .gcat button.on { background:var(--ui-focus); color:var(--ui-on-focus); }
-#v-garage[data-gc=paint] .sec[data-c=setup], #v-garage[data-gc=setup] .sec[data-c=paint] { display:none; }
-#v-garage[data-gc] .sec { animation:v2-fade var(--ui-base) var(--ui-ease) both; }
-/* a car with its own fixed livery has no paint page: its setup shows, the paint tab goes */
+#v-garage .panel .sec.gc-off { display:none; }
+#v-garage .panel .sec:not(.gc-off) { animation:v2-fade var(--ui-base) var(--ui-ease) both; }
 #v-garage.fixed .gcat { grid-template-columns:1fr; }
-#v-garage.fixed .gcat [data-c=paint] { display:none; }
-#v-garage.fixed[data-gc=paint] .sec[data-c=setup] { display:block; }
+#v-garage.fixed .gcat [data-c=paint], #v-garage.fixed .gcat [data-c=wheels] { display:none; }
+/* a car with its own fixed livery has no paint page: its setup shows, the paint tab goes */
 #v-garage.lockv .gcat { display:none; }
 #v-garage .sec { padding:.57rem 1.14rem 1.14rem; border:0; }
 #v-garage .sec h3 { display:none; }
@@ -303,7 +302,7 @@ body[data-dir=l] #menu .screen.on { animation-name:v2-in-l; }
 .ui-bar i { transition:width 450ms var(--ui-ease); }
 
 @media (prefers-reduced-motion:reduce) {
-	#menu .screen.on, #home.on .hub-main > *, #home.on .hub-side > *, #home.on .hub-tiles > *, #v-garage[data-gc] .sec { animation:none !important; }
+	#menu .screen.on, #home.on .hub-main > *, #home.on .hub-side > *, #home.on .hub-tiles > *, #v-garage .panel .sec { animation:none !important; }
 	#tabpill, .ui-bar i, #gi .bars u { transition:none; }
 	#menu button:active, #pause button:active, #results button:active { transform:none; }
 }
@@ -368,3 +367,187 @@ body.st-ctrl:not(.nrw) #v-settings .panel, body:not(.nrw) #pause.wide .panel { w
 #ctlhint.on { opacity:1; }
 #ctlhint kbd { margin:0 .15rem; }
 body.touch #ctlhint { display:none; }
+/* ==========================================================================
+   Menu v3 (11 Dec 2026, afternoon): Martin's second Stitch export ("stitch_tallinn.racing", 12 screens), laid over the same markup
+   with the game's own data. Left out where the game has no such feature: driver / safety ratings and tiers, licence, racing
+   number, livery packages, body finish, wheel models and sizes, live lobby, friends, force feedback, map datum, ray tracing.
+   ========================================================================== */
+
+/* ---------- Garage: three pages (colour, wheels, setup), each option a label over a row of choices ---------- */
+#v-garage .panel .opt, #v-garage .panel .opt.row { display:flex; flex-direction:column; align-items:stretch; gap:.43rem; padding:.71rem 0; border:0; min-height:0; }
+#v-garage .panel .opt > span { font:600 .93rem/1.2 var(--ui-display); letter-spacing:.1em; text-transform:uppercase; color:var(--ui-muted); }
+#v-garage .panel .opt .seg { display:grid; grid-template-columns:repeat(auto-fit,minmax(0,1fr)); gap:.29rem; width:100%; }
+#v-garage .panel .opt .sg { min-height:2.43rem; padding:.5rem .29rem; font:600 1rem/1.1 var(--ui-display); letter-spacing:.08em; text-transform:uppercase; text-align:center; border-radius:var(--ui-r-sm); }
+#v-garage .panel .opt .sg[aria-pressed=true] { background:var(--ui-surface-3); border-color:var(--ui-focus); color:var(--ui-ink); }
+#v-garage .panel .opt.t-sw { display:grid; grid-template-columns:1fr auto; }
+#v-garage .panel .opt.t-sw > span { grid-column:1; }
+#v-garage .panel .opt.t-sw .cur { grid-column:2; grid-row:1; }
+#v-garage .panel .opt.t-sw .sws { grid-column:1 / -1; gap:.57rem; flex-wrap:wrap; }
+#v-garage .panel .opt .swc { width:2.43rem; height:2.43rem; }
+#v-garage .panel .opt.row input[type=color] { width:100%; height:2.29rem; }
+#v-garage .panel .opt.row input[type=text] { width:100%; box-sizing:border-box; text-align:left; padding:.5rem .71rem; }
+/* the car's card: kind and drive on top, name, bars with their label and value over them, the one action */
+#gi { gap:.71rem; }
+#gi .bars { gap:.86rem; }
+#gi .bars div { display:grid; grid-template-columns:1fr auto; grid-template-rows:auto auto; column-gap:.57rem; row-gap:.36rem; align-items:baseline; }
+#gi .bars div small { grid-column:1; grid-row:1; }
+#gi .bars div b { grid-column:2; grid-row:1; }
+#gi .bars div i { grid-column:1 / -1; grid-row:2; width:100%; }
+#gi .bars div:last-child { grid-template-rows:auto; }
+#gi p { display:none; }
+#g-go { display:flex; align-items:center; justify-content:center; gap:.57rem; }
+/* the fleet: bigger cards with the picture on top */
+#gcars { grid-template-columns:repeat(auto-fill,minmax(10.4rem,1fr)); gap:.57rem; }
+.gcard { padding:.36rem .36rem .5rem; gap:.29rem; }
+.gcard img { height:4.6rem; }
+.gcard b { font:600 1.07rem/1.2 var(--ui-display); letter-spacing:.02em; }
+#gfleet { max-height:min(calc(100% - 15rem), 19.5rem); }
+.gf-head .ui-label.strong { font:700 1.14rem/1 var(--ui-display); letter-spacing:.06em; }
+#v-garage .panel { bottom:auto; max-height:calc(100% - 2.28rem); }
+body.nrw #v-garage .panel { max-height:none; }
+
+/* ---------- Sõida: the disciplines as compact chips (kind dot, name, count) ---------- */
+#ev-tabs { gap:.57rem; }
+.disc, #ev-tabs .disc.tab { height:4rem; padding:.57rem .71rem; display:grid; grid-template-columns:auto 1fr auto; grid-template-rows:1fr auto; column-gap:.43rem; row-gap:.29rem; align-items:center; justify-content:stretch; border:1px solid var(--ui-line); background:var(--ui-surface); }
+.disc .ic { position:static; grid-column:1; grid-row:1; width:1.14rem; height:1.14rem; color:var(--k, var(--ui-focus)); }
+.disc b, #ev-tabs .disc b { grid-column:1 / -1; grid-row:2; font:700 1.14rem/1 var(--ui-display); letter-spacing:.06em; }
+.disc em { grid-column:3; grid-row:1; font:600 1.07rem/1 var(--ui-mono); font-style:normal; font-variant-numeric:tabular-nums; color:var(--ui-ink-2); white-space:nowrap; }
+.disc small, #ev-tabs .disc small { display:none; }
+#ev-tabs .disc[aria-selected=true] { background:var(--ui-surface-2); color:var(--ui-ink); border:1px solid var(--k, var(--ui-focus)); box-shadow:inset 0 0 0 1px var(--k, var(--ui-focus)); }
+#ev-tabs .disc[aria-selected=true] .ic { color:var(--k, var(--ui-focus)); }
+#ev-tabs .disc[aria-selected=true] em { color:var(--ui-focus-hi); }
+#ev-tabs .disc:not([data-t]) { border-color:var(--ui-focus); }
+body.nrw .disc, body.nrw #ev-tabs .disc.tab { flex:0 0 8.6rem; height:3.6rem; }
+body.short .disc, body.short #ev-tabs .disc.tab { height:3rem; }
+body.short .disc .ic { display:block; }
+
+/* ---------- Edetabelid: chips with the kind's dot, two columns of boards, the timing sheet ---------- */
+#lb-tabs { gap:.36rem; padding-bottom:.71rem; }
+#lb-tabs .tab { display:inline-flex; align-items:center; gap:.43rem; padding:.36rem .71rem; border:1px solid var(--ui-line); border-radius:var(--ui-r-sm); background:var(--ui-surface); font:600 .93rem/1 var(--ui-display); letter-spacing:.08em; }
+#lb-tabs .tab[data-k]::before { content:''; width:.57rem; height:.57rem; border-radius:50%; background:var(--k); flex:none; }
+#lb-tabs .tab[aria-selected=true] { background:var(--ui-surface-2); color:var(--ui-ink); border-color:var(--k, var(--ui-focus)); box-shadow:inset 0 0 0 1px var(--k, var(--ui-focus)); }
+#lb-list { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.57rem; align-content:start; }
+#lb-list .ev { grid-template-columns:minmax(0,1fr) auto; padding:.86rem 1.14rem; min-height:4.6rem; box-shadow:none; }
+#lb-list .ev .thumb { display:none; }
+#lb-list .ev b { grid-column:1; grid-row:1; font:700 1.21rem/1.2 var(--ui-display); letter-spacing:.02em; }
+#lb-list .ev em { grid-column:2; grid-row:1 / span 2; align-self:center; max-width:12rem; font:700 1.71rem/1 var(--ui-mono); }
+#lb-list .ev small { grid-column:1; grid-row:2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#lb-list .ev.mine b::after { content:'#1'; margin-left:.43rem; padding:.07rem .29rem; border-radius:var(--ui-r-sm); background:var(--ui-focus); color:var(--ui-on-focus); font:700 .86rem/1 var(--ui-mono); vertical-align:.12em; }
+#lb-list .ev[aria-pressed=true] { box-shadow:inset 0 0 0 1px var(--ui-focus); }
+#lb-list .ev[data-k][aria-pressed=true] { box-shadow:inset 0 0 0 1px var(--ui-focus); }
+body.nrw #lb-list { grid-template-columns:1fr; }
+#lb-detail .dhead { display:flex; align-items:flex-start; gap:.86rem; }
+#lb-detail .dhead > div { flex:1; min-width:0; }
+.lbbest { font:700 .93rem/1.2 var(--ui-mono); color:var(--ui-focus-hi); white-space:nowrap; padding-top:.2rem; }
+.lbbest:empty { display:none; }
+.lbrival { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto auto auto; column-gap:.86rem; row-gap:.14rem; align-items:center; padding:.71rem .86rem; margin-bottom:.86rem; background:var(--ui-surface-low); border:1px solid var(--ui-line); border-radius:var(--ui-r-md); }
+.lbrival .ui-label { grid-column:1; }
+.lbrival b { grid-column:1; font:700 1.14rem/1.2 var(--ui-display); letter-spacing:.03em; }
+.lbrival small { grid-column:1; font:400 .93rem/1.3 var(--ui-body); color:var(--ui-muted); }
+.lbrival .ui-btn { grid-column:2; grid-row:1 / span 3; padding:.71rem 1rem; font-size:.93rem; }
+.lbaids { display:flex; flex-wrap:wrap; align-items:center; gap:.29rem; margin-bottom:.71rem; }
+.lbaids .ui-label { margin-right:.29rem; }
+.lbaids button { all:unset; box-sizing:border-box; cursor:pointer; padding:.36rem .64rem; border:1px solid var(--ui-line); border-radius:var(--ui-r-sm); background:var(--ui-surface); color:var(--ui-muted); font:600 .93rem/1 var(--ui-display); letter-spacing:.07em; text-transform:uppercase; }
+.lbaids button[aria-pressed=true] { background:var(--ui-surface-3); border-color:var(--ui-focus); color:var(--ui-ink); }
+.lbsheet { border:1px solid var(--ui-line); border-radius:var(--ui-r-md); overflow:hidden; background:var(--ui-surface-low); }
+.lbsheet-h, .lbline.sheet { display:grid; grid-template-columns:2.6rem minmax(0,1fr) 3rem 5.2rem 6.2rem; column-gap:.57rem; align-items:center; padding:.57rem .86rem; }
+.lbsheet-h { background:var(--ui-surface-lowest); border-bottom:1px solid var(--ui-line); font:600 .86rem/1 var(--ui-display); letter-spacing:.1em; text-transform:uppercase; color:var(--ui-muted); }
+.lbsheet-h span:nth-child(n+4) { text-align:right; }
+.lbline.sheet { margin:0; border:0; border-bottom:1px solid var(--ui-line); border-radius:0; background:transparent; width:100%; text-align:left; }
+.lbline.sheet:last-child { border-bottom:0; }
+.lbline.sheet:hover { background:var(--ui-surface-2); }
+.lbline.sheet .who { display:flex; flex-direction:column; min-width:0; }
+.lbline.sheet .who b, .lbline.sheet .who small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.lbline.sheet .gap { text-align:right; font:500 1rem/1.2 var(--ui-mono); color:var(--ui-bad); }
+.lbline.sheet.p1 .gap { color:var(--ui-muted); }
+.lbline.sheet em { text-align:right; }
+.lbline.sheet.mine { background:var(--ui-surface-2); border-left:0; box-shadow:inset .21rem 0 0 var(--ui-focus); }
+body.nrw .lbsheet-h, body.nrw .lbline.sheet { grid-template-columns:2rem minmax(0,1fr) 2.2rem 4.2rem 5rem; padding:.5rem .57rem; }
+
+/* ---------- Karjäär: the banner with the next car, the challenge counters in their kinds' colours ---------- */
+.cr-head { align-items:center; }
+.cr-head h1 { font:700 2.57rem/1 var(--ui-display); letter-spacing:.03em; }
+.cr-next { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:.86rem; width:27rem; flex:none; padding:.71rem .86rem; background:var(--ui-surface-low); border:1px solid var(--ui-line); border-radius:var(--ui-r-md); transition:border-color var(--ui-fast) var(--ui-ease); }
+.cr-next:hover { border-color:var(--ui-focus); }
+.cr-next img { width:8.6rem; height:4.8rem; object-fit:contain; flex:none; filter:grayscale(1); }
+.cr-next .tx { display:flex; flex-direction:column; gap:.29rem; min-width:0; flex:1; }
+.cr-next b { font:700 1.21rem/1.2 var(--ui-display); letter-spacing:.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.cr-next small { font:400 .86rem/1.3 var(--ui-body); color:var(--ui-muted); }
+.cr-pgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(10.8rem,1fr)); gap:.57rem; margin-top:.86rem; }
+.cr-pill { all:unset; box-sizing:border-box; cursor:pointer; display:flex; flex-direction:column; gap:.36rem; padding:.57rem .71rem .71rem; background:var(--ui-surface-low); border:1px solid var(--ui-line); border-radius:var(--ui-r-md); transition:border-color var(--ui-fast) var(--ui-ease); }
+.cr-pill:hover { border-color:var(--k); }
+.cr-pill .nm { display:flex; align-items:center; gap:.43rem; font:700 .93rem/1.1 var(--ui-display); letter-spacing:.08em; text-transform:uppercase; color:var(--ui-ink); }
+.cr-pill .nm::before { content:''; width:.57rem; height:.57rem; border-radius:50%; background:var(--k); flex:none; }
+.cr-pill b { font:700 1.29rem/1 var(--ui-mono); font-variant-numeric:tabular-nums; }
+.cr-pill .ui-bar { height:.29rem; }
+.cr-pill .ui-bar i { background:var(--k); }
+.cr-row > .cr-box { width:auto; flex:1; }
+.cr-box .cr-sub { display:block; margin-top:.43rem; font:400 .86rem/1.3 var(--ui-body); color:var(--ui-muted); }
+.cr-dist .ds-grid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:.57rem; }
+@media (max-width:1300px) { .cr-dist .ds-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+body.nrw .cr-head { flex-wrap:wrap; } body.nrw .cr-next { width:100%; }
+body.nrw .cr-dist .ds-grid { grid-template-columns:1fr; }
+body.nrw .cr-pgrid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+/* the counters under the districts are the challenge row now */
+.cr-dist .ds-more { display:none; }
+
+/* ---- Results v3: banner with place and times, laps card left, XP and actions right ---- */
+#results { padding:2.2rem 3rem 1.4rem; gap:1.2rem; }
+.rs-banner { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:1.6rem; align-items:center; background:var(--ui-surface); border:1px solid var(--ui-line); border-left:.29rem solid var(--ui-focus); padding:1.3rem 1.6rem; }
+.rs-pos { display:flex; flex-direction:column; align-items:center; min-width:6.4rem; padding-right:1.4rem; border-right:1px solid var(--ui-line); }
+.rs-pos b { font:700 4rem/1 var(--ui-mono); font-variant-numeric:tabular-nums; color:var(--ui-focus); }
+.rs-head h1 { font-size:3.4rem; }
+.rs-badge small { font:500 1rem/1.2 var(--ui-body); color:var(--ui-muted); }
+.rs-boxes { display:flex; gap:.86rem; }
+.rs-boxes > div { display:flex; flex-direction:column; gap:.3rem; background:var(--ui-surface-2); border:1px solid var(--ui-line); padding:.8rem 1.2rem; min-width:10rem; }
+.rs-boxes b { font:700 2.3rem/1 var(--ui-mono); font-variant-numeric:tabular-nums; }
+.rs-boxes > div:first-child b { color:var(--ui-focus); }
+.rs-cols { grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); }
+.rs-cols .ui-tile { padding:1.4rem 1.6rem; gap:.86rem; overflow:auto; }
+.rs-lh { display:flex; justify-content:space-between; align-items:baseline; gap:1rem; }
+.rs-lh small { font:500 1rem/1.2 var(--ui-body); color:var(--ui-muted); }
+.rs-lh .xp { font:700 2rem/1 var(--ui-mono); color:var(--ui-focus); }
+.rs-laps:empty { display:none; }
+.rs-lap { display:grid; grid-template-columns:minmax(0,1fr) 7rem 6rem; gap:.6rem; padding:.55rem .8rem; border-bottom:1px solid var(--ui-line); font:500 1.07rem/1.2 var(--ui-body); }
+.rs-lap span:nth-child(n+2) { text-align:right; font-family:var(--ui-mono); font-variant-numeric:tabular-nums; }
+.rs-lap.h { font:600 .86rem/1 var(--ui-display); letter-spacing:.12em; text-transform:uppercase; color:var(--ui-muted); border-bottom-color:var(--ui-line); }
+.rs-lap.best { border-left:.21rem solid var(--ui-focus); background:var(--ui-surface-2); }
+.rs-lap.best span:nth-child(2) { color:var(--ui-focus); }
+.rs-bl { margin-top:.4rem; }
+#rs-note { margin:0; color:var(--ui-muted); font-size:1rem; }
+.rs-right .rs-acts { margin-top:auto; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.6rem; }
+.rs-right .rs-acts #rs-again { grid-column:1 / -1; }
+body.nrw .rs-banner, body.short .rs-banner { grid-template-columns:auto minmax(0,1fr); padding:.9rem 1rem; gap:1rem; }
+body.nrw .rs-boxes, body.short .rs-boxes { grid-column:1 / -1; }
+body.nrw .rs-pos b, body.short .rs-pos b { font-size:2.6rem; }
+body.nrw .rs-head h1, body.short .rs-head h1 { font-size:2rem; }
+body.nrw .rs-cols { grid-template-columns:1fr; }
+
+/* ---- Pause v3: a floating card on the left, the music player with its list on the right (desktop) ---- */
+#pause { background:rgba(8,9,12,.42); }
+body:not(.nrw) #pause .panel { top:1.7rem; bottom:auto; left:1.7rem; max-height:calc(100% - 3.4rem); width:min(26rem, 34vw); border:1px solid var(--ui-line); background:var(--ui-surface); box-shadow:none; backdrop-filter:none; -webkit-backdrop-filter:none; }
+body:not(.nrw) #pause .phead { padding:1.2rem 1.4rem .9rem; border-bottom:1px solid var(--ui-line); }
+body:not(.nrw) #pause .acts { display:flex; flex-direction:column; gap:.43rem; padding:.86rem 1rem 1rem; margin-top:0; }
+body:not(.nrw) #pause .act { border:1px solid var(--ui-line); background:var(--ui-surface-2); }
+body:not(.nrw) #pause .act.primary { background:var(--ui-focus); color:#15171c; border-color:var(--ui-focus); }
+.pmp-card { display:none; }
+body.p-open:not(.touch):not(.nrw):not(.short) .pmp-card { display:block; position:absolute; right:1.7rem; top:1.7rem; width:min(26rem, 32vw); max-height:calc(100% - 3.4rem); overflow:auto; padding:1.2rem 1.4rem; background:var(--ui-surface); border:1px solid var(--ui-line); box-sizing:border-box; }
+.pmp-card .mplayer { grid-template-columns:5rem 1fr; }
+.pmp-card .mplayer > img { width:5rem; height:5rem; }
+.pmp-card .mplayer .pl .rows { max-height:min(19rem, 40vh); }
+body.p-open #mp { visibility:hidden; }
+
+/* ---- Settings v3: full width, the tab's sections as cards side by side ---- */
+body:not(.nrw) #v-settings .panel { right:0; width:auto; background:rgba(16,18,23,.94); border-right:0; box-shadow:none; }
+body:not(.nrw) #v-settings .tabs { padding:0 1.7rem; }
+body:not(.nrw) #v-settings .scroll { padding:1.4rem 1.7rem 2rem; }
+body:not(.nrw) #v-settings .stp.on { display:grid; grid-template-columns:repeat(auto-fill, minmax(25rem, 1fr)); gap:1.2rem; align-items:start; }
+body:not(.nrw) #v-settings .stp .sec { background:var(--ui-surface); border:1px solid var(--ui-line); padding:1.2rem 1.4rem 1.3rem; }
+body:not(.nrw) #v-settings .stp .sec h3 { font:700 1.43rem/1.1 var(--ui-display); letter-spacing:.04em; text-transform:uppercase; color:var(--ui-ink); padding-bottom:.7rem; margin-bottom:.86rem; border-bottom:1px solid var(--ui-line); }
+body:not(.nrw) #v-settings #st-acct .sec { max-width:34rem; }
+body:not(.nrw) #v-settings .sec .opt { border:1px solid var(--ui-line); background:var(--ui-surface-2); padding:.7rem .86rem; margin-bottom:.5rem; }
+body.nrw .rs-banner { grid-template-columns:1fr; }
+body.nrw .rs-pos { flex-direction:row; gap:.8rem; align-items:baseline; border-right:0; padding-right:0; min-width:0; }
+body.nrw #lb-list, body.short #lb-list { grid-template-columns:1fr; }
+body.st-ctrl:not(.nrw) #v-settings .panel { width:auto; }
+body:not(.nrw) #v-settings #st-ctrl.on { grid-template-columns:minmax(0,52rem); }

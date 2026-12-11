@@ -456,6 +456,20 @@
   (`#hb-song`, updateMiniPlayer), the sliding section pill (`#tabpill`, main.js `placePill`). Motion: a screen enters in 200 ms
   from the side you went (body `data-dir` set in showView), home tiles come in one after another, buttons press to 0.98;
   all off with prefers-reduced-motion. Checked at 1440 x 810, 390 x 844 and 844 x 390.
+- Menu v3 (11 Dec 2026, Martin's second Stitch export, "build it, match our game, leave out what has no feature"): still the same
+  markup with `src/ui-v2.css` overrides ("Menu v3" blocks at the end). Garage: three category tabs (Värv: colour, own colour,
+  plate; Veljed: rims; Seadistus: height, suspension, exhaust; `setGarageCat`, `.gc-off`; badge / fixed-livery cars only show
+  Seadistus), a mirror floor (three's `Reflector` under a semi-transparent gradient floor, `showMirror`, 0.6 of the screen, 0.4 on
+  phones) and no red ring. Sõida: discipline tiles carry an icon, a kind colour and a short count. Edetabelid: kind-coloured chips,
+  two columns of board cards, your best in the head (#lb-best), the nearest rival with "Sõida kummituse vastu" (`raceGhostOn`),
+  a driver-aid filter (`lbAid`) and a timing sheet (#, driver + car, aid badge, gap, result). Karjäär: the next XP car in the
+  banner, a challenge grid in kind colours (`.cr-pill`: circuits, sprints, daily, drift, jumps, badges, viewpoints, fuel, speed
+  cameras, street records, photos, food, courier), districts 4 across. Results: banner (place, title, best lap / total time),
+  laps table (`o.lapList` from circuitResult), XP and actions on the right. Pause: floating card + on desktop the music player
+  with its list on the right (#p-mp, body.p-open hides the HUD player). Settings: full width, each tab's sections as cards.
+  Left out of the export on purpose (no feature): driver / safety ratings, tiers, licence, racing number, liveries and finishes,
+  rim models and sizes, caliper colours, lobby / friends / live multiplayer, force feedback and steering lock, map datum,
+  ray tracing, sector splits, a HUD tab.
 - Tokens and component classes: `src/ui.css` (`--ui-*`, `.ui-btn`, `.ui-tile`, `.ui-bar`, `.ui-car`, `.ui-lv`, `.ui-label`, `.ui-hero`, `.ui-chip`,
   `.ui-stats`, `.ui-rows`). The brand book with the same tokens is the Claude Design System artifact "Tallinn Racing". Build every new
   menu, pause page, overlay and HUD panel from these; do not add new colours or one-off button styles. `src/menu.css` is the older

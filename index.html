@@ -434,7 +434,7 @@
       <div class="md-detail" id="lb-detail">
         <div class="dhead">
           <button class="dback nav" id="lb-back" aria-label="Tagasi">‹</button>
-          <div><div class="kind" id="lb-kind">Edetabel</div><h2 id="lb-h">Edetabelid</h2></div>
+          <div><div class="kind" id="lb-kind">Edetabel</div><h2 id="lb-h">Edetabelid</h2></div><b class="lbbest" id="lb-best"></b>
         </div>
         <div class="scroll dbody"><div id="boardlist"></div></div>
       </div>
@@ -446,15 +446,16 @@
       <div class="g-head"><span class="ui-label">Kohandamine</span><em id="g-carname"></em></div>
       <div class="gcat" id="g-cat" role="tablist">
         <button class="nav on" role="tab" data-c="paint" aria-selected="true">Värv</button>
+        <button class="nav" role="tab" data-c="wheels" aria-selected="false">Veljed</button>
         <button class="nav" role="tab" data-c="setup" aria-selected="false">Seadistus</button>
       </div>
       <div class="scroll">
         <div class="sec gpaint" data-c="paint"><h3>Värv</h3><div id="gopts-c"></div>
           <label class="opt row nav"><span>Oma värv</span><input type="color" id="g-color" value="#16389a"></label>
-        </div>
-        <div class="sec gsetup" data-c="setup"><h3>Seadistus</h3><div id="gopts"></div>
           <label class="opt row gplate nav"><span>Numbrimärk</span><input type="text" id="g-plate" maxlength="7" placeholder="123 ABC" autocomplete="off"></label>
         </div>
+        <div class="sec gwheels" data-c="wheels"><h3>Veljed</h3><div id="gopts-w"></div></div>
+        <div class="sec gsetup" data-c="setup"><h3>Seadistus</h3><div id="gopts"></div></div>
       </div>
     </div>
     <div id="gi">
@@ -574,20 +575,25 @@
     </div>
     <button class="back nav" id="p-back" style="display:none">‹ Tagasi</button>
   </div>
+  <div class="pmp-card"><div class="mplayer list" data-mp="vol" id="p-mp"></div></div>
 </div>
 
 <div id="results" role="dialog" aria-modal="true">
-  <div class="rs-head"><span class="ui-label" id="rs-kind"></span><h1 id="rs-title"></h1></div>
-  <div class="rs-cols">
-    <div class="ui-tile"><span class="ui-label" id="rs-tl">Sinu aeg</span><b class="ui-hero" id="rs-time"></b><div class="rs-badge"><span class="ui-chip" id="rs-pb"></span><em id="rs-delta"></em></div><div class="sp"></div><div class="ui-stats" id="rs-stats"></div></div>
-    <div class="ui-tile"><span class="ui-label">Edetabel</span><div class="rs-rank"><b class="ui-hero" id="rs-rank"></b><span id="rs-of"></span></div><p id="rs-note"></p><div class="sp"></div><div class="ui-rows" id="rs-rows"></div></div>
-    <div class="ui-tile"><span class="ui-label">Teenitud</span><b class="ui-hero xp" id="rs-xp"></b><div class="ui-stats" id="rs-xpl"></div><div class="sp"></div><div class="rs-next" id="rs-next"><img id="rs-nimg" alt=""><div><div class="l1"><b id="rs-lv"></b><span id="rs-ncar"></span></div><span class="ui-bar lg"><i id="rs-bar"></i><u id="rs-bar2"></u></span><small id="rs-left"></small></div></div></div>
+  <div class="rs-banner">
+    <div class="rs-pos"><span class="ui-label" id="rs-pl">Koht</span><b id="rs-rank"></b></div>
+    <div class="rs-head"><span class="ui-label" id="rs-kind"></span><h1 id="rs-title"></h1><div class="rs-badge"><span class="ui-chip" id="rs-pb"></span><em id="rs-delta"></em><small id="rs-of"></small></div></div>
+    <div class="rs-boxes"><div><span class="ui-label" id="rs-tl">Sinu aeg</span><b id="rs-time"></b></div><div id="rs-totbox"><span class="ui-label" id="rs-tl2">Koguaeg</span><b id="rs-tot"></b></div></div>
   </div>
-  <div class="rs-acts">
-    <button class="ui-btn primary nav" id="rs-again">Uuesti</button>
-    <button class="ui-btn nav" id="rs-races">Vali võidusõit</button>
-    <button class="ui-btn nav" id="rs-garage">Vaheta autot</button>
-    <button class="ui-btn nav" id="rs-free">Vaba sõit</button>
+  <div class="rs-cols">
+    <div class="ui-tile rs-left"><div class="rs-lh"><span class="ui-label" id="rs-ll">Tulemus</span><small id="rs-vs"></small></div><div class="rs-laps" id="rs-laps"></div><div class="ui-stats" id="rs-stats"></div><span class="ui-label rs-bl">Edetabel</span><p id="rs-note"></p><div class="ui-rows" id="rs-rows"></div></div>
+    <div class="ui-tile rs-right"><div class="rs-lh"><span class="ui-label">Teenitud</span><b class="xp" id="rs-xp"></b></div><div class="ui-stats" id="rs-xpl"></div><div class="rs-next" id="rs-next"><img id="rs-nimg" alt=""><div><div class="l1"><b id="rs-lv"></b><span id="rs-ncar"></span></div><span class="ui-bar lg"><i id="rs-bar"></i><u id="rs-bar2"></u></span><small id="rs-left"></small></div></div>
+      <div class="rs-acts">
+        <button class="ui-btn primary nav" id="rs-again">Uuesti</button>
+        <button class="ui-btn nav" id="rs-races">Vali võidusõit</button>
+        <button class="ui-btn nav" id="rs-garage">Vaheta autot</button>
+        <button class="ui-btn nav" id="rs-free">Vaba sõit</button>
+      </div>
+    </div>
   </div>
 </div>
 
