@@ -3155,6 +3155,34 @@ export class Roads {
 
 	}
 
+	// How badly the streets are missing where the car is going (11 Dec 2026, Martin on his phone at 215 km/h on Mustamäe tee:
+	// grey placeholder ground, no streets, no paint). 2 = the chunk under the car (or 70 m round it) is not built yet,
+	// 1 = one the car reaches within 3 s, 0 = all there. main.js gives the loading a slice in the frame by it, whatever the
+	// frame costs: a dropped frame is better than driving on grey. A chunk that stays missing for 20 s stops counting (one
+	// that cannot be built must not keep the slice open for ever).
+	missing( x, z, vx, vz ) {
+
+		if ( ! this.has || ! this.world.manifest ) return 0;
+		const now = performance.now(), seen = this._miss || ( this._miss = new Map() );
+		let worst = 0;
+		const test = ( px, pz, lvl ) => {
+
+			const [ cx, cy ] = this.world.chunkOf( px, pz ), key = cx + '_' + cy;
+			if ( ! this.has.has( key ) ) return;
+			const c = this.chunks.get( key );
+			if ( c && c.group ) return;
+			let t0 = seen.get( key );
+			if ( t0 === undefined ) { t0 = now; seen.set( key, now ); if ( seen.size > 200 ) seen.clear(); }
+			if ( now - t0 < 20000 ) worst = Math.max( worst, lvl );
+
+		};
+		test( x, z, 2 );
+		for ( const [ ox, oz ] of [ [ 70, 0 ], [ - 70, 0 ], [ 0, 70 ], [ 0, - 70 ] ] ) test( x + ox, z + oz, 2 );
+		for ( const s of [ 1, 2, 3 ] ) test( x + vx * s, z + vz * s, s === 1 ? 2 : 1 );
+		return worst;
+
+	}
+
 	// build street chunks until `until` (performance.now() ms): one chunk at a time, in steps. Called from animate with the
 	// frame's slice (`budget`, none while driving) and between the frames (idle.js) with the time left before the next one.
 	work( until ) {
@@ -3164,7 +3192,16 @@ export class Roads {
 			if ( ! this.job ) {
 
 				if ( ! this.queue || ! this.queue.length ) return;
-				const c = this.queue.shift();
+				// the nearest waiting chunk first (the queue filled in the order the terrain tiles came in, so at speed a
+				// chunk behind the car could be built before the one it was driving onto)
+				let bi = 0;
+				if ( this.queue.length > 1 && this.cx !== undefined ) {
+
+					let bd = Infinity;
+					this.queue.forEach( ( q, i ) => { const d = ( q.kx - this.cx ) ** 2 + ( q.ky - this.cy ) ** 2; if ( d < bd ) { bd = d; bi = i; } } );
+
+				}
+				const c = this.queue.splice( bi, 1 )[ 0 ];
 				if ( c.alive && ! c.group ) this.job = this.buildSteps( c, c.data );
 				continue;
 

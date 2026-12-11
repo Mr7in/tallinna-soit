@@ -5508,7 +5508,11 @@ function frame( now ) {
 	// city keeps coming in. A full slice on top of a frame already at its limit pushed it past the slot, which left no idle
 	// time, which kept it starved: Vanalinna ring, 11 Dec 2026, frames of 19 ms on a 16.7 ms slot.
 	const room = Math.max( 0.4, Math.min( share, pacer.n * pacer.vs * 0.8 - lastFrameJS ) );
-	const slice = window.__game.loadBudget || ( spawning || inMenu ? 0 : starved() ? room * 0.5 : 0 );
+	// ...unless the streets are missing where the car is or will be in 3 s (11 Dec 2026, Martin's phone at 215 km/h on Mustamäe
+	// tee: the frame never had room, the slice sank to 0.2 ms and he drove on grey ground with no streets). Then the loading gets
+	// a full share (twice that for the chunk under the car), whatever the frame costs.
+	const miss = spawning || inMenu ? 0 : roads.missing( vehicle.pos.x, vehicle.pos.z, vehicle.vel.x, vehicle.vel.z );
+	const slice = window.__game.loadBudget || ( spawning || inMenu ? 0 : miss ? share * miss : starved() ? room * 0.5 : 0 );
 	world.jobBudget = window.__game.loadBudget || ( spawning || inMenu ? 14 : slice );
 	roads.budget = window.__game.loadBudget || ( spawning || inMenu ? 10 : slice );
 	world.frameAllow = world.jobBudget;
