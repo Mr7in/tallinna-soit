@@ -5,6 +5,7 @@ import { ParkedCars } from './parked.js';
 import { StreetNames } from './streetnames.js';
 import { chunkJson } from './packs.js';
 import CUT from './cuttings-data.json';
+import SIGNS from './signs-data.json'; // town limit signs: the hull of them is the town (outside it big road decks carry no footway)
 import DECKWALKS from './deckwalks-data.json'; // footway bridges OSM maps beside road decks (scripts/bridges/deck-walks.py) // rock cuttings read off the lidar (scripts/cuttings/laagna.py): Laagna tee's limestone walls
 import { paintFor, parkFor } from './paint.js';
 import { wallsFor, wallBare, prepWalls, sampleW, edgeFix, crossW, liftData, buildWalls } from './walls.js'; // vertical walls the smoothed terrain cannot show (scripts/walls)
@@ -227,6 +228,37 @@ for ( const L of DECKWALKS ) for ( let k = 0; k + 3 < L.length; k += 2 ) {
 	}
 
 }
+// The town: the convex hull of the town limit signs plus 120 m (scripts/street/build-rails.py uses the same). Outside it a
+// big road's bridge (motorway .. secondary) has a hard shoulder and the rail on the slab beside the lanes, not a footway on a
+// kerb (robot 4, 12 Dec 2026: eight highway bridges and ramps round Väo, Jüri, Saue, Tartu mnt had a paved footway the photos
+// do not show). A footway OSM maps beside such a deck still makes one (`walkNear`).
+const TOWN = ( () => {
+
+	const P = SIGNS.filter( s => s.t === 0 || s.t === 1 ).map( s => [ s.x, s.z ] ).sort( ( a, b ) => a[ 0 ] - b[ 0 ] || a[ 1 ] - b[ 1 ] );
+	if ( P.length < 3 ) return null;
+	const cr = ( o, a, b ) => ( a[ 0 ] - o[ 0 ] ) * ( b[ 1 ] - o[ 1 ] ) - ( a[ 1 ] - o[ 1 ] ) * ( b[ 0 ] - o[ 0 ] ), lo = [], hi = [];
+	for ( const p of P ) { while ( lo.length >= 2 && cr( lo[ lo.length - 2 ], lo[ lo.length - 1 ], p ) <= 0 ) lo.pop(); lo.push( p ); }
+	for ( let i = P.length - 1; i >= 0; i -- ) { const p = P[ i ]; while ( hi.length >= 2 && cr( hi[ hi.length - 2 ], hi[ hi.length - 1 ], p ) <= 0 ) hi.pop(); hi.push( p ); }
+	lo.pop(); hi.pop();
+	return lo.concat( hi ); // counter-clockwise in x, z
+
+} )();
+const inTown = ( x, z ) => {
+
+	if ( ! TOWN ) return true;
+	let inside = true, near = Infinity;
+	for ( let i = 0; i < TOWN.length; i ++ ) {
+
+		const a = TOWN[ i ], b = TOWN[ ( i + 1 ) % TOWN.length ], dx = b[ 0 ] - a[ 0 ], dz = b[ 1 ] - a[ 1 ], l2 = dx * dx + dz * dz;
+		if ( dx * ( z - a[ 1 ] ) - dz * ( x - a[ 0 ] ) < 0 ) inside = false;
+		const t = l2 > 0 ? Math.max( 0, Math.min( 1, ( ( x - a[ 0 ] ) * dx + ( z - a[ 1 ] ) * dz ) / l2 ) ) : 0;
+		near = Math.min( near, Math.hypot( x - a[ 0 ] - dx * t, z - a[ 1 ] - dz * t ) );
+
+	}
+
+	return inside || near < 120;
+
+};
 const walkNear = ( x, z, r ) => {
 
 	const S = WALK_GRID.get( Math.floor( x / 10 ) * 65536 + Math.floor( z / 10 ) );
@@ -881,6 +913,37 @@ export class Roads {
 
 							if ( ! inPoly( P, x0 + ( a + 0.5 ) * f, z1 - ( b + 0.5 ) * f ) ) continue;
 							const q = b * S + a; arr[ q ] = 6; arr.rgba[ q * 4 ] = 6; arr.rgba[ q * 4 + 1 ] = 6; arr.rgba[ q * 4 + 2 ] = 255;
+
+						}
+
+					}
+
+				}
+				// a big road out of town: ETAK's traffic area beside the lanes is the paved shoulder, drawn as paving (class 7) it read as a
+				// footway between the lanes and the rail (robot 4, 12 Dec 2026). Within the way's half width + 4 m it is asphalt (6).
+				{
+
+					const S = arr.size, f = 250 / S, x0 = c.e0 - ORIGIN_E, z1 = - ( c.n0 - ORIGIN_N );
+					for ( const w of ( d && d.w ) || [] ) {
+
+						if ( w[ 0 ] !== 1 ) continue;
+						const F = w[ 7 ], R = w[ 1 ] / 2 + 4;
+						for ( let k = 0; k + 3 < F.length; k += 2 ) {
+
+							const ax = F[ k ], az = F[ k + 1 ], bx = F[ k + 2 ], bz = F[ k + 3 ];
+							if ( inTown( ( ax + bx ) / 2, ( az + bz ) / 2 ) ) continue;
+							const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+							const a0 = Math.max( 0, Math.floor( ( Math.min( ax, bx ) - R - x0 ) / f ) ), a1 = Math.min( S - 1, Math.ceil( ( Math.max( ax, bx ) + R - x0 ) / f ) );
+							const b0 = Math.max( 0, Math.floor( ( z1 - Math.max( az, bz ) - R ) / f ) ), b1 = Math.min( S - 1, Math.ceil( ( z1 - Math.min( az, bz ) + R ) / f ) );
+							for ( let b = b0; b <= b1; b ++ ) for ( let a = a0; a <= a1; a ++ ) {
+
+								const q = b * S + a;
+								if ( arr[ q ] !== 7 ) continue;
+								const x = x0 + ( a + 0.5 ) * f, z = z1 - ( b + 0.5 ) * f, t = l2 > 0 ? Math.max( 0, Math.min( 1, ( ( x - ax ) * dx + ( z - az ) * dz ) / l2 ) ) : 0;
+								if ( Math.hypot( x - ax - dx * t, z - az - dz * t ) >= R ) continue;
+								arr[ q ] = 6; arr.rgba[ q * 4 ] = 6; if ( arr.rgba[ q * 4 + 1 ] === 7 ) arr.rgba[ q * 4 + 1 ] = 6;
+
+							}
 
 						}
 
@@ -1769,12 +1832,13 @@ export class Roads {
 
 		yield; if ( ! c.alive ) return;
 		let sliceN = 0;
-		const deckBody = ( pts, ys, hw, width, X ) => {
+		const deckBody = ( pts, ys, hw, width, X, kind ) => {
 
 			// The slab under the road and its parapets (the piers are planned with the map: d.pr). X = [ left, right, joined
 			// left, joined right ]: how far the slab reaches beyond the centre line, measured on the lidar surface. Between the
 			// carriageway and the parapet lies the footway, a kerb higher; where another deck joins there is no parapet.
 			const E = X ? [ X[ 0 ], X[ 1 ] ] : [ hw + 0.35, hw + 0.35 ];
+			const mid = pts[ pts.length >> 1 ], open = kind === 1 && ! inTown( mid[ 0 ], mid[ 1 ] ); // a big road out of town: shoulder, not footway
 			B.kerb.strip( pts, - E[ 1 ], E[ 0 ], - 0.9, 4, ys );
 			for ( const side of [ 1, - 1 ] ) {
 
@@ -1845,6 +1909,30 @@ export class Roads {
 			return false;
 
 		};
+		// ... nor along a big road out of town: ETAK's traffic area there takes in the paved shoulders, and the part of it within
+		// 5 m of the carriageway came out as a raised footway on a kerb between the lanes and the rail (robot 4, 12 Dec 2026)
+		const shSeg = [];
+		for ( const w of d.w || [] ) {
+
+			if ( w[ 0 ] !== 1 ) continue;
+			const f = w[ 7 ], half = w[ 1 ] / 2 + 4;
+			for ( let k = 0; k + 3 < f.length; k += 2 ) if ( ! inTown( ( f[ k ] + f[ k + 2 ] ) / 2, ( f[ k + 1 ] + f[ k + 3 ] ) / 2 ) ) shSeg.push( f[ k ], f[ k + 1 ], f[ k + 2 ], f[ k + 3 ], half );
+
+		}
+
+		const onShoulder = ( x, z ) => {
+
+			for ( let k = 0; k < shSeg.length; k += 5 ) {
+
+				const ax = shSeg[ k ], az = shSeg[ k + 1 ], dx = shSeg[ k + 2 ] - ax, dz = shSeg[ k + 3 ] - az, l2 = dx * dx + dz * dz;
+				const t = l2 > 0 ? Math.max( 0, Math.min( 1, ( ( x - ax ) * dx + ( z - az ) * dz ) / l2 ) ) : 0;
+				if ( Math.hypot( x - ax - dx * t, z - az - dz * t ) < shSeg[ k + 4 ] ) return true;
+
+			}
+
+			return false;
+
+		};
 		const flatQ = W.harbourBits( key ) ? ( x, z ) => W.harbourFlat( x, z ) : null;
 		for ( const [ SW, P ] of [ [ d.sw, B.paving ], [ d.swa, B.walk ] ] ) {
 
@@ -1875,7 +1963,8 @@ export class Roads {
 			// in a painted lane or not is decided for a whole piece of pavement (triangles joined by their corners), by area:
 			// triangle by triangle it left saw-toothed shards of islands and medians standing in the road (Martin, 10 Dec 2026)
 			let dropT = null, ringDrop = null;
-			if ( lanesSeg.length ) {
+			const sho = SW === d.sw && shSeg.length;
+			if ( lanesSeg.length || sho ) {
 
 				const up = new Int32Array( V.length / 2 ).map( ( _, k ) => k ), find = k => { while ( up[ k ] !== k ) k = up[ k ] = up[ up[ k ] ]; return k; };
 				for ( let k = 0; k < I.length; k += 3 ) { const a = find( I[ k ] ); up[ find( I[ k + 1 ] ) ] = a; up[ find( I[ k + 2 ] ) ] = a; }
@@ -1885,7 +1974,8 @@ export class Roads {
 					const a = I[ k ], b = I[ k + 1 ], q = I[ k + 2 ], r = find( a );
 					const ar = Math.abs( ( V[ b * 2 ] - V[ a * 2 ] ) * ( V[ q * 2 + 1 ] - V[ a * 2 + 1 ] ) - ( V[ b * 2 + 1 ] - V[ a * 2 + 1 ] ) * ( V[ q * 2 ] - V[ a * 2 ] ) );
 					tot.set( r, ( tot.get( r ) || 0 ) + ar );
-					if ( inLane( ( V[ a * 2 ] + V[ b * 2 ] + V[ q * 2 ] ) / 3, ( V[ a * 2 + 1 ] + V[ b * 2 + 1 ] + V[ q * 2 + 1 ] ) / 3 ) ) inl.set( r, ( inl.get( r ) || 0 ) + ar );
+					const cx = ( V[ a * 2 ] + V[ b * 2 ] + V[ q * 2 ] ) / 3, cz = ( V[ a * 2 + 1 ] + V[ b * 2 + 1 ] + V[ q * 2 + 1 ] ) / 3;
+					if ( inLane( cx, cz ) || ( sho && onShoulder( cx, cz ) ) ) inl.set( r, ( inl.get( r ) || 0 ) + ar );
 
 				}
 				const gone = new Set();
@@ -1977,7 +2067,7 @@ export class Roads {
 			const pts = [], ys = [];
 			for ( let k = 0; k < flat.length; k += 3 ) { pts.push( [ flat[ k ], flat[ k + 1 ] ] ); ys.push( flat[ k + 2 ] ); }
 			( kind >= 4 ? B.paving : B.asphalt ).strip( pts, - width / 2, width / 2, 0, 3, ys );
-			deckBody( pts, ys, width / 2, width );
+			deckBody( pts, ys, width / 2, width, null, kind );
 
 		}
 
@@ -2030,7 +2120,7 @@ export class Roads {
 			// tram tracks on a bridge (prepare-extra makes them deck pieces, w[ 10 ] = no cars): their bed is concrete, not the
 			// road's asphalt (Pärnu mnt viaduct, 10 Dec 2026: the tram corridor read as more carriageway)
 			( w[ 10 ] && type === 1 ? B.verge : [ B.asphalt, B.cobble, B.gravel, B.sand, B.turf ][ surf ] || B.asphalt ).strip( pts, add( HW, 0, - 1 ), HW, 0.07, 4 );
-			if ( type === 1 ) deckBody( pts, ys, hw, width, deckX( w ) );
+			if ( type === 1 ) deckBody( pts, ys, hw, width, deckX( w ), kind );
 			if ( type === 2 ) {
 
 				// tunnel: walls and a ceiling; near the mouths the box stands out of the ground as the portal

@@ -567,6 +567,14 @@
 - Background jobs in a cloud session: start long runs with the Bash tool's run_in_background, not `nohup ... &` (those were
   killed while the session waited on a slow tool call).
 
+## Big roads out of town: shoulders, not footways (12 Dec 2026)
+- Robot 4 photos (Martin agreed): on motorway .. secondary roads outside the town (roads.js `inTown`: the convex hull of the town
+  limit signs in src/signs-data.json + 120 m, as build-rails.py) the paved shoulder had come out as a footway on a kerb between
+  the lanes and the rail. Three places, all in roads.js and only outside the town: `deckBody` lays the 1.1..3.4 m spare slab
+  of a kind-1 deck as asphalt (a footway only where OSM maps one, `walkNear`); `sw` raised pavement pieces lying mostly within
+  half width + 4 m of a kind-1 way are dropped (with the lane test, `onShoulder`); ground class paving (7) in that band is
+  drawn as asphalt (6) in `useClass`. Inside the town nothing changed.
+
 ## Map 2026-12-05a: pavements along streets, parking and stop signs (Dec 2026)
 - build-ground.py: outside the base map's footways, ETAK's traffic area (1:10 000, it spills over lawns and yards) is a pavement
   only within 5 m of a carriageway edge.
