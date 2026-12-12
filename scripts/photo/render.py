@@ -8,13 +8,24 @@ ROOT = os.path.dirname( os.path.dirname( os.path.dirname( os.path.abspath( __fil
 C = os.path.join( ROOT, '.cache/photo' ); os.makedirs( C + '/game', exist_ok = True )
 CAMH = float( os.environ.get( 'CAMH', 2.0 ) )
 JS = """async ( [ s, W, H, CAMH ] ) => {
- const THREE_V = window.__game.camera.position.constructor, g = window.__game, R = g.roads, x = s.x, z = s.z, E = x + 542000, N = 6589000 - z;
+ const THREE_V = window.__game.camera.position.constructor, g = window.__game, R = g.roads, E = s.x + 542000, N = 6589000 - s.z;
+ let x = s.x, z = s.z;
  g.freeze = false; g.teleport( E, N ); g.loadBudget = 400;
  const ready = () => { const c = [ ...R.chunks.values() ].filter( c => Math.abs( c.e0 + 125 - E ) < 260 && Math.abs( c.n0 + 125 - N ) < 260 ); return c.length && c.every( c => c.group && c.shaped !== false ); };
  for ( let k = 0; k < 600 && ! ready(); k ++ ) await new Promise( r => setTimeout( r, 200 ) );
  await new Promise( r => setTimeout( r, __WAIT__ ) );
  for ( let k = 0; k < 60; k ++ ) { g.structures.update( x, z ); if ( g.structures.items.every( it => it.state !== 1 ) ) break; await new Promise( r => setTimeout( r, 200 ) ); }
  g.freeze = true;
+ // GPS off the carriageway: the nearest street cell, sideways error counting half, asphalt first (src/robot.js snap, keep in step)
+ let snapM = 0;
+ if ( R.surface( x, z ) % 7 !== 1 ) {
+  const hh = s.h * Math.PI / 180, fx = Math.sin( hh ), fz = - Math.cos( hh ); let best = null;
+  for ( let r = 1; r <= 12; r ++ ) for ( let k = 0, n = Math.max( 8, Math.round( r * 6 ) ); k < n; k ++ ) {
+   const a = k / n * Math.PI * 2, dx = Math.cos( a ) * r, dz = Math.sin( a ) * r, cc = R.surface( s.x + dx, s.z + dz ) % 7, cost = Math.abs( dx * fx + dz * fz ) + Math.abs( dx * fz - dz * fx ) * 0.5 + ( cc === 1 ? 0 : 6 );
+   if ( cc && ( ! best || cost < best.c ) ) best = { x: s.x + dx, z: s.z + dz, c: cost, m: r };
+  }
+  if ( best ) { x = best.x; z = best.z; snapM = best.m; }
+ }
  // the player's car stands where the photo was taken: out of the picture
  const co = g.car && ( g.car.isObject3D ? g.car : g.car.group || g.car.root || g.car.mesh || g.car.body );
  if ( co && co.isObject3D ) co.visible = false;
@@ -36,7 +47,7 @@ JS = """async ( [ s, W, H, CAMH ] ) => {
  hits.sort( ( a, b ) => a.distance - b.distance );
  const hit = hits.find( h => h.object.visible && h.object.isMesh && ! h.object.isInstancedMesh && h.object.layers.mask & 1 );
  let br = null; if ( hit ) { let p = []; for ( let o = hit.object; o && o !== g.scene; o = o.parent ) p.push( o.name || o.type ); br = p.reverse().slice( 0, 3 ).join( '/' ); }
- return { url: shot, over: hit ? +hit.distance.toFixed( 2 ) : null, overWhat: br };
+ return { url: shot, over: hit ? +hit.distance.toFixed( 2 ) : null, overWhat: br, snap: snapM };
 }"""
 def under( c ):
 	m = f"{C}/game/{c['img']}.json"
@@ -66,7 +77,7 @@ async def main():
 			try: res = await pg.evaluate( JS.replace( '__WAIT__', os.environ.get( 'WAIT', '12000' ) ), [ c, W, H, CAMH ] )
 			except Exception as e: print( 'failed', c[ 'img' ], e ); continue
 			open( f"{C}/game/{c['img']}.jpg", 'wb' ).write( base64.b64decode( res[ 'url' ].split( ',' )[ 1 ] ) )
-			meta = { 'over': res[ 'over' ], 'overWhat': res[ 'overWhat' ] }
+			meta = { 'over': res[ 'over' ], 'overWhat': res[ 'overWhat' ], 'snap': res.get( 'snap', 0 ) }
 			# a slab over the camera may mean the photo was taken ON that deck: draw it again from the top surface and keep both;
 			# compare.py takes the one closer to the photo
 			if res[ 'over' ] is not None and res[ 'over' ] < 12 and not c.get( 'top' ):

@@ -96,6 +96,29 @@ async function goTo( g, x, z ) {
 
 }
 
+// a photo's GPS spot lies a few metres off the carriageway now and then (verge, embankment, under a deck beside the
+// road). Street photos are taken from a car, so the camera goes to the nearest street cell, a metre off across the
+// heading counting half as much as one along it (sideways error keeps the view, along it moves the picture), and asphalt
+// (code 1) before paving or setts: the nearest street cell beside a highway is often its paved verge. 12 m at most.
+function snap( g, s ) {
+
+	const R = g.roads;
+	if ( ! R || R.surface( s.x, s.z ) % 7 === 1 ) return { x: s.x, z: s.z, m: 0 };
+	const h = s.h * Math.PI / 180, fx = Math.sin( h ), fz = - Math.cos( h );
+	let best = null;
+	for ( let r = 1; r <= 12; r ++ ) for ( let k = 0, n = Math.max( 8, Math.round( r * 6 ) ); k < n; k ++ ) {
+
+		const a = k / n * Math.PI * 2, dx = Math.cos( a ) * r, dz = Math.sin( a ) * r;
+		const along = Math.abs( dx * fx + dz * fz ), side = Math.abs( dx * fz - dz * fx ), c = R.surface( s.x + dx, s.z + dz ) % 7;
+		const cost = along + side * 0.5 + ( c === 1 ? 0 : 6 );
+		if ( c && ( ! best || cost < best.c ) ) best = { x: s.x + dx, z: s.z + dz, c: cost, m: r };
+
+	}
+
+	return best || { x: s.x, z: s.z, m: 0 };
+
+}
+
 // draws the game from the shot's spot into a 2D canvas (same task as the render: the drawing buffer is cleared after it)
 function draw( g, s, W, H, top ) {
 
@@ -275,16 +298,17 @@ export async function startRobot( g ) {
 				const ph = await photoOf( s.url ), A = masks( pixels( ph ) );
 				if ( A.lum < 70 ) continue; // night and dusk say nothing about the layout
 				if ( Math.hypot( s.x - S[ 0 ].x, s.z - S[ 0 ].z ) > 120 ) await goTo( g, s.x, s.z );
-				const W = 1024, H = Math.round( 1024 * s.hgt / s.w );
-				let r = draw( g, s, W, H, false ), B = masks( pixels( r.canvas ) );
-				if ( B.std < 4 ) { await sleep( 4000 ); r = draw( g, s, W, H, false ); B = masks( pixels( r.canvas ) ); }
+				const W = 1024, H = Math.round( 1024 * s.hgt / s.w ), sn = snap( g, s ), sv = { ...s, x: sn.x, z: sn.z };
+				const tag = sn.m ? ' +' + sn.m + 'm' : '';
+				let r = draw( g, sv, W, H, false ), B = masks( pixels( r.canvas ) );
+				if ( B.std < 4 ) { await sleep( 4000 ); r = draw( g, sv, W, H, false ); B = masks( pixels( r.canvas ) ); }
 				if ( B.std < 4 ) continue; // the map did not draw
-				let sc = { ...score( A, B ), lvl: 'ground', over: r.over, overWhat: r.overWhat }, pic = r.canvas;
+				let sc = { ...score( A, B ), lvl: 'ground' + tag, over: r.over, overWhat: r.overWhat }, pic = r.canvas;
 				// a slab over the camera may mean the photo was taken on that deck: try its top and keep the closer picture
 				if ( r.over != null && r.over < 12 ) {
 
-					const r2 = draw( g, s, W, H, true ), B2 = masks( pixels( r2.canvas ) ), s2 = score( A, B2 );
-					if ( B2.std >= 4 && s2.s < sc.s ) { sc = { ...s2, lvl: 'top', over: r2.over, overWhat: r2.overWhat }; pic = r2.canvas; }
+					const r2 = draw( g, sv, W, H, true ), B2 = masks( pixels( r2.canvas ) ), s2 = score( A, B2 );
+					if ( B2.std >= 4 && s2.s < sc.s ) { sc = { ...s2, lvl: 'top' + tag, over: r2.over, overWhat: r2.overWhat }; pic = r2.canvas; }
 
 				}
 

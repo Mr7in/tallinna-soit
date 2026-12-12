@@ -46,9 +46,13 @@ finding runs by itself in a browser tab on Martin's PC and the review only reads
 ## Known limits (first run, 10 Dec 2026)
 
 - The camera's level: it stands on the ground street under the photo's spot, or (when a slab is over it) a second picture
-  is drawn from the top surface and the closer one is kept. A photo inside a tunnel is still drawn from the surface above,
-  and a photo a few metres off the lane (GPS) from the verge. Next: snap the camera to the lane whose direction matches the
-  photo's heading and pick its level (ground / deck / tunnel) from the photo's sequence.
+  is drawn from the top surface and the closer one is kept. A photo inside a tunnel is still drawn from the surface above.
+- GPS off the lane (12 Dec 2026): about half of the worst pictures of the first in-game run had the camera on a verge,
+  an embankment or inside a building beside the street. Now the camera goes to the nearest street cell when the spot is not
+  asphalt (robot.js `snap`, render.py the same): within 12 m, a metre across the heading costing half of one along it,
+  asphalt before paving. `lvl` in robot_shots then ends with `+<m>m`. Rows before it have no tag: run such a target again
+  (delete it from robot_targets and robot_shots) when its verdict was `artefact` for the camera's place.
+- Still open: picking the level from the photo's sequence (deck or the street below it), tunnels.
 - Night, dusk and snow photos score high for nothing; the brightness filter only drops the darkest.
 
 ## What it found on the first run
